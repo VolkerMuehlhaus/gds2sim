@@ -32,8 +32,15 @@ from openEMS import openEMS
 from openEMS.physical_constants import *
 
 import numpy as np
-import shapely.geometry
-import shapely.ops
+
+try:
+    import shapely.geometry
+    import shapely.ops
+except ImportError as e:
+    raise ImportError(
+        "The 'shapely' package is required (used for hole/cutout handling in GDSII polygons) "
+        "but is not installed in this Python environment. Install it with: pip install shapely"
+    ) from e
 
 # global variable for port metadata information
 all_port_information_struct = {}
@@ -865,12 +872,22 @@ def runSimulation (excite_portnumbers=None,
     excitation_path = utilities.get_excitation_path (sim_path, excite_portnumbers)
 
     if not postprocess_only:
-        # write CSX file 
+        # write CSX file
         CSX_file = os.path.join(excitation_path, model_basename + '.xml')
         CSX = FDTD.GetCSX()
         CSX.Write2XML(CSX_file)
 
-        # preview model
+        # Check if we can read a hash file from the result folder
+        existing_data_hash = get_hash_from_data_folder(excitation_path)
+
+        # Create hash of newly created CSX file, we will store that to result folder when simulation is finished.
+        # This will enable checking for pre-existing data of the exact same model.
+        XML_hash = calculate_sha256_of_file(CSX_file)
+        model_changed = (existing_data_hash != XML_hash) or force_simulation
+
+        # preview model - shown whenever requested (i.e. not no_gui), regardless of whether the
+        # model hash matches a previous run. Only the FDTD solve itself is skipped below when
+        # the model is unchanged - the preview always reflects the current model.
         if 1 in excite_portnumbers and not no_gui:  # only for first port excitation
             print('Starting AppCSXCAD 3D viewer with file: \n', CSX_file)
             print('Close AppCSXCAD to continue or press <Ctrl>-C to abort')
@@ -879,56 +896,46 @@ def runSimulation (excite_portnumbers=None,
             if os.name == 'posix':
                 suffix = ' 2>/dev/null'
             else:
-                suffix = ''    
+                suffix = ''
 
             ret = os.system(AppCSXCAD_BIN + ' "{}"'.format(CSX_file) + suffix)
             if ret != 0:
                 print('[ERROR] AppCSXCAD failed to launch. Exit code: ', ret)
                 sys.exit(1)
-   
-    if not (preview_only or postprocess_only):  # start simulation 
-        # Check if we can read a hash file from the result folder
-        existing_data_hash = get_hash_from_data_folder(excitation_path)
 
-        # Create hash of newly created CSX file, we will store that to result folder when simulation is finished.
-        # This will enable checking for pre-existing data of the exact same model.
-        XML_hash = calculate_sha256_of_file(CSX_file)
+        if not preview_only:  # start simulation
+            if model_changed:
+                # Hash is different or not found, or simulation is forced
+                print('Starting FDTD simulation for excitation ', str(excite_portnumbers))
+                try:
+                    start = time.perf_counter()
+                    FDTD.Run(excitation_path, numThreads=numThreads)  # BE CAREFUL WITH COMMAND LINE OPTIONS HERE! Some openEMS releases will fail for repeated runs with multiple excitations.
+                    end = time.perf_counter()
+                    run_time_seconds = int(end-start)
 
-        if (existing_data_hash != XML_hash) or force_simulation:
-            # Hash is different or not found, or simulation is forced
-            print('Starting FDTD simulation for excitation ', str(excite_portnumbers))
-            try:
-                start = time.perf_counter()
-                FDTD.Run(excitation_path, numThreads=numThreads)  # BE CAREFUL WITH COMMAND LINE OPTIONS HERE! Some openEMS releases will fail for repeated runs with multiple excitations.
-                end = time.perf_counter()
-                run_time_seconds = int(end-start)
+                    print('FDTD simulation completed successfully for excitation ', str(excite_portnumbers))
+                    # Now that simulation created output data, write the hash of the underlying XML model. This will help to identify existing data for this model.
+                    write_hash_to_data_folder(excitation_path, XML_hash)
+                except AssertionError as e:
+                    print('[ERROR] AssertionError during FDTD simulation: ', e)
+                    sys.exit(1)
 
-                print('FDTD simulation completed successfully for excitation ', str(excite_portnumbers))
-                # Now that simulation created output data, write the hash of the underlying XML model. This will help to identify existing data for this model.
-                write_hash_to_data_folder(excitation_path, XML_hash)
-            except AssertionError as e:
-                print('[ERROR] AssertionError during FDTD simulation: ', e)
-                sys.exit(1)
-
-            # write some timing and thread count information to log file
-            logfile_name = os.path.join(excitation_path, 'time_information.txt')
-            logfile = open(logfile_name, "w") 
-            if numThreads==0:
-                logfile.write('Simulation using automatic thread count set by solver\n')
+                # write some timing and thread count information to log file
+                logfile_name = os.path.join(excitation_path, 'time_information.txt')
+                logfile = open(logfile_name, "w")
+                if numThreads==0:
+                    logfile.write('Simulation using automatic thread count set by solver\n')
+                else:
+                    logfile.write(f'Simulation enforcing numThreads={numThreads} in model file\n')
+                computer_name = socket.gethostname()
+                logfile.write(f'Host name: {computer_name} \n')
+                logfile.write(f'openEMS solve time for this excitation: {run_time_seconds} seconds\n')
+                logfile.close()
             else:
-                logfile.write(f'Simulation enforcing numThreads={numThreads} in model file\n')
-            computer_name = socket.gethostname()
-            logfile.write(f'Host name: {computer_name} \n')
-            logfile.write(f'openEMS solve time for this excitation: {run_time_seconds} seconds\n')
-            logfile.close() 
+                print('Data for this model already exists, skipping simulation!')
+                print('To force re-simulation, add parameter "force_simulation=True" to the runSimulation() call.')
 
-
-
-        else:
-            print('Data for this model already exists, skipping simulation!')
-            print('To force re-simulation, add parameter "force_simulation=True" to the runSimulation() call.')
-
-    return excitation_path 
+    return excitation_path
 
 
 def runOpenEMS (excite_ports, settings):

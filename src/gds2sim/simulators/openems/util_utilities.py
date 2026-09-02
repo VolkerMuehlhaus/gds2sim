@@ -55,30 +55,38 @@ def create_sim_path (script_path, model_basename):
     return sim_path
 
 
-def get_excitation_path (sim_path, ports):
+def get_excitation_path (sim_path, ports, create=True):
     # get path for one specific port excitation, input is list of excited ports, because sometimes multiple ports are excited together
+    # create=False is used for read-only lookups (e.g. calculate_Sij), so that checking whether
+    # a port was ever excited does not itself create the folder and mask the "missing" case
     portnumber = ports[0]
     ex_path = os.path.join(sim_path, 'sub-' + str(portnumber))
-    if not os.path.exists(ex_path):
+    if create and not os.path.exists(ex_path):
         os.makedirs(ex_path)
-    return ex_path    
+    return ex_path
 
 # ========================= S-parameter calculations  =============================
 
 def calculate_Sij (i, j, f, sim_path, simulation_ports):
-    # S-parameter calculation for one element of the S matrix
-    try:
-        excitation_path = get_excitation_path (sim_path, [j])
-        
-        if not os.path.exists(excitation_path):
-            print('\n\n ERROR ** Excitation path ', excitation_path, ' does not exist. ')
-            exit(1)
+    # S-parameter calculation for one element of the S matrix.
+    # Returns None if port j was never excited - this is the normal case for a port with
+    # voltage=0 that a model script left out of its excite_portnumbers, not necessarily an
+    # error. Callers must check for None before using the result (see write_snp,
+    # calculate_Yij_2port, calculate_Zij_2port, calculate_Zij).
+    excitation_path = get_excitation_path (sim_path, [j], create=False)
 
+    if not os.path.exists(excitation_path):
+        print(f'[INFO] Port {j} was never run as an excitation (its data folder does not exist) - '
+              f'this happens when voltage=0 for that port, it was excluded from '
+              f'excite_portnumbers, or its simulation has not been run yet. S{i}{j} is not available.')
+        return None
+
+    try:
         CSX_port_i = simulation_ports.get_port_by_number(i).CSXport
         CSX_port_i.CalcPort(excitation_path, f, simulation_ports.get_port_by_number(i).port_Z0)
         if i==j:
             Sij = CSX_port_i.uf_ref  / CSX_port_i.uf_inc
-        else:    
+        else:
             CSX_port_j = simulation_ports.get_port_by_number(j).CSXport
             CSX_port_j.CalcPort(excitation_path, f, simulation_ports.get_port_by_number(j).port_Z0)
             Sij = CSX_port_i.uf_ref  / CSX_port_j.uf_inc
@@ -86,6 +94,9 @@ def calculate_Sij (i, j, f, sim_path, simulation_ports):
         return Sij
 
     except FileNotFoundError as e:
+        # the excitation folder exists but its result data is missing/incomplete - this is a
+        # genuine error (e.g. a crashed or still-running simulation), unlike the "never excited"
+        # case above which returns None instead of failing here
         print('[ERROR] FileNotFoundError when evaluting S',i,j,'\n', e)
         sys.exit(1)
 
@@ -106,10 +117,14 @@ def calculate_Yij_2port (i, j, f, sim_path, simulation_ports, symmetry=False):
         if symmetry:
             s22 = s11
             s12 = s21
-        else:    
+        else:
             s12 = calculate_Sij (1, 2, f, sim_path, simulation_ports)
-            s22 = calculate_Sij (2, 2, f, sim_path, simulation_ports)        
-    
+            s22 = calculate_Sij (2, 2, f, sim_path, simulation_ports)
+
+        if s11 is None or s21 is None or s12 is None or s22 is None:
+            raise ValueError('Cannot compute Y-parameters: one or more ports were never excited '
+                              '(voltage=0, excluded from excite_portnumbers, or not yet run).')
+
         Y0 = 1/Z0
 
         if (i==1) and (j==1):
@@ -126,11 +141,11 @@ def calculate_Yij_2port (i, j, f, sim_path, simulation_ports, symmetry=False):
             return Y0*((1+s11)*(1-s22)+s12*s21)/((1+s11)*(1+s22)-s12*s21)
         else:
             print('[ERROR] Invalid parameter requested: Y',i,j)
-            sys.exit(1)            
+            sys.exit(1)
 
 
-    except:
-        print('[ERROR] Error in Y-parameter calculation')
+    except Exception as e:
+        print('[ERROR] Error in Y-parameter calculation:', e)
         sys.exit(1)
 
 
@@ -152,11 +167,14 @@ def calculate_Zij_2port (i, j, f, sim_path, simulation_ports, symmetry=False):
         if symmetry:
             s22 = s11
             s12 = s21
-        else:    
+        else:
             s12 = calculate_Sij (1, 2, f, sim_path, simulation_ports)
-            s22 = calculate_Sij (2, 2, f, sim_path, simulation_ports)        
-    
-        
+            s22 = calculate_Sij (2, 2, f, sim_path, simulation_ports)
+
+        if s11 is None or s21 is None or s12 is None or s22 is None:
+            raise ValueError('Cannot compute Z-parameters: one or more ports were never excited '
+                              '(voltage=0, excluded from excite_portnumbers, or not yet run).')
+
         if (i==1) and (j==1):
             # Z11
             return Z0*((1+s11)*(1-s22)+s12*s21)/((1-s11)*(1-s22)-s12*s21)
@@ -171,11 +189,11 @@ def calculate_Zij_2port (i, j, f, sim_path, simulation_ports, symmetry=False):
             return Z0*((1-s11)*(1+s22)+s12*s21)/((1-s11)*(1-s22)-s12*s21)
         else:
             print('[ERROR] Invalid parameter requested: Z',i,j)
-            sys.exit(1)            
+            sys.exit(1)
 
 
-    except:
-        print('[ERROR] Error in Z-parameter calculation')
+    except Exception as e:
+        print('[ERROR] Error in Z-parameter calculation:', e)
         sys.exit(1)
 
         
@@ -206,13 +224,19 @@ def calculate_Zij(i, j, f, sim_path, simulation_ports):
 
         for r in range(n_ports):
             for c in range(n_ports):
-                S[r, c, :] = calculate_Sij(
+                Sij = calculate_Sij(
                     r + 1,
                     c + 1,
                     f,
                     sim_path,
                     simulation_ports
                 )
+                if Sij is None:
+                    raise ValueError(
+                        f'Cannot compute Z-parameters: port {c + 1} was never excited '
+                        '(voltage=0, excluded from excite_portnumbers, or not yet run).'
+                    )
+                S[r, c, :] = Sij
 
         # -------------------------------------------------------------
         # Compute requested Zij(f)
@@ -237,30 +261,52 @@ def calculate_Zij(i, j, f, sim_path, simulation_ports):
 def write_snp (Smatrix,f, filename, z0=50):
     # Smatrix input must np.array[s11] or np.array[[s11,s21],[s12,s22]], more ports are also supported
 
-    print('Creating  S-parameter file')
     matrixsize = len(Smatrix)
     numfreq = len(f)
 
-    snp_file = open(filename, 'w')
-    snp_file.write(f'#   Hz   S  RI   R   {z0:g}\n')
-    snp_file.write('!\n')
+    # calculate_Sij() leaves a matrix entry as None if that port was never excited (voltage=0,
+    # excluded from excite_portnumbers, or not yet run). Writing that into a Touchstone file
+    # would silently produce a corrupt/incomplete result, so check for it up front and fail
+    # clearly instead.
+    missing = set()
+    if matrixsize == 1:
+        if any(Smatrix[0, index] is None for index in range(numfreq)):
+            missing.add('S11')
+    else:
+        for j in range(0, matrixsize):
+            for i in range(0, matrixsize):
+                if any(Smatrix[i, j, index] is None for index in range(numfreq)):
+                    missing.add(f'S{i+1}{j+1}')
+    if missing:
+        raise ValueError(
+            'Cannot write Touchstone file: the following S-parameter(s) were never computed - '
+            + ', '.join(sorted(missing)) +
+            '. This happens when a port was never excited (voltage=0, excluded from '
+            'excite_portnumbers, or its simulation has not been run yet). Exclude that port, '
+            'or make sure it is actually excited, before writing the .sNp file.'
+        )
 
-    # address elements as Sij
-    for index in range(0, numfreq):
-        freq = f[index]
-        line = f"{freq:.6e}" 
+    print('Creating  S-parameter file')
 
-        if matrixsize==1:
-            #1-port data
-            line = line + f" {Smatrix[0,index].real:.6e} {Smatrix[0,index].imag:.6e}"
-        else:
-            # multiport data
-            for j in range(0,matrixsize):   
-                for i in range(0,matrixsize):  
-                    line = line + f" {Smatrix[i, j, index].real:.6e} {Smatrix[i, j, index].imag:.6e}"
+    with open(filename, 'w') as snp_file:
+        snp_file.write(f'#   Hz   S  RI   R   {z0:g}\n')
+        snp_file.write('!\n')
 
-        snp_file.write(line + '\n')
-    snp_file.close()
+        # address elements as Sij
+        for index in range(0, numfreq):
+            freq = f[index]
+            line = f"{freq:.6e}"
+
+            if matrixsize==1:
+                #1-port data
+                line = line + f" {Smatrix[0,index].real:.6e} {Smatrix[0,index].imag:.6e}"
+            else:
+                # multiport data
+                for j in range(0,matrixsize):
+                    for i in range(0,matrixsize):
+                        line = line + f" {Smatrix[i, j, index].real:.6e} {Smatrix[i, j, index].imag:.6e}"
+
+            snp_file.write(line + '\n')
 
 
 
