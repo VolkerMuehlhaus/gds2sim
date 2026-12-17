@@ -2,25 +2,53 @@
 
 Status: design draft, 17 December 2026. Part of the [gds2sim architecture](README.md).
 
-This document describes the way from today's packages to gds2sim. Each step can be released on its own. Each step is useful even if the next one never comes.
+This document describes the steps from the copy of gds2palace to the structure of gds2sim, and how the released packages go on in the meantime.
 
-## 1. Overview
+## 1. Separate development
 
-| Step | What | Where | Main benefit |
+All steps are done in this repository. The released packages gds2palace, gds2openEMS, setupEM and gds2palace_mcp are not changed for gds2sim. They get their normal fixes and releases.
+
+| | Released packages | Next generation |
+|---|---|---|
+| Library | gds2palace, gds2openEMS | gds2sim |
+| GUI | setupEM, setupThermal | one new program, name open |
+| Repositories | their own, unchanged | this one |
+| Python environment | as today | its own |
+| For | real work | development and trying |
+
+### Trying old scripts and programs
+
+gds2sim has another package name, so a script that says `from gds2palace import *` would not find it. The folder `compat/gds2palace` holds a stand-in: a small package with the name gds2palace that gives the modules of gds2sim. It is installed only in the environment of gds2sim, and is never uploaded to PyPI.
+
+So the same script runs with both: in the normal environment with gds2palace, in the other one with gds2sim. The results can be compared directly.
+
+### Fixes in gds2palace
+
+gds2palace will get new versions while gds2sim is developed. A tool brings them over:
+
+1. `tools/update_from_gds2palace.py` takes the new commits of gds2palace and puts them on the branch `from-gds2palace`, with the folders of this repository.
+2. `git merge from-gds2palace` merges them.
+
+A problem that is in both is fixed in gds2palace first, and comes over this way.
+
+**The limit of this method.** It works well as long as the files look similar. After step 2 below, `create_model()` is split into parts. A fix inside this function then gives a merge conflict and must be carried over by hand. The other files, for example the stackup reader and the GDSII reader, can be merged until step 4 moves them.
+
+## 2. Overview
+
+| Step | What | State | Main benefit |
 |---|---|---|---|
-| 1 | Describe the settings once | gds2palace, setupEM, MCP server | settings stay in line everywhere |
-| 2 | Split `create_model()` | gds2palace | code that can be read and tested in parts |
-| 3 | Simulator classes for Palace and Elmer | gds2palace | one interface for all programs |
-| 4 | Move the code to gds2sim | gds2sim, gds2palace becomes thin | one home for the code |
-| 5 | Bring in openEMS | gds2sim, gds2openEMS becomes thin | no more copies by hand |
-| 6 | One setupEM | setupEM | new simulators without GUI work |
-| 7 | Electro-thermal analysis | gds2sim, setupEM | new feature |
+| 1 | Describe the settings once | done for Palace and Elmer | settings stay in line everywhere |
+| 2 | Split `create_model()` | next | code that can be read and tested in parts |
+| 3 | Simulator classes for Palace and Elmer | | one interface for all programs |
+| 4 | New folders, `run` and `results` | | the structure of the architecture document |
+| 5 | Bring in openEMS | | no more copies by hand |
+| 6 | The new GUI | | new simulators without GUI work |
+| 7 | Electro-thermal analysis | | new feature |
+| 8 | Release | | |
 
-**Why steps 1 to 3 are done in gds2palace.** The tests with stored results are there. A change of the structure and a move to another repository at the same time would make it hard to find the cause of a difference.
+**Why openEMS comes before the GUI.** It is the simulator that is least like the others. If the GUI is built first, it will fit gmsh simulators only.
 
-**Why openEMS comes before the new setupEM.** It is the simulator that is least like the others. If setupEM is built first, it will fit gmsh simulators only.
-
-## 2. What must keep working
+## 3. What must keep working
 
 ### Model scripts
 
@@ -49,28 +77,23 @@ Scripts with their own copy of the `modules` folder don't use the package and ar
 | Command line | `python -m gds2palace.scripts...`, `python -m gds2palace.util_thermal_map`, `convert2settings` |
 | Data in the package | stackups, test models, device data, guide for AI agents |
 
-Some programs also use names that start with an underscore, for example `_parse_schema_version` in setupEM and the chiplet composer. These are replaced by public names before step 4.
+### How it is checked
 
-### Thin packages
+- The tests of gds2palace run unchanged with gds2sim, also those that compare complete models with stored results.
+- The tests of today's setupEM run with gds2sim.
 
-After the move, `gds2palace` contains only imports from gds2sim and the functions above. It needs a minimum version of gds2sim and no maximum. So it needs a new release only when its own list of names changes.
+Both use the stand-in, so they also check the stand-in. The commands are in [CLAUDE.md](../../CLAUDE.md).
 
-`gds2palace.__version__` stays, because scripts and programs read it.
-
-## 3. The steps
+## 4. The steps
 
 ### Step 1: describe the settings once
 
-1. Add the `Setting` class and the descriptions for Palace, Elmer EM and Elmer thermal to gds2palace, from the list in [settings.md](settings.md).
-2. Add a test that compares the descriptions with the settings the code reads.
-3. Let `create_model()` read its settings through the description. The many single checks at its beginning go away.
-4. Let setupEM take start values, limits, choices and tooltips from there. The tabs stay as they are. The constants that tell setupEM what the installed gds2palace supports, for example `CONDUCTOR_MODELS`, are no longer needed.
-5. Let the MCP server use it. Today it searches the source code of gds2palace for settings.
-6. Generate the settings tables of the user's guide, and the lists for EMStudio.
+1. Done: the `Setting` class and the descriptions for Palace, Elmer EM and Elmer thermal, in `util_settings.py`.
+2. Done: a test that compares the descriptions with the settings the code reads.
+3. Done: `create_model()` reads its settings through the description. The many single checks at its beginning are gone.
+4. Open: generate the settings tables of a user's guide, and the lists for EMStudio.
 
-The openEMS description is written in step 5. Otherwise the `Setting` class would be one more file to copy by hand.
-
-**Done when:** the tests with stored results pass unchanged, setupEM writes the same scripts as before, and a mistyped setting gives a warning.
+The GUI uses the description from its start, in step 6. The openEMS description is written in step 5.
 
 ### Step 2: split `create_model()`
 
@@ -96,55 +119,63 @@ The order of the calls to gmsh must not change. gmsh can give another mesh for t
 
 **Done when:** a short test builds one model with each simulator through the interface, and all examples run unchanged.
 
-### Step 4: move to gds2sim
+### Step 4: new folders, `run` and `results`
 
-1. Move the code with its Git history to this repository, in the folders of [section 4 of the architecture](README.md#4-structure).
+1. Move the files to the folders of [section 4 of the architecture](README.md#4-structure). The stand-in maps the old module names to the new places.
 2. Add the test for the rules about imports.
-3. Turn gds2palace into the thin package. Run all its examples and tests against it.
-4. Change setupEM, the MCP server and the composer to import gds2sim.
-5. Move the code that starts Palace and follows its log from setupEM and the MCP server to `run`.
+3. Write the code that starts a solver and follows its log, from what setupEM and the MCP server have today, in `run`.
 
-**Done when:** old scripts run with the thin package in a new Python environment, and setupEM no longer imports gds2palace.
+**Done when:** old scripts still run with the stand-in.
 
 ### Step 5: bring in openEMS
 
 Before: the unified stackup ([gds2palace issue 152](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/issues/152)). Today the openEMS stackups differ in the MIM capacitor, in the type of the layer `LBE`, and in the thermal data that openEMS doesn't need.
 
-1. Merge the two GDSII readers. The one of gds2palace also repairs polygons for gmsh, and the one of gds2openEMS marks vias. Check whether the repair changes openEMS models.
-2. Move the mesh lines to `mesh/grid`, and the rest to `simulators/openems`.
-3. Write the settings description and the capabilities.
-4. Add the run command that solves all ports.
-5. Turn gds2openEMS into the thin package.
+1. Copy the code of gds2openEMS with its history, with the same tool as for gds2palace.
+2. Merge the two GDSII readers. The one of gds2palace also repairs polygons for gmsh, and the one of gds2openEMS marks vias. Check whether the repair changes openEMS models.
+3. Move the mesh lines to `mesh/grid`, and the rest to `simulators/openems`.
+4. Write the settings description and the capabilities.
+5. Add the run command that solves all ports.
+6. Add a stand-in for the name gds2openEMS.
 
-**Done when:** the openEMS examples give the same model files as before, and the test for copies by hand has no stackup reader and no GDSII reader left to compare.
+**Done when:** the openEMS examples give the same model files as with gds2openEMS.
 
-### Step 6: one setupEM
+### Step 6: the new GUI
 
-1. Replace the questions "Palace or Elmer?" by the simulator.
-2. Generate the settings tab. Compare it with today's tab for each simulator.
-3. Use run plan, progress and results of the library in the Create Model tab.
-4. Merge setupThermal. Its settings files open in setupEM.
-5. Add the project file format 2.0.
-6. Add openEMS to the list of simulators.
+1. Decide the name. Copy setupEM and setupThermal with their history to `gui/`, under this name.
+2. Replace the questions "Palace or Elmer?" by the simulator.
+3. Generate the settings tab. Compare it with the tab of setupEM for each simulator.
+4. Use run plan, progress and results of the library in the Create Model tab.
+5. Merge the thermal program. Its settings files open in the same window.
+6. Add the project file format 2.0.
+7. Add openEMS to the list of simulators.
 
-**Done when:** adding openEMS in the last point needed no change in the code of setupEM. This is the test of the whole design.
+**Done when:** adding openEMS in the last point needed no change in the code of the GUI. This is the test of the whole design.
 
 ### Step 7: electro-thermal analysis
 
 1. Try it with a script first: one line with a temperature gradient, thermal and EM for the same region.
 2. Find sources for the missing data: conductivity over temperature for silicon, vias and resistors.
-3. Add the link between analyses to the library, then to setupEM.
+3. Add the link between analyses to the library, then to the GUI.
 
 **Done when:** the result agrees with an independent calculation for the simple line.
 
-## 4. Risks
+### Step 8: release
 
-**Work in parallel.** gds2palace and setupEM get new versions often. Steps 2 and 4 touch most of the code, so other branches would conflict. These two steps start when no pull request is open, and other changes wait until they are merged.
+This step ends the separate development. It is decided when the other steps are done, see the [open questions](README.md#15-open-questions):
+
+- gds2sim and the GUI go to PyPI.
+- The packages gds2palace and gds2openEMS on PyPI either become stand-ins, or stay as they are next to gds2sim.
+- The MCP server and the chiplet composer change to gds2sim.
+
+Some programs use names that start with an underscore, for example `_parse_schema_version` in setupEM and the chiplet composer. They get public names before the release.
+
+## 5. Risks
+
+**Two lines of development.** Fixes are made in gds2palace and setupEM and must come over to gds2sim. Until step 2 this is a merge, later more and more work by hand. The longer both exist, the more this costs. A merge after each release of gds2palace keeps it small.
+
+**New features in the old packages.** Each one has to be built again in the new structure. Larger features should wait for gds2sim, or be made here first.
 
 **Different meshes.** A small change in the geometry code can change the mesh and so the results slightly. The stored results show it. If a difference can't be avoided, it is explained and checked with a simulation, not just accepted.
 
-**Two homes during the move.** Between steps 4 and 5, the stackup reader is in gds2sim and in gds2openEMS. The test for copies must compare the new pair until step 5 is done.
-
-**Many releases at once.** Step 4 changes gds2sim, gds2palace, setupEM, the MCP server and the composer. The order on PyPI is: gds2sim, gds2palace, then the others.
-
-**The name on PyPI.** gds2sim was free on 17 December 2026. Only a first upload reserves it.
+**The names on PyPI.** gds2sim and setupsim were free on 17 December 2026. Only a first upload reserves them.

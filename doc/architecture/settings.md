@@ -2,35 +2,47 @@
 
 Status: design draft, 17 December 2026. Part of the [gds2sim architecture](README.md).
 
-This document has three parts: how a setting is described, the rules for reading settings, and the full list of settings as they are today in gds2palace 0.17.0 and gds2openEMS 0.10.0.
+This document has three parts: how a setting is described, the rules for reading settings, and the full list of settings as they are in gds2palace 0.17.0 and gds2openEMS 0.10.0.
+
+For Palace, Elmer EM and Elmer thermal, sections 1 and 2 describe what is built, in `src/gds2sim/util_settings.py`. This file is the place to look up or change a setting:
+
+```
+python -m gds2sim.util_settings palace            the list with defaults, limits and meaning (or elmer, elmer_thermal)
+python -m gds2sim.util_settings palace --json     the same as data
+```
+
+openEMS has no description yet.
 
 ## 1. Description of a setting
 
 | Field | Meaning | Example |
 |---|---|---|
 | `key` | name in scripts and project files | `"meshsize_max"` |
-| `type` | number, whole number, yes/no, text, list | `float` |
+| `type` | number, whole number, yes/no, text, list, or a value per box side | `"float"` |
 | `default` | value when the script doesn't set it | `70` |
-| `gui_default` | start value in setupEM, if it is different | `100` |
+| `default_text` | what happens without the setting, if that is not a fixed value | `"as margin"` |
+| `gui_default` | start value in the GUI, if it is different | `100` |
 | `required` | there is no default, the user must decide | `refined_cellsize` |
 | `choices` | the allowed values | `("surface", "solve_inside", "solve_inside_skin")` |
-| `minimum`, `maximum` | limits | `10` for `cells_per_wavelength` |
+| `minimum`, `maximum` | limits; with `exclusive`, the limit itself is not allowed | `10` for `cells_per_wavelength` |
+| `limit_note` | the reason for a limit, part of the message | |
 | `on_invalid` | stop, or use the default with a warning | `"stop"` |
-| `unit`, `gui_unit` | unit in scripts and in setupEM | `"Hz"`, `"GHz"` |
+| `unit`, `gui_unit` | unit in scripts and in the GUI | `"Hz"`, `"GHz"` |
 | `label`, `help` | texts for the designer | |
 | `group` | heading under which it is shown | `"Frequencies"` |
 | `level` | `"basic"`, `"advanced"` or `"expert"` | |
 | `active_if` | only used when another setting has some value | `("adaptive_mesh_iterations", ">", 0)` |
 | `scope` | see below | `"model"` |
-| `per_side` | one value, or one for each box side | `margin`: 4, `air_around`: 6 |
-| `aliases` | other names that are accepted | `("Boundaries",)` |
-| `editor` | special window in setupEM | `"box_sides"` |
+| `per_side` | a list with one value for each box side; with `one_for_all`, a single value is allowed too | `margin`: 4, `air_around`: 6 |
+| `read_by` | the function that uses it | `"create_model"`, `"read_gds"` |
+
+Two more fields may come with the next steps: other names for a setting, for `Boundaries` of openEMS, and the special windows of the GUI.
 
 ### Why two defaults
 
 A script without a setting must give the same result as last year. So the default in the library can't change easily.
 
-setupEM can start a new project with a better value. `fill_factor_correction` is an example: it is off in the library and on in setupEM. Both values are intended, so both are in the description.
+The GUI can start a new project with a better value. `fill_factor_correction` is an example: it is off in the library and on in setupEM. Both values are intended, so both are in the description.
 
 ### Scope
 
@@ -45,13 +57,13 @@ The scope says what a setting is for, and where it is stored.
 
 ## 2. Rules
 
-1. **Unknown names give a warning.** The warning suggests the closest known name. Today a mistyped name is ignored without a message.
+1. **Unknown names give a warning.** The warning suggests the closest known name. gds2palace ignores a mistyped name without a message.
 2. **A setting of another simulator gives a note.** Example: "`amr_tol` is not used by Elmer". It is not an error, because a designer may switch between simulators.
-3. **Old names work forever.** If the old and the new name are both set to different values, there is a warning.
-4. **Upper and lower case don't matter.** gds2openEMS already works this way.
+3. **Old names work forever.** Replaced settings are translated, see the table at the end.
+4. **A name in the wrong case gives a warning too**, and is not used, as in gds2palace. gds2openEMS accepts any case, so its stand-in must translate the names.
 5. **The user's dictionary is never changed.** The library works with a copy.
-6. **Invalid values behave as today.** Some stop the model, others are replaced by the default with a warning. The field `on_invalid` records which.
-7. **Every setting the code reads is in the description, and the other way round.** A test checks this.
+6. **Invalid values behave as in gds2palace.** Some stop the model, others are replaced by the default with a warning. The field `on_invalid` records which.
+7. **Every setting the code reads is in the description, and the other way round.** `tests/test_settings.py` checks this.
 
 ## 3. Differences between the packages today
 
@@ -91,7 +103,7 @@ The different defaults stay, because old scripts depend on them. The description
 | Open | `ABC`, `PML` (the same) | `ABC`, `PML` (the same) | `MUR`, `PML_8` |
 | Calibrated ports | `PORTWALL` | | |
 
-When the designer changes the simulator, `PEC` and `PMC` stay. An open side becomes the open side of the new simulator. A port wall has no counterpart, so setupEM asks.
+When the designer changes the simulator, `PEC` and `PMC` stay. An open side becomes the open side of the new simulator. A port wall has no counterpart, so the GUI asks.
 
 ### Different start values
 
@@ -248,7 +260,7 @@ The number of processes for Palace is not a setting. It is in the user's `run_pa
 
 ### Not settings
 
-Scripts put these into the same dictionary. They are inputs of the model or internal, and don't get a description. The thin packages accept them as before.
+Scripts put these into the same dictionary. They are inputs of the model or internal, and don't get a description. They are accepted as before.
 
 | Name | What it is |
 |---|---|
