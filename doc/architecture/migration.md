@@ -1,8 +1,8 @@
 # Migration
 
-Status: design draft, 17 December 2026. Part of the [gds2em architecture](README.md).
+Status: design draft, 17 December 2026. Part of the [gds2sim architecture](README.md).
 
-This document describes the way from today's packages to gds2em. Each step can be released on its own. Each step is useful even if the next one never comes.
+This document describes the way from today's packages to gds2sim. Each step can be released on its own. Each step is useful even if the next one never comes.
 
 ## 1. Overview
 
@@ -11,10 +11,10 @@ This document describes the way from today's packages to gds2em. Each step can b
 | 1 | Describe the settings once | gds2palace, setupEM, MCP server | settings stay in line everywhere |
 | 2 | Split `create_model()` | gds2palace | code that can be read and tested in parts |
 | 3 | Simulator classes for Palace and Elmer | gds2palace | one interface for all programs |
-| 4 | Move the code to gds2em | gds2em, gds2palace becomes thin | one home for the code |
-| 5 | Bring in openEMS | gds2em, gds2openEMS becomes thin | no more copies by hand |
+| 4 | Move the code to gds2sim | gds2sim, gds2palace becomes thin | one home for the code |
+| 5 | Bring in openEMS | gds2sim, gds2openEMS becomes thin | no more copies by hand |
 | 6 | One setupEM | setupEM | new simulators without GUI work |
-| 7 | Electro-thermal analysis | gds2em, setupEM | new feature |
+| 7 | Electro-thermal analysis | gds2sim, setupEM | new feature |
 
 **Why steps 1 to 3 are done in gds2palace.** The tests with stored results are there. A change of the structure and a move to another repository at the same time would make it hard to find the cause of a difference.
 
@@ -53,7 +53,7 @@ Some programs also use names that start with an underscore, for example `_parse_
 
 ### Thin packages
 
-After the move, `gds2palace` contains only imports from gds2em and the functions above. It needs a minimum version of gds2em and no maximum. So it needs a new release only when its own list of names changes.
+After the move, `gds2palace` contains only imports from gds2sim and the functions above. It needs a minimum version of gds2sim and no maximum. So it needs a new release only when its own list of names changes.
 
 `gds2palace.__version__` stays, because scripts and programs read it.
 
@@ -96,12 +96,12 @@ The order of the calls to gmsh must not change. gmsh can give another mesh for t
 
 **Done when:** a short test builds one model with each simulator through the interface, and all examples run unchanged.
 
-### Step 4: move to gds2em
+### Step 4: move to gds2sim
 
 1. Move the code with its Git history to this repository, in the folders of [section 4 of the architecture](README.md#4-structure).
 2. Add the test for the rules about imports.
 3. Turn gds2palace into the thin package. Run all its examples and tests against it.
-4. Change setupEM, the MCP server and the composer to import gds2em.
+4. Change setupEM, the MCP server and the composer to import gds2sim.
 5. Move the code that starts Palace and follows its log from setupEM and the MCP server to `run`.
 
 **Done when:** old scripts run with the thin package in a new Python environment, and setupEM no longer imports gds2palace.
@@ -143,8 +143,8 @@ Before: the unified stackup ([gds2palace issue 152](https://github.com/VolkerMue
 
 **Different meshes.** A small change in the geometry code can change the mesh and so the results slightly. The stored results show it. If a difference can't be avoided, it is explained and checked with a simulation, not just accepted.
 
-**Two homes during the move.** Between steps 4 and 5, the stackup reader is in gds2em and in gds2openEMS. The test for copies must compare the new pair until step 5 is done.
+**Two homes during the move.** Between steps 4 and 5, the stackup reader is in gds2sim and in gds2openEMS. The test for copies must compare the new pair until step 5 is done.
 
-**Many releases at once.** Step 4 changes gds2em, gds2palace, setupEM, the MCP server and the composer. The order on PyPI is: gds2em, gds2palace, then the others.
+**Many releases at once.** Step 4 changes gds2sim, gds2palace, setupEM, the MCP server and the composer. The order on PyPI is: gds2sim, gds2palace, then the others.
 
-**The name on PyPI.** gds2em was free on 17 December 2026. Only a first upload reserves it.
+**The name on PyPI.** gds2sim was free on 17 December 2026. Only a first upload reserves it.

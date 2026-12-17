@@ -1,17 +1,17 @@
-# gds2em architecture
+# gds2sim architecture
 
 Status: design draft, 17 December 2026. There is no code yet.
 
-This document describes the planned structure of gds2em. It is written for the developers of the tools, people and AI coding agents.
+This document describes the planned structure of gds2sim. It is written for the developers of the tools, people and AI coding agents.
 
 - [settings.md](settings.md): how settings are described, and the full list for all simulators
-- [migration.md](migration.md): the way from today's packages to gds2em, step by step
+- [migration.md](migration.md): the way from today's packages to gds2sim, step by step
 
 Line numbers and counts refer to gds2palace 0.17.0, gds2openEMS 0.10.0 and setupEM 0.27.0.
 
 ## 1. Purpose
 
-gds2em builds simulation models from a chip layout (GDSII) and a stackup file (XML). It supports several field solvers: Palace, Elmer for EM, Elmer for thermal, and openEMS. It takes over the code of gds2palace and gds2openEMS.
+gds2sim builds simulation models from a chip layout (GDSII) and a stackup file (XML). It supports several field solvers: Palace, Elmer for EM, Elmer for thermal, and openEMS. It takes over the code of gds2palace and gds2openEMS.
 
 The goals, in order of importance:
 
@@ -27,10 +27,10 @@ Not planned: a new stackup format, a new script language, or a command line vers
 | Topic | Decision | State |
 |---|---|---|
 | Packages | One library package instead of several | decided |
-| Name | gds2em for the library | decided |
-| openEMS | Part of gds2em | decided |
+| Name | gds2sim for the library | decided |
+| openEMS | Part of gds2sim | decided |
 | setupEM and setupThermal | Become one program | decided |
-| EMStudio | Its settings lists can be generated from gds2em | decided, needs the EMStudio maintainer |
+| EMStudio | Its settings lists can be generated from gds2sim | decided, needs the EMStudio maintainer |
 | Old scripts | Keep running through thin packages `gds2palace` and `gds2openEMS` | decided |
 | Mesh tab of setupEM | Generated from the settings description | probably |
 | Structure of simulators | One flat class per simulator, no deep inheritance | proposed |
@@ -56,20 +56,20 @@ Open questions are in [section 15](#15-open-questions).
 Programs      setupEM          model scripts        MCP server
                   \                  |                  /
                    \                 |                 /
-Library  gds2em     simulators   palace | elmer_em | elmer_thermal | openems
+Library  gds2sim    simulators   palace | elmer_em | elmer_thermal | openems
                     mesh         gmsh (3D FEM)                     | grid (FDTD)
                     run          local, WSL, remote: start, progress, stop
                     results      Touchstone, de-embedding, fields, temperatures
                     core         stackup, layout, ports, heat sources,
                                  settings description, project file
 
-Old names     gds2palace, gds2openEMS: thin packages that forward to gds2em
+Old names     gds2palace, gds2openEMS: thin packages that forward to gds2sim
 ```
 
 ### Folders
 
 ```
-gds2em/
+gds2sim/
   core/
     stackup/        reader and writer of the XML stackup
     layout/         GDSII reader, via merging, derived layers, polygon repair
@@ -94,7 +94,7 @@ gds2em/
 - `core` never imports gmsh, Qt, openEMS or scikit-rf. It must load on a machine without a display.
 - No simulator imports another simulator. What two of them need goes into `mesh`, `run`, `results` or `core`.
 - No part of the library imports Qt. Windows belong to setupEM.
-- Solver packages are loaded when they are needed, not when gds2em is imported. gds2palace works this way already.
+- Solver packages are loaded when they are needed, not when gds2sim is imported. gds2palace works this way already.
 
 A test checks these rules by reading the imports.
 
@@ -133,7 +133,7 @@ setupEM's settings file `.simcfg` (format 1.0) has a flat list of values, the po
 The new format 2.0 names the simulator and holds the list of analyses. Three rules:
 
 - Files in format 1.0, `.simcfg` and `.tsimcfg`, can always be opened. The KLayout plug-in writes them.
-- Keys that gds2em doesn't know are kept when the file is saved. Other tools store their own data there, for example the pieces of a split region.
+- Keys that gds2sim doesn't know are kept when the file is saved. Other tools store their own data there, for example the pieces of a split region.
 - Paths inside the project folder are stored relative to the file, as today.
 
 ## 6. Settings
@@ -270,7 +270,7 @@ Four places connect the steps today and need care:
 
 - **The outer boundary.** The faces on the six box sides are found inside the Palace section, and the Elmer section uses the result. This moves to step 3.
 - **The viewer.** The gmsh window opens between step 7 and step 8. The shared code gets a place where the caller can show the geometry, and doesn't open windows itself.
-- **Port walls.** After the device, `create_model()` calls itself for the calibration standards. In gds2em, a build can return several models that are solved one after another.
+- **Port walls.** After the device, `create_model()` calls itself for the calibration standards. In gds2sim, a build can return several models that are solved one after another.
 - **Conductors with one open face.** Palace needs to know when a conductor lost its top or bottom face at the box side. This becomes a property of the group.
 
 ## 9. openEMS
@@ -369,7 +369,7 @@ There are two ways to hand the temperature over:
 
 The average per piece comes first, because it doesn't depend on the solver.
 
-What gds2em needs for this, and should have from the start:
+What gds2sim needs for this, and should have from the start:
 
 - a list of analyses in the project file
 - results that can be read by another analysis

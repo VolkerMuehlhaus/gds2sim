@@ -1,4 +1,4 @@
-# gds2em
+# gds2sim
 
 Planned: one Python library that builds simulation models from chip layouts (GDSII) and stackup files (XML), for several field solvers: Palace, Elmer (EM and thermal) and openEMS.
 

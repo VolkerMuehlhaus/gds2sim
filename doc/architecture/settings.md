@@ -1,6 +1,6 @@
 # Settings
 
-Status: design draft, 17 December 2026. Part of the [gds2em architecture](README.md).
+Status: design draft, 17 December 2026. Part of the [gds2sim architecture](README.md).
 
 This document has three parts: how a setting is described, the rules for reading settings, and the full list of settings as they are today in gds2palace 0.17.0 and gds2openEMS 0.10.0.
 
