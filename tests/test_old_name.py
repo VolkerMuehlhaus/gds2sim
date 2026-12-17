@@ -24,6 +24,8 @@ assert util_thermal_map.__name__ == util_thermal_map.__spec__.name == "gds2sim.u
 assert gds2palace.__version__.endswith("+gds2sim")
 assert os.path.isfile(utilities.get_stackup_path("SG13G2_FEM_300um.xml"))
 assert utilities.get_scripts_dir() and utilities.get_agents_guide_path()
+import importlib.util
+assert list(importlib.util.find_spec("gds2palace").submodule_search_locations) == list(gds2sim.__path__)
 print("ok")
 """
 
@@ -49,3 +51,9 @@ def test_a_name_that_does_not_exist_gives_the_usual_error():
 @pytest.mark.parametrize("module", ["scripts.combine_extend_snp", "scripts.check_palace", "util_thermal_devices"])
 def test_command_line_tools(name, module):
     assert "usage" in python("-m", f"{name}.{module}", "--help").lower()
+
+
+def test_smoke_tests_find_their_models():
+    code = ("from gds2sim.scripts import check_elmer, check_palace\n"
+            "print(check_elmer.testdata_dir()); print(check_palace.testdata_dir())")
+    assert "None" not in python("-c", code)

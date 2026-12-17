@@ -53,7 +53,7 @@ def package_dir():
     and gdstk, which the Palace check does not). None when gds2palace is not installed."""
     import importlib.util
     try:
-        spec = importlib.util.find_spec("gds2palace")
+        spec = importlib.util.find_spec("gds2sim")
     except (ImportError, ValueError):
         spec = None
     if spec is not None and spec.submodule_search_locations:
@@ -156,7 +156,7 @@ def convert_touchstone(workdir, python):
     elif os.path.isfile(os.path.join(workdir, "combine_extend_snp.py")):
         cmd, how = [python, os.path.join(workdir, "combine_extend_snp.py")], "python combine_extend_snp.py"
     else:
-        cmd, how = [python, "-m", "gds2palace.scripts.combine_extend_snp"], "python -m gds2palace.scripts.combine_extend_snp"
+        cmd, how = [python, "-m", "gds2sim.scripts.combine_extend_snp"], "python -m gds2sim.scripts.combine_extend_snp"
     proc = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
     snp = sorted(os.path.relpath(os.path.join(root, f), workdir)
                  for root, _dirs, files in os.walk(workdir) for f in files if re.search(r"\.s\d+p$", f))

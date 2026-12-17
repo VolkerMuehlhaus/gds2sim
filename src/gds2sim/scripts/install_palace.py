@@ -70,7 +70,7 @@ def distro_family():
     try:
         from check_system_libs import distro_family as f
     except ImportError:
-        from gds2palace.scripts.check_system_libs import distro_family as f
+        from gds2sim.scripts.check_system_libs import distro_family as f
     return f()
 
 
@@ -232,7 +232,7 @@ def main(argv=None):
             try:
                 from check_system_libs import report as libs_report
             except ImportError:
-                from gds2palace.scripts.check_system_libs import report as libs_report
+                from gds2sim.scripts.check_system_libs import report as libs_report
             print()
             libs_report(quiet=False)
         except Exception as e:  # noqa: BLE001 - the library check must never stop the solver setup
@@ -245,7 +245,7 @@ def main(argv=None):
         try:
             import check_palace
         except ImportError:
-            from gds2palace.scripts import check_palace
+            from gds2sim.scripts import check_palace
     except ImportError:
         print("   Smoke test skipped: gds2palace.scripts.check_palace not found (gds2palace too old?)")
         return 0

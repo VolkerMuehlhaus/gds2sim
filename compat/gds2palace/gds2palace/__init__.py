@@ -16,6 +16,7 @@ __version__ = "0.17.0+gds2sim"      # the gds2palace version that this stands fo
 __all__ = gds2sim.__all__
 __path__ = gds2sim.__path__         # programs that look at the files of gds2palace find those of gds2sim
 __file__ = gds2sim.__file__
+__spec__.submodule_search_locations = list(gds2sim.__path__)
 
 
 class _SameModule(importlib.abc.MetaPathFinder, importlib.abc.Loader):

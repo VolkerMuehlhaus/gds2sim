@@ -40,7 +40,7 @@ import time
 try:
     import check_palace                                  # run as a file, next to check_palace.py
 except ImportError:
-    from gds2palace.scripts import check_palace
+    from gds2sim.scripts import check_palace
 
 __version__ = "0.1.0"
 
