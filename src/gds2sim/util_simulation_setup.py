@@ -18,7 +18,7 @@
 
 # -*- coding: utf-8 -*-
 
-__version__ = "1.27.0"
+__version__ = "1.28.0"
 
 # solvers where settings['fill_factor_correction'] is applied (checked by setupEM)
 FILL_FACTOR_CORRECTION_SOLVERS = ("palace", "elmer", "elmer_thermal")
@@ -70,6 +70,7 @@ from . import util_calibration
 from . import util_thermal_devices
 from . import util_gds_reader
 from . import util_mesh_repair
+from . import util_settings
 from .util_stackup_reader import PEC_MATERIAL_NAME, layer_text, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
@@ -1039,21 +1040,7 @@ def margin_per_side (margin):
     :param margin: single value (all sides) or a list of 4 values [xmin, xmax, ymin, ymax], 0 or more
     :return: tuple (xmin, xmax, ymin, ymax)
     """
-    if isinstance(margin, (list, tuple)):
-        values = tuple(margin)
-    else:
-        values = (margin,) * 4
-
-    valid = len(values) == 4
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, numbers.Real) or not value >= 0:
-            valid = False
-    if not valid:
-        print('Error: expected margin to be a single value or a list of 4 values, all 0 or more:')
-        print('[margin_xmin, margin_xmax, margin_ymin, margin_ymax]')
-        print('but instead we have this: ', str(margin))
-        exit(1)
-    return values
+    return tuple(margin) if isinstance(margin, (list, tuple)) else (margin,) * 4
 
 
 def dielectric_box_xy (dielectric, allpolygons, margin):
@@ -2013,10 +2000,6 @@ def create_elmer_thermal (settings):
     settings['elmer']=True
     settings['elmer_thermal']=True
 
-    # dummy for meshing
-    settings['fstart']=1e9
-    settings['fstop']=1e9
-
     # now we can run main function
     config_name, data_dir = create_model ([], settings)
     return config_name, data_dir
@@ -2049,10 +2032,6 @@ def create_model (excite_ports, settings):
     Returns:
         config_name(string), data_dir (string): create config.json and Palace result dir specified there
     """
-
-    def get_optional_setting (settings, key, default):
-        # get setting that might exist, but is not required
-        return settings.get(key, default)    
 
     def get_surface_orientation (s):
         # get the normal of a surface, we use that to get surface orientation (x, y or z)
@@ -2133,44 +2112,39 @@ def create_model (excite_ports, settings):
     
    
     
-    # get settings from simulation model
-    unit = get_optional_setting (settings,'unit', 1e-6) # unit defaults to micron
+    # A checked copy of the settings, with the defaults of util_settings.py. Below, settings['key'] is a setting that
+    # always has a value, settings.get('key') one without a fixed default. The script's own dictionary isn't changed.
+    try:
+        settings = util_settings.resolve(settings)
+    except util_settings.SettingsError as error:
+        print(f'ERROR: {error}')
+        exit(1)
+
+    # solver choice
+    elmer_thermal = bool(settings.get('elmer_thermal'))
+    elmer = elmer_thermal or bool(settings.get('elmer'))
+
+    unit = settings['unit']
     margin = margin_per_side (settings['margin'])   # oversize of dielectric layers relative to drawing, per side
     # airbox size to simulation boundary: same as margin by default, z sides use the largest margin
-    air_around = get_optional_setting (settings, "air_around", [*margin, max(margin), max(margin)])
+    air_around = settings.get('air_around', [*margin, max(margin), max(margin)])
 
-    fstart = get_optional_setting (settings, 'fstart', None)
-    fstop  = get_optional_setting (settings, 'fstop', None)
+    fstart = settings.get('fstart')
+    fstop  = settings.get('fstop')
+    if elmer_thermal:
+        fstart = fstop = 1e9    # no frequency in a thermal model, only a value for the mesh size calculation below
     fstep  = None
     if (fstart is not None) and (fstop is not None):
-        fstep  = get_optional_setting (settings, "fstep", (fstop-fstart)/100)
-
-    # we might have additional discrete frequencies specified, which can be number or list of numbers
-    f_discrete_list =  get_optional_setting (settings, "fpoint", []) # extra frequencies in GHz in addition to sweep
-    # make it a list always
-    if isinstance(f_discrete_list,float) or isinstance(f_discrete_list, int):
-        f_discrete_list = [f_discrete_list]
-
-    # we might have additional discrete frequencies specified for field dump, which can be number or list of numbers
-    f_dump_list =  get_optional_setting (settings, "fdump", []) # extra dump frequencies in GHz in addition to sweep
-    # make it a list always
-    if isinstance(f_dump_list, float) or isinstance(f_dump_list, int):
-        f_dump_list = [f_dump_list]
-
+        fstep  = settings.get('fstep', (fstop-fstart)/100)
+    f_discrete_list = list(settings['fpoint'])  # extra frequencies in Hz in addition to sweep, see fstart = 0 below
+    f_dump_list = settings['fdump']       # extra frequencies in Hz with field dump
 
     if fstart is None and len(f_discrete_list)==0 and len(f_dump_list)==0: 
         print('No frequencies defined, you must define fstart+fstop or fpoint!')
         exit(1)
 
-    adaptive_sweep = get_optional_setting (settings, "adaptive_sweep", True)
-    
-    order = int(get_optional_setting (settings, "order", 2))  # order of FEM basis functions, default 2
-    if (order < 1) or (order > 3):
-        print('WARNING: Order of basis function must 1, 2 or 3.\nValue changed to default value order=2.')
-        order = 2
-
-    # optional iterative solver setting for Elmer
-    iterative = get_optional_setting (settings, "iterative", False)
+    adaptive_sweep = settings['adaptive_sweep']
+    order = settings['order']  # order of FEM basis functions
 
     # Palace linear solver. ComplexCoarseSolve=True factorizes the full complex system
     # for the coarse (sparse direct) solve instead of only its real part: the real-part-only
@@ -2179,17 +2153,11 @@ def create_model (excite_ports, settings):
     # test_data/maxits_repro/analysis). It can also fail at a single low frequency (GF180
     # inductor at 2.4 GHz, test_data/complex_coarse_solve), so it's on for every model.
     # Costs 1.0-1.6x peak RAM at order 2 and 1.5-1.9x at order 1, model dependent.
-    complex_coarse_solve = bool(get_optional_setting (settings, "complex_coarse_solve", True))
-    solver_maxits = get_optional_setting (settings, "solver_maxits", 400)  # GMRES iteration limit
-    if not isinstance(solver_maxits, int) or isinstance(solver_maxits, bool) or solver_maxits < 1:
-        print('WARNING: solver_maxits must be an integer >= 1\nValue changed to default value solver_maxits=400.')
-        solver_maxits = 400
-    solver_tol = get_optional_setting (settings, "solver_tol", 1e-6)  # GMRES relative residual tolerance
-    if not isinstance(solver_tol, (int, float)) or isinstance(solver_tol, bool) or not (0 < solver_tol < 1):
-        print('WARNING: solver_tol must be a number between 0 and 1\nValue changed to default value solver_tol=1e-6.')
-        solver_tol = 1e-6
+    complex_coarse_solve = bool(settings['complex_coarse_solve'])
+    solver_maxits = settings['solver_maxits']  # GMRES iteration limit
+    solver_tol = settings['solver_tol']        # GMRES relative residual tolerance
    
-    simulation_ports = get_optional_setting(settings, "simulation_ports",[]) # not required for thermal simulation 
+    simulation_ports = settings.get('simulation_ports', []) # not required for thermal simulation 
 
     materials_list = settings['materials_list']
     dielectrics_list = settings['dielectrics_list'] 
@@ -2201,27 +2169,23 @@ def create_model (excite_ports, settings):
 
     sim_path = settings['sim_path'] 
     model_basename = settings['model_basename'] 
-    config_suffix = get_optional_setting (settings, "config_suffix", '')  # suffix to configuration file name
+    config_suffix = settings['config_suffix']  # suffix to configuration file name
 
 
     # mesh control
-    cells_per_wavelength = get_optional_setting (settings, "cells_per_wavelength", 10) # how many mesh cells per wavelength, must be 10 or more
-    if cells_per_wavelength < 10:
-        print('WARNING: Cells per wavelength must be >= 10\nValue changed to default value cells_per_wavelength=10.')
-        cells_per_wavelength=10
-
+    cells_per_wavelength = settings['cells_per_wavelength'] # how many mesh cells per wavelength
     refined_cellsize = settings['refined_cellsize']  # mesh cell size in conductor region
-    meshsize_max = get_optional_setting (settings, "meshsize_max", 70)
-    adaptive_mesh_iterations = get_optional_setting (settings, "adaptive_mesh_iterations", 0)
-    adaptive_mesh_conformal = get_optional_setting (settings, "adaptive_mesh_conformal", False)  # False = Palace's default nonconformal (hanging-node) AMR
-    amr_tol = get_optional_setting (settings, "amr_tol", 1e-2)  # AMR goal: relative error tolerance
-    amr_max_dof = get_optional_setting (settings, "amr_max_dof", 2e6)  # AMR maximum number of unknowns
-    save_adaptive_mesh = get_optional_setting (settings, "save_adaptive_mesh", False)
-    save_gmsh_geometry =  get_optional_setting (settings, "save_gmsh_unrolled", False)
-    substrate_refinement = get_optional_setting (settings, "substrate_refinement", False)
+    meshsize_max = settings['meshsize_max']
+    adaptive_mesh_iterations = settings['adaptive_mesh_iterations']
+    adaptive_mesh_conformal = settings['adaptive_mesh_conformal']  # False = Palace's default nonconformal (hanging-node) AMR
+    amr_tol = settings['amr_tol']  # AMR goal: relative error tolerance
+    amr_max_dof = settings['amr_max_dof']  # AMR maximum number of unknowns
+    save_adaptive_mesh = settings['save_adaptive_mesh']
+    save_gmsh_geometry = settings['save_gmsh_unrolled']
+    substrate_refinement = settings['substrate_refinement']
 
     # optional refined cellsize override per layer
-    refined_cellsize_override = get_optional_setting (settings, "refined_cellsize_override", [])
+    refined_cellsize_override = settings['refined_cellsize_override']
     refined_cellsize_override_dict = {}
     # dictionary of override with key=layername, value = refined cellsize override for that layer
     for item in refined_cellsize_override:
@@ -2231,21 +2195,11 @@ def create_model (excite_ports, settings):
 
     # Elmer thermal: mesh refinement at conductor edges stacked on one vertical plane, see find_stacked_edges().
     # True: STACKED_EDGE_CELLSIZE, a number: that mesh size (in unit), False or 0: off
-    stacked_edge_refinement = get_optional_setting(settings, 'stacked_edge_refinement', True)
+    stacked_edge_refinement = settings['stacked_edge_refinement']
 
     # gmsh's Mesh.RandomSeed for the first 3D mesh; the retries use the next ones. None: gmsh's default (1).
     # Another seed can mesh a model where gmsh failed or crashed by chance (issues 131, 134).
-    mesh_random_seed = get_optional_setting(settings, 'mesh_random_seed', None)
-    if mesh_random_seed is not None and (isinstance(mesh_random_seed, bool)
-                                         or not isinstance(mesh_random_seed, numbers.Integral) or mesh_random_seed < 1):
-        print(f"ERROR: settings['mesh_random_seed'] must be a whole number of 1 or more, not {mesh_random_seed!r}")
-        exit(1)
-
-    # z_thickness_factor (side wall thickness of surface impedance conductors) was removed in 0.9.0
-    if get_optional_setting(settings, 'z_thickness_factor', 1) != 1:
-        print(f"WARNING: settings['z_thickness_factor'] was removed in gds2palace 0.9.0 and is ignored "
-              f"(full metal thickness on all faces). Results differ from earlier versions that used it. "
-              f"For accurate conductor loss, use settings['conductor_model'].")
+    mesh_random_seed = settings.get('mesh_random_seed')
 
     # conductor_model:
     #   'surface'           (default) surface impedance on all conductor faces: fastest, peak Q of top metal coils (2-8 um traces) 18-30 % high
@@ -2254,47 +2208,17 @@ def create_model (excite_ports, settings):
     #                       at 1.4-2x its unknowns
     # (filled, skin layers) for each of CONDUCTOR_MODELS
     conductor_presets = {'surface': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
-    conductor_model = get_optional_setting(settings, 'conductor_model', None)
-    if conductor_model is not None and conductor_model not in conductor_presets:
-        print(f"ERROR: settings['conductor_model'] must be 'surface', 'solve_inside' or 'solve_inside_skin', not {conductor_model!r}")
-        exit(1)
-    if 'skin_layers' in settings:
-        print("ERROR: settings['skin_layers'] was replaced by settings['conductor_model'] = 'solve_inside_skin'")
-        exit(1)
-    # filled_metals, the setting before conductor_model: True = 'solve_inside', False = 'surface'
-    if 'filled_metals' in settings:
-        legacy_filled = settings['filled_metals']
-        if legacy_filled is None:
-            legacy_filled = False
-        if legacy_filled not in (True, False):
-            print(f"ERROR: settings['filled_metals'] = {legacy_filled!r} is not supported, use settings['conductor_model'] "
-                  f"= 'surface', 'solve_inside' or 'solve_inside_skin'")
-            exit(1)
-        legacy_model = 'solve_inside' if legacy_filled else 'surface'
-        if conductor_model is not None and conductor_model != legacy_model:
-            print(f"ERROR: settings['filled_metals'] = {legacy_filled} contradicts settings['conductor_model'] = "
-                  f"'{conductor_model}', remove filled_metals")
-            exit(1)
-        if conductor_model is None:
-            print(f"Note: settings['filled_metals'] = {legacy_filled} is the same as settings['conductor_model'] = '{legacy_model}'")
-            conductor_model = legacy_model
-    if conductor_model is None:
-        conductor_model = 'surface'
-    filled_metals, skin_layers = conductor_presets[conductor_model]
+    filled_metals, skin_layers = conductor_presets[settings['conductor_model']]
 
-    # solver choice
-    elmer = get_optional_setting(settings, 'elmer', False)
-    elmer_thermal = get_optional_setting (settings, "elmer_thermal", False)
-    # thermal solve defaults to iterative (BiCGStabl); set settings['iterative']=False for
-    # a direct solver instead (UMFPACK - MUMPS is not available on Windows Elmer builds)
-    elmer_thermal_iterative = get_optional_setting (settings, "iterative", True)
+    # Elmer: iterative or direct solver. Thermal: BiCGStabl by default, the direct solver is UMFPACK (MUMPS is not
+    # available on Windows Elmer builds)
+    iterative = settings['iterative']
     # Elmer thermal: also write heat flux and temperature gradient (per body) to the result file
-    heat_flux_output = get_optional_setting (settings, "heat_flux_output", False)
+    heat_flux_output = settings['heat_flux_output']
     # scale via conductivity (thermal: heat conductivity) by the fill factor of merged via arrays
-    fill_factor_correction = get_optional_setting(settings, 'fill_factor_correction', False)
+    fill_factor_correction = settings['fill_factor_correction']
     fill_factors_computed = False
     if elmer_thermal:
-        elmer = True
         filled_metals = True # solid metal volumes for thermal
         thermal_objects = settings['thermal_objects']
         # settings['device_heat_sources'] = 'coarse': devices from the thermal map get their footprint as heat source
@@ -2305,7 +2229,7 @@ def create_model (excite_ports, settings):
                 mesh_size=lambda layer: refined_cellsize_override_dict.get(f'source_{layer}', refined_cellsize),
                 unit=unit)
             # via rectangles: on by default in coarse models (the device data are fitted with them), see via_rectangles()
-            via_rectangles = get_optional_setting(settings, 'via_rectangles', thermal_plan['mode'] == 'coarse')
+            via_rectangles = settings.get('via_rectangles', thermal_plan['mode'] == 'coarse')
             unmerged_layers = []
             if (fill_factor_correction or via_rectangles or thermal_plan['footprints']) and allpolygons.via_originals:
                 # blocks and rectangles take their fill factor from the merged vias they replace
@@ -2327,10 +2251,6 @@ def create_model (excite_ports, settings):
         for line in thermal_plan['messages']:
             print(line)
         thermal_objects = _thermal_objects_with_footprints(thermal_objects, thermal_plan['footprints'])
-    elif elmer and order == 3:
-        # util_elmer has solver recipes for order 1 and 2 only: use the closest one
-        print("WARNING: Elmer EM models support FEM order 1 and 2 only. Order 3 was requested, order 2 is used.")
-        order = 2
 
     # filled_metals means "model conductors as solid volumes" either way, but EM and
     # thermal need different registration: thermal keeps both volume AND surface (for
@@ -2353,21 +2273,17 @@ def create_model (excite_ports, settings):
                   "when reading GDSII (merge_polygon_size = 0), all via fill factors are 1.0.")
 
     if not elmer_thermal:
-        # boundary conditions default to absorbing
-        boundary_condition = get_optional_setting (settings,'boundary',['ABC','ABC','ABC','ABC','ABC','ABC'])
+        boundary_condition = settings['boundary']
         print ('Using boundary condition ', str(boundary_condition))
-        if len(boundary_condition) != 6:
-            print('If specified, the boundary condition parameter must be a list with 6 string values, "PML", "ABC", "PEC" or "PMC')
-            exit(1)
 
     # script control
-    no_gui = get_optional_setting (settings,'no_gui', False)
+    no_gui = settings['no_gui']
     if not no_gui and sys.platform.startswith('linux') and not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
         # ssh session, container or batch job: gmsh cannot open its window there ("Can't open display")
         print('No display found: the model is built without the gmsh window, as with settings["no_gui"] = True.')
         no_gui = True
-    preview_only = get_optional_setting (settings,'preview_only', False)   # show unmeshed geometry only  
-    no_preview   = get_optional_setting (settings,'no_preview', False)   # don't show unmeshed geometry, immediately show meshed model
+    preview_only = settings['preview_only']   # show unmeshed geometry only  
+    no_preview   = settings['no_preview']   # don't show unmeshed geometry, immediately show meshed model
 
     geo_name = os.path.join(sim_path, model_basename + '.geo_unrolled')
     msh_name = os.path.join(sim_path, model_basename + '.msh')
@@ -2432,29 +2348,27 @@ def create_model (excite_ports, settings):
     # the gaps are cut out of the lines here, before meshing, and the standards are written after the device's mesh.
     # Nothing happens without a port wall. The standards themselves come back here with _calibration_standard set.
     port_walls = None
-    if not elmer_thermal and not get_optional_setting(settings, '_calibration_standard', False):
+    if not elmer_thermal and not settings.get('_calibration_standard'):
         try:
             # derived layers that reach past the layout edge where a wall sits on it (passivation oversize around a cut
             # line): cut at the drawn edge, so that the wall is there
             for line in util_calibration.clip_derived_layers(allpolygons, util_calibration.walls_at_layout_edge(
-                    boundary_condition, margin, air_around, get_optional_setting(settings, 'wall_extension', None))):
+                    boundary_condition, margin, air_around, settings.get('wall_extension'))):
                 print(line)
             # settings['wall_extension']: a wall that is not a port wall moved outward (pieces of a split region)
-            for line in util_calibration.extend_walls(allpolygons, metals_list, get_optional_setting(settings, 'wall_extension', None),
+            for line in util_calibration.extend_walls(allpolygons, metals_list, settings.get('wall_extension'),
                                                       boundary_condition):
                 print(line)
             wall_sides = util_calibration.port_wall_sides(boundary_condition)
             if wall_sides:
-                if elmer:
-                    raise util_calibration.PortWallError("port walls are for the Palace flow, Elmer doesn't support them yet")
                 original_boundary = list(boundary_condition)
                 margin, air_around, boundary_condition, log = util_calibration.port_wall_box(wall_sides, margin, air_around, boundary_condition)
                 for line in log:
                     print(line)
                 port_walls = util_calibration.analyze_port_walls(
                     allpolygons, metals_list, materials_list, dielectrics_list, simulation_ports, original_boundary, fmax, unit,
-                    get_optional_setting(settings, 'reference_plane_shift', None), get_optional_setting(settings, 'deembedding_length', None),
-                    port_wall_extension=get_optional_setting(settings, 'port_wall_extension', None))
+                    settings.get('reference_plane_shift'), settings.get('deembedding_length'),
+                    port_wall_extension=settings.get('port_wall_extension'))
                 util_calibration.apply_port_walls(port_walls, allpolygons, metals_list, simulation_ports)
                 util_calibration.standard_records(port_walls, model_basename, margin, air_around, boundary_condition)
                 for line in util_calibration.describe(port_walls):
@@ -3159,7 +3073,7 @@ def create_model (excite_ports, settings):
         # add model name
         all_port_information_struct['name'] = model_basename
         # de-embedding in combine_extend_snp.py: calibrated at port walls, estimated port inductance elsewhere, 'none' = raw only
-        if get_optional_setting(settings, 'deembedding', None) == 'none':
+        if settings.get('deembedding') == 'none':
             all_port_information_struct['deembedding'] = 'none'
         if port_walls is not None:
             all_port_information_struct['port_walls'] = util_calibration.port_information_record(port_walls)
@@ -3716,7 +3630,7 @@ def create_model (excite_ports, settings):
         else:
             # Elmer thermal
             _write_elmer_thermal_model(sim_path, unit, physical_groups_3D, physical_groups_2D, metals_list,
-                                       materials_list, dielectrics_list, thermal_objects, elmer_thermal_iterative,
+                                       materials_list, dielectrics_list, thermal_objects, iterative,
                                        heat_flux_output)
             util_thermal_devices.write_sources_record(
                 sim_path, thermal_plan, thermal_objects, stackup=getattr(metals_list, 'xml_filename', None),

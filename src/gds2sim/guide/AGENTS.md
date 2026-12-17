@@ -94,7 +94,8 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 
 | File | Contents |
 |---|---|
-| [`workflow/gds2palace/util_simulation_setup.py`](workflow/gds2palace/util_simulation_setup.py) | `create_palace()`, `create_elmer()`, `create_elmer_thermal()`, ports, thermal objects. Every optional `settings` key is read with `get_optional_setting(settings, key, default)`: search for that to see all keys and their defaults |
+| [`workflow/gds2palace/util_simulation_setup.py`](workflow/gds2palace/util_simulation_setup.py) | `create_palace()`, `create_elmer()`, `create_elmer_thermal()`, ports, thermal objects. `create_model()` builds the model |
+| [`src/gds2sim/util_settings.py`](../util_settings.py) | Every `settings` key with its default, limits and meaning, per simulator (`palace`, `elmer`, `elmer_thermal`); the check of a script's settings |
 | [`workflow/gds2palace/util_stackup_reader.py`](workflow/gds2palace/util_stackup_reader.py) | `read_substrate()`, XML stackup parsing |
 | [`workflow/gds2palace/util_gds_reader.py`](workflow/gds2palace/util_gds_reader.py) | `read_gds()`, GDSII reading, via array merging, derived layers |
 | [`workflow/gds2palace/util_utilities.py`](workflow/gds2palace/util_utilities.py) | output paths, `create_run_script()` |
@@ -288,9 +289,10 @@ Use `simulation_setup.create_elmer(excite_ports, settings)` instead of
 Required: `margin`, `refined_cellsize`, and `fstart` + `fstop` (or only
 `fpoint`/`fdump`), plus the model data keys set at the end of the template.
 `margin` is one value, or 4 values `[xmin, xmax, ymin, ymax]`, all 0 or more.
-`unit` defaults to `1e-6` (microns). Optional keys and defaults (from
-`util_simulation_setup.py`, `util_calibration.py` and `util_elmer.py`; the code
-is the complete list, search for `get_optional_setting`):
+`unit` defaults to `1e-6` (microns). The complete list for the installed version
+is printed by `python -m gds2sim.util_settings palace` (or `elmer`,
+`elmer_thermal`; `--json` gives it as data with limits and units). Optional keys
+and defaults:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -327,11 +329,16 @@ is the complete list, search for `get_optional_setting`):
 | `ELMER_MPI_THREADS` | `1` | Elmer: number of MPI processes; the mesh is partitioned for them and `run_elmer` starts `mpirun`/`mpiexec` |
 | `heat_flux_output` | `False` | Elmer thermal: also write heat flux (W/m²) and temperature gradient (K/m), per body, to the result file |
 | `device_heat_sources` | `'detailed'` | Elmer thermal (0.14.0 and newer): `'coarse'` replaces each transistor's heat shapes by its footprint from the thermal map of the KLayout thermal export, for a coarse mesh; the results command adds the device temperature. See "Coarse device models" below |
+| `via_rectangles` | on with `'coarse'` | Elmer thermal (0.14.0 and newer): draws merged via arrays as simple rectangles, for a coarse mesh |
 | `thermal_map` | `<gds stem>_thermalmap.json` next to the GDS | Elmer thermal: the thermal map of the KLayout thermal export, for `device_heat_sources` and the device names in the results |
 
-**Unknown keys are silently ignored.** A typo such as `settings['nogui']`
-leaves the default in place: with `no_gui` at `False`, gmsh opens a window and
-an unattended run seems to hang. Double-check key names against the source.
+**Read the first lines that the script prints.** An unknown key gives a warning
+with the closest known name, e.g. `settings['nogui'] is not a known setting
+and is ignored. Did you mean settings['no_gui']?`. The model is still built, with
+the default: with `no_gui` at `False`, gmsh opens a window and an unattended run
+seems to hang. A note lists settings that the chosen simulator doesn't use, e.g.
+`amr_tol` in an Elmer model. gds2palace 0.17.0 and older print nothing in both
+cases.
 
 ### Ports
 

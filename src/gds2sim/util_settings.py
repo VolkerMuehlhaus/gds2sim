@@ -1,0 +1,499 @@
+########################################################################
+#
+# Copyright 2026 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+
+"""The settings of a model: which ones there are, their defaults and limits, and what they mean for the designer.
+
+Each setting is described once, in _TABLE below. create_model() gets its settings through resolve(), so a default or
+a limit that is changed here is changed in the model. Other programs read the same description:
+
+    from gds2sim import util_settings
+    util_settings.describe("palace")["order"].default       # 2
+    util_settings.as_data("elmer_thermal")                  # plain dictionaries, for JSON
+
+    python -m gds2sim.util_settings palace               # the list as text (--json: as data)
+
+A new setting: add it to _TABLE and read it in create_model() as settings['name'] (tests/test_settings.py compares
+the two). This module doesn't need gmsh.
+"""
+
+import dataclasses
+import difflib
+import numbers
+
+__version__ = "1.0.0"
+
+SIMULATORS = {"palace": "Palace", "elmer": "Elmer EM", "elmer_thermal": "Elmer thermal"}
+
+SIDES = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
+
+
+class SettingsError(ValueError):
+    """A setting that the model can't be built with. create_model() prints the text and stops."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Setting:
+    """One setting of one simulator. Only plain values, so that it can be written to a file."""
+    key: str                       # settings['key']
+    type: str                      # "float", "int", "bool", "text", "list", or "dict" (a value per box side)
+    default: object = None         # used when the script doesn't set it. None: no fixed value, see default_text
+    default_text: str = ""         # what happens without the setting, where that is not a fixed value
+    required: bool = False         # the script must set it
+    gui_default: object = None     # setupEM's start value for a new project, if it is not the default
+    choices: tuple = ()            # the values that are allowed
+    minimum: object = None
+    maximum: object = None
+    exclusive: bool = False        # minimum and maximum themselves are not allowed
+    on_invalid: str = ""           # "stop", "default" (a warning, and the default is used) or "" (not checked)
+    limit_note: str = ""           # the reason for a limit, added to the message
+    per_side: int = 0              # 4 or 6: a list with one value per box side, in the order of SIDES
+    one_for_all: bool = True       # per_side: a single value for all sides is allowed too
+    unit: str = ""                 # in scripts. "drawing units": multiples of settings['unit'], normally um
+    gui_unit: str = ""             # in setupEM
+    label: str = ""                # name of the field in setupEM
+    help: str = ""                 # what it does, for the designer
+    group: str = ""
+    level: str = "basic"           # "basic", "advanced" or "expert"
+    active_if: tuple = ()          # only used if another setting has this value: (key, "==" | ">" | "contains", value)
+    scope: str = "model"           # "model": changes the result, "run": how the solver runs on this computer,
+    #                                "control": what the script does, "preference": one choice for all projects
+    read_by: str = "create_model"  # or the function that the script passes it to: "read_gds", "read_substrate"
+
+
+ALL = ("palace", "elmer", "elmer_thermal")
+EM = ("palace", "elmer")
+ELMER = ("elmer", "elmer_thermal")
+PALACE = ("palace",)
+THERMAL = ("elmer_thermal",)
+
+LENGTH = dict(unit="drawing units", gui_unit="µm")
+FREQUENCY = dict(unit="Hz", gui_unit="GHz")
+AMR = ("adaptive_mesh_iterations", ">", 0)
+PORT_WALL = ("boundary", "contains", "PORTWALL")
+
+# (simulators, setting, {simulator: fields that are different there})
+_TABLE = []
+
+
+def _add(simulators, key, type, differs=None, **fields):
+    _TABLE.append((simulators, Setting(key, type, **fields), differs or {}))
+
+
+# ------------------------------------------------------------------------------------------------ layout and stackup
+# The script passes most of these to read_gds() and read_substrate(). They are described here because setupEM and
+# other programs keep them with the settings.
+
+_group = dict(group="Layout and stackup")
+_add(ALL, "GdsFile", "text", required=True, label="GDSII file", read_by="read_gds", **_group,
+     help="The layout. Hand-written scripts use the variable gds_filename.")
+_add(ALL, "SubstrateFile", "text", required=True, label="XML stackup file", read_by="read_substrate", **_group,
+     help="The stackup. Hand-written scripts use the variable XML_filename.")
+_add(ALL, "cellname", "text", default="", default_text="the top cell", label="Cellname", read_by="read_gds", **_group,
+     help="The cell to simulate.")
+_add(ALL, "purpose", "list", default=[0], label="Read this datatype (purpose)", read_by="read_gds", **_group,
+     help="GDSII datatypes to read, for layers without a Datatype in the stackup.",
+     differs={"elmer_thermal": dict(gui_default=[0, 20])})
+_add(ALL, "variable_overrides", "dict", default={}, label="Stackup variables", read_by="read_substrate",
+     level="advanced", **_group, help="Other values for Variables of the stackup, e.g. {'total_thickness': 200}.")
+_add(ALL, "preprocess_gds", "bool", default=False, gui_default=True, label="Preprocess GDSII file", read_by="read_gds",
+     **_group, help="Needed for polygons with holes or cutouts.")
+_add(ALL, "merge_polygon_size", "float", default=0, gui_default=2.0, minimum=0, label="Merge via arrays with spacing",
+     read_by="read_gds", **LENGTH, **_group,
+     help="Vias closer together than this become one block, for a smaller model. 0: no merging.")
+_add(ALL, "unit", "float", default=1e-6, unit="m", label="Drawing unit", level="expert", **_group,
+     help="Length of one drawing unit of the layout.")
+_add(ALL, "fill_factor_correction", "bool", default=False, gui_default=True, level="advanced",
+     label="Correction for via array cross section", **_group,
+     help="A merged via array has more metal than the single vias. With the correction, its conductivity is scaled so "
+          "that it conducts like the original array.")
+_add(THERMAL, "via_rectangles", "bool", default_text="on for coarse device models", level="expert",
+     label="Via arrays as rectangles", **_group,
+     help="Draws merged via arrays as simple rectangles, for a coarse mesh.")
+
+# ------------------------------------------------------------------------------------------------------- frequencies
+
+_group = dict(group="Frequencies")
+_add(EM, "fstart", "float", default_text="no sweep", gui_default=0.0, minimum=0, label="fstart", **FREQUENCY, **_group,
+     help="First frequency of the sweep. A model needs fstart and fstop, or fpoint, or fdump. 0 is replaced by a low "
+          "frequency.")
+_add(EM, "fstop", "float", default_text="no sweep", gui_default=50e9, minimum=0, label="fstop", **FREQUENCY, **_group,
+     help="Last frequency of the sweep.")
+_add(EM, "fstep", "float", default_text="1/100 of the range from fstart to fstop", minimum=0, exclusive=True,
+     label="fstep", **FREQUENCY, **_group, help="Frequency step in the results.",
+     differs={"palace": dict(help="Frequency step in the results. With the adaptive sweep, not every step is solved.")})
+_add(EM, "fpoint", "list", default=[], default_text="none", label="fpoint", **FREQUENCY, **_group,
+     help="Single frequencies, in addition to the sweep or instead of it.")
+_add(EM, "fdump", "list", default=[], default_text="none", label="fdump", **FREQUENCY, **_group,
+     help="Single frequencies with field output, in addition to the sweep or instead of it.",
+     differs={"elmer": dict(help="Single frequencies. If there are any, the fields are written at all solved "
+                                 "frequencies.")})
+_add(PALACE, "adaptive_sweep", "bool", default=True, level="expert", label="Adaptive frequency sweep", **_group,
+     help="Solves a few frequencies and calculates the others from them.")
+
+# ---------------------------------------------------------------------------------------------------- simulation box
+
+_group = dict(group="Simulation box")
+_add(ALL, "margin", "float", required=True, gui_default=200, minimum=0, per_side=4, on_invalid="stop",
+     label="Dielectric stackup: oversize", **LENGTH, **_group,
+     help="How far the dielectrics reach beyond the layout. Not added to a dielectric whose outline is drawn.",
+     differs={"elmer_thermal": dict(gui_default=100)})
+_add(EM, "air_around", "float", default_text="same as margin, above and below the largest margin", minimum=0,
+     per_side=6, on_invalid="stop", label="Air layer thickness around stackup", **LENGTH, **_group,
+     help="Air between the dielectrics and the simulation boundary. With 0, the boundary is right at the stackup, "
+          "e.g. for a ground plane on the backside.")
+_add(EM, "boundary", "text", default=["ABC"] * 6, per_side=6, one_for_all=False,
+     choices=("ABC", "PML", "PEC", "PMC", "PORTWALL"), on_invalid="stop", label="Boundary conditions", **_group,
+     help="ABC: open, PEC: metal wall, PMC: symmetry plane, PORTWALL: ports at this layout edge are calibrated. "
+          "PML is the same as ABC.",
+     differs={"elmer": dict(choices=("ABC", "PML", "PEC", "PMC"),
+                            limit_note="Port walls are for the Palace flow, Elmer doesn't support them yet.",
+                            help="ABC: open, PEC: metal wall, PMC: symmetry plane. PML is the same as ABC.")})
+_add(EM, "wall_extension", "dict", default_text="none", level="advanced", label="Wall extension", **LENGTH, **_group,
+     help="Continues the metals at a layout edge outward by this length, e.g. {'xmax': 2000}. For the pieces of a "
+          "split layout.")
+
+# ------------------------------------------------------------------------------------------ port walls, de-embedding
+
+_group = dict(group="Port walls and de-embedding")
+_add(PALACE, "reference_plane_shift", "dict", default_text="no shift", level="advanced", active_if=PORT_WALL,
+     label="Reference plane shift", **LENGTH, **_group,
+     help="Moves the reference plane of a port wall into the layout, e.g. {'xmin': 60}.")
+_add(PALACE, "port_wall_extension", "dict", default_text="none", level="advanced", active_if=PORT_WALL,
+     label="Port wall extension", **LENGTH, **_group,
+     help="Moves a port wall outward and continues the feed line, e.g. {'ymin': 'auto'}: 'auto' or a length.")
+_add(PALACE, "deembedding_length", "float", default_text="from the size of the port and the wavelength", minimum=0,
+     exclusive=True, level="expert", active_if=PORT_WALL, label="Length of the calibration line", **LENGTH, **_group,
+     help="Length of the shorter one of the two calibration lines of a port wall.")
+_add(EM, "deembedding", "text", default_text="on", choices=("none",), level="expert", label="De-embedding", **_group,
+     help="'none': only the raw S-parameters, no de-embedded file.")
+
+# -------------------------------------------------------------------------------------------------------------- mesh
+
+_group = dict(group="Mesh")
+_add(ALL, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, exclusive=True,
+     label="Mesh refinement at metal edges", **LENGTH, **_group, help="Mesh size at conductor edges.",
+     differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size at the heat sources. Choose it "
+                                    "from the smallest one, e.g. the emitter fingers of a transistor.")})
+_add(ALL, "refined_cellsize_override", "list", default=[], default_text="none", level="advanced",
+     label="Mesh refinement of single layers", **LENGTH, **_group,
+     help="Another mesh size for single layers, e.g. [['Metal3', 10], ['Metal2', 2]].",
+     differs={"elmer_thermal": dict(label="Mesh size of single heat sources or layers", help="Another mesh size for "
+                                    "single heat sources, or for the edges of a metal layer, e.g. [['source_201', 1], "
+                                    "['Metal1', 5]].")})
+_add(EM, "cells_per_wavelength", "float", default=10, minimum=10, on_invalid="default",
+     label="Mesh cells per wavelength", **_group, help="Mesh size away from the conductors, at the highest frequency.")
+_add(ALL, "meshsize_max", "float", default=70, gui_default=100, minimum=0, exclusive=True,
+     label="Mesh cell maximum size absolute", **LENGTH, **_group,
+     help="Upper limit of the mesh size, in addition to the cells per wavelength.",
+     differs={"elmer_thermal": dict(label="Mesh cell maximum size", help="Upper limit of the mesh size.")})
+_add(EM, "order", "int", default=2, choices=(1, 2, 3), on_invalid="default", label="Mesh basis function", **_group,
+     help="1: only for a quick check, 2: recommended, 3: most accurate and slowest.",
+     differs={"elmer": dict(choices=(1, 2), limit_note="Elmer EM models support FEM order 1 and 2 only.",
+                            help="1: only for a quick check, 2: recommended.")})
+_add(EM, "conductor_model", "text", default="surface", choices=("surface", "solve_inside", "solve_inside_skin"),
+     on_invalid="stop", label="Conductor model", **_group,
+     help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'solve_inside': "
+          "conductors meshed as volumes, for Q and loss while designing. 'solve_inside_skin': with thin layers for the "
+          "skin effect, for final Q and loss.")
+_add(ALL, "substrate_refinement", "bool", default=False, level="expert", label="Finer mesh in the substrate", **_group,
+     help="Finer mesh at the top of the substrate. Rarely needed.")
+_add(THERMAL, "stacked_edge_refinement", "bool", default=True, level="expert", label="Finer mesh at stacked metal edges",
+     **_group,
+     help="Finer mesh where edges of several metal layers are on one line, e.g. at pads. A number sets the mesh size.")
+_add(ALL, "mesh_random_seed", "int", default_text="gmsh's own (1)", minimum=1, on_invalid="stop", level="expert",
+     label="Random seed of the mesher", **_group,
+     help="Set it only if the program says so, after a failed mesh.")
+
+# ------------------------------------------------------------------------------------------ adaptive mesh refinement
+
+_group = dict(group="Adaptive mesh refinement")
+_add(PALACE, "adaptive_mesh_iterations", "int", default=0, minimum=0, label="Adaptive mesh iterations", **_group,
+     help="How often Palace refines the mesh and solves again. 0: off.")
+_add(PALACE, "amr_tol", "float", default=1e-2, minimum=0, exclusive=True, level="advanced", active_if=AMR,
+     label="AMR goal (relative error tolerance)", **_group,
+     help="Refinement stops at this value of Palace's error estimate. It is not the change of the S-parameters.")
+_add(PALACE, "amr_max_dof", "float", default=2e6, minimum=0, exclusive=True, level="advanced", active_if=AMR,
+     label="AMR maximum DOF", **_group, help="Refinement stops at this number of unknowns. It limits the memory.")
+_add(PALACE, "adaptive_mesh_conformal", "bool", default=False, level="advanced", active_if=AMR,
+     label="Conformal AMR (experimental)", **_group,
+     help="Refines without hanging nodes. May need fewer iterations, but the mesh grows faster.")
+_add(PALACE, "save_adaptive_mesh", "bool", default=False, level="expert", active_if=AMR,
+     label="Save the refined mesh", **_group, help="Keeps the refined mesh, to use it again.")
+
+# ------------------------------------------------------------------------------------------------------------ solver
+
+_group = dict(group="Solver")
+_add(PALACE, "complex_coarse_solve", "bool", default=True, level="advanced", label="Complex coarse solve", **_group,
+     help="Keep it on. Off needs less memory, but some frequencies may not converge and then have wrong S-parameters.")
+_add(PALACE, "solver_maxits", "int", default=400, minimum=1, on_invalid="default", level="expert", scope="preference",
+     label="Maximum solver iterations", **_group,
+     help="Iteration limit per frequency. If it is reached, the result at that frequency is not reliable.")
+_add(PALACE, "solver_tol", "float", default=1e-6, minimum=0, maximum=1, exclusive=True, on_invalid="default",
+     level="expert", scope="preference", label="Solver tolerance (relative residual)", **_group,
+     help="A smaller value such as 1e-8 is more exact and slower.")
+_add(ELMER, "iterative", "bool", default=False, label="Iterative solver", **_group,
+     help="On: iterative solver, off: direct solver.",
+     differs={"elmer_thermal": dict(default=True, gui_default=False, help="On: iterative solver, off: direct solver. "
+                                    "Both give the same temperatures.")})
+
+# ----------------------------------------------------------------------------------------------------------- thermal
+
+_group = dict(group="Thermal")
+_add(THERMAL, "device_heat_sources", "text", default="detailed", choices=("detailed", "coarse"), on_invalid="stop",
+     label="Device heat sources", **_group,
+     help="'detailed': the heat shapes of each device, for single devices and cells. 'coarse': one heat source per "
+          "transistor, for whole chips. It needs the thermal map of the KLayout thermal export.")
+_add(THERMAL, "thermal_map", "text", default_text="<layout name>_thermalmap.json next to the layout", level="expert",
+     label="Thermal map", **_group, help="The list of devices from the KLayout thermal export.")
+_add(THERMAL, "heat_flux_output", "bool", default=False, label="Heat flux and temperature gradient", **_group,
+     help="Also writes the heat flux and the temperature gradient to the result file, which gets larger.")
+
+# ----------------------------------------------------------------------------------------------------------- running
+
+_add(ELMER, "ELMER_MPI_THREADS", "int", default_text="1", minimum=1, scope="run", label="Multithreading",
+     group="Running", help="Number of parallel Elmer processes. The mesh is divided for them when the model is built.",
+     differs={"elmer": dict(gui_default=4)})
+
+# ---------------------------------------------------------------------------------------------------- script control
+
+_group = dict(group="Script control", scope="control")
+_add(ALL, "preview_only", "bool", default=False, label="Preview only", **_group,
+     help="Shows the geometry without mesh, then stops.")
+_add(ALL, "no_preview", "bool", default=False, label="No preview", **_group,
+     help="Doesn't show the geometry before meshing.")
+_add(ALL, "no_gui", "bool", default=False, label="No gmsh window", **_group,
+     help="No gmsh window at all, for runs without a user.")
+_add(ALL, "save_gmsh_unrolled", "bool", default=False, level="expert", label="Save the geometry", **_group,
+     help="Also saves the geometry without mesh.")
+_add(EM, "config_suffix", "text", default="", default_text="none", level="expert", label="Suffix of the file names",
+     **_group, help="Added to the names of the written files, e.g. '_fine' for config_fine.json.")
+
+
+# Also in the settings dictionary, but not settings: what the script has read or created, the choice of the simulator,
+# and the list of layers, which scripts keep there.
+INPUTS = ("materials_list", "dielectrics_list", "metals_list", "allpolygons", "layernumbers", "simulation_ports",
+          "thermal_objects", "sim_path", "model_basename", "elmer", "elmer_thermal")
+
+# Settings of older versions, handled in _translate_replaced()
+REPLACED = ("filled_metals", "skin_layers", "z_thickness_factor")
+
+
+# ---------------------------------------------------------------------------------------------------- read the table
+
+def describe(simulator):
+    """{key: Setting} of a simulator: 'palace', 'elmer' (EM) or 'elmer_thermal'."""
+    if simulator not in SIMULATORS:
+        raise ValueError(f"unknown simulator {simulator!r}, use one of {', '.join(SIMULATORS)}")
+    return {setting.key: dataclasses.replace(setting, **differs.get(simulator, {}))
+            for simulators, setting, differs in _TABLE if simulator in simulators}
+
+
+def as_data(simulator):
+    """The settings of a simulator as a list of plain dictionaries, e.g. for json.dumps()."""
+    return [dataclasses.asdict(setting) for setting in describe(simulator).values()]
+
+
+def simulator_of(settings):
+    """Which simulator the settings are for. create_elmer() and create_elmer_thermal() set the flags."""
+    if settings.get("elmer_thermal"):
+        return "elmer_thermal"
+    return "elmer" if settings.get("elmer") else "palace"
+
+
+# ---------------------------------------------------------------------------------------------------------- checking
+
+def _listed(values):
+    """'a', 'b' or 'c'"""
+    texts = [repr(value) for value in values]
+    return texts[0] if len(texts) == 1 else f"{', '.join(texts[:-1])} or {texts[-1]}"
+
+
+def allowed_text(setting):
+    """What is allowed for a setting, as text: "1, 2 or 3", "a whole number of 1 or more"."""
+    if setting.choices:
+        text = _listed(setting.choices)
+    else:
+        text = {"int": "a whole number", "float": "a number"}.get(setting.type, setting.type)
+        if setting.minimum is not None and setting.maximum is not None:
+            text += f" between {setting.minimum:g} and {setting.maximum:g}"
+        elif setting.minimum is not None:
+            text += f" above {setting.minimum:g}" if setting.exclusive else f" of {setting.minimum:g} or more"
+        elif setting.maximum is not None:
+            text += f" below {setting.maximum:g}" if setting.exclusive else f" of {setting.maximum:g} or less"
+    if setting.per_side:
+        sides = f"{setting.per_side} values [{', '.join(SIDES[:setting.per_side])}]"
+        text = f"one value or {sides}, each {text}" if setting.one_for_all else f"{sides}, each {text}"
+    return text
+
+
+def is_allowed(setting, value):
+    """Is this value within the limits of the setting? Also for settings that resolve() doesn't check."""
+    if setting.per_side and isinstance(value, (list, tuple)):
+        single = dataclasses.replace(setting, per_side=0)
+        return len(value) == setting.per_side and all(is_allowed(single, item) for item in value)
+    if setting.per_side and not setting.one_for_all:
+        return False
+    if setting.type in ("int", "float"):
+        if isinstance(value, bool) or not isinstance(value, numbers.Real):
+            return False
+        if setting.type == "int" and value != int(value):
+            return False
+        # written so that nan is refused
+        if setting.minimum is not None and not (value > setting.minimum or value == setting.minimum and not setting.exclusive):
+            return False
+        if setting.maximum is not None and not (value < setting.maximum or value == setting.maximum and not setting.exclusive):
+            return False
+    return not setting.choices or value in setting.choices
+
+
+def _checked(setting, value, report):
+    """The value for the model: checked, with lists copied, so that the model never changes the script's own."""
+    if setting.on_invalid and not is_allowed(setting, value):
+        text = f"settings['{setting.key}'] must be {allowed_text(setting)}, not {value!r}."
+        if setting.limit_note:
+            text += " " + setting.limit_note
+        if setting.on_invalid == "stop":
+            raise SettingsError(text)
+        report(f"WARNING: {text} The default {setting.default!r} is used.")
+        return setting.default
+    if setting.per_side and isinstance(value, (list, tuple)):
+        return list(value)
+    if setting.type == "list":
+        return [value] if isinstance(value, numbers.Number) else list(value)
+    if setting.type == "int" and setting.on_invalid:
+        return int(value)
+    return value
+
+
+def _translate_replaced(values, simulator, report):
+    """Settings of older versions, in values: translated to today's, or a message."""
+    if "skin_layers" in values:
+        raise SettingsError("settings['skin_layers'] was replaced by settings['conductor_model'] = 'solve_inside_skin'")
+    if values.pop("z_thickness_factor", 1) != 1:
+        report("WARNING: settings['z_thickness_factor'] was removed in gds2palace 0.9.0 and is ignored (full metal "
+               "thickness on all faces). Results differ from earlier versions that used it. For accurate conductor "
+               "loss, use settings['conductor_model'].")
+    if "filled_metals" not in values:
+        return
+    # the setting before conductor_model: True = 'solve_inside', False = 'surface'
+    filled = values.pop("filled_metals") or False
+    if simulator == "elmer_thermal":
+        return      # a thermal model always has solid conductors
+    if filled not in (True, False):
+        raise SettingsError(f"settings['filled_metals'] = {filled!r} is not supported, use settings['conductor_model'] "
+                            "= 'surface', 'solve_inside' or 'solve_inside_skin'")
+    model = "solve_inside" if filled else "surface"
+    given = values.get("conductor_model")
+    if given is None:
+        report(f"Note: settings['filled_metals'] = {filled} is the same as settings['conductor_model'] = '{model}'")
+        values["conductor_model"] = model
+    elif given != model:
+        raise SettingsError(f"settings['filled_metals'] = {filled} contradicts settings['conductor_model'] = "
+                            f"'{given}', remove filled_metals")
+
+
+def _is_default(key, value):
+    """Is this a default of the setting, in any simulator? Then it needs no note in a model that doesn't use it."""
+    if value is None:
+        return True
+    try:
+        return any(value == describe(simulator)[key].default for simulator in SIMULATORS if key in describe(simulator))
+    except ValueError:      # an array
+        return False
+
+
+def _report_names(settings, simulator, own, known, report):
+    """A warning for each name that is not known, and one note for the settings of other simulators."""
+    names = [*known, *INPUTS, *REPLACED]
+    lower = {name.lower(): name for name in names}
+    for key in settings:
+        if not isinstance(key, str) or key in names or key.startswith("_"):
+            continue
+        close = difflib.get_close_matches(key.lower(), lower, n=1, cutoff=0.7)
+        hint = f" Did you mean settings['{lower[close[0]]}']?" if close else ""
+        report(f"WARNING: settings['{key}'] is not a known setting and is ignored.{hint}")
+    unused = [key for key in settings if key in known and key not in own and not _is_default(key, settings[key])]
+    if unused:
+        report(f"Note: not used in {SIMULATORS[simulator]} models: {', '.join(unused)}")
+
+
+def resolve(settings, report=print):
+    """The settings that a model is built with.
+
+    Args:
+        settings (dict): the settings of the model script. Not changed.
+        report: called with each warning and note, a line of text
+
+    Returns:
+        dict: a copy with checked values, and the default for each setting that is not given. A setting without a
+        fixed default (default is None) is only in there if the script has set it. A setting that this simulator
+        doesn't use has its default, whatever the script says.
+
+    Raises SettingsError for a value the model can't be built with.
+    """
+    simulator = simulator_of(settings)
+    own = describe(simulator)
+    known = {key: setting for name in SIMULATORS for key, setting in describe(name).items()}
+    if not settings.get("_calibration_standard"):       # made from a device whose settings were reported already
+        _report_names(settings, simulator, own, known, report)
+
+    values = {key: value for key, value in settings.items() if key not in known or key in own}
+    _translate_replaced(values, simulator, report)
+    for key, setting in {**known, **own}.items():
+        if setting.read_by != "create_model":
+            continue
+        # None is "not set", but Python's "no" for a yes/no setting
+        if key not in values or (values[key] is None and setting.type != "bool"):
+            values.pop(key, None)
+            if setting.required and key in own:
+                raise SettingsError(f"settings['{key}'] is missing, it has no default. {setting.help}")
+            if setting.default is not None:
+                values[key] = list(setting.default) if isinstance(setting.default, list) else setting.default
+        else:
+            values[key] = _checked(setting, values[key], report)
+    return values
+
+
+# --------------------------------------------------------------------------------------------------- list for reading
+
+def as_text(simulator):
+    """The settings of a simulator as text, in groups."""
+    lines = []
+    group = None
+    for setting in describe(simulator).values():
+        if setting.group != group:
+            group = setting.group
+            lines += ["", group]
+        default = "required" if setting.required else f"default {setting.default_text or repr(setting.default)}"
+        unit = f", in {setting.unit}" if setting.unit else ""
+        lines += [f"  {setting.key}  ({default}{unit})", f"      {setting.help}"]
+    return "\n".join([f"Settings for {SIMULATORS[simulator]}", *lines])
+
+
+def main(argv=None):
+    import argparse
+    import json
+    parser = argparse.ArgumentParser(prog="python -m gds2sim.util_settings", description="List the settings of a model.")
+    parser.add_argument("simulator", nargs="?", default="palace", choices=list(SIMULATORS))
+    parser.add_argument("--json", action="store_true", help="as data, with all fields")
+    args = parser.parse_args(argv)
+    print(json.dumps(as_data(args.simulator), indent=2) if args.json else as_text(args.simulator))
+
+
+if __name__ == "__main__":
+    main()
