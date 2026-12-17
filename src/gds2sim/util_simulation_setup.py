@@ -2243,7 +2243,7 @@ class Model:
 
 
 def read_model (settings):
-    """Step 1 of create_model(): check the settings and prepare layout, ports, heat sources and port walls.
+    """Check the settings and prepare layout, ports, heat sources and port walls.
 
     Args:
         settings (dict): simulation settings
@@ -2487,7 +2487,7 @@ class Geometry:
 
 
 def build_geometry (model):
-    """Step 2 of create_model(): the 3D shapes of layout, stackup, ports and heat sources in gmsh, joined where they touch.
+    """The 3D shapes of layout, stackup, ports and heat sources in gmsh, joined where they touch.
 
     Args:
         model (Model)
@@ -2820,7 +2820,7 @@ class Groups:
 
 
 def define_groups (model, geometry):
-    """Step 3 of create_model(): the groups of volumes and surfaces that the solver needs.
+    """The groups of volumes and surfaces that the solver needs.
 
     Args:
         model (Model)
@@ -2867,9 +2867,6 @@ def define_groups (model, geometry):
 
     for dielectric in dielectrics_list.dielectrics:
         dielectric_volume_dict[dielectric.name]=[]
-
-    # for the airbox surface, we use a list
-    airbox_surface_taglist = []
 
     # via lateral (vertical) surfaces get collected separately from metal_surface_dict
     # while iterating below, then merged in afterwards - if a via's name were added to
@@ -2934,10 +2931,6 @@ def define_groups (model, geometry):
             dielectric_volume_dict[name].append(tag)
         elif name == "airbox":
             dielectric_volume_dict.setdefault('airbox', []).append(tag)   # one volume, or the air below and above the stack
-            # get all surfaces 
-            _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
-            for surfaceloop in surfaceloops:
-                airbox_surface_taglist.append(surfaceloop) 
         else:
             # this should not happen
             print(f"Found volume tag {tag} with name '{name}' which can't be assigned, abort")
@@ -3287,7 +3280,7 @@ def find_outer_boundary (model, geometry, hollow_conductor_end_faces, add_group)
 
 
 def write_port_information (model, geometry):
-    """Step 4 of create_model(), EM models: port_information.json, which the scripts for the S-parameters read."""
+    """EM models: port_information.json, which the scripts for the S-parameters read."""
     settings = model.settings
     port_information = geometry.port_information    # started by add_ports()
 

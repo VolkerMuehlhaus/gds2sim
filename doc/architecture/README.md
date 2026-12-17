@@ -257,50 +257,46 @@ The old functions, for example `create_palace()`, print these messages and stop 
 
 ## 8. Building a gmsh model
 
-Palace and both Elmer simulators use the same steps. Today they are sections of `create_model()`:
+Palace and both Elmer simulators use the same steps. Each one is a function in `util_simulation_setup.py`, and `create_model()` calls them one after another:
 
-| Step | Lines today | Result |
+| Step | Function | Result |
 |---|---|---|
-| 1. Read and check settings | 2126–2472 | checked settings |
-| 2. Build the 3D geometry | 2474–2810 | shapes in gmsh |
-| 3. Define groups | 2812–3150 | named volumes and surfaces |
-| 4. Write port information | 3153–3176 | `port_information.json` |
-| 5. Write the Palace file | 3179–3636 | `config.json` |
-| 6. Write the Elmer files | 3640–3724 | `.sif` files |
-| 7. Set the mesh sizes | 3731–4040 | size fields in gmsh |
-| 8. Mesh, repair, save | 4046–4212 | `.msh` file |
-| 9. Follow-up | 4213–4270 | viewer, ElmerGrid, calibration standards |
+| 1. Read and check settings | `read_model()` | `Model`: checked settings, layout, stackup, ports |
+| 2. Build the 3D geometry | `build_geometry()` | `Geometry`: shapes in gmsh |
+| 3. Define groups | `define_groups()`, `find_outer_boundary()` | `Groups`: named volumes and surfaces |
+| 4. Write port information | `write_port_information()` | `port_information.json` |
+| 5. Write the Palace file | `palace_config()` | `config.json` |
+| 6. Write the Elmer files | `write_elmer_em_model()`, `write_elmer_thermal_model()` | `.sif` files |
+| 7. Set the mesh sizes | `set_mesh_sizes()` | size fields in gmsh |
+| 8. Mesh, repair, save | `generate_mesh()` | `.msh` file |
+| 9. Follow-up | `create_model()` | viewer, ElmerGrid, calibration standards |
 
 Steps 2, 3, 7 and 8 become the shared part in `mesh/gmsh`. Steps 5 and 6 go to the simulators.
 
 ### What the simulator asks for
 
-Today the flag `elmer_thermal` stands for five different things. Each one becomes a property of the request, so the mesh code doesn't need to know the simulator:
+The shared steps don't know the simulator. They get a `MeshRequest` with what it needs:
 
 | Property | Palace | Elmer EM | Elmer thermal |
 |---|---|---|---|
-| Conductors | surface, volume, or volume with skin layers | the same | volume, faces kept for viewing |
-| Air box | yes | yes | no |
-| Objects from marker layers | ports | ports | heat sources, fixed temperatures |
-| Mesh size rule | fine at conductor edges | the same | fine at heat sources |
-| Group numbers | by gmsh | volumes and surfaces counted separately | the same as Elmer EM |
+| `airbox`: air around the stackup | yes | yes | no |
+| `markers`: shapes on marker layers | ports | ports | heat sources, fixed temperatures |
+| `faces_for_viewing`: conductors are volumes, their faces are kept for viewing | no | no | yes |
+| `fine_mesh`: where the mesh is fine | conductor edges | conductor edges | heat sources |
+| `highest_group`: highest group number | no limit | 999 volumes, 3999 surfaces | the same as Elmer EM |
 
-The last row is there because ElmerGrid keeps group names only up to a certain number.
+The last row is there because ElmerGrid keeps group names only up to a certain number. How EM conductors are modelled (surface, volume, or volume with skin layers) is a setting, `conductor_model`.
 
 ### What the simulator gets back
 
-A list of groups. Each group has a number, a name, its stackup layer, and a role: dielectric, conductor, via, sheet, port, outer boundary, heat source or fixed temperature. Vias also carry their fill factor.
+A list of groups. Each `Group` has a number, a name, its stackup layer, and a role: dielectric, conductor, via, sheet, port, outer boundary, heat source or fixed temperature. It also has the fill factor of merged vias, and tells if a conductor lost its top or bottom face at the side of the box, which Palace needs to know.
 
 The simulator writes its input files from this list, the stackup and the settings. It doesn't call gmsh.
 
-### Knots to untie
+### Still connected
 
-Four places connect the steps today and need care:
-
-- **The outer boundary.** The faces on the six box sides are found inside the Palace section, and the Elmer section uses the result. This moves to step 3.
-- **The viewer.** The gmsh window opens between step 7 and step 8. The shared code gets a place where the caller can show the geometry, and doesn't open windows itself.
-- **Port walls.** After the device, `create_model()` calls itself for the calibration standards. In gds2sim, a build can return several models that are solved one after another.
-- **Conductors with one open face.** Palace needs to know when a conductor lost its top or bottom face at the box side. This becomes a property of the group.
+- **The viewer.** `create_model()` opens the gmsh window between step 7 and step 8. The shared steps don't open windows.
+- **Port walls.** After the device, `create_model()` calls itself for the calibration standards. In step 3 of the [plan](migration.md), a build returns several models that are solved one after another.
 
 ## 9. openEMS
 

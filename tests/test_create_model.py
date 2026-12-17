@@ -1,0 +1,65 @@
+"""The parts of create_model(): the same code builds the geometry and mesh for every simulator, and the files for the
+solver are written from the list of groups."""
+import ast
+import inspect
+
+import pytest
+
+from gds2sim import simulation_setup as setup
+from small_model import create
+
+
+def names_in(function):
+    return {node.id if isinstance(node, ast.Name) else node.attr
+            for node in ast.walk(ast.parse(inspect.getsource(function))) if isinstance(node, (ast.Name, ast.Attribute))}
+
+
+@pytest.mark.parametrize("function", ["build_geometry", "define_groups", "find_outer_boundary", "set_mesh_sizes",
+                                      "generate_mesh", "stop_on_zero_volume_elements", "show_only_conductors"])
+def test_geometry_and_mesh_dont_ask_for_the_simulator(function):
+    assert not {"simulator", "elmer", "elmer_thermal", "util_elmer"} & names_in(getattr(setup, function))
+
+
+@pytest.mark.parametrize("function", ["palace_config", "write_elmer_em_model", "write_elmer_thermal_model",
+                                      "_elmer_em_config", "_elmer_thermal_config", "write_port_information"])
+def test_the_files_for_the_solver_are_written_without_gmsh(function):
+    assert "gmsh" not in names_in(getattr(setup, function))
+
+
+@pytest.mark.parametrize("creator, numbers", [("create_palace", None), ("create_elmer", [1, 2, 3])])
+def test_groups(tmp_path, monkeypatch, creator, numbers):
+    found = []
+    define_groups = setup.define_groups
+    monkeypatch.setattr(setup, "define_groups", lambda *args: found.append(define_groups(*args)) or found[-1])
+    monkeypatch.setattr(setup.util_elmer, "convert_mesh_to_elmer", lambda *args: None)
+    create(tmp_path, creator)
+    groups = found[0]
+    assert {g.role for g in groups.volumes} == {"dielectric"}           # the conductors are hollow
+    assert {(g.name, g.layername, g.role) for g in groups.surfaces} == {("TopMetal2_1", "TopMetal2", "conductor"),
+                                                                        ("Metal1_1", "Metal1", "conductor")}
+    assert [g.name for g in groups.ports] == ["P1", "P2"]
+    assert len(groups.outer_boundary["absorbing"].entities) == 6 and groups.outer_boundary["PEC"].entities == []
+    assert {"TopMetal2", "Metal1", "P1", "P2"} <= set(groups.edges)
+    if numbers:     # ElmerGrid: volumes and surfaces are numbered separately
+        assert [g.tag for g in groups.volumes][:3] == numbers == [g.tag for g in groups.surfaces + groups.ports][:3]
+    else:
+        assert len({g.tag for g in groups.all}) == len(groups.all)
+
+
+def test_too_many_groups_for_elmergrid(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(setup.ELMERGRID_HIGHEST_GROUP, 2, 3)
+    with pytest.raises(SystemExit):
+        create(tmp_path, "create_elmer", preview_only=False, refined_cellsize=20)
+    assert "ElmerGrid keeps the names of at most 999 volume and 3 surface groups" in capsys.readouterr().out
+    assert not list(tmp_path.rglob("*.msh"))
+
+
+def test_elements_without_volume_stop_the_model(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(setup.util_mesh_repair, "zero_volume_elements",
+                        lambda with_nodes=False: [] if with_nodes else [("SiO2", (1.0, 2.0, 3.0))])
+    with pytest.raises(SystemExit):
+        create(tmp_path, preview_only=False, refined_cellsize=20, refined_cellsize_override=[["Metal1", 30]])
+    text = capsys.readouterr().out
+    assert "1 mesh element(s) with zero volume (also with Mesh.RandomSeed 2 and 3)" in text
+    assert "SiO2: (1.000, 2.000, 3.000)" in text and "Metal1 30" in text
+    assert not list(tmp_path.rglob("*.msh"))

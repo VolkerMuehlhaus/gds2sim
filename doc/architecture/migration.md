@@ -31,7 +31,7 @@ gds2palace will get new versions while gds2sim is developed. A tool brings them 
 
 A problem that is in both is fixed in gds2palace first, and comes over this way.
 
-**The limit of this method.** It works well as long as the files look similar. After step 2 below, `create_model()` is split into parts. A fix inside this function then gives a merge conflict and must be carried over by hand. The other files, for example the GDSII reader, can be merged until step 4 moves them.
+**The limit of this method.** It works well as long as the files look similar. After step 2 below, `create_model()` is split into parts. A fix inside this function can then give a merge conflict and must be carried over by hand. The other files, for example the GDSII reader, can be merged until step 4 moves them.
 
 ## 2. Overview
 
@@ -39,7 +39,7 @@ A problem that is in both is fixed in gds2palace first, and comes over this way.
 |---|---|---|---|
 | 1 | Describe the settings once | done for Palace and Elmer | settings stay in line everywhere |
 | 1b | Stackup package simstackup | done, not on PyPI yet | other groups can use the stackup files |
-| 2 | Split `create_model()` | | code that can be read and tested in parts |
+| 2 | Split `create_model()` | done | code that can be read and tested in parts |
 | 3 | Simulator classes for Palace and Elmer | | one interface for all programs |
 | 4 | New folders, `run` and `results` | | the structure of the architecture document |
 | 5 | Bring in openEMS | | no more copies by hand |
@@ -109,18 +109,19 @@ setupSim uses the description from its start, in step 6. The openEMS description
 
 ### Step 2: split `create_model()`
 
-Cut the function along the steps in [section 8 of the architecture](README.md#8-building-a-gmsh-model). One cut per commit, in this order:
+Done. `create_model()` had 2150 lines and now has less than 100: it calls one function for each step in [section 8 of the architecture](README.md#8-building-a-gmsh-model).
 
-1. Writing the Palace file. It becomes a function like the one that Elmer already has.
-2. Finding the outer boundary, which moves from the Palace part to the groups.
-3. Mesh sizes.
-4. Meshing, repair and saving.
-5. Geometry and groups.
-6. The flag `elmer_thermal`, replaced by single properties.
+1. Reading and checking the settings.
+2. Finding the outer boundary, which moved from the Palace part to the groups.
+3. Writing the Palace file.
+4. Mesh sizes.
+5. Meshing, repair and saving.
+6. Geometry, groups and the Elmer files.
+7. The flag `elmer_thermal`, replaced by the single properties of a `MeshRequest`.
 
-The order of the calls to gmsh must not change. gmsh can give another mesh for the same geometry when the order is different.
+The order of the calls to gmsh did not change, because gmsh can give another mesh for the same geometry when the order is different. This was checked for 261 small models: the same calls to gmsh and the same files before and after.
 
-**Done when:** the tests with stored results pass after every commit, without new stored results.
+All functions are still in `util_simulation_setup.py`, in the old order and mostly with the old text, so that fixes from gds2palace can be merged. They move to their own files in step 4.
 
 ### Step 3: simulator classes
 

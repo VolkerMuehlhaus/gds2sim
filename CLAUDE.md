@@ -16,6 +16,7 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 |---|---|
 | `src/gds2sim/` | the package. File names are still those of gds2palace, so that fixes can be merged |
 | `src/gds2sim/util_settings.py` | the description of all settings; `create_model()` gets its settings through `resolve()` |
+| `src/gds2sim/util_simulation_setup.py` | `create_model()` and one function for each of its steps. The functions for geometry, groups and mesh must not ask for the simulator, and the writers of the solver files must not call gmsh (`tests/test_create_model.py`) |
 | `src/gds2sim/util_stackup_reader.py` | only forwards to the package simstackup (`../simstackup`, own repository, Apache 2.0), and stops a script with a message on a bad file |
 | `compat/gds2palace/` | stand-in for the name gds2palace: the same modules under the old name |
 | `tools/update_from_gds2palace.py` | brings over new commits of gds2palace |
@@ -33,6 +34,8 @@ git merge from-gds2palace
 ```
 
 Never commit to `from-gds2palace` by hand. Each release of gds2palace conflicts in the version line of `src/gds2sim/__init__.py`: keep the one of gds2sim. After the merge, set the gds2palace version in `doc/CHANGES.md` and in `compat/gds2palace` (`pyproject.toml` and `__init__.py`), then reinstall the stand-in: `pip install --no-deps -e compat/gds2palace`.
+
+A change inside `create_model()` of gds2palace can conflict, because the text now belongs to several functions, partly with less indentation. `git merge -Xignore-space-change from-gds2palace` avoids part of it.
 
 A change of the stackup reader conflicts in `src/gds2sim/util_stackup_reader.py`: keep the file of gds2sim, carry the change over to `../simstackup/src/simstackup/reader.py` by hand, and set `__version__` in the file of gds2sim to the one of gds2palace's reader.
 
