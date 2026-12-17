@@ -1,0 +1,16 @@
+# The old name gds2palace for gds2sim, see gds2palace/__init__.py. Only for an environment that has gds2sim; never upload
+# this: gds2palace on PyPI is the real gds2palace.
+[build-system]
+requires = ["setuptools>=65", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gds2palace"
+version = "0.17.0+gds2sim"
+description = "Stand-in: the name gds2palace for gds2sim, so that existing model scripts run with gds2sim"
+requires-python = ">=3.9"
+classifiers = ["Private :: Do Not Upload"]
+dependencies = ["gds2sim"]
+
+[tool.setuptools]
+packages = ["gds2palace"]
