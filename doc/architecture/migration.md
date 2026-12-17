@@ -38,7 +38,7 @@ A problem that is in both is fixed in gds2palace first, and comes over this way.
 | Step | What | State | Main benefit |
 |---|---|---|---|
 | 1 | Describe the settings once | done for Palace and Elmer | settings stay in line everywhere |
-| 1b | Stackup package simstackup | package exists, gds2sim doesn't use it yet | other groups can use the stackup files |
+| 1b | Stackup package simstackup | done, not on PyPI yet | other groups can use the stackup files |
 | 2 | Split `create_model()` | | code that can be read and tested in parts |
 | 3 | Simulator classes for Palace and Elmer | | one interface for all programs |
 | 4 | New folders, `run` and `results` | | the structure of the architecture document |
@@ -101,7 +101,7 @@ setupSim uses the description from its start, in step 6. The openEMS description
 1. Done: new repository with the Apache 2.0 license. The reader comes from gds2palace, the writer from setupEM, both with their history. All their commits are by Volker Mühlhaus and Claude.
 2. Done: replace `exit()` by exceptions. Give public names to the functions that other programs use with an underscore today.
 3. Done: copy the description of the format and its example files there, with tests that read each example.
-4. Open: gds2sim uses the package. Its `stackup_reader` stays as a name that forwards to it, prints the error and stops, so that old scripts behave as before.
+4. Done: gds2sim uses the package. Its `stackup_reader` stays as a name that forwards to it, prints the error and stops, so that old scripts behave as before.
 
 **Fixes in the meantime:** a change of the reader in gds2palace must then be carried over to the package by hand. This is rare, and the format only changes with both.
 

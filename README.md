@@ -19,13 +19,15 @@ gds2sim is developed next to them, in this repository only. It will get its own 
 
 ## Try it
 
-gds2sim needs a Python environment of its own. Don't install it where you use gds2palace: the second package below takes the place of gds2palace.
+gds2sim needs a Python environment of its own. Don't install it where you use gds2palace: the last package below takes the place of gds2palace.
 
 ```
 python -m venv gds2sim-venv
 gds2sim-venv\Scripts\activate            (Linux: source gds2sim-venv/bin/activate)
-pip install -e . -e compat/gds2palace
+pip install -e ../simstackup -e . -e compat/gds2palace
 ```
+
+The stackup reader is the package [simstackup](https://github.com/volkermuehlhaus-claude/simstackup), here in the folder next to this one. It is not on PyPI yet.
 
 Then run any existing gds2palace model script in this environment, without changes. `compat/gds2palace` is a stand-in: the script imports `gds2palace` and gets gds2sim. This command shows which one you have:
 

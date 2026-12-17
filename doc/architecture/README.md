@@ -31,7 +31,7 @@ Not planned: a new stackup format, a new script language, or a command line vers
 | Separate development | All new work is in this repository. gds2palace, gds2openEMS, setupEM and the MCP server are not changed for it | decided |
 | openEMS | Part of gds2sim | decided |
 | GUI | One program for EM and thermal with the name setupSim, made from a copy of setupEM and setupThermal | decided |
-| Stackup code | A package of its own, simstackup, with the Apache 2.0 license, so that other groups can use it | decided, started |
+| Stackup code | A package of its own, simstackup, with the Apache 2.0 license, so that other groups can use it | done, gds2sim uses it |
 | EMStudio | Its settings lists can be generated from gds2sim | decided, needs the EMStudio maintainer |
 | Old scripts | Keep running: the old package names forward to gds2sim | decided |
 | Settings tab of setupSim | Generated from the settings description | probably |

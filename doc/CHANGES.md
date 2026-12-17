@@ -15,6 +15,7 @@ Includes gds2palace up to: **0.17.0**
 **Changed**
 
 - The modules are in the package `gds2sim`. Scripts that import `gds2palace` work with the stand-in in `compat/gds2palace`.
+- The stackup reader is now the package [simstackup](https://github.com/volkermuehlhaus-claude/simstackup). Model scripts use it as before through `stackup_reader`, and a bad stackup file still stops them with a message.
 - A missing `margin` or `refined_cellsize` stops with a message that names the setting.
 - Thermal models ignore frequencies and other EM settings that are left in a script. Before, a high frequency in `fpoint` or `fdump` made the thermal mesh finer.
 

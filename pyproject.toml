@@ -17,6 +17,7 @@ dependencies = [
     "gmsh",
     "numpy",
     "shapely>=2.0",
+    "simstackup",
 ]
 
 [tool.setuptools.dynamic]

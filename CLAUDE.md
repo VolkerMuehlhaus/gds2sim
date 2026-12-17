@@ -16,6 +16,7 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 |---|---|
 | `src/gds2sim/` | the package. File names are still those of gds2palace, so that fixes can be merged |
 | `src/gds2sim/util_settings.py` | the description of all settings; `create_model()` gets its settings through `resolve()` |
+| `src/gds2sim/util_stackup_reader.py` | only forwards to the package simstackup (`../simstackup`, own repository, Apache 2.0), and stops a script with a message on a bad file |
 | `compat/gds2palace/` | stand-in for the name gds2palace: the same modules under the old name |
 | `tools/update_from_gds2palace.py` | brings over new commits of gds2palace |
 | `tests/` | tests of what is new here |
@@ -33,6 +34,8 @@ git merge from-gds2palace
 
 Never commit to `from-gds2palace` by hand. Each release of gds2palace conflicts in the version line of `src/gds2sim/__init__.py`: keep the one of gds2sim. After the merge, set the gds2palace version in `doc/CHANGES.md` and in `compat/gds2palace` (`pyproject.toml` and `__init__.py`), then reinstall the stand-in: `pip install --no-deps -e compat/gds2palace`.
 
+A change of the stackup reader conflicts in `src/gds2sim/util_stackup_reader.py`: keep the file of gds2sim, carry the change over to `../simstackup/src/simstackup/reader.py` by hand, and set `__version__` in the file of gds2sim to the one of gds2palace's reader.
+
 ## Tests
 
 ```bash
@@ -46,7 +49,7 @@ PYTHONDONTWRITEBYTECODE=1 /d/venv/gds2sim/Scripts/python.exe -m pytest tests -m 
 
 # today's setupEM on top of gds2sim (1 min); python -m setupEM starts the GUI the same way
 cd ../setupEM
-export PYTHONPATH='D:\github-claude\gds2sim\src;D:\github-claude\gds2sim\compat\gds2palace'
+export PYTHONPATH='D:\github-claude\simstackup\src;D:\github-claude\gds2sim\src;D:\github-claude\gds2sim\compat\gds2palace'
 /d/venv/palace/Scripts/python.exe -m pytest -q -p no:cacheprovider
 ```
 

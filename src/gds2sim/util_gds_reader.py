@@ -26,7 +26,7 @@ import numpy as np
 import os
 from shapely import STRtree, unary_union
 
-from .util_stackup_reader import layer_text, split_layer_id
+from .util_stackup_reader import layer_text, split_layer_id, stops_on_error
 from shapely.geometry import LineString, box
 from shapely.geometry import Polygon as ShapelyPolygon
 from shapely.ops import split
@@ -642,7 +642,7 @@ def resolve_derived_layers (LPPpolylist, derived_layers, layerlist, purposelist,
     layer_polygons_gds[layernum] = found_polygons
     return found_polygons
 
-  for derived in derived_layers.get_ordered():
+  for derived in stops_on_error(derived_layers.get_ordered)():
 
     target_layer = int(derived.layernum)
     operation = 'not' if derived.operation == 'NOT' else derived.operation.lower()
