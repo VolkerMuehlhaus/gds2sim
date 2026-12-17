@@ -31,7 +31,7 @@ Not planned: a new stackup format, a new script language, or a command line vers
 | Separate development | All new work is in this repository. gds2palace, gds2openEMS, setupEM and the MCP server are not changed for it | decided |
 | openEMS | Part of gds2sim | decided |
 | GUI | One program for EM and thermal with the name setupSim, made from a copy of setupEM and setupThermal | decided |
-| Stackup code | A package of its own with the Apache 2.0 license, so that other groups can use it | decided, name open |
+| Stackup code | A package of its own, simstackup, with the Apache 2.0 license, so that other groups can use it | decided, started |
 | EMStudio | Its settings lists can be generated from gds2sim | decided, needs the EMStudio maintainer |
 | Old scripts | Keep running: the old package names forward to gds2sim | decided |
 | Settings tab of setupSim | Generated from the settings description | probably |
@@ -65,7 +65,7 @@ Library  gds2sim    simulators   palace | elmer_em | elmer_thermal | openems
                     core         layout, ports, heat sources,
                                  settings description, project file
 
-Stackup package                  reader and writer of the XML stackup
+simstackup                       reader and writer of the XML stackup
 
 Old names     gds2palace, gds2openEMS: stand-ins that forward to gds2sim
 ```
@@ -114,14 +114,14 @@ gds2sim/
 
 A test checks these rules by reading the imports.
 
-### The stackup package
+### The stackup package: simstackup
 
 The XML stackup describes a chip process for a field solver: layers, materials, and their thermal data. Other groups that write such tools need the same data. With a package of its own they can read and write the same files, without the rest of gds2sim.
 
 - **Content:** reader, writer, checks, the description of the format, and the example files. No simulator code, no GUI, and not the IHP stackup files.
 - **License:** Apache 2.0. Programs with other licenses can use it, also commercial ones. gds2sim stays GPL-3 and can use it too.
 - **Requirements:** only Python's standard library, as today.
-- **Errors:** the reader raises an exception with a text for the user. Today it ends the program with `exit()` in about 50 places, which another program can't use.
+- **Errors:** the reader raises an exception with a text for the user. In gds2palace it ends the program with `exit()` in 50 places, which another program can't use.
 - **Repository:** its own, with its own version. The format belongs to all users of the package, not to gds2sim.
 
 The released packages keep their copies of the reader under GPL-3.
@@ -428,10 +428,9 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 
 ## 15. Open questions
 
-1. **Name of the stackup package.** Proposal: simstackup. It was free on PyPI on 17 December 2026.
-2. **Next simulator.** Is there a candidate? A 2D or method-of-moments solver would be a good check of the interface on paper, before it is programmed.
-3. **End of the separate development.** When gds2sim is ready, do the PyPI packages gds2palace and gds2openEMS become stand-ins, or do they stay as they are, next to gds2sim? What happens to their GitHub repositories, with examples, guides, issues and DOIs? Proposal: decide when all examples run with gds2sim.
-4. **MCP server.** Does `gds2palace_mcp` get a new name when it supports all simulators?
-5. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
-6. **openEMS in setupSim.** Is a separate Python environment for openEMS acceptable for users, or is one common installation needed?
-7. **EMStudio.** Would the maintainer take generated keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
+1. **Next simulator.** Is there a candidate? A 2D or method-of-moments solver would be a good check of the interface on paper, before it is programmed.
+2. **End of the separate development.** When gds2sim is ready, do the PyPI packages gds2palace and gds2openEMS become stand-ins, or do they stay as they are, next to gds2sim? What happens to their GitHub repositories, with examples, guides, issues and DOIs? Proposal: decide when all examples run with gds2sim.
+3. **MCP server.** Does `gds2palace_mcp` get a new name when it supports all simulators?
+4. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
+5. **openEMS in setupSim.** Is a separate Python environment for openEMS acceptable for users, or is one common installation needed?
+6. **EMStudio.** Would the maintainer take generated keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
