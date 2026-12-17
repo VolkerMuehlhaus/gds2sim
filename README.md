@@ -8,7 +8,7 @@ In development: one Python library that builds simulation models from chip layou
 - [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) for openEMS
 - [setupEM](https://github.com/VolkerMuehlhaus/setupEM) as the graphical user interface for Palace and Elmer
 
-gds2sim is developed next to them, in this repository only. The released packages are not changed for it.
+gds2sim is developed next to them, in this repository only. It will get its own graphical user interface, setupSim. The released packages are not changed for it.
 
 ## State
 

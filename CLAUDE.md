@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one library for all simulators, later with its own GUI. Start with [README.md](README.md) and [doc/architecture/](doc/architecture/README.md).
+gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one library for all simulators, later with its own GUI, setupSim. Until 2026-12-17 its name was gds2em. Start with [README.md](README.md) and [doc/architecture/](doc/architecture/README.md).
 
 ## Rules
 

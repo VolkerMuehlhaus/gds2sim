@@ -21,13 +21,13 @@ openEMS has no description yet.
 | `type` | number, whole number, yes/no, text, list, or a value per box side | `"float"` |
 | `default` | value when the script doesn't set it | `70` |
 | `default_text` | what happens without the setting, if that is not a fixed value | `"as margin"` |
-| `gui_default` | start value in the GUI, if it is different | `100` |
+| `gui_default` | start value in setupSim, if it is different | `100` |
 | `required` | there is no default, the user must decide | `refined_cellsize` |
 | `choices` | the allowed values | `("surface", "solve_inside", "solve_inside_skin")` |
 | `minimum`, `maximum` | limits; with `exclusive`, the limit itself is not allowed | `10` for `cells_per_wavelength` |
 | `limit_note` | the reason for a limit, part of the message | |
 | `on_invalid` | stop, or use the default with a warning | `"stop"` |
-| `unit`, `gui_unit` | unit in scripts and in the GUI | `"Hz"`, `"GHz"` |
+| `unit`, `gui_unit` | unit in scripts and in setupSim | `"Hz"`, `"GHz"` |
 | `label`, `help` | texts for the designer | |
 | `group` | heading under which it is shown | `"Frequencies"` |
 | `level` | `"basic"`, `"advanced"` or `"expert"` | |
@@ -36,13 +36,13 @@ openEMS has no description yet.
 | `per_side` | a list with one value for each box side; with `one_for_all`, a single value is allowed too | `margin`: 4, `air_around`: 6 |
 | `read_by` | the function that uses it | `"create_model"`, `"read_gds"` |
 
-Two more fields may come with the next steps: other names for a setting, for `Boundaries` of openEMS, and the special windows of the GUI.
+Two more fields may come with the next steps: other names for a setting, for `Boundaries` of openEMS, and the special windows of setupSim.
 
 ### Why two defaults
 
 A script without a setting must give the same result as last year. So the default in the library can't change easily.
 
-The GUI can start a new project with a better value. `fill_factor_correction` is an example: it is off in the library and on in setupEM. Both values are intended, so both are in the description.
+setupSim can start a new project with a better value. `fill_factor_correction` is an example: it is off in the library and on in setupEM. Both values are intended, so both are in the description.
 
 ### Scope
 
@@ -103,7 +103,7 @@ The different defaults stay, because old scripts depend on them. The description
 | Open | `ABC`, `PML` (the same) | `ABC`, `PML` (the same) | `MUR`, `PML_8` |
 | Calibrated ports | `PORTWALL` | | |
 
-When the designer changes the simulator, `PEC` and `PMC` stay. An open side becomes the open side of the new simulator. A port wall has no counterpart, so the GUI asks.
+When the designer changes the simulator, `PEC` and `PMC` stay. An open side becomes the open side of the new simulator. A port wall has no counterpart, so setupSim asks.
 
 ### Different start values
 
@@ -123,7 +123,7 @@ When the designer changes the simulator, `PEC` and `PMC` stay. An open side beco
 
 Columns: **P** Palace, **E** Elmer EM, **T** Elmer thermal, **O** openEMS. An **x** means that the simulator uses the setting. The default is the one in the library. Lengths are in drawing units, normally µm. Frequencies are in Hz.
 
-"Not in setupEM" means that the GUI has no field for it today.
+"Not in setupEM" means that setupEM has no field for it today.
 
 ### Layout and stackup
 

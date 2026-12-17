@@ -11,7 +11,7 @@ All steps are done in this repository. The released packages gds2palace, gds2ope
 | | Released packages | Next generation |
 |---|---|---|
 | Library | gds2palace, gds2openEMS | gds2sim |
-| GUI | setupEM, setupThermal | one new program, name open |
+| GUI | setupEM, setupThermal | setupSim |
 | Repositories | their own, unchanged | this one |
 | Python environment | as today | its own |
 | For | real work | development and trying |
@@ -31,22 +31,23 @@ gds2palace will get new versions while gds2sim is developed. A tool brings them 
 
 A problem that is in both is fixed in gds2palace first, and comes over this way.
 
-**The limit of this method.** It works well as long as the files look similar. After step 2 below, `create_model()` is split into parts. A fix inside this function then gives a merge conflict and must be carried over by hand. The other files, for example the stackup reader and the GDSII reader, can be merged until step 4 moves them.
+**The limit of this method.** It works well as long as the files look similar. After step 2 below, `create_model()` is split into parts. A fix inside this function then gives a merge conflict and must be carried over by hand. The other files, for example the GDSII reader, can be merged until step 4 moves them.
 
 ## 2. Overview
 
 | Step | What | State | Main benefit |
 |---|---|---|---|
 | 1 | Describe the settings once | done for Palace and Elmer | settings stay in line everywhere |
-| 2 | Split `create_model()` | next | code that can be read and tested in parts |
+| 1b | Stackup package | next, when its name is decided | other groups can use the stackup files |
+| 2 | Split `create_model()` | | code that can be read and tested in parts |
 | 3 | Simulator classes for Palace and Elmer | | one interface for all programs |
 | 4 | New folders, `run` and `results` | | the structure of the architecture document |
 | 5 | Bring in openEMS | | no more copies by hand |
-| 6 | The new GUI | | new simulators without GUI work |
+| 6 | setupSim | | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
 
-**Why openEMS comes before the GUI.** It is the simulator that is least like the others. If the GUI is built first, it will fit gmsh simulators only.
+**Why openEMS comes before setupSim.** It is the simulator that is least like the others. If setupSim is built first, it will fit gmsh simulators only.
 
 ## 3. What must keep working
 
@@ -93,7 +94,18 @@ Both use the stand-in, so they also check the stand-in. The commands are in [CLA
 3. Done: `create_model()` reads its settings through the description. The many single checks at its beginning are gone.
 4. Open: generate the settings tables of a user's guide, and the lists for EMStudio.
 
-The GUI uses the description from its start, in step 6. The openEMS description is written in step 5.
+setupSim uses the description from its start, in step 6. The openEMS description is written in step 5.
+
+### Step 1b: stackup package
+
+1. New repository with the Apache 2.0 license. The reader comes from gds2palace, the writer from setupEM, both with their history. All their commits are by Volker Mühlhaus and Claude.
+2. Replace `exit()` by exceptions. Give public names to the functions that other programs use with an underscore today.
+3. Move the description of the format and its example files there, with tests that read each example.
+4. gds2sim uses the package. Its `stackup_reader` stays as a name that forwards to it, prints the error and stops, so that old scripts behave as before.
+
+**Fixes in the meantime:** a change of the reader in gds2palace must then be carried over to the package by hand. This is rare, and the format only changes with both.
+
+**Done when:** every stackup file of gds2palace gives the same materials, dielectrics and metals with both readers.
 
 ### Step 2: split `create_model()`
 
@@ -140,9 +152,9 @@ Before: the unified stackup ([gds2palace issue 152](https://github.com/VolkerMue
 
 **Done when:** the openEMS examples give the same model files as with gds2openEMS.
 
-### Step 6: the new GUI
+### Step 6: setupSim
 
-1. Decide the name. Copy setupEM and setupThermal with their history to `gui/`, under this name.
+1. Copy setupEM and setupThermal with their history to `gui/`, as the package setupsim with the command `setupSim`.
 2. Replace the questions "Palace or Elmer?" by the simulator.
 3. Generate the settings tab. Compare it with the tab of setupEM for each simulator.
 4. Use run plan, progress and results of the library in the Create Model tab.
@@ -150,13 +162,13 @@ Before: the unified stackup ([gds2palace issue 152](https://github.com/VolkerMue
 6. Add the project file format 2.0.
 7. Add openEMS to the list of simulators.
 
-**Done when:** adding openEMS in the last point needed no change in the code of the GUI. This is the test of the whole design.
+**Done when:** adding openEMS in the last point needed no change in the code of setupSim. This is the test of the whole design.
 
 ### Step 7: electro-thermal analysis
 
 1. Try it with a script first: one line with a temperature gradient, thermal and EM for the same region.
 2. Find sources for the missing data: conductivity over temperature for silicon, vias and resistors.
-3. Add the link between analyses to the library, then to the GUI.
+3. Add the link between analyses to the library, then to setupSim.
 
 **Done when:** the result agrees with an independent calculation for the simple line.
 
@@ -164,7 +176,7 @@ Before: the unified stackup ([gds2palace issue 152](https://github.com/VolkerMue
 
 This step ends the separate development. It is decided when the other steps are done, see the [open questions](README.md#15-open-questions):
 
-- gds2sim and the GUI go to PyPI.
+- gds2sim and setupSim go to PyPI. The stackup package can go there earlier.
 - The packages gds2palace and gds2openEMS on PyPI either become stand-ins, or stay as they are next to gds2sim.
 - The MCP server and the chiplet composer change to gds2sim.
 
@@ -178,4 +190,4 @@ Some programs use names that start with an underscore, for example `_parse_schem
 
 **Different meshes.** A small change in the geometry code can change the mesh and so the results slightly. The stored results show it. If a difference can't be avoided, it is explained and checked with a simulation, not just accepted.
 
-**The names on PyPI.** gds2sim and setupsim were free on 17 December 2026. Only a first upload reserves them.
+**The names on PyPI.** gds2sim, setupsim and simstackup were free on 17 December 2026. Only a first upload reserves them.

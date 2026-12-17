@@ -11,30 +11,30 @@ Line numbers and counts refer to gds2palace 0.17.0, gds2openEMS 0.10.0 and setup
 
 ## 1. Purpose
 
-gds2sim builds simulation models from a chip layout (GDSII) and a stackup file (XML). It supports several field solvers: Palace, Elmer for EM, Elmer for thermal, and openEMS. It takes over the code of gds2palace and gds2openEMS, and gets its own GUI, which starts from setupEM.
+gds2sim builds simulation models from a chip layout (GDSII) and a stackup file (XML). It supports several field solvers: Palace, Elmer for EM, Elmer for thermal, and openEMS. It takes over the code of gds2palace and gds2openEMS, and gets its own GUI, setupSim, which starts from setupEM.
 
 The goals, in order of importance:
 
 1. **Easier maintenance.** A fix is made once, in one place.
-2. **Easier extension.** A new simulator is added to the library. The GUI needs no change for it.
+2. **Easier extension.** A new simulator is added to the library. setupSim needs no change for it.
 3. **Existing model scripts keep running**, without changes.
 4. **Analyses can build on each other.** The first case is a thermal analysis followed by an EM analysis at the calculated temperature.
 
-Not planned: a new stackup format, a new script language, or a command line version of the GUI.
+Not planned: a new stackup format, a new script language, or a command line version of setupSim.
 
 ## 2. Decisions
 
 | Topic | Decision | State |
 |---|---|---|
-| Packages | One library package instead of several | decided |
+| Packages | One library package for all simulators | decided |
 | Name | gds2sim for the library | decided |
 | Separate development | All new work is in this repository. gds2palace, gds2openEMS, setupEM and the MCP server are not changed for it | decided |
 | openEMS | Part of gds2sim | decided |
-| GUI | One program for EM and thermal, made from a copy of setupEM and setupThermal | decided |
-| Name of the GUI | Not setupEM, so that both can be installed. Proposal: setupSim | open |
+| GUI | One program for EM and thermal with the name setupSim, made from a copy of setupEM and setupThermal | decided |
+| Stackup code | A package of its own with the Apache 2.0 license, so that other groups can use it | decided, name open |
 | EMStudio | Its settings lists can be generated from gds2sim | decided, needs the EMStudio maintainer |
 | Old scripts | Keep running: the old package names forward to gds2sim | decided |
-| Settings tab of the GUI | Generated from the settings description | probably |
+| Settings tab of setupSim | Generated from the settings description | probably |
 | Structure of simulators | One flat class per simulator, no deep inheritance | proposed |
 | Order of the work | See [migration.md](migration.md) | proposed |
 
@@ -55,15 +55,17 @@ Open questions are in [section 15](#15-open-questions).
 ## 4. Structure
 
 ```
-Programs      GUI              model scripts        MCP server
+Programs      setupSim         model scripts        MCP server
                   \                  |                  /
                    \                 |                 /
 Library  gds2sim    simulators   palace | elmer_em | elmer_thermal | openems
                     mesh         gmsh (3D FEM)                     | grid (FDTD)
                     run          local, WSL, remote: start, progress, stop
                     results      Touchstone, de-embedding, fields, temperatures
-                    core         stackup, layout, ports, heat sources,
+                    core         layout, ports, heat sources,
                                  settings description, project file
+
+Stackup package                  reader and writer of the XML stackup
 
 Old names     gds2palace, gds2openEMS: stand-ins that forward to gds2sim
 ```
@@ -74,7 +76,7 @@ The repository:
 
 ```
 src/gds2sim/       the library
-gui/              the GUI, a package of its own (planned)
+gui/              setupSim, a package of its own (planned)
 compat/           stand-ins for the old package names
 tools/            bring over changes of gds2palace
 tests/
@@ -86,7 +88,6 @@ The library:
 ```
 gds2sim/
   core/
-    stackup/        reader and writer of the XML stackup
     layout/         GDSII reader, via merging, derived layers, polygon repair
     ports.py        ports, in-plane and via
     thermal.py      heat sources, fixed temperatures, thermal map, device data
@@ -108,18 +109,30 @@ gds2sim/
 - A layer uses only the layers below it. `core` knows no simulator.
 - `core` never imports gmsh, Qt, openEMS or scikit-rf. It must load on a machine without a display.
 - No simulator imports another simulator. What two of them need goes into `mesh`, `run`, `results` or `core`.
-- No part of the library imports Qt. Windows belong to the GUI.
+- No part of the library imports Qt. Windows belong to setupSim.
 - Solver packages are loaded when they are needed, not when gds2sim is imported. gds2palace works this way already.
 
 A test checks these rules by reading the imports.
 
+### The stackup package
+
+The XML stackup describes a chip process for a field solver: layers, materials, and their thermal data. Other groups that write such tools need the same data. With a package of its own they can read and write the same files, without the rest of gds2sim.
+
+- **Content:** reader, writer, checks, the description of the format, and the example files. No simulator code, no GUI, and not the IHP stackup files.
+- **License:** Apache 2.0. Programs with other licenses can use it, also commercial ones. gds2sim stays GPL-3 and can use it too.
+- **Requirements:** only Python's standard library, as today.
+- **Errors:** the reader raises an exception with a text for the user. Today it ends the program with `exit()` in about 50 places, which another program can't use.
+- **Repository:** its own, with its own version. The format belongs to all users of the package, not to gds2sim.
+
+The released packages keep their copies of the reader under GPL-3.
+
 ### What stays separate
 
-- **The GUI**: a package of its own, so that the library can be installed without Qt. It is in the same repository, because library and GUI change together during the development.
-- **MCP server**: uses the library, like the GUI. `gds2palace_mcp` stays with gds2palace until gds2sim is released.
+- **setupSim**: a package of its own, so that the library can be installed without Qt. It is in the same repository, because library and GUI change together during the development.
+- **MCP server**: uses the library, like setupSim. `gds2palace_mcp` stays with gds2palace until gds2sim is released.
 - **gds_prepare_for_EM**: prepares layouts before any simulator is chosen.
 - **KLayout plug-in**: runs inside KLayout's own Python and can't import the library. The link is the project file.
-- **Chiplet composer**: uses the stackup code in `core`.
+- **Chiplet composer**: uses the stackup package.
 
 ## 5. Model, project and analysis
 
@@ -137,7 +150,7 @@ project
     "thermal"   simulator elmer_thermal   its own settings
 ```
 
-Most projects have one analysis, and the GUI shows them as setupEM does today. The list is there from the start because a project file format is hard to change later.
+Most projects have one analysis, and setupSim shows them as setupEM does today. The list is there from the start because a project file format is hard to change later.
 
 A simulator never changes the model or the user's settings. In gds2palace it does: for a sweep that starts at 0 Hz, `create_model()` adds two frequencies to the user's own `fpoint` list.
 
@@ -168,7 +181,7 @@ Everything else is derived from this description:
 | Who | Uses it for |
 |---|---|
 | The library | defaults, checks, warning for an unknown name |
-| The GUI | rows of the settings tab, tooltips, start values, limits |
+| setupSim | rows of the settings tab, tooltips, start values, limits |
 | MCP server | check of a model script |
 | User's guide | the settings tables |
 | EMStudio | its list of keywords for each solver |
@@ -198,7 +211,7 @@ class Simulator:
     def results(self, folder):         # what there is to look at
 ```
 
-The GUI, the MCP server and the scripts use only these functions. They never ask for the name of the simulator to decide something.
+setupSim, the MCP server and the scripts use only these functions. They never ask for the name of the simulator to decide something.
 
 ### Why one flat class per simulator
 
@@ -215,7 +228,7 @@ So shared work is done by functions in `mesh`, `run`, `results` and `core`, and 
 
 ### Capabilities
 
-The limits of each simulator are data too. The GUI uses them to offer only what works, and `check()` uses them for its messages.
+The limits of each simulator are data too. setupSim uses them to offer only what works, and `check()` uses them for its messages.
 
 | Feature | Palace | Elmer EM | Elmer thermal | openEMS |
 |---|---|---|---|---|
@@ -238,7 +251,7 @@ The Elmer column comes from [EM model limitations with Elmer](https://github.com
 
 ### Messages
 
-The library doesn't call `exit()`. `check()` and `build()` return messages with a level (error, warning, note), a text for the designer, and the setting or layer they belong to. The GUI can then mark the field in question.
+The library doesn't call `exit()`. `check()` and `build()` return messages with a level (error, warning, note), a text for the designer, and the setting or layer they belong to. setupSim can then mark the field in question.
 
 The old functions, for example `create_palace()`, print these messages and stop on an error, so a script behaves as before.
 
@@ -302,9 +315,9 @@ openEMS is different from the other three in almost every step. That makes it th
 
 **Building.** `build()` writes one model file for each port. With openEMS 0.37 and newer, gds2openEMS already writes a complete file that the openEMS program can run.
 
-**Running.** The run plan is one Python command. It runs the ports one after another, watches for convergence (resonance estimation), and writes the Touchstone file. It is a separate process, so the GUI can show its log and stop it, like Palace.
+**Running.** The run plan is one Python command. It runs the ports one after another, watches for convergence (resonance estimation), and writes the Touchstone file. It is a separate process, so setupSim can show its log and stop it, like Palace.
 
-**Installation.** The Python modules of openEMS are not on PyPI. They are often installed in another Python environment than the GUI. So `installed()` must be able to look in a Python environment that the user chose in the preferences.
+**Installation.** The Python modules of openEMS are not on PyPI. They are often installed in another Python environment than setupSim. So `installed()` must be able to look in a Python environment that the user chose in the preferences.
 
 **Old scripts.** Many openEMS scripts create the openEMS object themselves and pass it to `setupSimulation()` and `runSimulation()`. The stand-in keeps these functions.
 
@@ -327,21 +340,19 @@ A **target** is where the plan runs: this computer, WSL, or a server over ssh. T
 - temperatures, also as a table per device
 - heat flow through the fixed temperatures
 
-The GUI opens the matching viewer for the type. The viewers are part of the GUI. Reading and converting the files is done in `results`.
+setupSim opens the matching viewer for the type. The viewers are part of setupSim. Reading and converting the files is done in `results`.
 
 `port_information.json` is written by both packages today, and stays the link between a model and its result files.
 
-## 12. The GUI
+## 12. setupSim
 
-The GUI is one program for EM and thermal. It starts as a copy of setupEM and setupThermal, with its history, and gets its own name. setupEM stays as it is and works with gds2palace only.
+setupSim is one program for EM and thermal. It starts as a copy of setupEM and setupThermal, with their history. setupEM stays as it is and works with gds2palace only.
 
 **Why another name.** With the same name, only one of the two programs can be installed in a Python environment. Their commands would overwrite each other, and they would share the stored preferences. And a user who reports a problem could mean either one.
 
-**Proposal: setupSim.** It covers EM and thermal, it is close to the name that users know, and it matches the project files `.simcfg`. The name was free on PyPI on 17 December 2026. This document says "the GUI" until the name is decided.
+**When.** The copy is made when the work on setupSim begins, not now. Until then, today's setupEM can be started on top of gds2sim to try the library, see [CLAUDE.md](../../CLAUDE.md).
 
-**When.** The copy is made when the work on the GUI begins, not now. Until then, today's setupEM can be started on top of gds2sim to try the library, see [CLAUDE.md](../../CLAUDE.md).
-
-| Part | In the GUI |
+| Part | In setupSim |
 |---|---|
 | Files tab | as today, shared |
 | Frequencies tab | shown for EM |
@@ -356,21 +367,21 @@ The GUI is one program for EM and thermal. It starts as a copy of setupEM and se
 
 The description gives each setting a group, a level and a label. The tab shows the groups as boxes. Settings with the level "advanced" appear with "Show advanced settings".
 
-Some settings need more than a text field. The GUI has a window for them:
+Some settings need more than a text field. setupSim has a window for them:
 
 - box sides: `boundary`, `margin` and `air_around` per side
 - mesh size per layer: `refined_cellsize_override`
 - port walls: `reference_plane_shift`, `port_wall_extension`
 
-A setting that needs a window which the GUI doesn't have is shown as text. So a new simulator always works, and can get a nicer window later.
+A setting that needs a window which setupSim doesn't have is shown as text. So a new simulator always works, and can get a nicer window later.
 
 ### Changing the simulator
 
-Layout, stackup, ports and frequencies are shared and stay. Mesh and solver settings belong to the simulator. The same mesh size doesn't give the same accuracy in Palace and openEMS, so copying it would mislead. The GUI remembers the settings of each simulator while the project is open.
+Layout, stackup, ports and frequencies are shared and stay. Mesh and solver settings belong to the simulator. The same mesh size doesn't give the same accuracy in Palace and openEMS, so copying it would mislead. setupSim remembers the settings of each simulator while the project is open.
 
 ### Model scripts
 
-The GUI writes a model script and can edit an existing script in place, as setupEM does. The script writer uses the settings description instead of its own lists of names. At first, the scripts look exactly as they do today.
+setupSim writes a model script and can edit an existing script in place, as setupEM does. The script writer uses the settings description instead of its own lists of names. At first, the scripts look exactly as they do today.
 
 ## 13. Electro-thermal analysis
 
@@ -411,17 +422,16 @@ A new simulator is one folder in `simulators` with:
 6. a small test model with stored results, for "check solver installation"
 7. a page in the user's guide about its limits
 
-It is registered in one list in `simulators/__init__.py`. Nothing in the GUI or the MCP server changes. If something has to change there, the interface has a gap, and the gap is fixed instead.
+It is registered in one list in `simulators/__init__.py`. Nothing in setupSim or the MCP server changes. If something has to change there, the interface has a gap, and the gap is fixed instead.
 
 The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a method-of-moments solver would add its own part to `mesh`.
 
 ## 15. Open questions
 
-1. **Name of the GUI.** setupSim, or another name? See [section 12](#12-the-gui).
-2. **Stackup package.** Should the stackup reader and writer be a package of their own, so that other groups can read and write the same stackup files without the rest? They need only Python's standard library, so this is technically easy. Open are the name and the license: with GPL-3, only GPL programs can use it. A more open license needs the agreement of IHP, which is named in the file headers.
-3. **Next simulator.** Is there a candidate? A 2D or method-of-moments solver would be a good check of the interface on paper, before it is programmed.
-4. **End of the separate development.** When gds2sim is ready, do the PyPI packages gds2palace and gds2openEMS become stand-ins, or do they stay as they are, next to gds2sim? What happens to their GitHub repositories, with examples, guides, issues and DOIs? Proposal: decide when all examples run with gds2sim.
-5. **MCP server.** Does `gds2palace_mcp` get a new name when it supports all simulators?
-6. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in the GUI only?
-7. **openEMS in the GUI.** Is a separate Python environment for openEMS acceptable for users, or is one common installation needed?
-8. **EMStudio.** Would the maintainer take generated keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
+1. **Name of the stackup package.** Proposal: simstackup. It was free on PyPI on 17 December 2026.
+2. **Next simulator.** Is there a candidate? A 2D or method-of-moments solver would be a good check of the interface on paper, before it is programmed.
+3. **End of the separate development.** When gds2sim is ready, do the PyPI packages gds2palace and gds2openEMS become stand-ins, or do they stay as they are, next to gds2sim? What happens to their GitHub repositories, with examples, guides, issues and DOIs? Proposal: decide when all examples run with gds2sim.
+4. **MCP server.** Does `gds2palace_mcp` get a new name when it supports all simulators?
+5. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
+6. **openEMS in setupSim.** Is a separate Python environment for openEMS acceptable for users, or is one common installation needed?
+7. **EMStudio.** Would the maintainer take generated keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
