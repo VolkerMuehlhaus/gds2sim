@@ -2876,6 +2876,570 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
     return config_data
 
 
+def set_mesh_sizes (model, boundary_line_tags_dict, thermal_volume_dimtags):
+    """The mesh size fields of gmsh: fine at conductor edges or heat sources, coarser away from them.
+
+    Args:
+        model (Model)
+        boundary_line_tags_dict (dict): layer or port name: edges of its shapes
+        thermal_volume_dimtags (list): thermal models: the volumes of the heat sources
+
+    Returns:
+        dict: 'size' and 'segments' of the conductor edges stacked on one vertical plane, empty if there are none
+    """
+    settings, unit, elmer_thermal = model.settings, model.unit, model.elmer_thermal
+    materials_list, dielectrics_list, allpolygons = model.materials_list, model.dielectrics_list, model.allpolygons
+    margin, max_cellsize_air = model.margin, model.max_cellsize_air
+    refined_cellsize_override_dict = model.refined_cellsize_override_dict
+    refined_cellsize, meshsize_max = settings['refined_cellsize'], settings['meshsize_max']
+    # Elmer thermal: mesh refinement at conductor edges stacked on one vertical plane, see find_stacked_edges().
+    # True: STACKED_EDGE_CELLSIZE, a number: that mesh size (in unit), False or 0: off
+    stacked_edge_refinement = settings['stacked_edge_refinement']
+
+
+    # OPTIONAL: MESH IN SILICON
+    # 
+    # We can add some higher mesh density at the upper end of silicon
+    # To do so, we need to get the z position of the topmost semiconductor
+
+    z_semi = -math.inf  # maximum z position for semiconductors in stackup, default at minus infinity
+
+    # dielectrics from stackup
+    for dielectric in dielectrics_list.dielectrics:
+        # get CSX material object for this dielectric layers material name
+        materialname = dielectric.material
+        material = materials_list.get_by_name(materialname)
+        
+        if material.sigma > 0:
+            z_semi = max(z_semi, dielectric.zmax)
+
+
+
+    # REFINE MESH AT CONDUCTORS (SURFACES)
+
+    def refine_along_boundary (boundary_line_tags, refined_cellsize_value, i, size_max=None, dist_max=None):
+        """Create mesh field for given boundary line tags, with specified cellsize value, place extra vertices and save mesh field
+
+
+        Args:
+            boundary_line_tags (list of int): line tags where to place refined cellsize
+            refined_cellsize_value (float): refined cellsize in micron
+            i (int): index of mesh size field for gmsh (couting upwards, returns the next index)
+            size_max, dist_max (float): the size the mesh grows to, and over which distance (default for both:
+                max_cellsize_air; Elmer thermal: the cell maximum size, at THERMAL_MESH_GROWTH)
+
+        Returns:
+            int: next index
+        """
+        size_max = max_cellsize_air if size_max is None else size_max
+        dist_max = max_cellsize_air if dist_max is None else dist_max
+        # resample along boundaries, i.e. place points along the boundaries
+        # The gmsh Distance field measures the distance to points sampled along each curve, with the
+        # same number of points ("Sampling") on every curve of the field. Between two samples the
+        # distance is overestimated by up to half the sample spacing, so a long curve with too few
+        # samples gets a coarser mesh than requested. Space the samples at most refined_cellsize/2
+        # apart (r/4 would cost about 20% more meshing time).
+        # Each Distance field costs one search per mesh size evaluation, so use one field, sampled
+        # for the longest curve. Only if that gives too many points (many curves and a few long
+        # ones, short curves are then heavily oversampled), split the curves into a short and a
+        # long group with the fewest points in total.
+        max_spacing = refined_cellsize_value / 2
+        max_points = 5e6
+        curves = sorted(set(boundary_line_tags))  # each curve is listed once per adjacent face
+        if len(curves) == 0:
+            return i
+        sampling_of = {curve: max(2, math.ceil(gmsh.model.occ.getMass(1, curve) / max_spacing) + 1) for curve in curves}
+        curves.sort(key=lambda curve: sampling_of[curve])
+        n = len(curves)
+        max_sampling = sampling_of[curves[-1]]
+        if n * max_sampling <= max_points:
+            curves_by_sampling = {max_sampling: curves}
+        else:
+            # short group curves[:k] sampled for curves[k-1], long group sampled for the longest curve
+            k = min(range(1, n), key=lambda k: k * sampling_of[curves[k-1]] + (n - k) * max_sampling)
+            curves_by_sampling = {sampling_of[curves[k-1]]: curves[:k]}
+            curves_by_sampling.setdefault(max_sampling, []).extend(curves[k:])
+
+        for sampling, curves in sorted(curves_by_sampling.items()):
+            gmsh.model.mesh.field.add("Distance", i)
+            gmsh.model.mesh.field.setNumbers(i, "CurvesList", curves)
+            gmsh.model.mesh.field.setNumber(i, "Sampling", sampling)
+
+            i = i + 1
+            # We then define a `Threshold' field, which uses the return value of the
+            # `Distance' field 1 in order to define a simple change in element size
+            # depending on the computed distances
+            #
+            # SizeMax -                     /------------------
+            #                              /
+            #                             /
+            #                            /
+            # SizeMin -o----------------/
+            #          |                |    |
+            #        Point         DistMin  DistMax
+            gmsh.model.mesh.field.add("Threshold", i)
+            gmsh.model.mesh.field.setNumber(i, "InField", i-1)  # number of this field definition
+            gmsh.model.mesh.field.setNumber(i, "SizeMin", refined_cellsize_value)
+            gmsh.model.mesh.field.setNumber(i, "SizeMax", size_max)
+            gmsh.model.mesh.field.setNumber(i, "DistMin", 0)
+            gmsh.model.mesh.field.setNumber(i, "DistMax", dist_max)
+
+            fields_list.append(i)
+            i = i + 1
+        return i
+
+
+    def refine_stacked_edges (i, size_max, transition):
+        """Elmer thermal: refine the mesh at conductor edges stacked on one vertical plane (find_stacked_edges()),
+        to STACKED_EDGE_CELLSIZE or to settings['stacked_edge_refinement'] if that is a number.
+
+        Returns:
+            int: next index of the mesh size fields
+        """
+        tolerance = gmsh.option.getNumber("Geometry.Tolerance")
+        curve_tags = sorted({tag for key, tags in boundary_line_tags_dict.items() if not key.startswith("source_")
+                             for tag in tags})
+        curves = []
+        for tag in curve_tags:
+            if gmsh.model.getType(1, tag) != "Line":
+                continue
+            ends = gmsh.model.getBoundary([(1, tag)], oriented=False)
+            if len(ends) != 2:
+                continue
+            curves.append((tag, *(tuple(gmsh.model.getValue(0, point, [])) for _, point in ends)))
+        stacked = find_stacked_edges(curves, tolerance)
+        if not stacked:
+            return i
+        if isinstance(stacked_edge_refinement, numbers.Number) and not isinstance(stacked_edge_refinement, bool):
+            size = stacked_edge_refinement
+        else:
+            size = STACKED_EDGE_CELLSIZE / unit
+        size = min(size, size_max)
+        # for the message on zero-volume elements below
+        stacked_edges['size'] = size
+        stacked_edges['segments'] = [(p0, p1) for tag, p0, p1 in curves if tag in stacked]
+        print(f"Stacked conductor edges (edges of several layers on one line): {len(stacked)} edge(s), "
+              f"mesh size {size:g} there (settings['stacked_edge_refinement'])")
+        return refine_along_boundary(sorted(stacked), size, i, size_max=size_max, dist_max=transition(size))
+
+
+    # We create multiple fields and then tell gmsh to use the minimum value of all
+    stacked_edges = {}  # refine_stacked_edges(): 'size' and 'segments' ((x, y, z) end points), if any were found
+    fields_list = []  # global edge refinement
+    override_dict = {}  # used to store fields for edge refinement override, key is refined cellsize (micron), value is list of boundary linetags 
+
+    # iterate over all entries and choose between global refined_cellsize and per-layer value
+    boundary_line_tags_using_refined_cellsize = []  
+    
+    for key in boundary_line_tags_dict.keys():  # boundary_line_tags_dict is organized by layername, value is list of dimtags
+
+        # key is layername
+        if key not in refined_cellsize_override_dict.keys():
+            # this layer uses default refined_cellsize value
+            boundary_line_tags_using_refined_cellsize.extend(boundary_line_tags_dict[key])
+        else:
+            # this layer uses special override refinement
+            refined_cellsize_value = refined_cellsize_override_dict[key]
+            tags = boundary_line_tags_dict[key]
+            
+            # create if entry does not exits, otherwise add to list
+            if refined_cellsize_value not in override_dict.keys():
+                override_dict[refined_cellsize_value]=tags
+            else:    
+                override_dict[refined_cellsize_value].extend(tags)
+
+
+
+    i=1    # initial number for mesh fields
+
+    if not elmer_thermal:
+        # apply default refined_cellsize for all layers that have no override
+        i = refine_along_boundary (boundary_line_tags_using_refined_cellsize, refined_cellsize, i) # return next value of i
+
+        # apply other value if layername and value was provided in override_dict
+        for key in override_dict.keys():
+            refined_cellsize_value=key
+            tags = override_dict[key]
+            i = refine_along_boundary (tags, refined_cellsize_value, i)
+
+
+    if elmer_thermal:
+        # special rule for elmer_thermal: refine near source(s) using refined_cellsize, or a heat source's own
+        # value from refined_cellsize_override (key source_<layer>). Metal layers in refined_cellsize_override
+        # get edge refinement at their value; without an override, thermal models refine no metal edges.
+        max_cellsize_outside = min(max_cellsize_air/math.sqrt(11.9), meshsize_max)
+
+        def thermal_transition(size):
+            """The distance over which the mesh grows from size to max_cellsize_outside (THERMAL_MESH_GROWTH)."""
+            return max(max_cellsize_outside - size, 0) / THERMAL_MESH_GROWTH
+
+        for dimtag in thermal_volume_dimtags:
+            dim, tag = dimtag
+            xmin, ymin, zmin, xmax, ymax, zmax = gmsh.model.occ.getBoundingBox(dim, tag)
+            size = refined_cellsize_override_dict.get(gmsh.model.getEntityName(dim, tag), refined_cellsize)
+
+            # Create a mesh size field
+            gmsh.model.mesh.field.add("Box", i)
+            gmsh.model.mesh.field.setNumber(i, "VIn", size)   # inside box
+            gmsh.model.mesh.field.setNumber(i, "VOut", max_cellsize_outside)  # outside box
+            gmsh.model.mesh.field.setNumber(i, "XMin", xmin-size)
+            gmsh.model.mesh.field.setNumber(i, "XMax", xmax+size)
+            gmsh.model.mesh.field.setNumber(i, "YMin", ymin-size)
+            gmsh.model.mesh.field.setNumber(i, "YMax", ymax+size)
+            gmsh.model.mesh.field.setNumber(i, "ZMin", zmin-size)
+            gmsh.model.mesh.field.setNumber(i, "ZMax", zmax+size)
+            gmsh.model.mesh.field.setNumber(i, "Thickness", thermal_transition(size))
+
+            fields_list.append(i)
+            i = i + 1
+
+        source_names = {gmsh.model.getEntityName(dim, tag) for dim, tag in thermal_volume_dimtags}
+        for key, size in refined_cellsize_override_dict.items():
+            if key in source_names:
+                print(f"Mesh size at heat source {key}: {size}")
+            elif key in boundary_line_tags_dict and not key.startswith("source_"):
+                print(f"Edge refinement of {key}: {size}")
+                i = refine_along_boundary(boundary_line_tags_dict[key], size, i, size_max=max_cellsize_outside,
+                                          dist_max=thermal_transition(size))
+            else:
+                print(f"WARNING: refined_cellsize_override: {key} is neither a heat source nor a metal layer of "
+                      "this model, ignored")
+
+        if stacked_edge_refinement:
+            i = refine_stacked_edges(i, max_cellsize_outside, thermal_transition)
+
+    
+    # Optional refinement of mesh at the upper end of the semiconductor
+
+    if z_semi>0 and settings['substrate_refinement']:
+        # xy dimensions of dielectric boxes from stackup
+        x1 = allpolygons.get_xmin() 
+        y1 = allpolygons.get_ymin()
+        x2 = allpolygons.get_xmax()
+        y2 = allpolygons.get_ymax()
+
+        refine_layer_thickness = max(30*refined_cellsize,z_semi/2)
+        refine_value = min(10*refined_cellsize, 20)
+
+        # semiconductor with eps_r = 11.9
+        max_cellsize_local = min(max_cellsize_air/math.sqrt(11.9), meshsize_max)
+
+        gmsh.model.mesh.field.add("Box", i)
+        gmsh.model.mesh.field.setNumber(i, "VIn",  refine_value)
+        gmsh.model.mesh.field.setNumber(i, "VOut", max_cellsize_local)
+        gmsh.model.mesh.field.setNumber(i, "XMin", x1)
+        gmsh.model.mesh.field.setNumber(i, "XMax", x2)
+        gmsh.model.mesh.field.setNumber(i, "YMin", y1)
+        gmsh.model.mesh.field.setNumber(i, "YMax", y2)
+        gmsh.model.mesh.field.setNumber(i, "ZMin", z_semi-refine_layer_thickness)
+        gmsh.model.mesh.field.setNumber(i, "ZMax", z_semi)
+
+        fields_list.append(i)
+        i = i + 1
+
+
+    # Iterate over dielectric and set max_cellsize in medium according to permittivity
+    for dielectric in dielectrics_list.dielectrics:
+        # get CSX material object for this dielectric layers material name
+        materialname = dielectric.material
+        material = materials_list.get_by_name(materialname)
+        permittivity = material.eps
+
+        max_cellsize_local = min(max_cellsize_air/math.sqrt(permittivity), meshsize_max)
+        print('Dielectric ',materialname, ' with max_cellsize_local = ', max_cellsize_local, 'units' )
+
+        x1, y1, x2, y2 = dielectric_box_xy(dielectric, allpolygons, margin)
+
+        # add local mesh size according to permittivity
+        gmsh.model.mesh.field.add("Box", i)
+        gmsh.model.mesh.field.setNumber(i, "VIn",  max_cellsize_local) # inside
+        gmsh.model.mesh.field.setNumber(i, "VOut", max_cellsize_air) # outside
+        gmsh.model.mesh.field.setNumber(i, "XMin", x1)
+        gmsh.model.mesh.field.setNumber(i, "XMax", x2)
+        gmsh.model.mesh.field.setNumber(i, "YMin", y1)
+        gmsh.model.mesh.field.setNumber(i, "YMax", y2)
+        gmsh.model.mesh.field.setNumber(i, "ZMin", dielectric.zmin)
+        gmsh.model.mesh.field.setNumber(i, "ZMax", dielectric.zmax)
+
+        fields_list.append(i)
+        i = i + 1
+
+    # Set maximum cellsize for surrounding airbox also
+    xmin, ymin, zmin, xmax, ymax, zmax = gmsh.model.getBoundingBox(-1, -1) 
+    max_cellsize_local = min(max_cellsize_air, 2*meshsize_max)   # factor 2 compared to meshsize_max
+    gmsh.model.mesh.field.add("Box", i)
+    gmsh.model.mesh.field.setNumber(i, "VIn",  max_cellsize_local) # inside
+    gmsh.model.mesh.field.setNumber(i, "VOut", max_cellsize_air) # outside
+    gmsh.model.mesh.field.setNumber(i, "XMin", xmin)
+    gmsh.model.mesh.field.setNumber(i, "XMax", xmax)
+    gmsh.model.mesh.field.setNumber(i, "YMin", ymin)
+    gmsh.model.mesh.field.setNumber(i, "YMax", ymax)
+    gmsh.model.mesh.field.setNumber(i, "ZMin", zmin)
+    gmsh.model.mesh.field.setNumber(i, "ZMax", zmax)
+
+    fields_list.append(i)
+    i = i + 1
+
+    # Let's use the minimum of all the fields as the mesh size field:
+    gmsh.model.mesh.field.add("Min", i)
+    gmsh.model.mesh.field.setNumbers(i, "FieldsList", fields_list)
+
+    gmsh.model.mesh.field.setAsBackgroundMesh(i)
+
+    # When the element size is fully specified by a mesh size field, 
+    # it is thus often desirable to set
+    gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
+    gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
+    gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+    # This will prevent over-refinement due to small mesh sizes on the boundary.
+
+    # Finally, while the default "Frontal-Delaunay" 2D meshing algorithm
+    # (Mesh.Algorithm = 6) usually leads to the highest quality meshes, the
+    # "Delaunay" algorithm (Mesh.Algorithm = 5) will handle complex mesh size fields
+    # better - in particular size fields with large element size gradients:
+
+
+    gmsh.option.setNumber("Mesh.Algorithm", 5)
+    # 3D: Delaunay (1), the default of gmsh 4. gmsh 5 has another default (11), which gives coarser meshes for the
+    # same settings (4 to 12 % fewer nodes on the EM examples, S-parameters differ by up to 0.02); with 1 set here,
+    # gmsh 5 gives the meshes of gmsh 4, so results, test references and the coarse thermal device data stay valid.
+    gmsh.option.setNumber("Mesh.Algorithm3D", 1)
+    gmsh.option.setNumber("Mesh.Optimize", 1)
+    gmsh.option.setNumber("Mesh.Smoothing", 10)
+
+    return stacked_edges
+
+
+def stop_on_zero_volume_elements (model, degenerate, seeds_tried, stacked_edges, msh_name):
+    """Say where a mesh has elements without volume and which mesh size to change, and stop.
+
+    Args:
+        model (Model)
+        degenerate (list): (volume name, position) of each element
+        seeds_tried (list of int): values of Mesh.RandomSeed after the first one
+        stacked_edges (dict): from set_mesh_sizes()
+        msh_name (str): mesh file
+    """
+    settings, elmer_thermal = model.settings, model.elmer_thermal
+    refined_cellsize, refined_cellsize_override_dict = settings['refined_cellsize'], model.refined_cellsize_override_dict
+    # A coarse mesh around small conductors (e.g. 0.7 um metal fingers with a cell size of several um) can leave
+    # flat tetrahedra of zero volume in the dielectric between them, which gmsh's optimization keeps. Elmer stops
+    # with "Degenerate 3D element" and a NaN solution, Palace with a failed factorization of the direct solver
+    # (0.20) or "requires a finite, nonzero real operator diagonal" (0.19): neither message points to the mesh.
+    # So stop here and say where, before the mesh is written.
+    seeds = ' and '.join(str(seed) for seed in seeds_tried)
+    also = f' (also with Mesh.RandomSeed {seeds})' if seeds_tried else ''
+    print(f'ERROR: {len(degenerate)} mesh element(s) with zero volume{also}, at (x, y, z) in drawing units:')
+    for name, center in degenerate[:10]:
+        print(f'   {name or "unnamed volume"}: ({center[0]:.3f}, {center[1]:.3f}, {center[2]:.3f})')
+    if stacked_edges:
+        # issue 134: at stacked edges, refined_cellsize and meshsize_max are not the cure, their mesh size is
+        size = stacked_edges['size']
+        near = sum(1 for _, center in degenerate
+                   if distance_to_segments_xy(center, stacked_edges['segments']) <= 2 * size)
+        if near:
+            print(f'   {near} of them lie within {2 * size:g} of metal edges that several layers share on one '
+                  f'line, which have a mesh size of {size:g}: lower that first, e.g. '
+                  f"settings['stacked_edge_refinement'] = {size / 2:g}.")
+    elif elmer_thermal and not settings['stacked_edge_refinement']:
+        print("   settings['stacked_edge_refinement'] is off: metal edges that several layers share on one "
+              'line (pads, octagons, seal rings) are not refined. Turn it on if the location is at such edges.')
+    refined_label = "Mesh size at heat sources" if elmer_thermal else "Mesh refinement at metal edges"
+    print(f'   Use a finer mesh there: a smaller refined_cellsize ("{refined_label}") or '
+          'meshsize_max ("Mesh cell maximum size").')
+    if refined_cellsize_override_dict:
+        coarser = ', '.join(f'{name} {value:g}' for name, value in refined_cellsize_override_dict.items()
+                            if value > refined_cellsize)
+        if coarser:
+            print(f'   This model has a larger mesh size for some layers (refined_cellsize_override: {coarser}). '
+                  'If the location is at one of them, lower that value first.')
+    # a mesh file from an earlier build of this model must not be solved in place of this one
+    if os.path.exists(msh_name):
+        os.remove(msh_name)
+    print('   The solver cannot use a mesh with such elements: no mesh file is written.')
+    exit(1)
+
+
+def generate_mesh (model, msh_name, stacked_edges, number_of_groups):
+    """Mesh the model, repair the mesh if needed, and write it. Stops with a message if there is no usable mesh.
+
+    Args:
+        model (Model)
+        msh_name (str): mesh file
+        stacked_edges (dict): from set_mesh_sizes()
+        number_of_groups (dict): Elmer: number of physical groups for each dimension
+    """
+    settings, elmer = model.settings, model.elmer
+    # gmsh's Mesh.RandomSeed for the first 3D mesh; the retries use the next ones. None: gmsh's default (1).
+    # Another seed can mesh a model where gmsh failed or crashed by chance (issues 131, 134).
+    mesh_random_seed = settings.get('mesh_random_seed')
+
+
+    # now generate mesh
+    # 3D Delaunay can fail in boundary recovery, e.g. for a large LBE cavity or a backside
+    # sheet that covers only part of the substrate bottom; HXT handles those cases. The API
+    # default General.AbortOnError = 2 throws on that error and leaves gmsh's mesh lock set,
+    # so a retry would be skipped silently ("I'm busy!"). With 0, the failed volumes are
+    # left without elements instead, which is checked here.
+    def empty_volumes ():
+        return [tag for _, tag in gmsh.model.getEntities(3)
+                if sum(len(e) for e in gmsh.model.mesh.getElements(3, tag)[1]) == 0]
+
+    def volumes_without_mesh ():
+        # Also elements on nodes that belong to no entity (util_mesh_repair.py): the .msh file then refers to
+        # node 0 there, and ElmerGrid crashes (segmentation fault). mesh_3d() repairs the known case; with what
+        # is left, these volumes count as failed.
+        return empty_volumes() or util_mesh_repair.volumes_with_lost_nodes()
+
+    def mesh_3d (seed, random_factor):
+        """One 3D meshing attempt on the 1D and 2D mesh, with the repairs of util_mesh_repair.
+        Returns (volumes left without a usable mesh, zero-volume elements of the mesh or None)"""
+        gmsh.option.setNumber("Mesh.RandomSeed", seed)
+        if random_factor == 0:
+            util_mesh_repair.generate_3d_without_random_factor()
+        else:
+            gmsh.option.setNumber("Mesh.RandomFactor3D", random_factor)
+            gmsh.model.mesh.generate(3)
+        registered, left = util_mesh_repair.register_lost_nodes()
+        unmeshed = volumes_without_mesh() if left else empty_volumes()
+        if unmeshed:
+            return unmeshed, None
+        moved = util_mesh_repair.move_nodes_off_triangle_edges()
+        if registered or moved:
+            print(f'3D mesh repaired at {max(registered, moved)} node(s) that gmsh added on a metal or '
+                  'dielectric surface.')
+        return [], util_mesh_repair.zero_volume_elements()
+
+    abort_on_error = gmsh.option.getNumber("General.AbortOnError")
+    random_seed = gmsh.option.getNumber("Mesh.RandomSeed")
+    random_factor = gmsh.option.getNumber("Mesh.RandomFactor3D")
+    first_seed = int(mesh_random_seed if mesh_random_seed is not None else random_seed)
+    if mesh_random_seed is not None:
+        print(f"3D mesh with Mesh.RandomSeed {first_seed} (settings['mesh_random_seed'])")
+    gmsh.option.setNumber("General.AbortOnError", 0)
+    degenerate = None   # zero-volume elements of the current mesh, None: not checked yet
+    seeds_tried = []
+    try:
+        # 1D and 2D mesh first, and a copy of it: a failed 3D attempt can leave it changed (nodes moved by
+        # gmsh's random factor, triangles replaced around a Steiner point), and gmsh then crashed in the next
+        # attempt. Every further attempt starts from the copy, which takes seconds where 2D meshing of a whole
+        # chip takes minutes.
+        gmsh.model.mesh.generate(2)
+        surface_mesh = util_mesh_repair.save_surface_mesh()
+        # First attempt without gmsh's random move of the surface nodes (Mesh.RandomFactor3D = 0): that move
+        # is what made whole-chip thermal models mesh or fail by chance (issue 136, util_mesh_repair.py): with
+        # it, zero-volume elements at metal edges that several layers share, or "Could not recover boundary
+        # mesh", for one seed, polygon order or operating system and not for another. Without it, gmsh more
+        # often leaves an extra node on a surface, which mesh_3d() repairs.
+        unmeshed, degenerate = mesh_3d(first_seed, 0.0)
+        # What still fails is tried again as gmsh does it by default, with the next seeds: Delaunay's boundary
+        # recovery can fail for one seed and work for another (also for an LBE cavity or a backside sheet, see
+        # above).
+        for seed in range(first_seed + 1, first_seed + 1 + DELAUNAY_RETRIES):
+            if unmeshed:
+                print(f'3D meshing with Delaunay failed, retrying with another random seed ({seed}).')
+            elif degenerate:
+                print(f'{len(degenerate)} mesh element(s) with zero volume, meshing 3D again with another '
+                      f'random seed ({seed}).')
+            else:
+                break
+            util_mesh_repair.restore_surface_mesh(surface_mesh)
+            seeds_tried.append(seed)
+            unmeshed, degenerate = mesh_3d(seed, random_factor)
+        if unmeshed:
+            # HXT's optimization ("Improving ... tet." lines) removes the zero-volume elements between thin
+            # layers of large area. It can run for minutes with an almost constant element count, which
+            # looks like a hang; limiting it left zero-volume elements in a test (heat spreader with
+            # stacked 720 um metal plates: 255 s with gmsh's default, 2 bad elements with a threshold of 0.02).
+            print('3D meshing with Delaunay failed, retrying with HXT algorithm.\n'
+                  'With thin layers of large area in the model, its optimization step can take several minutes.')
+            util_mesh_repair.restore_surface_mesh(surface_mesh)
+            gmsh.option.setNumber("Mesh.Algorithm3D", 10)
+            unmeshed, degenerate = mesh_3d(first_seed, random_factor)
+        del surface_mesh
+    except OSError as error:
+        # gmsh can crash in the 3D boundary recovery (an access violation, 4 of 40 polygon orders of a chip
+        # cut-out without stacked_edge_refinement, issue 134, with gmsh's random factor). On Windows, ctypes
+        # turns it into this OSError (on Linux the process ends with a segmentation fault). gmsh then keeps its
+        # mesh lock ("I'm busy!"), so no retry is possible in this process; with another seed from the start,
+        # all four meshed.
+        tried = seeds_tried[-1] if seeds_tried else first_seed
+        print(f'ERROR: gmsh crashed during 3D meshing with Mesh.RandomSeed {tried} ({error}).\n'
+              f"   This can depend on chance: run the model again with settings['mesh_random_seed'] = {tried + 1}.")
+        if os.path.exists(msh_name):
+            os.remove(msh_name)
+        exit(1)
+    finally:
+        gmsh.option.setNumber("General.AbortOnError", abort_on_error)
+        gmsh.option.setNumber("Mesh.RandomSeed", random_seed)
+        gmsh.option.setNumber("Mesh.RandomFactor3D", random_factor)
+
+    # never write an incomplete mesh, e.g. a surface-only mesh that Palace would read as 2D
+    unmeshed = volumes_without_mesh()
+    if unmeshed:
+        print(f'ERROR: 3D meshing failed, {len(unmeshed)} volume(s) without mesh elements or with elements on nodes outside the mesh.')
+        exit(1)
+
+    if degenerate is None:
+        degenerate = util_mesh_repair.zero_volume_elements()
+    if degenerate:
+        stop_on_zero_volume_elements(model, degenerate, seeds_tried, stacked_edges, msh_name)
+
+    if elmer and (number_of_groups[3] >= 1000 or number_of_groups[2] >= 4000):
+        print(f'ERROR: this model has {number_of_groups[3]} volume and {number_of_groups[2]} surface groups. '
+              'ElmerGrid keeps the names of at most 999 volume and 3999 surface groups, and Elmer finds the '
+              'materials and heat sources by these names. Merge via arrays (merge_polygon_size) or model a '
+              'smaller region. No mesh file is written.')
+        if os.path.exists(msh_name):
+            os.remove(msh_name)
+        exit(1)
+
+    # Save mesh
+    gmsh.option.setNumber("Mesh.Binary", 0)
+    gmsh.option.setNumber("Mesh.SaveAll", 0)  # value 1 means: save everything, no matter if in physical group or not - DON'T USE WITH V2.2
+    gmsh.option.setNumber("Mesh.MshFileVersion", 2.2)  # Palace requires mesh version 2.2!
+
+    # write meshed geometry
+    gmsh.write(msh_name)
+
+
+def show_only_conductors (model):
+    """Hide everything but the conductors and ports in gmsh's window."""
+    metals_list, filled_layers = model.metals_list, model.filled_layers
+
+    # hide physical volumes in viewer
+    # Step 1: Get all physical volumes
+    volume_groups = [(dim, tag) for dim, tag in gmsh.model.getPhysicalGroups() if dim == 3]
+
+    if filled_layers:
+        # EM volume-conductor mode: don't hide conductor domains here -
+        # unlike vias/dielectric/airbox, these are the model's actual
+        # metal, and hiding them would leave nothing meaningful visible
+        # in the post-mesh preview.
+        kept_volume_groups = []
+        for dim, tag in volume_groups:
+            layer = metals_list.getbylayername(gmsh.model.getPhysicalName(dim, tag))
+            if layer is None or layer.name not in filled_layers:
+                kept_volume_groups.append((dim, tag))
+        volume_groups = kept_volume_groups
+
+    # Step 2: Collect all volume entities AND their surfaces
+    entities_to_hide = []
+    for dim, vol_tag in volume_groups:
+        # Get the actual volume entities
+        volumes = gmsh.model.getEntitiesForPhysicalGroup(dim, vol_tag)
+        
+        for vol in volumes:
+            entities_to_hide.append((3, vol))  # hide volume itself
+            # gmsh.model.getAdjacencies(dimFrom, tagFrom) → returns (entityDim[], entityTags[])
+            _, surface_tags = gmsh.model.getAdjacencies(3, vol)  # dimFrom=3, tag=vol
+            for s in surface_tags:
+                entities_to_hide.append((2, s))  # add surface to hide
+
+    # Step 3: Hide everything in the viewer
+    gmsh.model.setVisibility(entities_to_hide, False)
+
+
 def create_model (excite_ports, settings):
     """Create output file for Palace or Elmer
 
@@ -2908,17 +3472,8 @@ def create_model (excite_ports, settings):
 
     order = settings['order']  # order of FEM basis functions
     save_gmsh_geometry = settings['save_gmsh_unrolled']
-    substrate_refinement = settings['substrate_refinement']
     preview_only = settings['preview_only']   # show unmeshed geometry only  
     no_preview   = settings['no_preview']   # don't show unmeshed geometry, immediately show meshed model
-
-    # Elmer thermal: mesh refinement at conductor edges stacked on one vertical plane, see find_stacked_edges().
-    # True: STACKED_EDGE_CELLSIZE, a number: that mesh size (in unit), False or 0: off
-    stacked_edge_refinement = settings['stacked_edge_refinement']
-
-    # gmsh's Mesh.RandomSeed for the first 3D mesh; the retries use the next ones. None: gmsh's default (1).
-    # Another seed can mesh a model where gmsh failed or crashed by chance (issues 131, 134).
-    mesh_random_seed = settings.get('mesh_random_seed')
 
     # Elmer: iterative or direct solver. Thermal: BiCGStabl by default, the direct solver is UMFPACK (MUMPS is not
     # available on Windows Elmer builds)
@@ -3154,6 +3709,7 @@ def create_model (excite_ports, settings):
 
     # add ports 
     port_tags = []
+    thermal_volume_dimtags = []
     port_dimtags_created_2D = {}
 
     if not elmer_thermal:
@@ -3744,320 +4300,7 @@ def create_model (excite_ports, settings):
         gmsh.write(geo_name)
 
 
-    # -------------- MESH REFINEMENT ------------------
-    if True:
-
-        # OPTIONAL: MESH IN SILICON
-        # 
-        # We can add some higher mesh density at the upper end of silicon
-        # To do so, we need to get the z position of the topmost semiconductor
-
-        z_semi = -math.inf  # maximum z position for semiconductors in stackup, default at minus infinity
-
-        # dielectrics from stackup
-        for dielectric in dielectrics_list.dielectrics:
-            # get CSX material object for this dielectric layers material name
-            materialname = dielectric.material
-            material = materials_list.get_by_name(materialname)
-            
-            if material.sigma > 0:
-                z_semi = max(z_semi, dielectric.zmax)
-
-
-
-        # REFINE MESH AT CONDUCTORS (SURFACES)
-
-        def refine_along_boundary (boundary_line_tags, refined_cellsize_value, i, size_max=None, dist_max=None):
-            """Create mesh field for given boundary line tags, with specified cellsize value, place extra vertices and save mesh field
-
-
-            Args:
-                boundary_line_tags (list of int): line tags where to place refined cellsize
-                refined_cellsize_value (float): refined cellsize in micron
-                i (int): index of mesh size field for gmsh (couting upwards, returns the next index)
-                size_max, dist_max (float): the size the mesh grows to, and over which distance (default for both:
-                    max_cellsize_air; Elmer thermal: the cell maximum size, at THERMAL_MESH_GROWTH)
-
-            Returns:
-                int: next index
-            """
-            size_max = max_cellsize_air if size_max is None else size_max
-            dist_max = max_cellsize_air if dist_max is None else dist_max
-            # resample along boundaries, i.e. place points along the boundaries
-            # The gmsh Distance field measures the distance to points sampled along each curve, with the
-            # same number of points ("Sampling") on every curve of the field. Between two samples the
-            # distance is overestimated by up to half the sample spacing, so a long curve with too few
-            # samples gets a coarser mesh than requested. Space the samples at most refined_cellsize/2
-            # apart (r/4 would cost about 20% more meshing time).
-            # Each Distance field costs one search per mesh size evaluation, so use one field, sampled
-            # for the longest curve. Only if that gives too many points (many curves and a few long
-            # ones, short curves are then heavily oversampled), split the curves into a short and a
-            # long group with the fewest points in total.
-            max_spacing = refined_cellsize_value / 2
-            max_points = 5e6
-            curves = sorted(set(boundary_line_tags))  # each curve is listed once per adjacent face
-            if len(curves) == 0:
-                return i
-            sampling_of = {curve: max(2, math.ceil(gmsh.model.occ.getMass(1, curve) / max_spacing) + 1) for curve in curves}
-            curves.sort(key=lambda curve: sampling_of[curve])
-            n = len(curves)
-            max_sampling = sampling_of[curves[-1]]
-            if n * max_sampling <= max_points:
-                curves_by_sampling = {max_sampling: curves}
-            else:
-                # short group curves[:k] sampled for curves[k-1], long group sampled for the longest curve
-                k = min(range(1, n), key=lambda k: k * sampling_of[curves[k-1]] + (n - k) * max_sampling)
-                curves_by_sampling = {sampling_of[curves[k-1]]: curves[:k]}
-                curves_by_sampling.setdefault(max_sampling, []).extend(curves[k:])
-
-            for sampling, curves in sorted(curves_by_sampling.items()):
-                gmsh.model.mesh.field.add("Distance", i)
-                gmsh.model.mesh.field.setNumbers(i, "CurvesList", curves)
-                gmsh.model.mesh.field.setNumber(i, "Sampling", sampling)
-
-                i = i + 1
-                # We then define a `Threshold' field, which uses the return value of the
-                # `Distance' field 1 in order to define a simple change in element size
-                # depending on the computed distances
-                #
-                # SizeMax -                     /------------------
-                #                              /
-                #                             /
-                #                            /
-                # SizeMin -o----------------/
-                #          |                |    |
-                #        Point         DistMin  DistMax
-                gmsh.model.mesh.field.add("Threshold", i)
-                gmsh.model.mesh.field.setNumber(i, "InField", i-1)  # number of this field definition
-                gmsh.model.mesh.field.setNumber(i, "SizeMin", refined_cellsize_value)
-                gmsh.model.mesh.field.setNumber(i, "SizeMax", size_max)
-                gmsh.model.mesh.field.setNumber(i, "DistMin", 0)
-                gmsh.model.mesh.field.setNumber(i, "DistMax", dist_max)
-
-                fields_list.append(i)
-                i = i + 1
-            return i
-
-
-        def refine_stacked_edges (i, size_max, transition):
-            """Elmer thermal: refine the mesh at conductor edges stacked on one vertical plane (find_stacked_edges()),
-            to STACKED_EDGE_CELLSIZE or to settings['stacked_edge_refinement'] if that is a number.
-
-            Returns:
-                int: next index of the mesh size fields
-            """
-            tolerance = gmsh.option.getNumber("Geometry.Tolerance")
-            curve_tags = sorted({tag for key, tags in boundary_line_tags_dict.items() if not key.startswith("source_")
-                                 for tag in tags})
-            curves = []
-            for tag in curve_tags:
-                if gmsh.model.getType(1, tag) != "Line":
-                    continue
-                ends = gmsh.model.getBoundary([(1, tag)], oriented=False)
-                if len(ends) != 2:
-                    continue
-                curves.append((tag, *(tuple(gmsh.model.getValue(0, point, [])) for _, point in ends)))
-            stacked = find_stacked_edges(curves, tolerance)
-            if not stacked:
-                return i
-            if isinstance(stacked_edge_refinement, numbers.Number) and not isinstance(stacked_edge_refinement, bool):
-                size = stacked_edge_refinement
-            else:
-                size = STACKED_EDGE_CELLSIZE / unit
-            size = min(size, size_max)
-            # for the message on zero-volume elements below
-            stacked_edges['size'] = size
-            stacked_edges['segments'] = [(p0, p1) for tag, p0, p1 in curves if tag in stacked]
-            print(f"Stacked conductor edges (edges of several layers on one line): {len(stacked)} edge(s), "
-                  f"mesh size {size:g} there (settings['stacked_edge_refinement'])")
-            return refine_along_boundary(sorted(stacked), size, i, size_max=size_max, dist_max=transition(size))
-
-
-        # We create multiple fields and then tell gmsh to use the minimum value of all
-        stacked_edges = {}  # refine_stacked_edges(): 'size' and 'segments' ((x, y, z) end points), if any were found
-        fields_list = []  # global edge refinement
-        override_dict = {}  # used to store fields for edge refinement override, key is refined cellsize (micron), value is list of boundary linetags 
-
-        # iterate over all entries and choose between global refined_cellsize and per-layer value
-        boundary_line_tags_using_refined_cellsize = []  
-        
-        for key in boundary_line_tags_dict.keys():  # boundary_line_tags_dict is organized by layername, value is list of dimtags
-
-            # key is layername
-            if key not in refined_cellsize_override_dict.keys():
-                # this layer uses default refined_cellsize value
-                boundary_line_tags_using_refined_cellsize.extend(boundary_line_tags_dict[key])
-            else:
-                # this layer uses special override refinement
-                refined_cellsize_value = refined_cellsize_override_dict[key]
-                tags = boundary_line_tags_dict[key]
-                
-                # create if entry does not exits, otherwise add to list
-                if refined_cellsize_value not in override_dict.keys():
-                    override_dict[refined_cellsize_value]=tags
-                else:    
-                    override_dict[refined_cellsize_value].extend(tags)
-
-
-
-        i=1    # initial number for mesh fields
-
-        if not elmer_thermal:
-            # apply default refined_cellsize for all layers that have no override
-            i = refine_along_boundary (boundary_line_tags_using_refined_cellsize, refined_cellsize, i) # return next value of i
-
-            # apply other value if layername and value was provided in override_dict
-            for key in override_dict.keys():
-                refined_cellsize_value=key
-                tags = override_dict[key]
-                i = refine_along_boundary (tags, refined_cellsize_value, i)
-
-
-        if elmer_thermal:
-            # special rule for elmer_thermal: refine near source(s) using refined_cellsize, or a heat source's own
-            # value from refined_cellsize_override (key source_<layer>). Metal layers in refined_cellsize_override
-            # get edge refinement at their value; without an override, thermal models refine no metal edges.
-            max_cellsize_outside = min(max_cellsize_air/math.sqrt(11.9), meshsize_max)
-
-            def thermal_transition(size):
-                """The distance over which the mesh grows from size to max_cellsize_outside (THERMAL_MESH_GROWTH)."""
-                return max(max_cellsize_outside - size, 0) / THERMAL_MESH_GROWTH
-
-            for dimtag in thermal_volume_dimtags:
-                dim, tag = dimtag
-                xmin, ymin, zmin, xmax, ymax, zmax = gmsh.model.occ.getBoundingBox(dim, tag)
-                size = refined_cellsize_override_dict.get(gmsh.model.getEntityName(dim, tag), refined_cellsize)
-
-                # Create a mesh size field
-                gmsh.model.mesh.field.add("Box", i)
-                gmsh.model.mesh.field.setNumber(i, "VIn", size)   # inside box
-                gmsh.model.mesh.field.setNumber(i, "VOut", max_cellsize_outside)  # outside box
-                gmsh.model.mesh.field.setNumber(i, "XMin", xmin-size)
-                gmsh.model.mesh.field.setNumber(i, "XMax", xmax+size)
-                gmsh.model.mesh.field.setNumber(i, "YMin", ymin-size)
-                gmsh.model.mesh.field.setNumber(i, "YMax", ymax+size)
-                gmsh.model.mesh.field.setNumber(i, "ZMin", zmin-size)
-                gmsh.model.mesh.field.setNumber(i, "ZMax", zmax+size)
-                gmsh.model.mesh.field.setNumber(i, "Thickness", thermal_transition(size))
-
-                fields_list.append(i)
-                i = i + 1
-
-            source_names = {gmsh.model.getEntityName(dim, tag) for dim, tag in thermal_volume_dimtags}
-            for key, size in refined_cellsize_override_dict.items():
-                if key in source_names:
-                    print(f"Mesh size at heat source {key}: {size}")
-                elif key in boundary_line_tags_dict and not key.startswith("source_"):
-                    print(f"Edge refinement of {key}: {size}")
-                    i = refine_along_boundary(boundary_line_tags_dict[key], size, i, size_max=max_cellsize_outside,
-                                              dist_max=thermal_transition(size))
-                else:
-                    print(f"WARNING: refined_cellsize_override: {key} is neither a heat source nor a metal layer of "
-                          "this model, ignored")
-
-            if stacked_edge_refinement:
-                i = refine_stacked_edges(i, max_cellsize_outside, thermal_transition)
-
-        
-        # Optional refinement of mesh at the upper end of the semiconductor
-
-        if z_semi>0 and substrate_refinement:
-            # xy dimensions of dielectric boxes from stackup
-            x1 = allpolygons.get_xmin() 
-            y1 = allpolygons.get_ymin()
-            x2 = allpolygons.get_xmax()
-            y2 = allpolygons.get_ymax()
-
-            refine_layer_thickness = max(30*refined_cellsize,z_semi/2)
-            refine_value = min(10*refined_cellsize, 20)
-
-            # semiconductor with eps_r = 11.9
-            max_cellsize_local = min(max_cellsize_air/math.sqrt(11.9), meshsize_max)
-
-            gmsh.model.mesh.field.add("Box", i)
-            gmsh.model.mesh.field.setNumber(i, "VIn",  refine_value)
-            gmsh.model.mesh.field.setNumber(i, "VOut", max_cellsize_local)
-            gmsh.model.mesh.field.setNumber(i, "XMin", x1)
-            gmsh.model.mesh.field.setNumber(i, "XMax", x2)
-            gmsh.model.mesh.field.setNumber(i, "YMin", y1)
-            gmsh.model.mesh.field.setNumber(i, "YMax", y2)
-            gmsh.model.mesh.field.setNumber(i, "ZMin", z_semi-refine_layer_thickness)
-            gmsh.model.mesh.field.setNumber(i, "ZMax", z_semi)
-
-            fields_list.append(i)
-            i = i + 1
-
-
-        # Iterate over dielectric and set max_cellsize in medium according to permittivity
-        for dielectric in dielectrics_list.dielectrics:
-            # get CSX material object for this dielectric layers material name
-            materialname = dielectric.material
-            material = materials_list.get_by_name(materialname)
-            permittivity = material.eps
-
-            max_cellsize_local = min(max_cellsize_air/math.sqrt(permittivity), meshsize_max)
-            print('Dielectric ',materialname, ' with max_cellsize_local = ', max_cellsize_local, 'units' )
-
-            x1, y1, x2, y2 = dielectric_box_xy(dielectric, allpolygons, margin)
-
-            # add local mesh size according to permittivity
-            gmsh.model.mesh.field.add("Box", i)
-            gmsh.model.mesh.field.setNumber(i, "VIn",  max_cellsize_local) # inside
-            gmsh.model.mesh.field.setNumber(i, "VOut", max_cellsize_air) # outside
-            gmsh.model.mesh.field.setNumber(i, "XMin", x1)
-            gmsh.model.mesh.field.setNumber(i, "XMax", x2)
-            gmsh.model.mesh.field.setNumber(i, "YMin", y1)
-            gmsh.model.mesh.field.setNumber(i, "YMax", y2)
-            gmsh.model.mesh.field.setNumber(i, "ZMin", dielectric.zmin)
-            gmsh.model.mesh.field.setNumber(i, "ZMax", dielectric.zmax)
-
-            fields_list.append(i)
-            i = i + 1
-
-        # Set maximum cellsize for surrounding airbox also
-        xmin, ymin, zmin, xmax, ymax, zmax = gmsh.model.getBoundingBox(-1, -1) 
-        max_cellsize_local = min(max_cellsize_air, 2*meshsize_max)   # factor 2 compared to meshsize_max
-        gmsh.model.mesh.field.add("Box", i)
-        gmsh.model.mesh.field.setNumber(i, "VIn",  max_cellsize_local) # inside
-        gmsh.model.mesh.field.setNumber(i, "VOut", max_cellsize_air) # outside
-        gmsh.model.mesh.field.setNumber(i, "XMin", xmin)
-        gmsh.model.mesh.field.setNumber(i, "XMax", xmax)
-        gmsh.model.mesh.field.setNumber(i, "YMin", ymin)
-        gmsh.model.mesh.field.setNumber(i, "YMax", ymax)
-        gmsh.model.mesh.field.setNumber(i, "ZMin", zmin)
-        gmsh.model.mesh.field.setNumber(i, "ZMax", zmax)
-
-        fields_list.append(i)
-        i = i + 1
-
-        # Let's use the minimum of all the fields as the mesh size field:
-        gmsh.model.mesh.field.add("Min", i)
-        gmsh.model.mesh.field.setNumbers(i, "FieldsList", fields_list)
-
-        gmsh.model.mesh.field.setAsBackgroundMesh(i)
-
-        # When the element size is fully specified by a mesh size field, 
-        # it is thus often desirable to set
-        gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
-        gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
-        gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
-        # This will prevent over-refinement due to small mesh sizes on the boundary.
-
-
-    # Finally, while the default "Frontal-Delaunay" 2D meshing algorithm
-    # (Mesh.Algorithm = 6) usually leads to the highest quality meshes, the
-    # "Delaunay" algorithm (Mesh.Algorithm = 5) will handle complex mesh size fields
-    # better - in particular size fields with large element size gradients:
-
-
-    gmsh.option.setNumber("Mesh.Algorithm", 5)
-    # 3D: Delaunay (1), the default of gmsh 4. gmsh 5 has another default (11), which gives coarser meshes for the
-    # same settings (4 to 12 % fewer nodes on the EM examples, S-parameters differ by up to 0.02); with 1 set here,
-    # gmsh 5 gives the meshes of gmsh 4, so results, test references and the coarse thermal device data stay valid.
-    gmsh.option.setNumber("Mesh.Algorithm3D", 1)
-    gmsh.option.setNumber("Mesh.Optimize", 1)
-    gmsh.option.setNumber("Mesh.Smoothing", 10)
-    
+    stacked_edges = set_mesh_sizes(model, boundary_line_tags_dict, thermal_volume_dimtags)
 
     # open gmsh GUI with unmeshed geometry, but all mesh settings already applied
     if not no_gui:
@@ -4065,203 +4308,12 @@ def create_model (excite_ports, settings):
             gmsh.fltk.run()
 
     if not preview_only:
-        # now generate mesh
-        # 3D Delaunay can fail in boundary recovery, e.g. for a large LBE cavity or a backside
-        # sheet that covers only part of the substrate bottom; HXT handles those cases. The API
-        # default General.AbortOnError = 2 throws on that error and leaves gmsh's mesh lock set,
-        # so a retry would be skipped silently ("I'm busy!"). With 0, the failed volumes are
-        # left without elements instead, which is checked here.
-        def empty_volumes ():
-            return [tag for _, tag in gmsh.model.getEntities(3)
-                    if sum(len(e) for e in gmsh.model.mesh.getElements(3, tag)[1]) == 0]
-
-        def volumes_without_mesh ():
-            # Also elements on nodes that belong to no entity (util_mesh_repair.py): the .msh file then refers to
-            # node 0 there, and ElmerGrid crashes (segmentation fault). mesh_3d() repairs the known case; with what
-            # is left, these volumes count as failed.
-            return empty_volumes() or util_mesh_repair.volumes_with_lost_nodes()
-
-        def mesh_3d (seed, random_factor):
-            """One 3D meshing attempt on the 1D and 2D mesh, with the repairs of util_mesh_repair.
-            Returns (volumes left without a usable mesh, zero-volume elements of the mesh or None)"""
-            gmsh.option.setNumber("Mesh.RandomSeed", seed)
-            if random_factor == 0:
-                util_mesh_repair.generate_3d_without_random_factor()
-            else:
-                gmsh.option.setNumber("Mesh.RandomFactor3D", random_factor)
-                gmsh.model.mesh.generate(3)
-            registered, left = util_mesh_repair.register_lost_nodes()
-            unmeshed = volumes_without_mesh() if left else empty_volumes()
-            if unmeshed:
-                return unmeshed, None
-            moved = util_mesh_repair.move_nodes_off_triangle_edges()
-            if registered or moved:
-                print(f'3D mesh repaired at {max(registered, moved)} node(s) that gmsh added on a metal or '
-                      'dielectric surface.')
-            return [], util_mesh_repair.zero_volume_elements()
-
-        abort_on_error = gmsh.option.getNumber("General.AbortOnError")
-        random_seed = gmsh.option.getNumber("Mesh.RandomSeed")
-        random_factor = gmsh.option.getNumber("Mesh.RandomFactor3D")
-        first_seed = int(mesh_random_seed if mesh_random_seed is not None else random_seed)
-        if mesh_random_seed is not None:
-            print(f"3D mesh with Mesh.RandomSeed {first_seed} (settings['mesh_random_seed'])")
-        gmsh.option.setNumber("General.AbortOnError", 0)
-        degenerate = None   # zero-volume elements of the current mesh, None: not checked yet
-        seeds_tried = []
-        try:
-            # 1D and 2D mesh first, and a copy of it: a failed 3D attempt can leave it changed (nodes moved by
-            # gmsh's random factor, triangles replaced around a Steiner point), and gmsh then crashed in the next
-            # attempt. Every further attempt starts from the copy, which takes seconds where 2D meshing of a whole
-            # chip takes minutes.
-            gmsh.model.mesh.generate(2)
-            surface_mesh = util_mesh_repair.save_surface_mesh()
-            # First attempt without gmsh's random move of the surface nodes (Mesh.RandomFactor3D = 0): that move
-            # is what made whole-chip thermal models mesh or fail by chance (issue 136, util_mesh_repair.py): with
-            # it, zero-volume elements at metal edges that several layers share, or "Could not recover boundary
-            # mesh", for one seed, polygon order or operating system and not for another. Without it, gmsh more
-            # often leaves an extra node on a surface, which mesh_3d() repairs.
-            unmeshed, degenerate = mesh_3d(first_seed, 0.0)
-            # What still fails is tried again as gmsh does it by default, with the next seeds: Delaunay's boundary
-            # recovery can fail for one seed and work for another (also for an LBE cavity or a backside sheet, see
-            # above).
-            for seed in range(first_seed + 1, first_seed + 1 + DELAUNAY_RETRIES):
-                if unmeshed:
-                    print(f'3D meshing with Delaunay failed, retrying with another random seed ({seed}).')
-                elif degenerate:
-                    print(f'{len(degenerate)} mesh element(s) with zero volume, meshing 3D again with another '
-                          f'random seed ({seed}).')
-                else:
-                    break
-                util_mesh_repair.restore_surface_mesh(surface_mesh)
-                seeds_tried.append(seed)
-                unmeshed, degenerate = mesh_3d(seed, random_factor)
-            if unmeshed:
-                # HXT's optimization ("Improving ... tet." lines) removes the zero-volume elements between thin
-                # layers of large area. It can run for minutes with an almost constant element count, which
-                # looks like a hang; limiting it left zero-volume elements in a test (heat spreader with
-                # stacked 720 um metal plates: 255 s with gmsh's default, 2 bad elements with a threshold of 0.02).
-                print('3D meshing with Delaunay failed, retrying with HXT algorithm.\n'
-                      'With thin layers of large area in the model, its optimization step can take several minutes.')
-                util_mesh_repair.restore_surface_mesh(surface_mesh)
-                gmsh.option.setNumber("Mesh.Algorithm3D", 10)
-                unmeshed, degenerate = mesh_3d(first_seed, random_factor)
-            del surface_mesh
-        except OSError as error:
-            # gmsh can crash in the 3D boundary recovery (an access violation, 4 of 40 polygon orders of a chip
-            # cut-out without stacked_edge_refinement, issue 134, with gmsh's random factor). On Windows, ctypes
-            # turns it into this OSError (on Linux the process ends with a segmentation fault). gmsh then keeps its
-            # mesh lock ("I'm busy!"), so no retry is possible in this process; with another seed from the start,
-            # all four meshed.
-            tried = seeds_tried[-1] if seeds_tried else first_seed
-            print(f'ERROR: gmsh crashed during 3D meshing with Mesh.RandomSeed {tried} ({error}).\n'
-                  f"   This can depend on chance: run the model again with settings['mesh_random_seed'] = {tried + 1}.")
-            if os.path.exists(msh_name):
-                os.remove(msh_name)
-            exit(1)
-        finally:
-            gmsh.option.setNumber("General.AbortOnError", abort_on_error)
-            gmsh.option.setNumber("Mesh.RandomSeed", random_seed)
-            gmsh.option.setNumber("Mesh.RandomFactor3D", random_factor)
-
-        # never write an incomplete mesh, e.g. a surface-only mesh that Palace would read as 2D
-        unmeshed = volumes_without_mesh()
-        if unmeshed:
-            print(f'ERROR: 3D meshing failed, {len(unmeshed)} volume(s) without mesh elements or with elements on nodes outside the mesh.')
-            exit(1)
-
-        # A coarse mesh around small conductors (e.g. 0.7 um metal fingers with a cell size of several um) can leave
-        # flat tetrahedra of zero volume in the dielectric between them, which gmsh's optimization keeps. Elmer stops
-        # with "Degenerate 3D element" and a NaN solution, Palace with a failed factorization of the direct solver
-        # (0.20) or "requires a finite, nonzero real operator diagonal" (0.19): neither message points to the mesh.
-        # So stop here and say where, before the mesh is written.
-        if degenerate is None:
-            degenerate = util_mesh_repair.zero_volume_elements()
-        if degenerate:
-            seeds = ' and '.join(str(seed) for seed in seeds_tried)
-            also = f' (also with Mesh.RandomSeed {seeds})' if seeds_tried else ''
-            print(f'ERROR: {len(degenerate)} mesh element(s) with zero volume{also}, at (x, y, z) in drawing units:')
-            for name, center in degenerate[:10]:
-                print(f'   {name or "unnamed volume"}: ({center[0]:.3f}, {center[1]:.3f}, {center[2]:.3f})')
-            if stacked_edges:
-                # issue 134: at stacked edges, refined_cellsize and meshsize_max are not the cure, their mesh size is
-                size = stacked_edges['size']
-                near = sum(1 for _, center in degenerate
-                           if distance_to_segments_xy(center, stacked_edges['segments']) <= 2 * size)
-                if near:
-                    print(f'   {near} of them lie within {2 * size:g} of metal edges that several layers share on one '
-                          f'line, which have a mesh size of {size:g}: lower that first, e.g. '
-                          f"settings['stacked_edge_refinement'] = {size / 2:g}.")
-            elif elmer_thermal and not stacked_edge_refinement:
-                print("   settings['stacked_edge_refinement'] is off: metal edges that several layers share on one "
-                      'line (pads, octagons, seal rings) are not refined. Turn it on if the location is at such edges.')
-            refined_label = "Mesh size at heat sources" if elmer_thermal else "Mesh refinement at metal edges"
-            print(f'   Use a finer mesh there: a smaller refined_cellsize ("{refined_label}") or '
-                  'meshsize_max ("Mesh cell maximum size").')
-            if refined_cellsize_override_dict:
-                coarser = ', '.join(f'{name} {value:g}' for name, value in refined_cellsize_override_dict.items()
-                                    if value > refined_cellsize)
-                if coarser:
-                    print(f'   This model has a larger mesh size for some layers (refined_cellsize_override: {coarser}). '
-                          'If the location is at one of them, lower that value first.')
-            # a mesh file from an earlier build of this model must not be solved in place of this one
-            if os.path.exists(msh_name):
-                os.remove(msh_name)
-            print('   The solver cannot use a mesh with such elements: no mesh file is written.')
-            exit(1)
-
-        if elmer and (next_physical_tag[3] >= 1000 or next_physical_tag[2] >= 4000):
-            print(f'ERROR: this model has {next_physical_tag[3]} volume and {next_physical_tag[2]} surface groups. '
-                  'ElmerGrid keeps the names of at most 999 volume and 3999 surface groups, and Elmer finds the '
-                  'materials and heat sources by these names. Merge via arrays (merge_polygon_size) or model a '
-                  'smaller region. No mesh file is written.')
-            if os.path.exists(msh_name):
-                os.remove(msh_name)
-            exit(1)
-
-        # Save mesh
-        gmsh.option.setNumber("Mesh.Binary", 0)
-        gmsh.option.setNumber("Mesh.SaveAll", 0)  # value 1 means: save everything, no matter if in physical group or not - DON'T USE WITH V2.2
-        gmsh.option.setNumber("Mesh.MshFileVersion", 2.2)  # Palace requires mesh version 2.2!
-
-        # write meshed geometry
-        gmsh.write(msh_name)
+        generate_mesh(model, msh_name, stacked_edges, next_physical_tag)
         # show meshed model in gmsh GUI
         if not no_gui:
 
             if no_preview and not elmer_thermal:
-                # hide physical volumes in viewer
-                # Step 1: Get all physical volumes
-                volume_groups = [(dim, tag) for dim, tag in gmsh.model.getPhysicalGroups() if dim == 3]
-
-                if filled_layers:
-                    # EM volume-conductor mode: don't hide conductor domains here -
-                    # unlike vias/dielectric/airbox, these are the model's actual
-                    # metal, and hiding them would leave nothing meaningful visible
-                    # in the post-mesh preview.
-                    kept_volume_groups = []
-                    for dim, tag in volume_groups:
-                        layer = metals_list.getbylayername(gmsh.model.getPhysicalName(dim, tag))
-                        if layer is None or layer.name not in filled_layers:
-                            kept_volume_groups.append((dim, tag))
-                    volume_groups = kept_volume_groups
-
-                # Step 2: Collect all volume entities AND their surfaces
-                entities_to_hide = []
-                for dim, vol_tag in volume_groups:
-                    # Get the actual volume entities
-                    volumes = gmsh.model.getEntitiesForPhysicalGroup(dim, vol_tag)
-                    
-                    for vol in volumes:
-                        entities_to_hide.append((3, vol))  # hide volume itself
-                        # gmsh.model.getAdjacencies(dimFrom, tagFrom) → returns (entityDim[], entityTags[])
-                        _, surface_tags = gmsh.model.getAdjacencies(3, vol)  # dimFrom=3, tag=vol
-                        for s in surface_tags:
-                            entities_to_hide.append((2, s))  # add surface to hide
-
-                # Step 3: Hide everything in the viewer
-                gmsh.model.setVisibility(entities_to_hide, False)        
-
+                show_only_conductors(model)
             gmsh.fltk.run()
 
     
