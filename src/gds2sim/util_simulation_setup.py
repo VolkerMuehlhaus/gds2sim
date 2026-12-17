@@ -2177,12 +2177,40 @@ class Frequencies:
         return max([self.stop or 0, *self.points, *self.dump])
 
 
+@dataclasses.dataclass(frozen=True)
+class MeshRequest:
+    """What a simulator needs from the gmsh model. Geometry, groups and mesh are made by the same code for all of them."""
+    airbox: bool                # air around the stackup, and groups for the six sides of the box
+    markers: str                # the shapes on marker layers: 'ports', or 'heat sources' (and fixed temperatures)
+    faces_for_viewing: bool     # the conductors are volumes, and their faces are groups too, only for viewing the results
+    fine_mesh: str              # where the mesh is fine: at 'conductor edges' or 'heat sources'
+    highest_group: dict = None  # highest group number for volumes (3) and surfaces (2); each is numbered from 1. None: no
+                                # limit, gmsh numbers them
+
+
+# ElmerGrid keeps the name of a physical group only below a fixed tag number (volumes 1000, surfaces 4000: MAXBODIES and
+# MAXBCS in its egtypes.h) and ignores the others ("Index ... too high").
+# gmsh's automatic tags count surfaces and volumes together, so a model with many surface groups (e.g. unmerged
+# vias) pushed the dielectrics and heat sources past 1000, and case.sif, which finds bodies by name, lost their
+# materials and heat. For Elmer, volumes and surfaces are numbered separately from 1 (gmsh allows the same tag in
+# two dimensions, ElmerGrid keeps bodies and boundaries apart). Palace models keep gmsh's automatic tags.
+ELMERGRID_HIGHEST_GROUP = {3: 999, 2: 3999}
+
+MESH_REQUESTS = {
+    'palace': MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges'),
+    'elmer': MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges',
+                         highest_group=ELMERGRID_HIGHEST_GROUP),
+    'elmer_thermal': MeshRequest(airbox=False, markers='heat sources', faces_for_viewing=True, fine_mesh='heat sources',
+                                 highest_group=ELMERGRID_HIGHEST_GROUP),
+}
+
+
 @dataclasses.dataclass
 class Model:
     """What a model is built from, as checked and prepared by read_model(). Lengths are in drawing units."""
     settings: dict              # the checked settings with their defaults, see util_settings.py
-    elmer: bool                 # Elmer instead of Palace
-    elmer_thermal: bool         # thermal model
+    simulator: str              # 'palace', 'elmer' or 'elmer_thermal'
+    request: MeshRequest        # what this simulator needs from the gmsh model
     unit: float                 # drawing unit in m
     sim_path: str               # folder of the model
     model_basename: str
@@ -2232,8 +2260,8 @@ def read_model (settings):
         exit(1)
 
     # solver choice
-    elmer_thermal = bool(settings.get('elmer_thermal'))
-    elmer = elmer_thermal or bool(settings.get('elmer'))
+    simulator = util_settings.simulator_of(settings)
+    elmer_thermal = simulator == 'elmer_thermal'
 
     unit = settings['unit']
     margin = margin_per_side (settings['margin'])   # oversize of dielectric layers relative to drawing, per side
@@ -2434,8 +2462,8 @@ def read_model (settings):
             print(f'ERROR: {error}')
             exit(1)
 
-    return Model(settings=settings, elmer=elmer, elmer_thermal=elmer_thermal, unit=unit, sim_path=sim_path,
-                 model_basename=model_basename, materials_list=materials_list, dielectrics_list=dielectrics_list,
+    return Model(settings=settings, simulator=simulator, request=MESH_REQUESTS[simulator], unit=unit,
+                 sim_path=sim_path, model_basename=model_basename, materials_list=materials_list, dielectrics_list=dielectrics_list,
                  metals_list=metals_list, allpolygons=allpolygons, simulation_ports=simulation_ports,
                  thermal_objects=thermal_objects, thermal_plan=thermal_plan, margin=margin, air_around=air_around,
                  boundary_condition=boundary_condition, port_walls=port_walls,
@@ -2467,7 +2495,8 @@ def build_geometry (model):
     Returns:
         Geometry. Each volume in gmsh has the name of its layer.
     """
-    unit, elmer_thermal, filled_layers = model.unit, model.elmer_thermal, model.filled_layers
+    unit, filled_layers = model.unit, model.filled_layers
+    thermal = model.request.markers == 'heat sources'
     materials_list, dielectrics_list, metals_list = model.materials_list, model.dielectrics_list, model.metals_list
     allpolygons, simulation_ports = model.allpolygons, model.simulation_ports
     thermal_objects, thermal_plan = model.thermal_objects, model.thermal_plan
@@ -2479,7 +2508,7 @@ def build_geometry (model):
     # thermal simulation objects (sources etc)
     thermal_volume_dict = {}
     thermal_boundary_dict = {}
-    if elmer_thermal:
+    if thermal:
         for object in thermal_objects.objects:
             if object.type == 'source':
                 name=f'source_{object.source_layernum}'
@@ -2500,7 +2529,7 @@ def build_geometry (model):
         metal_dimtags_created_3D.extend(add_conductor_skin_cores(allpolygons, metals_list, depths_by_layer, notes_by_layer))
 
 
-    if elmer_thermal:
+    if thermal:
         # thermal simulation: add thermal source volumes
         print('Adding thermal sources ...')
         thermalsource_dimtags_created_3D = add_thermal_sources (allpolygons, metals_list, thermal_objects,
@@ -2511,7 +2540,7 @@ def build_geometry (model):
 
     # add dielectric boxes (oxide, substrate, air etc) to gmsh model
     print('Adding dielectrics ...')
-    dielectric_tags_created_3D, airbox_bounds = add_dielectrics (materials_list, dielectrics_list, metals_list, allpolygons, margin, air_around, refined_cellsize=model.settings['refined_cellsize'], add_airbox=not elmer_thermal)
+    dielectric_tags_created_3D, airbox_bounds = add_dielectrics (materials_list, dielectrics_list, metals_list, allpolygons, margin, air_around, refined_cellsize=model.settings['refined_cellsize'], add_airbox=model.request.airbox)
     # a drawn dielectric layer below a <Dielectric> in Priority gives way to it
     resolve_dielectric_layer_priorities(dielectrics_list, metals_list, dielectric_tags_created_3D)
     
@@ -2554,7 +2583,7 @@ def build_geometry (model):
         dielectric_pieces.extend(pieces)
     dielectric_volume_dimtags = dielectric_pieces
 
-    if elmer_thermal and thermal_plan['footprints']:
+    if thermal and thermal_plan['footprints']:
         # a coarse heat source must stay one simple box: cut the volumes it overlaps (the device's own Activ
         # shape, at the same height) away from it, so that fragment() below doesn't split it along their outlines
         coarse_names = {f'source_{layer}' for layer in thermal_plan['footprints']}
@@ -2627,7 +2656,7 @@ def build_geometry (model):
     all_port_information_struct = None
     thermal_volume_dimtags = []
 
-    if not elmer_thermal:
+    if not thermal:
         # regular EM simulation
         print('Adding ports ...')
         port_dimtags_created_2D, all_port_information_struct = add_ports (allpolygons, metals_list, simulation_ports)
@@ -2643,7 +2672,7 @@ def build_geometry (model):
     geom_dimtags.extend(port_tags)
     geom_dimtags.extend(sheetlayer_dimtags)
 
-    if elmer_thermal:
+    if thermal:
         # add thermal boundary dimtags
         thermal_boundary_dimtags = []
         for key in thermalboundary_dimtags_created_2D:
@@ -2716,7 +2745,7 @@ def build_geometry (model):
         metal_sheet_dict[layername].append(tag)
 
     # Thermal boundary tags
-    if elmer_thermal:
+    if thermal:
         restored_thermalboundary_dimtags = []
         for n, new_dimtag_list in enumerate(geom_map):
             # we get a list with one or more new dimtags for each the original dimtag
@@ -2774,7 +2803,7 @@ class Groups:
         self.all = []
         self.outer_boundary = {}            # EM: the Group for 'absorbing', 'PEC' and 'PMC', also if it is empty
         self.edges = {}                     # layer or port name: edges of its shapes, for the mesh size
-        self.highest_tag = {2: 0, 3: 0}     # Elmer: the groups are numbered from 1 for each dimension
+        self.number = {2: 0, 3: 0}          # of surface and volume groups
 
     @property
     def volumes (self):
@@ -2800,7 +2829,7 @@ def define_groups (model, geometry):
     Returns:
         Groups
     """
-    elmer, elmer_thermal = model.elmer, model.elmer_thermal
+    request, thermal = model.request, model.request.markers == 'heat sources'
     materials_list, dielectrics_list, metals_list = model.materials_list, model.dielectrics_list, model.metals_list
     thermal_objects, thermal_plan = model.thermal_objects, model.thermal_plan
     filled_metals, filled_layers = model.filled_metals, model.filled_layers
@@ -2853,7 +2882,7 @@ def define_groups (model, geometry):
     geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
     for dim, tag in geom_dimtags:
         name = gmsh.model.getEntityName(dim=3,tag=tag)
-        if elmer_thermal and name in thermal_volume_dict.keys():
+        if name in thermal_volume_dict.keys():
             # heat source, one source can have several volumes (one per polygon), all in the
             # same physical group, so they share one Body Force and its total power
             thermal_volume_dict[name].append(tag)
@@ -2873,7 +2902,7 @@ def define_groups (model, geometry):
         elif name in metal_volume_dict.keys():
             metal_volume_dict[name].append(tag)
 
-            # vias are volume-only above, but for Elmer thermal models we also register
+            # vias are volume-only above, but with faces_for_viewing (thermal models) we also register
             # their lateral (vertical) side surfaces as a physical group, for
             # meshing/visualization. Top/bottom mating faces stay attributed to the
             # metal layers the via connects to (they are already picked up by those
@@ -2883,7 +2912,7 @@ def define_groups (model, geometry):
             # the metals above/below it is by design. Not needed (and not created) for
             # Palace RF models, where vias are handled purely as domain conductors.
             via_metal = metals_list.getbylayername(name)
-            if elmer_thermal and via_metal is not None and via_metal.is_via:
+            if request.faces_for_viewing and via_metal is not None and via_metal.is_via:
                 _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
                 vertical_faces = [t for loop in surfaceloops for t in loop if is_vertical_surface(t)]
                 if vertical_faces:
@@ -2923,16 +2952,9 @@ def define_groups (model, geometry):
         metal_surface_dict[key] = value
 
 
-    # Elmer (EM and thermal): ElmerGrid keeps the name of a physical group only below a fixed tag number (volumes
-    # 1000, surfaces 4000: MAXBODIES and MAXBCS in its egtypes.h) and ignores the others ("Index ... too high").
-    # gmsh's automatic tags count surfaces and volumes together, so a model with many surface groups (e.g. unmerged
-    # vias) pushed the dielectrics and heat sources past 1000, and case.sif, which finds bodies by name, lost their
-    # materials and heat. For Elmer, volumes and surfaces are numbered separately from 1 (gmsh allows the same tag in
-    # two dimensions, ElmerGrid keeps bodies and boundaries apart). Palace models keep gmsh's automatic tags.
     def add_group (dim, tags, name, layername, role, **more):
-        if elmer:
-            groups.highest_tag[dim] += 1
-        group_tag = gmsh.model.addPhysicalGroup(dim, tags, tag=groups.highest_tag[dim] if elmer else -1)
+        groups.number[dim] += 1
+        group_tag = gmsh.model.addPhysicalGroup(dim, tags, tag=groups.number[dim] if request.highest_group else -1)
         gmsh.model.setPhysicalName(dim, group_tag, name)
         group = Group(dim, group_tag, name, layername, role, tags, **more)
         groups.all.append(group)
@@ -2944,7 +2966,7 @@ def define_groups (model, geometry):
         if len(volume_list)>0:
             via_metal = metals_list.getbylayername(key)
             # the blocks of coarse devices and the via rectangles always take their fill factor (thermal only)
-            thermal_fill = elmer_thermal and key in thermal_plan.get('fill_factor_layers', ())
+            thermal_fill = thermal and key in thermal_plan.get('fill_factor_layers', ())
             if via_metal is not None and ((fill_factor_correction and via_metal.is_via) or thermal_fill):
                 # one physical group (and later one material) per range of similar fill factor
                 buckets = _bucket_by_fill_factor([(tag, geometry.fillfactor_by_tag.get(tag, 1.0)) for tag in volume_list])
@@ -2959,11 +2981,11 @@ def define_groups (model, geometry):
                     used_groupnames.add(groupname)
                     add_group(3, bucket["tags"], groupname, key, "via" if via_metal.is_via else "conductor",
                               fill_factor=bucket["mean_fill_factor"])
-                    if _is_pec_material(via_metal.material) and elmer_thermal:
+                    if _is_pec_material(via_metal.material) and thermal:
                         sigma_info = f'PEC material, copper heat conductivity = {PEC_THERMAL_EQUIVALENT.thermalcond*bucket["mean_fill_factor"]:.4g} W/mK'
                     elif _is_pec_material(via_metal.material):
                         sigma_info = 'PEC material, conductivity not scaled'
-                    elif via_material is not None and elmer_thermal:
+                    elif via_material is not None and thermal:
                         sigma_info = _thermal_conductivity_info(via_material, bucket["mean_fill_factor"])
                     elif via_material is not None:
                         sigma_info = f'sigma = {via_material.sigma*bucket["mean_fill_factor"]:.4g} S/m'
@@ -2994,18 +3016,18 @@ def define_groups (model, geometry):
     # faces of hollow conductors that no saved volume has, see below
     hollow_conductor_end_faces = set()
 
-    # Elmer thermal: a face that two metal or via bodies share is an interior face, which heat simply crosses; the
+    # Thermal models (faces_for_viewing): a face that two metal or via bodies share is an interior face, which heat simply crosses; the
     # "conductors must not touch" rule is about EM models. Examples: a heat source inside a conductor of its target
     # layer (an npn emitter in Activ), a contact passing through poly drawn on HEAT_RESISTOR (the stackup's Cont
     # starts at Activ level), a via touching a metal at its side wall. Thermal surface groups are only for viewing
     # (boundary conditions come from the constanttemp groups), so such a face stays in the first group. Heat
     # sources go last, so a face they share stays with the conductor around them.
     def is_heat_source(key):
-        return elmer_thermal and key.startswith("source_")
+        return key in thermal_volume_dict
 
     for key in sorted(metal_surface_dict.keys(), key=is_heat_source):
         surfaces_list = metal_surface_dict[key]
-        hollow_conductor = not elmer_thermal and not metal_volume_dict.get(key)
+        hollow_conductor = not request.faces_for_viewing and not metal_volume_dict.get(key)
         if len(surfaces_list)>0:
 
             i=0
@@ -3040,7 +3062,7 @@ def define_groups (model, geometry):
                     if tag not in already_assigned_tags:
                         already_assigned_tags.append(tag)
                         new_tags.append(tag)
-                    elif elmer_thermal:
+                    elif request.faces_for_viewing:
                         # an interior face of a thermal model, see above
                         continue
                     else:
@@ -3112,7 +3134,7 @@ def define_groups (model, geometry):
 
 
     # create physical group for thermal volumes
-    if elmer_thermal:
+    if thermal:
         for key in thermal_volume_dict.keys():
             volume_list = thermal_volume_dict[key]
             if len(volume_list)>0:
@@ -3143,7 +3165,7 @@ def define_groups (model, geometry):
 
     gmsh.model.occ.synchronize()
 
-    if not elmer_thermal:
+    if request.airbox:
         groups.outer_boundary = find_outer_boundary(model, geometry, hollow_conductor_end_faces, add_group)
     return groups
 
@@ -3662,7 +3684,7 @@ def set_mesh_sizes (model, geometry, groups):
     Returns:
         dict: 'size' and 'segments' of the conductor edges stacked on one vertical plane, empty if there are none
     """
-    settings, unit, elmer_thermal = model.settings, model.unit, model.elmer_thermal
+    settings, unit = model.settings, model.unit
     materials_list, dielectrics_list, allpolygons = model.materials_list, model.dielectrics_list, model.allpolygons
     margin, max_cellsize_air = model.margin, model.max_cellsize_air
     refined_cellsize_override_dict = model.refined_cellsize_override_dict
@@ -3828,7 +3850,7 @@ def set_mesh_sizes (model, geometry, groups):
 
     i=1    # initial number for mesh fields
 
-    if not elmer_thermal:
+    if model.request.fine_mesh == 'conductor edges':
         # apply default refined_cellsize for all layers that have no override
         i = refine_along_boundary (boundary_line_tags_using_refined_cellsize, refined_cellsize, i) # return next value of i
 
@@ -3839,8 +3861,8 @@ def set_mesh_sizes (model, geometry, groups):
             i = refine_along_boundary (tags, refined_cellsize_value, i)
 
 
-    if elmer_thermal:
-        # special rule for elmer_thermal: refine near source(s) using refined_cellsize, or a heat source's own
+    if model.request.fine_mesh == 'heat sources':
+        # special rule for thermal models: refine near source(s) using refined_cellsize, or a heat source's own
         # value from refined_cellsize_override (key source_<layer>). Metal layers in refined_cellsize_override
         # get edge refinement at their value; without an override, thermal models refine no metal edges.
         max_cellsize_outside = min(max_cellsize_air/math.sqrt(11.9), meshsize_max)
@@ -3996,7 +4018,7 @@ def stop_on_zero_volume_elements (model, degenerate, seeds_tried, stacked_edges,
         stacked_edges (dict): from set_mesh_sizes()
         msh_name (str): mesh file
     """
-    settings, elmer_thermal = model.settings, model.elmer_thermal
+    settings, at_heat_sources = model.settings, model.request.fine_mesh == 'heat sources'
     refined_cellsize, refined_cellsize_override_dict = settings['refined_cellsize'], model.refined_cellsize_override_dict
     # A coarse mesh around small conductors (e.g. 0.7 um metal fingers with a cell size of several um) can leave
     # flat tetrahedra of zero volume in the dielectric between them, which gmsh's optimization keeps. Elmer stops
@@ -4017,10 +4039,10 @@ def stop_on_zero_volume_elements (model, degenerate, seeds_tried, stacked_edges,
             print(f'   {near} of them lie within {2 * size:g} of metal edges that several layers share on one '
                   f'line, which have a mesh size of {size:g}: lower that first, e.g. '
                   f"settings['stacked_edge_refinement'] = {size / 2:g}.")
-    elif elmer_thermal and not settings['stacked_edge_refinement']:
+    elif at_heat_sources and not settings['stacked_edge_refinement']:
         print("   settings['stacked_edge_refinement'] is off: metal edges that several layers share on one "
               'line (pads, octagons, seal rings) are not refined. Turn it on if the location is at such edges.')
-    refined_label = "Mesh size at heat sources" if elmer_thermal else "Mesh refinement at metal edges"
+    refined_label = "Mesh size at heat sources" if at_heat_sources else "Mesh refinement at metal edges"
     print(f'   Use a finer mesh there: a smaller refined_cellsize ("{refined_label}") or '
           'meshsize_max ("Mesh cell maximum size").')
     if refined_cellsize_override_dict:
@@ -4045,7 +4067,7 @@ def generate_mesh (model, msh_name, stacked_edges, groups):
         stacked_edges (dict): from set_mesh_sizes()
         groups (Groups)
     """
-    settings, elmer = model.settings, model.elmer
+    settings, highest_group = model.settings, model.request.highest_group
     # gmsh's Mesh.RandomSeed for the first 3D mesh; the retries use the next ones. None: gmsh's default (1).
     # Another seed can mesh a model where gmsh failed or crashed by chance (issues 131, 134).
     mesh_random_seed = settings.get('mesh_random_seed')
@@ -4161,9 +4183,9 @@ def generate_mesh (model, msh_name, stacked_edges, groups):
     if degenerate:
         stop_on_zero_volume_elements(model, degenerate, seeds_tried, stacked_edges, msh_name)
 
-    if elmer and (groups.highest_tag[3] >= 1000 or groups.highest_tag[2] >= 4000):
-        print(f'ERROR: this model has {groups.highest_tag[3]} volume and {groups.highest_tag[2]} surface groups. '
-              'ElmerGrid keeps the names of at most 999 volume and 3999 surface groups, and Elmer finds the '
+    if highest_group and any(groups.number[dim] > highest_group[dim] for dim in (2, 3)):
+        print(f'ERROR: this model has {groups.number[3]} volume and {groups.number[2]} surface groups. ElmerGrid '
+              f'keeps the names of at most {highest_group[3]} volume and {highest_group[2]} surface groups, and Elmer finds the '
               'materials and heat sources by these names. Merge via arrays (merge_polygon_size) or model a '
               'smaller region. No mesh file is written.')
         if os.path.exists(msh_name):
@@ -4228,7 +4250,7 @@ def create_model (excite_ports, settings):
     """
 
     model = read_model(settings)
-    settings, elmer, port_walls, no_gui = model.settings, model.elmer, model.port_walls, model.no_gui
+    settings, simulator, port_walls, no_gui = model.settings, model.simulator, model.port_walls, model.no_gui
     preview_only = settings['preview_only']   # show unmeshed geometry only
     no_preview   = settings['no_preview']   # don't show unmeshed geometry, immediately show meshed model
 
@@ -4238,7 +4260,7 @@ def create_model (excite_ports, settings):
 
     # optional multithreading for Elmer FEM because it requires modifies settings in case.sif file
     # (not used for Palace where multithreading is fully defined in external runs script)
-    if elmer:
+    if simulator != 'palace':
         ELMER_MPI_THREADS = util_elmer.get_ELMER_MPI_THREADS(settings)
 
     gmsh.initialize()
@@ -4261,16 +4283,16 @@ def create_model (excite_ports, settings):
     check_conductor_materials(model, groups)
 
     # write the input files of the solver now, so that we can verify them while geometry is open in gmsh GUI
-    if model.elmer_thermal:
-        write_elmer_thermal_model(model, groups)
-    else:
+    if model.request.markers == 'ports':
         write_port_information(model, geometry)
-        if elmer:
-            write_elmer_em_model(model, groups, ELMER_MPI_THREADS)
-        else:
-            config_data = palace_config(model, groups, data_dir, excite_ports)
-            with open(config_name, 'w', encoding='utf-8') as f:
-                json.dump(config_data, f, ensure_ascii=False, indent=4)
+    if simulator == 'palace':
+        config_data = palace_config(model, groups, data_dir, excite_ports)
+        with open(config_name, 'w', encoding='utf-8') as f:
+            json.dump(config_data, f, ensure_ascii=False, indent=4)
+    elif simulator == 'elmer':
+        write_elmer_em_model(model, groups, ELMER_MPI_THREADS)
+    else:
+        write_elmer_thermal_model(model, groups)
 
     if settings['save_gmsh_unrolled']:
         # write "raw" geometry with no mesh, so that we can open in gmsh
@@ -4289,7 +4311,7 @@ def create_model (excite_ports, settings):
         # show meshed model in gmsh GUI
         if not no_gui:
 
-            if no_preview and not model.elmer_thermal:
+            if no_preview and not model.request.faces_for_viewing:
                 show_only_conductors(model)
             gmsh.fltk.run()
 
@@ -4298,7 +4320,7 @@ def create_model (excite_ports, settings):
     gmsh.finalize()
 
     # Optional convert mesh file to Elmer format
-    if elmer:
+    if simulator != 'palace':
         util_elmer.convert_mesh_to_elmer (msh_name, ELMER_MPI_THREADS)
 
     # calibration standards of the port walls, into the same _data folder (run_sim solves them before the device)
