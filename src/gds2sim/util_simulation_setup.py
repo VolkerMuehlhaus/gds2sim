@@ -1797,8 +1797,7 @@ def _material_from_layer_or_dielectric_name (layername, metals_list, materials_l
     return material
 
 
-def _elmer_thermal_config (physical_groups_3D, physical_groups_2D, metals_list, materials_list, dielectrics_list,
-                           thermal_objects):
+def _elmer_thermal_config (groups, metals_list, materials_list, dielectrics_list, thermal_objects):
     """Elmer thermal model: materials, bodies, heat sources (body forces) and constant-temperature boundaries from the
     physical groups of the mesh, for util_elmer.write_elmer_thermal_file(). Bodies are identified by physical group
     name (Use Mesh Names).
@@ -1809,13 +1808,12 @@ def _elmer_thermal_config (physical_groups_3D, physical_groups_2D, metals_list, 
     Elmer_materials, Elmer_bodies, Elmer_body_forces, Elmer_thermal_boundaryconditions = [], [], [], []
     pec_layers_reported = set()
 
-    for item in physical_groups_3D:
-        layername = item["layername"]
-        groupname = item["groupname"]
+    for group in groups.volumes:
+        layername, groupname = group.layername, group.name
         metal = metals_list.getbylayername(layername)
         # fill factor of merged via arrays (fill_factor_correction, via rectangles) and of the conductor blocks
         # of coarse devices, else 1.0
-        via_fill_factor = item.get("fill_factor", 1.0) if metal is not None else 1.0
+        via_fill_factor = group.fill_factor if metal is not None else 1.0
 
         if metal is not None and _is_pec_material(metal.material):
             # PEC volume, or heat source with a PEC target layer
@@ -1841,7 +1839,7 @@ def _elmer_thermal_config (physical_groups_3D, physical_groups_2D, metals_list, 
 
         # the layer name, or <layer>_x<fill factor> for a via layer split by fill_factor_correction
         Elmerbody = {'name': groupname, 'material': Elmer_materials.index(Elmer_material) + 1}
-        if "source_" in groupname:
+        if group.role == 'heat_source':
             # heat source: Volumetric Heat Source = -distribute <power> on this body
             source = thermal_objects.get_object_by_layernumber(int(groupname.replace("source_", "")))
             if source is not None:
@@ -1849,15 +1847,14 @@ def _elmer_thermal_config (physical_groups_3D, physical_groups_2D, metals_list, 
                 Elmerbody['bodyforce_number'] = len(Elmer_body_forces)
         Elmer_bodies.append(Elmerbody)
 
-    for item in physical_groups_2D:
-        layername = item["layername"]
-        groupname = item["groupname"]
+    for group in groups.surfaces:
+        layername, groupname = group.layername, group.name
         metal = metals_list.getbylayername(layername)
-        if metal is not None and _is_pec_material(metal.material) and not groupname.startswith('constanttemp_'):
+        if metal is not None and _is_pec_material(metal.material) and group.role != 'fixed_temperature':
             # PEC sheet ignored; surfaces of a PEC volume need no thermal boundary
             _report_pec_layer_in_thermal_model(metal, pec_layers_reported)
             continue
-        if "constanttemp_" in groupname:
+        if group.role == 'fixed_temperature':
             thermal_boundary = thermal_objects.get_object_by_layernumber(int(groupname.replace("constanttemp_", "")))
             if thermal_boundary is not None:
                 Elmer_thermal_boundaryconditions.append({'name': groupname, 'temp': thermal_boundary.temp})
@@ -1865,7 +1862,7 @@ def _elmer_thermal_config (physical_groups_3D, physical_groups_2D, metals_list, 
     return Elmer_materials, Elmer_bodies, Elmer_body_forces, Elmer_thermal_boundaryconditions
 
 
-def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, materials_list, dielectrics_list):
+def _elmer_em_config (groups, metals_list, materials_list, dielectrics_list):
     """Elmer EM model: materials, bodies, conductor boundaries and PEC boundaries from the physical groups of the mesh.
 
     Returns:
@@ -1873,12 +1870,11 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
     """
     Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC = [], [], [], []
 
-    for item in physical_groups_3D:
-        # items can be from via layer, filled/solid metal volume, or dielectric stackup
-        layername = item["layername"]
-        groupname = item["groupname"]
+    for group in groups.volumes:
+        # groups can be from via layer, filled/solid metal volume, or dielectric stackup
+        layername, groupname = group.layername, group.name
         metal = metals_list.getbylayername(layername)
-        via_fill_factor = item.get("fill_factor", 1.0) if (metal is not None and metal.is_via) else 1.0
+        via_fill_factor = group.fill_factor if (metal is not None and metal.is_via) else 1.0
 
         if metal is not None and _is_pec_material(metal.material):
             # PEC via or filled/solid metal: Elmer has no ideal-conductor volume either,
@@ -1910,16 +1906,16 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
         # name, or <layer>_x<fill factor> for a via layer split by fill_factor_correction
         Elmer_bodies.append({'name': groupname, 'material': Elmer_materials.index(Elmer_material) + 1})
 
-    for item in physical_groups_2D:
-        # items can be from surface of metal conductor
-        layername, groupname, grouptag = item.values()
+    for group in groups.surfaces:
+        # groups can be from surface of metal conductor
+        layername, groupname, grouptag = group.layername, group.name, group.tag
         metal = metals_list.getbylayername(layername)
 
         if metal is not None and _is_pec_material(metal.material):
             if metal.is_metal or metal.is_sheet:
                 # ideal conductor: literal PEC boundary, same "E re/im {e} = Real 0"
                 # construct already used for the outer airbox faces
-                Elmer_boundaries_PEC.append(gmsh.model.getPhysicalName(2, grouptag))
+                Elmer_boundaries_PEC.append(groupname)
             # metal.is_via: no boundary needed, same as a regular via lateral surface below
             continue
 
@@ -1932,7 +1928,7 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
             continue
         if metal.is_metal:
             # regular metal
-            Elmer_boundaries.append({'name': gmsh.model.getPhysicalName(2, grouptag),
+            Elmer_boundaries.append({'name': groupname,
                                      'conductivity': material.sigma,
                                      'thickness': metal.thickness})
         elif metal.is_sheet:
@@ -1951,25 +1947,91 @@ def _elmer_em_config (physical_groups_3D, physical_groups_2D, metals_list, mater
     return Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC
 
 
-def _write_elmer_thermal_model (sim_path, unit, physical_groups_3D, physical_groups_2D, metals_list, materials_list,
-                                dielectrics_list, thermal_objects, iterative, heat_flux_output):
-    """case.sif and ELMERSOLVER_STARTINFO of an Elmer thermal model, from the physical groups of its mesh"""
+def write_elmer_em_model (model, groups, mpi_threads):
+    """The input files of Elmer for an EM model."""
+    frequencies = model.frequencies
+    Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC = _elmer_em_config(
+        groups, model.metals_list, model.materials_list, model.dielectrics_list)
+
+    # PORTS
+    Elmer_ports = []
+    for group in groups.ports:
+        portname = group.name
+        if '_' in portname:
+            print(f'ERROR: port {port_number_from_group(portname)} has several shapes on its port layer, '
+                  'or its shape is drawn with an area (a tube port): a multielement port. '
+                  'This is supported for Palace only, not for Elmer.')
+            exit(1)
+        portnum = int(portname.replace('P',''))
+        port = model.simulation_ports.get_port_by_number(portnum)
+        Elmer_port_boundary = {}
+        Elmer_port_boundary['name'] = portname
+        Elmer_port_boundary['portnum'] = portnum
+        Elmer_port_boundary['Z0'] = port.port_Z0
+
+        # convert direction to number for Elmer
+        if 'X' in port.direction.upper():
+            direction = 1
+        elif 'Y' in port.direction.upper():
+            direction = 2
+        else:
+            direction = 3
+        # polarity
+        if '-' in port.direction:
+            direction = - direction
+        Elmer_port_boundary['direction'] = direction
+        Elmer_ports.append(Elmer_port_boundary)
+
+    # write simulation frequencies for Elmer
+    elmer_freq_file = model.file('frequencies.dat')
+    num_frequencies = util_elmer.write_elmer_frequencies (elmer_freq_file, frequencies.start, frequencies.stop,
+                                                          frequencies.step, frequencies.points, frequencies.dump)
+
+    # write *.sif file for Elmer
+    elmer_physics_file = model.file('physics.sif')
+    util_elmer.write_elmer_physics_file (model.unit,
+                                            elmer_physics_file,
+                                            num_frequencies,
+                                            Elmer_materials,
+                                            Elmer_bodies,
+                                            Elmer_boundaries,
+                                            Elmer_boundaries_PEC,
+                                            Elmer_ports,
+                                            groups.outer_boundary['PEC'].entities,
+                                            groups.outer_boundary['absorbing'].entities,
+                                            groups.outer_boundary['PMC'].entities,
+                                            f_dump_list=frequencies.dump)
+
+    util_elmer.write_case_and_solver_files (model.sim_path, model.settings['order'], model.settings['iterative'],
+                                            ELMER_MPI_THREADS=mpi_threads)
+
+    with open(model.file('ELMERSOLVER_STARTINFO'), "w") as f:
+        f.write('case.sif\n')
+
+
+def write_elmer_thermal_model (model, groups):
+    """The input files of Elmer for a thermal model, and thermal_sources.json with the record of the heat sources."""
     Elmer_materials, Elmer_bodies, Elmer_body_forces, Elmer_thermal_boundaryconditions = _elmer_thermal_config(
-        physical_groups_3D, physical_groups_2D, metals_list, materials_list, dielectrics_list, thermal_objects)
-    util_elmer.write_elmer_thermal_file(unit,
-                                        os.path.join(sim_path, 'case.sif'),
+        groups, model.metals_list, model.materials_list, model.dielectrics_list, model.thermal_objects)
+    util_elmer.write_elmer_thermal_file(model.unit,
+                                        model.file('case.sif'),
                                         Elmer_materials,
                                         Elmer_bodies,
                                         [],
                                         Elmer_body_forces,
                                         Elmer_thermal_boundaryconditions,
-                                        iterative=iterative,
-                                        heat_flux_output=heat_flux_output)
-    with open(os.path.join(sim_path, 'ELMERSOLVER_STARTINFO'), "w") as f:
+                                        # BiCGStabl by default, the direct solver is UMFPACK (MUMPS is not available
+                                        # on Windows Elmer builds)
+                                        iterative=model.settings['iterative'],
+                                        # also write heat flux and temperature gradient (per body) to the result file
+                                        heat_flux_output=model.settings['heat_flux_output'])
+    with open(model.file('ELMERSOLVER_STARTINFO'), "w") as f:
         f.write('case.sif\n')
+    util_thermal_devices.write_sources_record(
+        model.sim_path, model.thermal_plan, model.thermal_objects,
+        stackup=getattr(model.metals_list, 'xml_filename', None),
+        gds=(getattr(model.allpolygons, 'gds_source', None) or {}).get('filename'), materials_list=model.materials_list)
 
-
-######### end of function createSimulation ()  ##########
 
 def create_elmer (excite_ports, settings):
     """Create output file for Elmer FEM. 
@@ -2382,22 +2444,724 @@ def read_model (settings):
                  filled_metals=filled_metals, filled_layers=filled_layers, skin_layers=skin_layers, no_gui=no_gui)
 
 
-def find_outer_boundary (model, airbox_bounds, sheetlayer_dimtags, port_dimtags_created_2D, hollow_conductor_end_faces,
-                         physical_tag):
+@dataclasses.dataclass
+class Geometry:
+    """The shapes in gmsh, see build_geometry(). The dicts have the layer or group name as key and a list of tags."""
+    fillfactor_by_tag: dict         # fill factor of each volume
+    metal_sheet_dict: dict          # sheet layers: surfaces
+    sheetlayer_dimtags: list        # the same surfaces in one list
+    port_dimtags_created_2D: dict   # EM: surfaces of the ports
+    port_information: dict          # EM: content of port_information.json, from add_ports()
+    thermal_volume_dict: dict       # thermal: names of the heat sources, without tags
+    thermal_volume_dimtags: list    # thermal: all heat source volumes
+    thermal_boundary_dict: dict     # thermal: surfaces with a fixed temperature
+    airbox_bounds: dict             # position of the sides of the simulation box
+
+
+def build_geometry (model):
+    """Step 2 of create_model(): the 3D shapes of layout, stackup, ports and heat sources in gmsh, joined where they touch.
+
+    Args:
+        model (Model)
+
+    Returns:
+        Geometry. Each volume in gmsh has the name of its layer.
+    """
+    unit, elmer_thermal, filled_layers = model.unit, model.elmer_thermal, model.filled_layers
+    materials_list, dielectrics_list, metals_list = model.materials_list, model.dielectrics_list, model.metals_list
+    allpolygons, simulation_ports = model.allpolygons, model.simulation_ports
+    thermal_objects, thermal_plan = model.thermal_objects, model.thermal_plan
+    margin, air_around = model.margin, model.air_around
+
+    metal_sheet_dict = {metal.name: [] for metal in metals_list.metals
+                        if metal.is_sheet and not metal.is_via and not metal.is_dielectric}
+
+    # thermal simulation objects (sources etc)
+    thermal_volume_dict = {}
+    thermal_boundary_dict = {}
+    if elmer_thermal:
+        for object in thermal_objects.objects:
+            if object.type == 'source':
+                name=f'source_{object.source_layernum}'
+                thermal_volume_dict[name]=[]
+            elif object.type == 'constanttemp':
+                name=f'constanttemp_{object.source_layernum}'
+                thermal_boundary_dict[name]=[]
+
+    # add drawn geometries to gmsh model
+
+    print('Adding metal tags ...')
+    # add as volume
+    metal_dimtags_created_3D, sheetlayer_dimtags, via_fill_factor_by_tag = add_metal_volumes (allpolygons, metals_list)
+
+    if model.skin_layers:
+        # thin layers along all conductor faces: nested core volumes, split from the conductors by fragment() below
+        depths_by_layer, notes_by_layer = skin_layer_depths(metals_list, materials_list, model.frequencies.highest, unit)
+        metal_dimtags_created_3D.extend(add_conductor_skin_cores(allpolygons, metals_list, depths_by_layer, notes_by_layer))
+
+
+    if elmer_thermal:
+        # thermal simulation: add thermal source volumes
+        print('Adding thermal sources ...')
+        thermalsource_dimtags_created_3D = add_thermal_sources (allpolygons, metals_list, thermal_objects,
+                                                                thermal_plan['footprints'])
+        print('Adding thermal boundaries ...')
+        thermalboundary_dimtags_created_2D = add_thermal_boundaries (allpolygons, metals_list, thermal_objects)
+
+
+    # add dielectric boxes (oxide, substrate, air etc) to gmsh model
+    print('Adding dielectrics ...')
+    dielectric_tags_created_3D, airbox_bounds = add_dielectrics (materials_list, dielectrics_list, metals_list, allpolygons, margin, air_around, refined_cellsize=model.settings['refined_cellsize'], add_airbox=not elmer_thermal)
+    # a drawn dielectric layer below a <Dielectric> in Priority gives way to it
+    resolve_dielectric_layer_priorities(dielectrics_list, metals_list, dielectric_tags_created_3D)
+    
+    # separate metal and dielectric volumes
+    dielectric_volume_dimtags = []
+    for key in dielectric_tags_created_3D.keys():
+        tags = dielectric_tags_created_3D[key]
+        for tag in tags:
+            dielectric_volume_dimtags.append((3, tag))
+
+    
+    # 3D volumes that are not a dielectric must be a drawn metal (or thermal volume)
+    metal_volume_dimtags = []
+    all_volume_dimtags = gmsh.model.getEntities(3)
+    for volume_dimtag in all_volume_dimtags:
+        if volume_dimtag not in dielectric_volume_dimtags:
+            metal_volume_dimtags.append(volume_dimtag)
+
+    # cut metal volumes from dielectric volumes. A metal that reaches through a thin dielectric
+    # can split it into several pieces, e.g. a TopMetal2 ring through Passive in the conformal
+    # passivation stackup in a thermal model (all metals are volumes there): every piece keeps the
+    # name of its dielectric, so all pieces end up in the same physical group and material
+    dielectric_names = {tag: gmsh.model.getEntityName(dim=3, tag=tag) for _, tag in dielectric_volume_dimtags}
+    if metal_volume_dimtags:
+        outDimTags, outDimTagsMap = gmsh.model.occ.cut(dielectric_volume_dimtags, metal_volume_dimtags, -1, removeTool=False)
+    else:
+        # only sheet metals: no volume to cut, every dielectric stays one piece (gmsh refuses a cut without tools)
+        outDimTagsMap = [[dimtag] for dimtag in dielectric_volume_dimtags]
+
+    gmsh.model.occ.synchronize()
+
+    dielectric_pieces = []
+    for n, (_, original_tag) in enumerate(dielectric_volume_dimtags):
+        # outDimTagsMap lists the objects first, in input order
+        pieces = outDimTagsMap[n]
+        if len(pieces) > 1:
+            print(f'Dielectric "{dielectric_names[original_tag]}" is split into {len(pieces)} volumes by metals')
+        for _, piece_tag in pieces:
+            gmsh.model.setEntityName(dim=3, tag=piece_tag, name=dielectric_names[original_tag])
+        dielectric_pieces.extend(pieces)
+    dielectric_volume_dimtags = dielectric_pieces
+
+    if elmer_thermal and thermal_plan['footprints']:
+        # a coarse heat source must stay one simple box: cut the volumes it overlaps (the device's own Activ
+        # shape, at the same height) away from it, so that fragment() below doesn't split it along their outlines
+        coarse_names = {f'source_{layer}' for layer in thermal_plan['footprints']}
+        coarse_dimtags = [(3, tag) for name, tags in thermalsource_dimtags_created_3D.items() if name in coarse_names
+                          for tag in tags]
+        _cut_volumes_from_coarse_sources(coarse_dimtags, dielectric_volume_dimtags, via_fill_factor_by_tag)
+
+    # Now embed/fragment metal and dielectric volumes, return value geom_map keeps mapping between original tags and new tags after fragmenting
+
+    geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
+    # create dict with names for each original volume
+    original_volume_names_dict ={}
+    for dim, tag in geom_dimtags:
+        name = gmsh.model.getEntityName(dim=3,tag=tag)
+        original_volume_names_dict[tag] = name
+
+
+    _, geom_map = gmsh.model.occ.fragment(geom_dimtags, [])   
+    gmsh.model.occ.synchronize()
+
+
+    # restore names with possibly new tag numbers
+    if filled_layers:
+        # EM volume-conductor mode: if a via and a regular conductor geometrically
+        # overlap (e.g. a via drawn to extend slightly into its pad, for a
+        # watertight boolean), fragment() above produces a shared piece that
+        # appears in BOTH original entities' new_dimtag_list - whichever name is
+        # written last below wins. Process vias first, then everything else, so a
+        # conductor's name always overwrites a via's for any such shared region
+        # (the conductor wins the overlap, matching regular circuit-design intent
+        # of a via making contact into, not displacing, the conductor above/below it).
+        other_indices, filled_indices = [], []
+        for n, (dim, original_tag) in enumerate(geom_dimtags):
+            (filled_indices if original_volume_names_dict[original_tag] in filled_layers else other_indices).append(n)
+        name_restore_order = other_indices + filled_indices
+    else:
+        name_restore_order = range(len(geom_dimtags))
+    # Priority: within drawn dielectric layers and within vias and conductors, the higher Priority is written last
+    # and keeps the overlap; vias and conductors always after the dielectrics
+    layer_by_name = {metal.name: metal for metal in metals_list.metals}
+    dielectric_names = {dielectric.name for dielectric in dielectrics_list.dielectrics} | {'airbox'}
+    name_restore_order = sorted(name_restore_order, key=lambda n: _overlap_class(
+        original_volume_names_dict[geom_dimtags[n][1]], layer_by_name, dielectric_names))
+
+    # fill factor follows the name through fragment(), in the same loop and order, so a
+    # shared piece always gets the fill factor of whichever original also gave it its name
+    fillfactor_by_tag = {}
+    for n in name_restore_order:
+        # we get a list with one or more new dimtags for each the original dimtag
+        new_dimtag_list = geom_map[n]
+        _, original_tag = geom_dimtags[n]
+        name = original_volume_names_dict[original_tag]
+        fill_factor = via_fill_factor_by_tag.get(original_tag, 1.0)
+        for _, newdimtag in new_dimtag_list:
+            gmsh.model.setEntityName(dim=3,tag=newdimtag, name=name)
+            fillfactor_by_tag[newdimtag] = fill_factor
+
+    gmsh.model.occ.synchronize()
+
+    # dielectric volumes are not changed by fragmenting, so all other volumes after fragmenting must be metal
+    metal_volume_dimtags = []
+    all_volume_dimtags = gmsh.model.getEntities(3)
+    for volume_dimtag in all_volume_dimtags:
+        if volume_dimtag not in dielectric_volume_dimtags:
+            metal_volume_dimtags.append(volume_dimtag)    
+
+    # add ports 
+    port_tags = []
+    port_dimtags_created_2D = {}
+    all_port_information_struct = None
+    thermal_volume_dimtags = []
+
+    if not elmer_thermal:
+        # regular EM simulation
+        print('Adding ports ...')
+        port_dimtags_created_2D, all_port_information_struct = add_ports (allpolygons, metals_list, simulation_ports)
+        # create flat list of port dimtags
+        
+        for key in port_dimtags_created_2D.keys():
+            for tag in port_dimtags_created_2D[key]:
+                port_tags.append((2,tag))
+
+
+    #  sheet metal tags, this is a flat list of dimtags, information on layer/material is only in sheet itself (getEntityName)
+    geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
+    geom_dimtags.extend(port_tags)
+    geom_dimtags.extend(sheetlayer_dimtags)
+
+    if elmer_thermal:
+        # add thermal boundary dimtags
+        thermal_boundary_dimtags = []
+        for key in thermalboundary_dimtags_created_2D:
+            tags = thermalboundary_dimtags_created_2D[key]
+            for tag in tags:
+                thermal_boundary_dimtags.append((2,tag))
+        geom_dimtags.extend(thermal_boundary_dimtags)
+
+    # sheet and volume names must be captured before fragment(), since fragment() can split
+    # a sheet or a 3D volume into multiple new entities (e.g. where a sheet touches another
+    # sheet, or touches/sits inside a volume boundary) and the new entities do not inherit
+    # the original entity's name
+    sheetlayer_names = {dimtag: gmsh.model.getEntityName(dim=dimtag[0], tag=dimtag[1]) for dimtag in sheetlayer_dimtags}
+    volume_names_before_fragment = {dimtag: gmsh.model.getEntityName(dim=3, tag=dimtag[1]) for dimtag in geom_dimtags if dimtag[0] == 3}
+
+    # fragment to insert 2D sheets into 3D volumes
+    _, geom_map = gmsh.model.occ.fragment(geom_dimtags, [])
+    gmsh.model.occ.synchronize()
+
+
+    # Restore port, sheet and volume tags
+    # restore names with possibly new tag numbers
+
+    # 3D volume tags (dielectric and metal volumes), same pattern as after the first fragment() above
+    final_fillfactor_by_tag = {}
+    for n, new_dimtag_list in enumerate(geom_map):
+        original_tag = geom_dimtags[n]
+        if original_tag in volume_names_before_fragment:
+            name = volume_names_before_fragment[original_tag]
+            fill_factor = fillfactor_by_tag.get(original_tag[1], 1.0)
+            for dim, tag in new_dimtag_list:
+                gmsh.model.setEntityName(dim=dim, tag=tag, name=name)
+                if dim == 3:
+                    final_fillfactor_by_tag[tag] = fill_factor
+
+    # Sheet tags
+    restored_sheetlayer_dimtags = []
+    for n, new_dimtag_list in enumerate(geom_map):
+        # we get a list with one or more new dimtags for each the original dimtag
+        original_tag = geom_dimtags[n]
+        if original_tag in sheetlayer_dimtags:
+            # the sheet might have been split into multiple pieces, re-apply the name to all of them
+            layername = sheetlayer_names[original_tag]
+            for dimtag in new_dimtag_list:
+                dim, tag = dimtag
+                gmsh.model.setEntityName(dim=dim, tag=tag, name=layername)
+                restored_sheetlayer_dimtags.append(dimtag)
+    sheetlayer_dimtags = restored_sheetlayer_dimtags
+
+
+    # Port tags
+    # The port might span across multiple dielectrics, then it will fall into multiple surfaces and we need all of them,
+    for key in port_dimtags_created_2D.keys():
+        for tag in port_dimtags_created_2D[key]:    
+            for n, new_dimtag_list in enumerate(geom_map):
+                original_dimtag = geom_dimtags[n]
+                if tag==original_dimtag[1]:
+                    newtags = []
+                    # the port might span across multiple dielectrics, then it will fall into multiple surfaces and we need all of them
+                    for dimtag in new_dimtag_list:
+                        tag = dimtag[1]
+                        newtags.append(tag)
+                    port_dimtags_created_2D[key]=newtags
+                    break
+
+    # create dict for lookup of sheet metal layers and dimtags
+    for dimtag in sheetlayer_dimtags:
+        dim, tag = dimtag
+        layername = gmsh.model.getEntityName(dim=2,tag=tag)
+        metal_sheet_dict[layername].append(tag)
+
+    # Thermal boundary tags
+    if elmer_thermal:
+        restored_thermalboundary_dimtags = []
+        for n, new_dimtag_list in enumerate(geom_map):
+            # we get a list with one or more new dimtags for each the original dimtag
+            original_tag = geom_dimtags[n]
+            if original_tag in thermal_boundary_dimtags:
+                # thermal boundary was perhaps split into pieces, if it touches multiple volumes
+                # get name of original surface 
+                layername = gmsh.model.getEntityName(dim=2,tag=original_tag[1])
+                for dimtag in new_dimtag_list:
+                    dim, tag = dimtag
+                    gmsh.model.setEntityName(dim=2,tag=tag, name=layername)
+                    restored_thermalboundary_dimtags.append(dimtag)
+
+        thermal_boundary_dimtags = restored_thermalboundary_dimtags
+
+        # create dict for lookup of thermal boundary layer and dimtags
+        for dimtag in thermal_boundary_dimtags:
+            dim, tag = dimtag
+            layername = gmsh.model.getEntityName(dim=2,tag=tag)
+            thermal_boundary_dict[layername].append(tag)
+
+        # heat source volumes after both fragment() calls, by name: a source box that partly overlaps
+        # another volume (e.g. a via) is already split by the first fragment(), so its tag from
+        # add_thermal_sources() no longer exists
+        thermal_volume_dimtags = [(3, tag) for _, tag in gmsh.model.getEntities(3)
+                                  if gmsh.model.getEntityName(3, tag) in thermal_volume_dict]
+
+    return Geometry(fillfactor_by_tag=final_fillfactor_by_tag, metal_sheet_dict=metal_sheet_dict,
+                    sheetlayer_dimtags=sheetlayer_dimtags, port_dimtags_created_2D=port_dimtags_created_2D,
+                    port_information=all_port_information_struct, thermal_volume_dict=thermal_volume_dict,
+                    thermal_volume_dimtags=thermal_volume_dimtags, thermal_boundary_dict=thermal_boundary_dict,
+                    airbox_bounds=airbox_bounds)
+
+
+@dataclasses.dataclass
+class Group:
+    """A named group of volumes or surfaces in the mesh. The input files of the solver refer to it."""
+    dim: int            # 3: volumes, 2: surfaces
+    tag: int            # number of the group in the mesh
+    name: str
+    layername: str      # stackup layer or <Dielectric>, for a heat source the layer it is in
+    role: str           # dielectric, conductor, via, sheet, port, heat_source, fixed_temperature or outer_boundary
+    entities: list      # gmsh tags of the volumes or surfaces
+    fill_factor: float = 1.0    # of the merged vias in it
+    # A hollow conductor that lost its top or bottom face at the side of the box. Palace's Conductivity boundary
+    # assumes that two main faces share the current (Zs -> 2/(sigma h) when thin), so a conductor with one main face
+    # needs "External": true (Zs -> 1/(sigma h)). A lost side wall or end face leaves both main faces: no change there.
+    one_face: bool = False
+
+
+class Groups:
+    """All groups of a model, see define_groups()."""
+
+    def __init__ (self):
+        self.all = []
+        self.outer_boundary = {}            # EM: the Group for 'absorbing', 'PEC' and 'PMC', also if it is empty
+        self.edges = {}                     # layer or port name: edges of its shapes, for the mesh size
+        self.highest_tag = {2: 0, 3: 0}     # Elmer: the groups are numbered from 1 for each dimension
+
+    @property
+    def volumes (self):
+        return [group for group in self.all if group.dim == 3]
+
+    @property
+    def surfaces (self):
+        """Surfaces of conductors, sheets, heat sources and fixed temperatures."""
+        return [group for group in self.all if group.dim == 2 and group.role not in ('port', 'outer_boundary')]
+
+    @property
+    def ports (self):
+        return [group for group in self.all if group.role == 'port']
+
+
+def define_groups (model, geometry):
+    """Step 3 of create_model(): the groups of volumes and surfaces that the solver needs.
+
+    Args:
+        model (Model)
+        geometry (Geometry)
+
+    Returns:
+        Groups
+    """
+    elmer, elmer_thermal = model.elmer, model.elmer_thermal
+    materials_list, dielectrics_list, metals_list = model.materials_list, model.dielectrics_list, model.metals_list
+    thermal_objects, thermal_plan = model.thermal_objects, model.thermal_plan
+    filled_metals, filled_layers = model.filled_metals, model.filled_layers
+    fill_factor_correction = model.settings['fill_factor_correction']
+    metal_sheet_dict, port_dimtags_created_2D = geometry.metal_sheet_dict, geometry.port_dimtags_created_2D
+    thermal_volume_dict, thermal_boundary_dict = geometry.thermal_volume_dict, geometry.thermal_boundary_dict
+    groups = Groups()
+
+    # tags of the volumes and surfaces of each layer
+    metal_volume_dict = {}
+    metal_surface_dict = {}
+    dielectric_volume_dict = {}
+
+    for metal in metals_list.metals:
+        if metal.is_via:
+            metal_volume_dict[metal.name] = []
+        elif metal.is_dielectric: # drawn dielectric brick    
+            dielectric_volume_dict[metal.name] = []
+        elif metal.is_sheet: # sheet layer for resistor etc, see build_geometry()
+            pass
+        else:
+            if metal.name in filled_layers:
+                # EM volume-conductor mode: solid bulk-conductivity domain only,
+                # no surface-impedance BC on the same faces
+                metal_volume_dict[metal.name]=[]
+            else:
+                # regular case, planar metal will be represented at surfaces of hollow volumes
+                metal_surface_dict[metal.name]=[]
+
+                if filled_metals:
+                    # special case for thermal etc: make planar metals as volumes
+                    # but also keep surfaces for  visualisation of results in Paraview
+                    metal_volume_dict[metal.name]=[]
+
+
+    for dielectric in dielectrics_list.dielectrics:
+        dielectric_volume_dict[dielectric.name]=[]
+
+    # for the airbox surface, we use a list
+    airbox_surface_taglist = []
+
+    # via lateral (vertical) surfaces get collected separately from metal_surface_dict
+    # while iterating below, then merged in afterwards - if a via's name were added to
+    # metal_surface_dict mid-loop, any *later* volume instance of that same via layer
+    # would hit the "if name in metal_surface_dict.keys()" branch below instead of the
+    # via-specific one, and get its full unfiltered surface set (including the
+    # horizontal mating faces this filtering is specifically meant to exclude)
+    via_surface_dict = {}
+
+    geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
+    for dim, tag in geom_dimtags:
+        name = gmsh.model.getEntityName(dim=3,tag=tag)
+        if elmer_thermal and name in thermal_volume_dict.keys():
+            # heat source, one source can have several volumes (one per polygon), all in the
+            # same physical group, so they share one Body Force and its total power
+            thermal_volume_dict[name].append(tag)
+
+            # register all surfaces of 3d body also, so that they appear in mesh view in Paraview
+            _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
+            metal_surface_dict.setdefault(name, []).append(surfaceloops)
+        elif name in metal_surface_dict.keys():
+            # get all surfaces of 3d body
+            _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
+            metal_surface_dict[name].append(surfaceloops)   
+
+            # if filled metals enabled, we create surfaces AND volume
+            if filled_metals:
+                metal_volume_dict[name].append(tag)
+             
+        elif name in metal_volume_dict.keys():
+            metal_volume_dict[name].append(tag)
+
+            # vias are volume-only above, but for Elmer thermal models we also register
+            # their lateral (vertical) side surfaces as a physical group, for
+            # meshing/visualization. Top/bottom mating faces stay attributed to the
+            # metal layers the via connects to (they are already picked up by those
+            # layers' own surface registration above), so only keep the vertical faces
+            # here - including the mating faces would trip the "conductor layers touch"
+            # duplicate-surface check below as a false positive, since a via touching
+            # the metals above/below it is by design. Not needed (and not created) for
+            # Palace RF models, where vias are handled purely as domain conductors.
+            via_metal = metals_list.getbylayername(name)
+            if elmer_thermal and via_metal is not None and via_metal.is_via:
+                _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
+                vertical_faces = [t for loop in surfaceloops for t in loop if is_vertical_surface(t)]
+                if vertical_faces:
+                    via_surface_dict.setdefault(name, []).append([vertical_faces])
+            elif via_metal is not None and via_metal.is_metal and name in filled_layers:
+                # volumized regular conductor gets no surface physical group (pure
+                # domain conductor, like a via above), but mesh refinement near its
+                # edges should still work - collect boundary curves the same way the
+                # metal_surface_dict loop below does (see groups.edges).
+                _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
+                face_tags = [t for loop in surfaceloops for t in loop]
+                if name not in groups.edges.keys():
+                    groups.edges[name] = []
+                for facetag in face_tags:
+                    clt, ct = gmsh.model.occ.getCurveLoops(facetag)
+                    for curvetag in ct:
+                        groups.edges[name].extend(curvetag)
+        elif name in dielectric_volume_dict.keys():
+            dielectric_volume_dict[name].append(tag)
+        elif name == "airbox":
+            dielectric_volume_dict.setdefault('airbox', []).append(tag)   # one volume, or the air below and above the stack
+            # get all surfaces 
+            _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
+            for surfaceloop in surfaceloops:
+                airbox_surface_taglist.append(surfaceloop) 
+        else:
+            # this should not happen
+            print(f"Found volume tag {tag} with name '{name}' which can't be assigned, abort")
+            if 'unknown' not in metal_volume_dict:
+                metal_volume_dict['unknown'] = []
+            metal_volume_dict['unknown'].append(tag)
+            # exit(2)
+
+    # merge in via lateral surfaces now that the loop above is done (see comment
+    # where via_surface_dict is created for why this can't be merged in mid-loop)
+    for key, value in via_surface_dict.items():
+        metal_surface_dict[key] = value
+
+
+    # Elmer (EM and thermal): ElmerGrid keeps the name of a physical group only below a fixed tag number (volumes
+    # 1000, surfaces 4000: MAXBODIES and MAXBCS in its egtypes.h) and ignores the others ("Index ... too high").
+    # gmsh's automatic tags count surfaces and volumes together, so a model with many surface groups (e.g. unmerged
+    # vias) pushed the dielectrics and heat sources past 1000, and case.sif, which finds bodies by name, lost their
+    # materials and heat. For Elmer, volumes and surfaces are numbered separately from 1 (gmsh allows the same tag in
+    # two dimensions, ElmerGrid keeps bodies and boundaries apart). Palace models keep gmsh's automatic tags.
+    def add_group (dim, tags, name, layername, role, **more):
+        if elmer:
+            groups.highest_tag[dim] += 1
+        group_tag = gmsh.model.addPhysicalGroup(dim, tags, tag=groups.highest_tag[dim] if elmer else -1)
+        gmsh.model.setPhysicalName(dim, group_tag, name)
+        group = Group(dim, group_tag, name, layername, role, tags, **more)
+        groups.all.append(group)
+        return group
+
+    # create physical group for metal volumes
+    for key in metal_volume_dict.keys():
+        volume_list = metal_volume_dict[key]
+        if len(volume_list)>0:
+            via_metal = metals_list.getbylayername(key)
+            # the blocks of coarse devices and the via rectangles always take their fill factor (thermal only)
+            thermal_fill = elmer_thermal and key in thermal_plan.get('fill_factor_layers', ())
+            if via_metal is not None and ((fill_factor_correction and via_metal.is_via) or thermal_fill):
+                # one physical group (and later one material) per range of similar fill factor
+                buckets = _bucket_by_fill_factor([(tag, geometry.fillfactor_by_tag.get(tag, 1.0)) for tag in volume_list])
+                via_material = materials_list.get_by_name(via_metal.material)
+                print(f'Fill factor correction for {"via " if via_metal.is_via else ""}layer {key}: {len(buckets)} group(s)')
+                used_groupnames = set()
+                for i, bucket in enumerate(buckets):
+                    groupname = f'{key}_x{bucket["mean_fill_factor"]:.2f}'
+                    if groupname in used_groupnames:
+                        # low fill factors in different groups can round to the same 2 digits
+                        groupname = f'{groupname}_{i}'
+                    used_groupnames.add(groupname)
+                    add_group(3, bucket["tags"], groupname, key, "via" if via_metal.is_via else "conductor",
+                              fill_factor=bucket["mean_fill_factor"])
+                    if _is_pec_material(via_metal.material) and elmer_thermal:
+                        sigma_info = f'PEC material, copper heat conductivity = {PEC_THERMAL_EQUIVALENT.thermalcond*bucket["mean_fill_factor"]:.4g} W/mK'
+                    elif _is_pec_material(via_metal.material):
+                        sigma_info = 'PEC material, conductivity not scaled'
+                    elif via_material is not None and elmer_thermal:
+                        sigma_info = _thermal_conductivity_info(via_material, bucket["mean_fill_factor"])
+                    elif via_material is not None:
+                        sigma_info = f'sigma = {via_material.sigma*bucket["mean_fill_factor"]:.4g} S/m'
+                    else:
+                        sigma_info = f'material {via_metal.material} not found'
+                    print(f'  {groupname}: {len(bucket["tags"])} volume(s), mean fill factor {bucket["mean_fill_factor"]:.3f}, {sigma_info}')
+            else:
+                add_group(3, volume_list, key, key, "via" if via_metal is not None and via_metal.is_via else "conductor")
+
+
+    # create physical group for metal surfaces
+
+    already_assigned_tags = [] # list to check duplicates from two metals overlapping
+
+    # A port surface is deliberately drawn flush against its target conductor (zero
+    # thickness, same z), so that the fragment() calls above merge the two into one
+    # shared mesh face - required for FEM continuity, since the port's boundary
+    # condition needs to sit right where current enters/leaves the conductor. That
+    # shared face is still part of the conductor volume's own boundary loop
+    # (collected below via getSurfaceLoops on the volume), so without this
+    # exclusion it would end up in both the port's physical group AND a conductor
+    # "Conductivity" physical group - which Palace/MFEM rejects outright ("A
+    # non-periodic face cannot have multiple boundary elements!"). The port's own
+    # boundary condition already covers that face electrically, so it's excluded
+    # here rather than also being tagged as a generic conductor surface.
+    port_surface_tags = {tag for tags in port_dimtags_created_2D.values() for tag in tags}
+
+    # faces of hollow conductors that no saved volume has, see below
+    hollow_conductor_end_faces = set()
+
+    # Elmer thermal: a face that two metal or via bodies share is an interior face, which heat simply crosses; the
+    # "conductors must not touch" rule is about EM models. Examples: a heat source inside a conductor of its target
+    # layer (an npn emitter in Activ), a contact passing through poly drawn on HEAT_RESISTOR (the stackup's Cont
+    # starts at Activ level), a via touching a metal at its side wall. Thermal surface groups are only for viewing
+    # (boundary conditions come from the constanttemp groups), so such a face stays in the first group. Heat
+    # sources go last, so a face they share stays with the conductor around them.
+    def is_heat_source(key):
+        return elmer_thermal and key.startswith("source_")
+
+    for key in sorted(metal_surface_dict.keys(), key=is_heat_source):
+        surfaces_list = metal_surface_dict[key]
+        hollow_conductor = not elmer_thermal and not metal_volume_dict.get(key)
+        if len(surfaces_list)>0:
+
+            i=0
+            for surfaces in surfaces_list:
+                i=i+1
+
+                # all faces of this conductor body (top, bottom and side walls) share one group:
+                # they get the same conductivity and thickness
+                new_tags = []
+                top_or_bottom_face_dropped = False
+
+                all_tags = surfaces[0]
+                for tag in all_tags:
+                    if tag in port_surface_tags:
+                        # this face belongs to a port, not a generic conductor
+                        # surface - see port_surface_tags comment above
+                        continue
+
+                    # A hollow conductor (surface conductor model: its volume is not saved to the mesh)
+                    # that reaches a simulation boundary with no air and no dielectric beyond it (zero
+                    # margin and air_around on that side): its end face touches only the conductor's own
+                    # volume, so no saved volume has this face. Palace/MFEM aborts on a boundary element
+                    # like that. A face inside the model always has a second volume on its other side.
+                    if hollow_conductor and len(gmsh.model.getAdjacencies(2, tag)[0]) < 2:
+                        hollow_conductor_end_faces.add(tag)
+                        _, _, face_zmin, _, _, face_zmax = gmsh.model.occ.getBoundingBox(2, tag)
+                        if abs(face_zmax - face_zmin) < 10 * gmsh.option.getNumber("Geometry.Tolerance"):
+                            top_or_bottom_face_dropped = True
+                        continue
+
+                    # we should not have this in list
+                    if tag not in already_assigned_tags:
+                        already_assigned_tags.append(tag)
+                        new_tags.append(tag)
+                    elif elmer_thermal:
+                        # an interior face of a thermal model, see above
+                        continue
+                    else:
+                        print("ERROR in XML stackup definition:")
+                        print(f"   Polygon on conductor layer {key} touches another conductor layer (overlapping surface), this is invalid.")
+                        print("   Make sure different 'conductor' layers never touch directly, use 'via' layer for connecting to metal layers!")
+                        exit(101)
+
+                if len(new_tags)>0:
+                    group_name = f"{key}_{i}"
+                    role = "heat_source" if is_heat_source(key) else "via" if key in via_surface_dict else "conductor"
+                    add_group(2, new_tags, group_name, key, role, one_face=top_or_bottom_face_dropped)
+                    if top_or_bottom_face_dropped:
+                        print(f"Note: {group_name} has its top or bottom face on the simulation boundary, "
+                              "its other main face carries all the current (Palace: External)")
+
+                # add for edge mesh refinement also
+                if key not in groups.edges.keys():
+                    groups.edges[key]=[]
+                for tag in all_tags:
+                    clt, ct = gmsh.model.occ.getCurveLoops(tag)
+                    for curvetag in ct:
+                        groups.edges[key].extend(curvetag)     
+
+
+    # create physical group for dielectric stackup volumes
+    for key in dielectric_volume_dict.keys():
+        volume_list = dielectric_volume_dict[key]
+        if len(volume_list)>0:
+            add_group(3, volume_list, key, key, "dielectric")
+
+
+    # create physical groups for metal sheet layers (resistors)
+    for key in metal_sheet_dict.keys():
+        surface_list = metal_sheet_dict[key]
+        if len(surface_list)>0:
+            add_group(2, surface_list, key, key, "sheet")
+
+        # add for edge mesh refinement also
+        if key not in groups.edges.keys():
+            groups.edges[key]=[]
+        for tag in surface_list:
+            try:
+                clt, ct = gmsh.model.occ.getCurveLoops(tag)
+                for curvetag in ct:
+                    groups.edges[key].extend(curvetag)     
+            except:
+                print("Exception when adding sheet layer boundaries to groups.edges")        
+                exit(1)
+
+
+
+    # create physical group for port surfaces
+    for key in port_dimtags_created_2D.keys():
+        porttag_list = port_dimtags_created_2D[key]
+        add_group(2, porttag_list, key, None, "port")
+        
+        # add for edge mesh refinement also
+        if key not in groups.edges.keys():
+            groups.edges[key]=[]
+        for tag in porttag_list:
+            try:
+                clt, ct = gmsh.model.occ.getCurveLoops(tag)
+                for curvetag in ct:
+                    groups.edges[key].extend(curvetag)     
+            except:
+                print(f"Exception when assigning surface for port {key}, possible overlap of port and metal.\nCheck if port from/to/target layers are correct!")        
+                exit(1)
+
+
+    # create physical group for thermal volumes
+    if elmer_thermal:
+        for key in thermal_volume_dict.keys():
+            volume_list = thermal_volume_dict[key]
+            if len(volume_list)>0:
+                # get the material of the target layer for this source
+                targetname = "unknown thermal"
+                if "source_" in key:
+                    source_layer = int(key.replace("source_",""))
+                    source = thermal_objects.get_object_by_layernumber(source_layer)
+                    if source is not None:
+                        targetname = source.target_layername
+                    
+                add_group(3, volume_list, key, targetname, "heat_source")
+
+
+        for key in thermal_boundary_dict.keys():
+            boundary_list = thermal_boundary_dict[key]
+            if len(boundary_list)>0:
+                # get the material of the target layer for this source
+                targetname = "unknown thermal"
+                if "constanttemp" in key:
+                    source_layer = int(key.replace("constanttemp_",""))
+                    source = thermal_objects.get_object_by_layernumber(source_layer)
+                    if source is not None:
+                        targetname = source.target_layername
+                    
+                add_group(2, boundary_list, key, targetname, "fixed_temperature")
+
+
+    gmsh.model.occ.synchronize()
+
+    if not elmer_thermal:
+        groups.outer_boundary = find_outer_boundary(model, geometry, hollow_conductor_end_faces, add_group)
+    return groups
+
+
+def find_outer_boundary (model, geometry, hollow_conductor_end_faces, add_group):
     """EM models: physical groups for the faces on the six sides of the simulation box.
 
     Args:
         model (Model)
-        airbox_bounds (dict): position of each side, from add_dielectrics()
-        sheetlayer_dimtags, port_dimtags_created_2D, hollow_conductor_end_faces: faces that have another boundary
-            condition, or none, also at the side of the box
-        physical_tag (function): tag for a new physical group of a dimension
+        geometry (Geometry)
+        hollow_conductor_end_faces (set): faces that no volume of the mesh has
+        add_group (function): from define_groups()
 
     Returns:
-        dict: for 'absorbing', 'PEC' and 'PMC' the tag of the physical group ('grouptag') and its 'faces', which can be
-        an empty list
+        dict: the Group for 'absorbing', 'PEC' and 'PMC'; its entities can be an empty list
     """
     metals_list, allpolygons, boundary_condition = model.metals_list, model.allpolygons, model.boundary_condition
+    airbox_bounds = geometry.airbox_bounds
 
     PEC_boundaries = []
     PML_boundaries = []
@@ -2433,8 +3197,8 @@ def find_outer_boundary (model, airbox_bounds, sheetlayer_dimtags, port_dimtags_
     # getBoundary(combined=True) reports them as genuine exterior faces. They must not
     # receive an airbox PEC/PML/PMC boundary condition on top of their own port/sheet
     # boundary, so exclude them before side-matching.
-    excluded_face_tags = {tag for _, tag in sheetlayer_dimtags}
-    excluded_face_tags.update(tag for tags in port_dimtags_created_2D.values() for tag in tags)
+    excluded_face_tags = {tag for _, tag in geometry.sheetlayer_dimtags}
+    excluded_face_tags.update(tag for tags in geometry.port_dimtags_created_2D.values() for tag in tags)
     # getBoundary() above counts the hollow conductors' volumes too, which are not in the mesh
     excluded_face_tags.update(hollow_conductor_end_faces)
 
@@ -2496,19 +3260,38 @@ def find_outer_boundary (model, airbox_bounds, sheetlayer_dimtags, port_dimtags_
     outer_boundary = {}
     for kind, faces, name in (('absorbing', PML_boundaries, 'Absorbing_boundary'), ('PEC', PEC_boundaries, 'PEC_boundary'),
                               ('PMC', PMC_boundaries, 'PMC_boundary')):
-        phys_group = gmsh.model.addPhysicalGroup(2, faces, tag=physical_tag(2))
-        gmsh.model.setPhysicalName(2, phys_group, name)
-        outer_boundary[kind] = {'grouptag': phys_group, 'faces': faces}
+        outer_boundary[kind] = add_group(2, faces, name, None, 'outer_boundary')
     return outer_boundary
 
 
-def check_conductor_materials (model, physical_groups_2D):
+def write_port_information (model, geometry):
+    """Step 4 of create_model(), EM models: port_information.json, which the scripts for the S-parameters read."""
+    settings = model.settings
+    port_information = geometry.port_information    # started by add_ports()
+
+    # add units to port information
+    port_information['unit'] = model.unit
+    # add model name
+    port_information['name'] = model.model_basename
+    # de-embedding in combine_extend_snp.py: calibrated at port walls, estimated port inductance elsewhere, 'none' = raw only
+    if settings.get('deembedding') == 'none':
+        port_information['deembedding'] = 'none'
+    if model.port_walls is not None:
+        port_information['port_walls'] = util_calibration.port_information_record(model.port_walls)
+
+    # write JSON with port information to Palace outputmodel directory
+    port_information_file = model.file('port_information' + settings['config_suffix'] + '.json')
+    with open(port_information_file, 'w', encoding='utf-8') as f:
+        json.dump(port_information, f, ensure_ascii=False, indent=4)
+
+
+def check_conductor_materials (model, groups):
     """Stop if a sheet layer has a conductor material, or another layer a resistor material."""
-    for item in physical_groups_2D:
-        metal = model.metals_list.getbylayername(item["layername"])
+    for group in groups.surfaces:
+        metal = model.metals_list.getbylayername(group.layername)
         if metal is None or _is_pec_material(metal.material):
             continue
-        material = _material_from_layer_or_dielectric_name(item["layername"], model.metals_list, model.materials_list,
+        material = _material_from_layer_or_dielectric_name(group.layername, model.metals_list, model.materials_list,
                                                            model.dielectrics_list)
         if material is None:
             continue
@@ -2520,15 +3303,12 @@ def check_conductor_materials (model, physical_groups_2D):
             exit(1)
 
 
-def palace_config (model, physical_groups_3D, physical_groups_2D, physical_groups_ports, one_face_conductor_groups,
-                   outer_boundary, data_dir, excite_ports):
+def palace_config (model, groups, data_dir, excite_ports):
     """Palace's config.json: the solver settings, and the materials and boundary conditions of the physical groups.
 
     Args:
         model (Model)
-        physical_groups_3D, physical_groups_2D, physical_groups_ports (list of dict): the physical groups of the mesh
-        one_face_conductor_groups (set of int): conductor groups that lost their top or bottom face at the side of the box
-        outer_boundary (dict): from find_outer_boundary()
+        groups (Groups)
         data_dir (str): folder for Palace's results
         excite_ports (list): groups of ports that are excited
 
@@ -2673,18 +3453,14 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
     config_data['Solver'] = solver
 
 
-    # DOMAINS: iterate over physical_groups_3D 
-    # keys: "layername", "groupname", "grouptag", "fill_factor"
+    # DOMAINS
 
     Palace_materials = []
 
-    for item in physical_groups_3D:
-        # items can be from via layer, filled/solid metal volume, or dielectric stackup
+    for group in groups.volumes:
+        # groups can be from via layer, filled/solid metal volume, or dielectric stackup
 
-        layername = item["layername"]
-        groupname = item["groupname"]
-        grouptag = item["grouptag"]
-        fill_factor = item.get("fill_factor", 1.0)
+        layername, groupname, grouptag = group.layername, group.name, group.tag
         metal = metals_list.getbylayername(layername)
 
         if metal is not None and _is_pec_material(metal.material):
@@ -2716,7 +3492,7 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
                 if metal.is_via:
                     # anisotropic conductivity so that merged via array don't carry (much) xy current,
                     # scaled by the fill factor of merged via arrays (1.0 unless fill_factor_correction)
-                    sigma_eff = material.sigma * fill_factor
+                    sigma_eff = material.sigma * group.fill_factor
                     xy_sigma = sigma_eff/10
                     Palace_material['Conductivity']=[xy_sigma, xy_sigma, sigma_eff]
                 else:    
@@ -2754,16 +3530,16 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
     config_data['Domains'] = domains
 
 
-    # CONDUCTORS: iterate over physical_groups_2D 
+    # CONDUCTORS
 
     boundaries = {}
     Palace_conductors = []
     Palace_impedances = []
     Palace_PEC_layer_grouptags = []
 
-    for item in physical_groups_2D:
-        # items can be from surface of metal conductor
-        layername, groupname, grouptag = item.values()
+    for group in groups.surfaces:
+        # groups can be from surface of metal conductor
+        layername, groupname, grouptag = group.layername, group.name, group.tag
 
         metal = metals_list.getbylayername(layername)
 
@@ -2789,7 +3565,7 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
                     # regular conductor
                     Palace_conductor['Conductivity'] = material.sigma
                     Palace_conductor['Thickness'] = metal.thickness
-                    if grouptag in one_face_conductor_groups:
+                    if group.one_face:
                         Palace_conductor['External'] = True
                     Palace_conductors.append(Palace_conductor)
 
@@ -2814,9 +3590,8 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
 
     # the physical groups of one port: one for a single shape, one per element for several shapes on its layer
     port_groups = {}
-    for item in physical_groups_ports:
-        layername, portname, grouptag = item.values()
-        port_groups.setdefault(port_number_from_group(portname), []).append(grouptag)
+    for group in groups.ports:
+        port_groups.setdefault(port_number_from_group(group.name), []).append(group.tag)
 
     for portnum, grouptags in port_groups.items():
         Palace_lumpedport = {}
@@ -2824,8 +3599,8 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
 
         # find in which excitation group the port is, defaults to boolean false
         excite_group = False
-        for idx, group in enumerate(excite_ports):
-            if portnum in group:
+        for excited_ports in excite_ports:
+            if portnum in excited_ports:
                 excite_group = portnum
 
         Palace_lumpedport['Index'] = portnum
@@ -2844,7 +3619,7 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
 
     # config file entry for absorbing simulation boundary (we have no real PML yet, use 2nd order absorbing)
     Palace_absorbing_boundaries = {}
-    Palace_absorbing_boundaries['Attributes']=[outer_boundary['absorbing']['grouptag']] # absorbing simulation_boundary
+    Palace_absorbing_boundaries['Attributes']=[groups.outer_boundary['absorbing'].tag] # absorbing simulation_boundary
     Palace_absorbing_boundaries['Order']=2 
 
     # config file entry for PEC simulation boundary - merges the outer airbox PEC faces
@@ -2852,22 +3627,22 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
     # (Palace's "Attributes" is just a list of mesh attribute IDs sharing this one
     # boundary type, so per-layer physical groups don't need to be merged at the gmsh level)
     Palace_PEC_boundaries = {}
-    Palace_PEC_boundaries['Attributes']=[outer_boundary['PEC']['grouptag']] + Palace_PEC_layer_grouptags # PEC simulation_boundary
+    Palace_PEC_boundaries['Attributes']=[groups.outer_boundary['PEC'].tag] + Palace_PEC_layer_grouptags # PEC simulation_boundary
 
     # config file entry for PEC simulation boundary
     Palace_PMC_boundaries = {}
-    Palace_PMC_boundaries['Attributes']=[outer_boundary['PMC']['grouptag']] # PMC simulation_boundary
+    Palace_PMC_boundaries['Attributes']=[groups.outer_boundary['PMC'].tag] # PMC simulation_boundary
 
 
     boundaries['Conductivity']= Palace_conductors
     boundaries['LumpedPort'] = Palace_lumpedports
     if len(Palace_impedances) > 0:
         boundaries['Impedance']   = Palace_impedances
-    if len(outer_boundary['absorbing']['faces']) > 0:
+    if len(groups.outer_boundary['absorbing'].entities) > 0:
         boundaries['Absorbing']   = Palace_absorbing_boundaries
-    if len(outer_boundary['PEC']['faces']) > 0 or len(Palace_PEC_layer_grouptags) > 0:
+    if len(groups.outer_boundary['PEC'].entities) > 0 or len(Palace_PEC_layer_grouptags) > 0:
         boundaries['PEC']   = Palace_PEC_boundaries
-    if len(outer_boundary['PMC']['faces']) > 0:
+    if len(groups.outer_boundary['PMC'].entities) > 0:
         boundaries['PMC']   = Palace_PMC_boundaries
 
 
@@ -2876,13 +3651,13 @@ def palace_config (model, physical_groups_3D, physical_groups_2D, physical_group
     return config_data
 
 
-def set_mesh_sizes (model, boundary_line_tags_dict, thermal_volume_dimtags):
+def set_mesh_sizes (model, geometry, groups):
     """The mesh size fields of gmsh: fine at conductor edges or heat sources, coarser away from them.
 
     Args:
         model (Model)
-        boundary_line_tags_dict (dict): layer or port name: edges of its shapes
-        thermal_volume_dimtags (list): thermal models: the volumes of the heat sources
+        geometry (Geometry)
+        groups (Groups)
 
     Returns:
         dict: 'size' and 'segments' of the conductor edges stacked on one vertical plane, empty if there are none
@@ -2891,6 +3666,7 @@ def set_mesh_sizes (model, boundary_line_tags_dict, thermal_volume_dimtags):
     materials_list, dielectrics_list, allpolygons = model.materials_list, model.dielectrics_list, model.allpolygons
     margin, max_cellsize_air = model.margin, model.max_cellsize_air
     refined_cellsize_override_dict = model.refined_cellsize_override_dict
+    boundary_line_tags_dict, thermal_volume_dimtags = groups.edges, geometry.thermal_volume_dimtags
     refined_cellsize, meshsize_max = settings['refined_cellsize'], settings['meshsize_max']
     # Elmer thermal: mesh refinement at conductor edges stacked on one vertical plane, see find_stacked_edges().
     # True: STACKED_EDGE_CELLSIZE, a number: that mesh size (in unit), False or 0: off
@@ -3260,14 +4036,14 @@ def stop_on_zero_volume_elements (model, degenerate, seeds_tried, stacked_edges,
     exit(1)
 
 
-def generate_mesh (model, msh_name, stacked_edges, number_of_groups):
+def generate_mesh (model, msh_name, stacked_edges, groups):
     """Mesh the model, repair the mesh if needed, and write it. Stops with a message if there is no usable mesh.
 
     Args:
         model (Model)
         msh_name (str): mesh file
         stacked_edges (dict): from set_mesh_sizes()
-        number_of_groups (dict): Elmer: number of physical groups for each dimension
+        groups (Groups)
     """
     settings, elmer = model.settings, model.elmer
     # gmsh's Mesh.RandomSeed for the first 3D mesh; the retries use the next ones. None: gmsh's default (1).
@@ -3385,8 +4161,8 @@ def generate_mesh (model, msh_name, stacked_edges, number_of_groups):
     if degenerate:
         stop_on_zero_volume_elements(model, degenerate, seeds_tried, stacked_edges, msh_name)
 
-    if elmer and (number_of_groups[3] >= 1000 or number_of_groups[2] >= 4000):
-        print(f'ERROR: this model has {number_of_groups[3]} volume and {number_of_groups[2]} surface groups. '
+    if elmer and (groups.highest_tag[3] >= 1000 or groups.highest_tag[2] >= 4000):
+        print(f'ERROR: this model has {groups.highest_tag[3]} volume and {groups.highest_tag[2]} surface groups. '
               'ElmerGrid keeps the names of at most 999 volume and 3999 surface groups, and Elmer finds the '
               'materials and heat sources by these names. Merge via arrays (merge_polygon_size) or model a '
               'smaller region. No mesh file is written.')
@@ -3452,40 +4228,13 @@ def create_model (excite_ports, settings):
     """
 
     model = read_model(settings)
-    settings = model.settings
-    elmer, elmer_thermal, unit = model.elmer, model.elmer_thermal, model.unit
-    sim_path, model_basename, no_gui = model.sim_path, model.model_basename, model.no_gui
-    materials_list, dielectrics_list, metals_list = model.materials_list, model.dielectrics_list, model.metals_list
-    allpolygons, simulation_ports = model.allpolygons, model.simulation_ports
-    thermal_objects, thermal_plan = model.thermal_objects, model.thermal_plan
-    margin, air_around, boundary_condition = model.margin, model.air_around, model.boundary_condition
-    port_walls = model.port_walls
-    frequencies = model.frequencies
-    fstart, fstop, fstep = frequencies.start, frequencies.stop, frequencies.step
-    f_discrete_list, f_dump_list = frequencies.points, frequencies.dump
-    max_cellsize_air = model.max_cellsize_air
-    refined_cellsize_override_dict = model.refined_cellsize_override_dict
-    filled_metals, filled_layers, skin_layers = model.filled_metals, model.filled_layers, model.skin_layers
-
-    refined_cellsize, meshsize_max = settings['refined_cellsize'], settings['meshsize_max']
-    fill_factor_correction = settings['fill_factor_correction']
-
-    order = settings['order']  # order of FEM basis functions
-    save_gmsh_geometry = settings['save_gmsh_unrolled']
-    preview_only = settings['preview_only']   # show unmeshed geometry only  
+    settings, elmer, port_walls, no_gui = model.settings, model.elmer, model.port_walls, model.no_gui
+    preview_only = settings['preview_only']   # show unmeshed geometry only
     no_preview   = settings['no_preview']   # don't show unmeshed geometry, immediately show meshed model
 
-    # Elmer: iterative or direct solver. Thermal: BiCGStabl by default, the direct solver is UMFPACK (MUMPS is not
-    # available on Windows Elmer builds)
-    iterative = settings['iterative']
-    # Elmer thermal: also write heat flux and temperature gradient (per body) to the result file
-    heat_flux_output = settings['heat_flux_output']
-
-    config_suffix = settings['config_suffix']  # suffix to configuration file name
-    geo_name = model.file(model_basename + '.geo_unrolled')
-    msh_name = model.file(model_basename + '.msh')
-    config_name = model.file('config' + config_suffix + '.json')
-    data_dir = 'output/' + model_basename 
+    msh_name = model.file(model.model_basename + '.msh')
+    config_name = model.file('config' + settings['config_suffix'] + '.json')
+    data_dir = 'output/' + model.model_basename
 
     # optional multithreading for Elmer FEM because it requires modifies settings in case.sif file
     # (not used for Palace where multithreading is fully defined in external runs script)
@@ -3507,800 +4256,28 @@ def create_model (excite_ports, settings):
     gmsh.model.add("from_gds")
 
 
-    # create lookup dict to quickly check if we have a metal or a dielectric, and store tags
-    # create lookup dict to quickly check if we have a dielectric stackup volume (not drawn in GDSII), and store tags
-    metal_volume_dict = {}
-    metal_surface_dict = {}
-    metal_sheet_dict = {}
-    dielectric_volume_dict = {}
+    geometry = build_geometry(model)
+    groups = define_groups(model, geometry)
+    check_conductor_materials(model, groups)
 
-    for metal in metals_list.metals:
-        if metal.is_via:
-            metal_volume_dict[metal.name] = []
-        elif metal.is_dielectric: # drawn dielectric brick    
-            dielectric_volume_dict[metal.name] = []
-        elif metal.is_sheet: # sheet layer for resistor etc
-            metal_sheet_dict[metal.name] = []
-        else:
-            if metal.name in filled_layers:
-                # EM volume-conductor mode: solid bulk-conductivity domain only,
-                # no surface-impedance BC on the same faces
-                metal_volume_dict[metal.name]=[]
-            else:
-                # regular case, planar metal will be represented at surfaces of hollow volumes
-                metal_surface_dict[metal.name]=[]
-
-                if filled_metals:
-                    # special case for thermal etc: make planar metals as volumes
-                    # but also keep surfaces for  visualisation of results in Paraview
-                    metal_volume_dict[metal.name]=[]
-
-
-    for dielectric in dielectrics_list.dielectrics:
-        dielectric_volume_dict[dielectric.name]=[]
-
-    # for the airbox surface, we use a list
-    airbox_surface_taglist = []    
-
-
-    # thermal simulation objects (sources etc)
-    if elmer_thermal:
-        thermal_volume_dict = {}
-        thermal_boundary_dict = {}
-        for object in thermal_objects.objects:
-            if object.type == 'source':
-                name=f'source_{object.source_layernum}'
-                thermal_volume_dict[name]=[]
-            elif object.type == 'constanttemp':
-                name=f'constanttemp_{object.source_layernum}'
-                thermal_boundary_dict[name]=[]
-
-
-    # add drawn geometries to gmsh model
-
-    print('Adding metal tags ...')
-    # add as volume
-    metal_dimtags_created_3D, sheetlayer_dimtags, via_fill_factor_by_tag = add_metal_volumes (allpolygons, metals_list)
-
-    if skin_layers:
-        # thin layers along all conductor faces: nested core volumes, split from the conductors by fragment() below
-        depths_by_layer, notes_by_layer = skin_layer_depths(metals_list, materials_list, frequencies.highest, unit)
-        metal_dimtags_created_3D.extend(add_conductor_skin_cores(allpolygons, metals_list, depths_by_layer, notes_by_layer))
-
-
-    if elmer_thermal:
-        # thermal simulation: add thermal source volumes
-        print('Adding thermal sources ...')
-        thermalsource_dimtags_created_3D = add_thermal_sources (allpolygons, metals_list, thermal_objects,
-                                                                thermal_plan['footprints'])
-        print('Adding thermal boundaries ...')
-        thermalboundary_dimtags_created_2D = add_thermal_boundaries (allpolygons, metals_list, thermal_objects)
-
-
-    # add dielectric boxes (oxide, substrate, air etc) to gmsh model
-    print('Adding dielectrics ...')
-    dielectric_tags_created_3D, airbox_bounds = add_dielectrics (materials_list, dielectrics_list, metals_list, allpolygons, margin, air_around, refined_cellsize=refined_cellsize, add_airbox=not elmer_thermal)
-    # a drawn dielectric layer below a <Dielectric> in Priority gives way to it
-    resolve_dielectric_layer_priorities(dielectrics_list, metals_list, dielectric_tags_created_3D)
-    
-    # separate metal and dielectric volumes
-    dielectric_volume_dimtags = []
-    for key in dielectric_tags_created_3D.keys():
-        tags = dielectric_tags_created_3D[key]
-        for tag in tags:
-            dielectric_volume_dimtags.append((3, tag))
-
-    
-    # 3D volumes that are not a dielectric must be a drawn metal (or thermal volume)
-    metal_volume_dimtags = []
-    all_volume_dimtags = gmsh.model.getEntities(3)
-    for volume_dimtag in all_volume_dimtags:
-        if volume_dimtag not in dielectric_volume_dimtags:
-            metal_volume_dimtags.append(volume_dimtag)
-
-
-    # debugging
-    '''
-    missing_debug_log = "missing_tags.txt"
-    if len(metal_volume_dimtags) != len(metal_dimtags_created_3D):
-        print(f"We have a mismatch in metal volume count, {len(metal_volume_dimtags)} vs. {len(metal_dimtags_created_3D)} !")
-
-        with open(missing_debug_log, "w") as file:
-            for dimtag in metal_volume_dimtags:
-                if dimtag not in metal_dimtags_created_3D:
-                    file.write(f"{dimtag}\n")
-        print(f"Missing dimtags written to file: missing_tags.txt")
-        exit(2)
+    # write the input files of the solver now, so that we can verify them while geometry is open in gmsh GUI
+    if model.elmer_thermal:
+        write_elmer_thermal_model(model, groups)
     else:
-        if os.path.exists(missing_debug_log):
-            os.remove(missing_debug_log)        
-    '''        
-
-    # cut metal volumes from dielectric volumes. A metal that reaches through a thin dielectric
-    # can split it into several pieces, e.g. a TopMetal2 ring through Passive in the conformal
-    # passivation stackup in a thermal model (all metals are volumes there): every piece keeps the
-    # name of its dielectric, so all pieces end up in the same physical group and material
-    dielectric_names = {tag: gmsh.model.getEntityName(dim=3, tag=tag) for _, tag in dielectric_volume_dimtags}
-    if metal_volume_dimtags:
-        outDimTags, outDimTagsMap = gmsh.model.occ.cut(dielectric_volume_dimtags, metal_volume_dimtags, -1, removeTool=False)
-    else:
-        # only sheet metals: no volume to cut, every dielectric stays one piece (gmsh refuses a cut without tools)
-        outDimTagsMap = [[dimtag] for dimtag in dielectric_volume_dimtags]
-
-    gmsh.model.occ.synchronize()
-
-    dielectric_pieces = []
-    for n, (_, original_tag) in enumerate(dielectric_volume_dimtags):
-        # outDimTagsMap lists the objects first, in input order
-        pieces = outDimTagsMap[n]
-        if len(pieces) > 1:
-            print(f'Dielectric "{dielectric_names[original_tag]}" is split into {len(pieces)} volumes by metals')
-        for _, piece_tag in pieces:
-            gmsh.model.setEntityName(dim=3, tag=piece_tag, name=dielectric_names[original_tag])
-        dielectric_pieces.extend(pieces)
-    dielectric_volume_dimtags = dielectric_pieces
-
-    if elmer_thermal and thermal_plan['footprints']:
-        # a coarse heat source must stay one simple box: cut the volumes it overlaps (the device's own Activ
-        # shape, at the same height) away from it, so that fragment() below doesn't split it along their outlines
-        coarse_names = {f'source_{layer}' for layer in thermal_plan['footprints']}
-        coarse_dimtags = [(3, tag) for name, tags in thermalsource_dimtags_created_3D.items() if name in coarse_names
-                          for tag in tags]
-        _cut_volumes_from_coarse_sources(coarse_dimtags, dielectric_volume_dimtags, via_fill_factor_by_tag)
-
-    # Now embed/fragment metal and dielectric volumes, return value geom_map keeps mapping between original tags and new tags after fragmenting
-
-    geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
-    # create dict with names for each original volume
-    original_volume_names_dict ={}
-    for dim, tag in geom_dimtags:
-        name = gmsh.model.getEntityName(dim=3,tag=tag)
-        original_volume_names_dict[tag] = name
-
-
-    _, geom_map = gmsh.model.occ.fragment(geom_dimtags, [])   
-    gmsh.model.occ.synchronize()
-
-
-    # restore names with possibly new tag numbers
-    if filled_layers:
-        # EM volume-conductor mode: if a via and a regular conductor geometrically
-        # overlap (e.g. a via drawn to extend slightly into its pad, for a
-        # watertight boolean), fragment() above produces a shared piece that
-        # appears in BOTH original entities' new_dimtag_list - whichever name is
-        # written last below wins. Process vias first, then everything else, so a
-        # conductor's name always overwrites a via's for any such shared region
-        # (the conductor wins the overlap, matching regular circuit-design intent
-        # of a via making contact into, not displacing, the conductor above/below it).
-        other_indices, filled_indices = [], []
-        for n, (dim, original_tag) in enumerate(geom_dimtags):
-            (filled_indices if original_volume_names_dict[original_tag] in filled_layers else other_indices).append(n)
-        name_restore_order = other_indices + filled_indices
-    else:
-        name_restore_order = range(len(geom_dimtags))
-    # Priority: within drawn dielectric layers and within vias and conductors, the higher Priority is written last
-    # and keeps the overlap; vias and conductors always after the dielectrics
-    layer_by_name = {metal.name: metal for metal in metals_list.metals}
-    dielectric_names = {dielectric.name for dielectric in dielectrics_list.dielectrics} | {'airbox'}
-    name_restore_order = sorted(name_restore_order, key=lambda n: _overlap_class(
-        original_volume_names_dict[geom_dimtags[n][1]], layer_by_name, dielectric_names))
-
-    # fill factor follows the name through fragment(), in the same loop and order, so a
-    # shared piece always gets the fill factor of whichever original also gave it its name
-    fillfactor_by_tag = {}
-    for n in name_restore_order:
-        # we get a list with one or more new dimtags for each the original dimtag
-        new_dimtag_list = geom_map[n]
-        _, original_tag = geom_dimtags[n]
-        name = original_volume_names_dict[original_tag]
-        fill_factor = via_fill_factor_by_tag.get(original_tag, 1.0)
-        for _, newdimtag in new_dimtag_list:
-            gmsh.model.setEntityName(dim=3,tag=newdimtag, name=name)
-            fillfactor_by_tag[newdimtag] = fill_factor
-
-    gmsh.model.occ.synchronize()
-
-    # dielectric volumes are not changed by fragmenting, so all other volumes after fragmenting must be metal
-    metal_volume_dimtags = []
-    all_volume_dimtags = gmsh.model.getEntities(3)
-    for volume_dimtag in all_volume_dimtags:
-        if volume_dimtag not in dielectric_volume_dimtags:
-            metal_volume_dimtags.append(volume_dimtag)    
-
-    # add ports 
-    port_tags = []
-    thermal_volume_dimtags = []
-    port_dimtags_created_2D = {}
-
-    if not elmer_thermal:
-        # regular EM simulation
-        print('Adding ports ...')
-        port_dimtags_created_2D, all_port_information_struct = add_ports (allpolygons, metals_list, simulation_ports)
-        # create flat list of port dimtags
-        
-        for key in port_dimtags_created_2D.keys():
-            for tag in port_dimtags_created_2D[key]:
-                port_tags.append((2,tag))
-
-
-    #  sheet metal tags, this is a flat list of dimtags, information on layer/material is only in sheet itself (getEntityName)
-    geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
-    geom_dimtags.extend(port_tags)
-    geom_dimtags.extend(sheetlayer_dimtags)
-
-    if elmer_thermal:
-        # add thermal boundary dimtags
-        thermal_boundary_dimtags = []
-        for key in thermalboundary_dimtags_created_2D:
-            tags = thermalboundary_dimtags_created_2D[key]
-            for tag in tags:
-                thermal_boundary_dimtags.append((2,tag))
-        geom_dimtags.extend(thermal_boundary_dimtags)
-
-    # sheet and volume names must be captured before fragment(), since fragment() can split
-    # a sheet or a 3D volume into multiple new entities (e.g. where a sheet touches another
-    # sheet, or touches/sits inside a volume boundary) and the new entities do not inherit
-    # the original entity's name
-    sheetlayer_names = {dimtag: gmsh.model.getEntityName(dim=dimtag[0], tag=dimtag[1]) for dimtag in sheetlayer_dimtags}
-    volume_names_before_fragment = {dimtag: gmsh.model.getEntityName(dim=3, tag=dimtag[1]) for dimtag in geom_dimtags if dimtag[0] == 3}
-
-    # fragment to insert 2D sheets into 3D volumes
-    _, geom_map = gmsh.model.occ.fragment(geom_dimtags, [])
-    gmsh.model.occ.synchronize()
-
-
-    # Restore port, sheet and volume tags
-    # restore names with possibly new tag numbers
-
-    # 3D volume tags (dielectric and metal volumes), same pattern as after the first fragment() above
-    final_fillfactor_by_tag = {}
-    for n, new_dimtag_list in enumerate(geom_map):
-        original_tag = geom_dimtags[n]
-        if original_tag in volume_names_before_fragment:
-            name = volume_names_before_fragment[original_tag]
-            fill_factor = fillfactor_by_tag.get(original_tag[1], 1.0)
-            for dim, tag in new_dimtag_list:
-                gmsh.model.setEntityName(dim=dim, tag=tag, name=name)
-                if dim == 3:
-                    final_fillfactor_by_tag[tag] = fill_factor
-
-    # Sheet tags
-    restored_sheetlayer_dimtags = []
-    for n, new_dimtag_list in enumerate(geom_map):
-        # we get a list with one or more new dimtags for each the original dimtag
-        original_tag = geom_dimtags[n]
-        if original_tag in sheetlayer_dimtags:
-            # the sheet might have been split into multiple pieces, re-apply the name to all of them
-            layername = sheetlayer_names[original_tag]
-            for dimtag in new_dimtag_list:
-                dim, tag = dimtag
-                gmsh.model.setEntityName(dim=dim, tag=tag, name=layername)
-                restored_sheetlayer_dimtags.append(dimtag)
-    sheetlayer_dimtags = restored_sheetlayer_dimtags
-
-
-    # Port tags
-    # The port might span across multiple dielectrics, then it will fall into multiple surfaces and we need all of them,
-    for key in port_dimtags_created_2D.keys():
-        for tag in port_dimtags_created_2D[key]:    
-            for n, new_dimtag_list in enumerate(geom_map):
-                original_dimtag = geom_dimtags[n]
-                if tag==original_dimtag[1]:
-                    newtags = []
-                    # the port might span across multiple dielectrics, then it will fall into multiple surfaces and we need all of them
-                    for dimtag in new_dimtag_list:
-                        tag = dimtag[1]
-                        newtags.append(tag)
-                    port_dimtags_created_2D[key]=newtags
-                    break
-
-    # create dict for lookup of sheet metal layers and dimtags
-    for dimtag in sheetlayer_dimtags:
-        dim, tag = dimtag
-        layername = gmsh.model.getEntityName(dim=2,tag=tag)
-        metal_sheet_dict[layername].append(tag)
-
-    # Thermal boundary tags
-    if elmer_thermal:
-        restored_thermalboundary_dimtags = []
-        for n, new_dimtag_list in enumerate(geom_map):
-            # we get a list with one or more new dimtags for each the original dimtag
-            original_tag = geom_dimtags[n]
-            if original_tag in thermal_boundary_dimtags:
-                # thermal boundary was perhaps split into pieces, if it touches multiple volumes
-                # get name of original surface 
-                layername = gmsh.model.getEntityName(dim=2,tag=original_tag[1])
-                for dimtag in new_dimtag_list:
-                    dim, tag = dimtag
-                    gmsh.model.setEntityName(dim=2,tag=tag, name=layername)
-                    restored_thermalboundary_dimtags.append(dimtag)
-
-        thermal_boundary_dimtags = restored_thermalboundary_dimtags
-
-        # create dict for lookup of thermal boundary layer and dimtags
-        for dimtag in thermal_boundary_dimtags:
-            dim, tag = dimtag
-            layername = gmsh.model.getEntityName(dim=2,tag=tag)
-            thermal_boundary_dict[layername].append(tag)
-
-        # heat source volumes after both fragment() calls, by name: a source box that partly overlaps
-        # another volume (e.g. a via) is already split by the first fragment(), so its tag from
-        # add_thermal_sources() no longer exists
-        thermal_volume_dimtags = [(3, tag) for _, tag in gmsh.model.getEntities(3)
-                                  if gmsh.model.getEntityName(3, tag) in thermal_volume_dict]
-
-
-
-    # ----------------  ITERATE OVER VOLUMES AND PORTS TO CREATE PHYSICAL GROUPS -----------------
-
-    # MESHING: Get list of boundary line tags of all metals, used to refine mesh along the edges
-
-    # dictionary of boundary tags (for refinement) per layer, also used for port. Key is layername or port name.
-    boundary_line_tags_dict = {}
-
-    # via lateral (vertical) surfaces get collected separately from metal_surface_dict
-    # while iterating below, then merged in afterwards - if a via's name were added to
-    # metal_surface_dict mid-loop, any *later* volume instance of that same via layer
-    # would hit the "if name in metal_surface_dict.keys()" branch below instead of the
-    # via-specific one, and get its full unfiltered surface set (including the
-    # horizontal mating faces this filtering is specifically meant to exclude)
-    via_surface_dict = {}
-
-    geom_dimtags = [x for x in gmsh.model.occ.getEntities(dim=3)]
-    for dim, tag in geom_dimtags:
-        name = gmsh.model.getEntityName(dim=3,tag=tag)
-        if elmer_thermal and name in thermal_volume_dict.keys():
-            # heat source, one source can have several volumes (one per polygon), all in the
-            # same physical group, so they share one Body Force and its total power
-            thermal_volume_dict[name].append(tag)
-
-            # register all surfaces of 3d body also, so that they appear in mesh view in Paraview
-            _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
-            metal_surface_dict.setdefault(name, []).append(surfaceloops)
-        elif name in metal_surface_dict.keys():
-            # get all surfaces of 3d body
-            _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
-            metal_surface_dict[name].append(surfaceloops)   
-
-            # if filled metals enabled, we create surfaces AND volume
-            if filled_metals:
-                metal_volume_dict[name].append(tag)
-             
-        elif name in metal_volume_dict.keys():
-            metal_volume_dict[name].append(tag)
-
-            # vias are volume-only above, but for Elmer thermal models we also register
-            # their lateral (vertical) side surfaces as a physical group, for
-            # meshing/visualization. Top/bottom mating faces stay attributed to the
-            # metal layers the via connects to (they are already picked up by those
-            # layers' own surface registration above), so only keep the vertical faces
-            # here - including the mating faces would trip the "conductor layers touch"
-            # duplicate-surface check below as a false positive, since a via touching
-            # the metals above/below it is by design. Not needed (and not created) for
-            # Palace RF models, where vias are handled purely as domain conductors.
-            via_metal = metals_list.getbylayername(name)
-            if elmer_thermal and via_metal is not None and via_metal.is_via:
-                _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
-                vertical_faces = [t for loop in surfaceloops for t in loop if is_vertical_surface(t)]
-                if vertical_faces:
-                    via_surface_dict.setdefault(name, []).append([vertical_faces])
-            elif via_metal is not None and via_metal.is_metal and name in filled_layers:
-                # volumized regular conductor gets no surface physical group (pure
-                # domain conductor, like a via above), but mesh refinement near its
-                # edges should still work - collect boundary curves the same way the
-                # metal_surface_dict loop below does (see boundary_line_tags_dict).
-                _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
-                face_tags = [t for loop in surfaceloops for t in loop]
-                if name not in boundary_line_tags_dict.keys():
-                    boundary_line_tags_dict[name] = []
-                for facetag in face_tags:
-                    clt, ct = gmsh.model.occ.getCurveLoops(facetag)
-                    for curvetag in ct:
-                        boundary_line_tags_dict[name].extend(curvetag)
-        elif name in dielectric_volume_dict.keys():
-            dielectric_volume_dict[name].append(tag)
-        elif name == "airbox":
-            dielectric_volume_dict.setdefault('airbox', []).append(tag)   # one volume, or the air below and above the stack
-            # get all surfaces 
-            _, surfaceloops = gmsh.model.occ.getSurfaceLoops(tag)
-            for surfaceloop in surfaceloops:
-                airbox_surface_taglist.append(surfaceloop) 
+        write_port_information(model, geometry)
+        if elmer:
+            write_elmer_em_model(model, groups, ELMER_MPI_THREADS)
         else:
-            # this should not happen
-            print(f"Found volume tag {tag} with name '{name}' which can't be assigned, abort")
-            if 'unknown' not in metal_volume_dict:
-                metal_volume_dict['unknown'] = []
-            metal_volume_dict['unknown'].append(tag)
-            # exit(2)
+            config_data = palace_config(model, groups, data_dir, excite_ports)
+            with open(config_name, 'w', encoding='utf-8') as f:
+                json.dump(config_data, f, ensure_ascii=False, indent=4)
 
-    # merge in via lateral surfaces now that the loop above is done (see comment
-    # where via_surface_dict is created for why this can't be merged in mid-loop)
-    for key, value in via_surface_dict.items():
-        metal_surface_dict[key] = value
-
-
-    # create lists where we store dictionaries with material name, physical group tag and physical group name
-    physical_groups_3D = []
-    physical_groups_2D = [] 
-    physical_groups_ports = [] 
-
-    # Elmer (EM and thermal): ElmerGrid keeps the name of a physical group only below a fixed tag number (volumes
-    # 1000, surfaces 4000: MAXBODIES and MAXBCS in its egtypes.h) and ignores the others ("Index ... too high").
-    # gmsh's automatic tags count surfaces and volumes together, so a model with many surface groups (e.g. unmerged
-    # vias) pushed the dielectrics and heat sources past 1000, and case.sif, which finds bodies by name, lost their
-    # materials and heat. For Elmer, volumes and surfaces are numbered separately from 1 (gmsh allows the same tag in
-    # two dimensions, ElmerGrid keeps bodies and boundaries apart). Palace models keep gmsh's automatic tags.
-    next_physical_tag = {2: 0, 3: 0}
-
-    def physical_tag (dim):
-        if not elmer:
-            return -1
-        next_physical_tag[dim] += 1
-        return next_physical_tag[dim]
-
-    # create physical group for metal volumes
-    for key in metal_volume_dict.keys():
-        volume_list = metal_volume_dict[key]
-        if len(volume_list)>0:
-            via_metal = metals_list.getbylayername(key)
-            # the blocks of coarse devices and the via rectangles always take their fill factor (thermal only)
-            thermal_fill = elmer_thermal and key in thermal_plan.get('fill_factor_layers', ())
-            if via_metal is not None and ((fill_factor_correction and via_metal.is_via) or thermal_fill):
-                # one physical group (and later one material) per range of similar fill factor
-                buckets = _bucket_by_fill_factor([(tag, final_fillfactor_by_tag.get(tag, 1.0)) for tag in volume_list])
-                via_material = materials_list.get_by_name(via_metal.material)
-                print(f'Fill factor correction for {"via " if via_metal.is_via else ""}layer {key}: {len(buckets)} group(s)')
-                used_groupnames = set()
-                for i, bucket in enumerate(buckets):
-                    groupname = f'{key}_x{bucket["mean_fill_factor"]:.2f}'
-                    if groupname in used_groupnames:
-                        # low fill factors in different groups can round to the same 2 digits
-                        groupname = f'{groupname}_{i}'
-                    used_groupnames.add(groupname)
-                    phys_group = gmsh.model.addPhysicalGroup(3, bucket["tags"], tag=physical_tag(3))
-                    gmsh.model.setPhysicalName(3, phys_group, groupname)
-                    physical_groups_3D.append({"layername":key, "groupname":groupname, "grouptag":phys_group, "fill_factor":bucket["mean_fill_factor"]})
-                    if _is_pec_material(via_metal.material) and elmer_thermal:
-                        sigma_info = f'PEC material, copper heat conductivity = {PEC_THERMAL_EQUIVALENT.thermalcond*bucket["mean_fill_factor"]:.4g} W/mK'
-                    elif _is_pec_material(via_metal.material):
-                        sigma_info = 'PEC material, conductivity not scaled'
-                    elif via_material is not None and elmer_thermal:
-                        sigma_info = _thermal_conductivity_info(via_material, bucket["mean_fill_factor"])
-                    elif via_material is not None:
-                        sigma_info = f'sigma = {via_material.sigma*bucket["mean_fill_factor"]:.4g} S/m'
-                    else:
-                        sigma_info = f'material {via_metal.material} not found'
-                    print(f'  {groupname}: {len(bucket["tags"])} volume(s), mean fill factor {bucket["mean_fill_factor"]:.3f}, {sigma_info}')
-            else:
-                phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=physical_tag(3))
-                gmsh.model.setPhysicalName(3, phys_group, key)
-                # store, used when creating solver config file
-                physical_groups_3D.append({"layername":key, "groupname":key, "grouptag":phys_group, "fill_factor":1.0})
-
-
-    # create physical group for metal surfaces
-
-    already_assigned_tags = [] # list to check duplicates from two metals overlapping
-
-    # A port surface is deliberately drawn flush against its target conductor (zero
-    # thickness, same z), so that the fragment() calls above merge the two into one
-    # shared mesh face - required for FEM continuity, since the port's boundary
-    # condition needs to sit right where current enters/leaves the conductor. That
-    # shared face is still part of the conductor volume's own boundary loop
-    # (collected below via getSurfaceLoops on the volume), so without this
-    # exclusion it would end up in both the port's physical group AND a conductor
-    # "Conductivity" physical group - which Palace/MFEM rejects outright ("A
-    # non-periodic face cannot have multiple boundary elements!"). The port's own
-    # boundary condition already covers that face electrically, so it's excluded
-    # here rather than also being tagged as a generic conductor surface.
-    port_surface_tags = {tag for tags in port_dimtags_created_2D.values() for tag in tags}
-
-    # faces of hollow conductors that no saved volume has, see below
-    hollow_conductor_end_faces = set()
-    # Physical groups of hollow conductors that lost their top or bottom face that way. Palace's Conductivity boundary
-    # assumes that two main faces share the current (Zs -> 2/(sigma h) when thin), so a conductor with one main face
-    # needs "External": true (Zs -> 1/(sigma h)). A lost side wall or end face leaves both main faces: no change there.
-    one_face_conductor_groups = set()
-
-    # Elmer thermal: a face that two metal or via bodies share is an interior face, which heat simply crosses; the
-    # "conductors must not touch" rule is about EM models. Examples: a heat source inside a conductor of its target
-    # layer (an npn emitter in Activ), a contact passing through poly drawn on HEAT_RESISTOR (the stackup's Cont
-    # starts at Activ level), a via touching a metal at its side wall. Thermal surface groups are only for viewing
-    # (boundary conditions come from the constanttemp groups), so such a face stays in the first group. Heat
-    # sources go last, so a face they share stays with the conductor around them.
-    def is_heat_source(key):
-        return elmer_thermal and key.startswith("source_")
-
-    for key in sorted(metal_surface_dict.keys(), key=is_heat_source):
-        surfaces_list = metal_surface_dict[key]
-        hollow_conductor = not elmer_thermal and not metal_volume_dict.get(key)
-        if len(surfaces_list)>0:
-
-            i=0
-            for surfaces in surfaces_list:
-                i=i+1
-
-                # all faces of this conductor body (top, bottom and side walls) share one group:
-                # they get the same conductivity and thickness
-                new_tags = []
-                top_or_bottom_face_dropped = False
-
-                all_tags = surfaces[0]
-                for tag in all_tags:
-                    if tag in port_surface_tags:
-                        # this face belongs to a port, not a generic conductor
-                        # surface - see port_surface_tags comment above
-                        continue
-
-                    # A hollow conductor (surface conductor model: its volume is not saved to the mesh)
-                    # that reaches a simulation boundary with no air and no dielectric beyond it (zero
-                    # margin and air_around on that side): its end face touches only the conductor's own
-                    # volume, so no saved volume has this face. Palace/MFEM aborts on a boundary element
-                    # like that. A face inside the model always has a second volume on its other side.
-                    if hollow_conductor and len(gmsh.model.getAdjacencies(2, tag)[0]) < 2:
-                        hollow_conductor_end_faces.add(tag)
-                        _, _, face_zmin, _, _, face_zmax = gmsh.model.occ.getBoundingBox(2, tag)
-                        if abs(face_zmax - face_zmin) < 10 * gmsh.option.getNumber("Geometry.Tolerance"):
-                            top_or_bottom_face_dropped = True
-                        continue
-
-                    # we should not have this in list
-                    if tag not in already_assigned_tags:
-                        already_assigned_tags.append(tag)
-                        new_tags.append(tag)
-                    elif elmer_thermal:
-                        # an interior face of a thermal model, see above
-                        continue
-                    else:
-                        print("ERROR in XML stackup definition:")
-                        print(f"   Polygon on conductor layer {key} touches another conductor layer (overlapping surface), this is invalid.")
-                        print("   Make sure different 'conductor' layers never touch directly, use 'via' layer for connecting to metal layers!")
-                        exit(101)
-
-                if len(new_tags)>0:
-                    phys_group = gmsh.model.addPhysicalGroup(2, new_tags, tag=physical_tag(2))
-                    group_name = f"{key}_{i}"
-                    gmsh.model.setPhysicalName(2, phys_group, group_name)
-                    # store, used when creating solver config file
-                    physical_groups_2D.append({"layername":key, "groupname":group_name, "grouptag":phys_group })
-                    if top_or_bottom_face_dropped:
-                        one_face_conductor_groups.add(phys_group)
-                        print(f"Note: {group_name} has its top or bottom face on the simulation boundary, "
-                              "its other main face carries all the current (Palace: External)")
-
-                # add for edge mesh refinement also
-                if key not in boundary_line_tags_dict.keys():
-                    boundary_line_tags_dict[key]=[]
-                for tag in all_tags:
-                    clt, ct = gmsh.model.occ.getCurveLoops(tag)
-                    for curvetag in ct:
-                        boundary_line_tags_dict[key].extend(curvetag)     
-
-
-    # create physical group for dielectric stackup volumes
-    for key in dielectric_volume_dict.keys():
-        volume_list = dielectric_volume_dict[key]
-        if len(volume_list)>0:
-            phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=physical_tag(3))
-            gmsh.model.setPhysicalName(3, phys_group, key)            
-            # store, used when creating solver config file
-            physical_groups_3D.append({"layername":key, "groupname":key, "grouptag":phys_group, "fill_factor":1.0})
-
-
-    # create physical groups for metal sheet layers (resistors)
-    for key in metal_sheet_dict.keys():
-        surface_list = metal_sheet_dict[key]
-        if len(surface_list)>0:
-            phys_group = gmsh.model.addPhysicalGroup(2, surface_list, tag=physical_tag(2))
-            gmsh.model.setPhysicalName(2, phys_group, key)            
-            # store, used when creating solver config file
-            physical_groups_2D.append({"layername":key, "groupname":key, "grouptag":phys_group })            
-
-        # add for edge mesh refinement also
-        if key not in boundary_line_tags_dict.keys():
-            boundary_line_tags_dict[key]=[]
-        for tag in surface_list:
-            try:
-                clt, ct = gmsh.model.occ.getCurveLoops(tag)
-                for curvetag in ct:
-                    boundary_line_tags_dict[key].extend(curvetag)     
-            except:
-                print("Exception when adding sheet layer boundaries to boundary_line_tags_dict")        
-                exit(1)
-
-
-
-    # create physical group for port surfaces
-    for key in port_dimtags_created_2D.keys():
-        porttag_list = port_dimtags_created_2D[key]
-        phys_group = gmsh.model.addPhysicalGroup(2, porttag_list, tag=physical_tag(2))
-        gmsh.model.setPhysicalName(2, phys_group, key)               
-        # store, used when creating solver config file
-        physical_groups_ports.append({"layername":"Port", "groupname":key, "grouptag":phys_group })
-        
-        # add for edge mesh refinement also
-        if key not in boundary_line_tags_dict.keys():
-            boundary_line_tags_dict[key]=[]
-        for tag in porttag_list:
-            try:
-                clt, ct = gmsh.model.occ.getCurveLoops(tag)
-                for curvetag in ct:
-                    boundary_line_tags_dict[key].extend(curvetag)     
-            except:
-                print(f"Exception when assigning surface for port {key}, possible overlap of port and metal.\nCheck if port from/to/target layers are correct!")        
-                exit(1)
-
-
-    # create physical group for thermal volumes
-    if elmer_thermal:
-        for key in thermal_volume_dict.keys():
-            volume_list = thermal_volume_dict[key]
-            if len(volume_list)>0:
-                phys_group = gmsh.model.addPhysicalGroup(3, volume_list, tag=physical_tag(3))
-                gmsh.model.setPhysicalName(3, phys_group, key)
-
-                # get the material of the target layer for this source
-                targetname = "unknown thermal"
-                if "source_" in key:
-                    source_layer = int(key.replace("source_",""))
-                    source = thermal_objects.get_object_by_layernumber(source_layer)
-                    if source is not None:
-                        targetname = source.target_layername
-                    
-                # store, used when creating solver config file
-                physical_groups_3D.append({"layername":targetname, "groupname":key, "grouptag":phys_group, "fill_factor":1.0})
-
-
-        for key in thermal_boundary_dict.keys():
-            boundary_list = thermal_boundary_dict[key]
-            if len(boundary_list)>0:
-                phys_group = gmsh.model.addPhysicalGroup(2, boundary_list, tag=physical_tag(2))
-                gmsh.model.setPhysicalName(2, phys_group, key)
-
-                # get the material of the target layer for this source
-                targetname = "unknown thermal"
-                if "constanttemp" in key:
-                    source_layer = int(key.replace("constanttemp_",""))
-                    source = thermal_objects.get_object_by_layernumber(source_layer)
-                    if source is not None:
-                        targetname = source.target_layername
-                    
-                # store, used when creating solver config file
-                physical_groups_2D.append({"layername":targetname, "groupname":key, "grouptag":phys_group })  
-
-
-    gmsh.model.occ.synchronize()
-    # gmsh.fltk.run()
-
-    if not elmer_thermal:
-        outer_boundary = find_outer_boundary(model, airbox_bounds, sheetlayer_dimtags, port_dimtags_created_2D,
-                                             hollow_conductor_end_faces, physical_tag)
-    check_conductor_materials(model, physical_groups_2D)
-
-    # ----------------  PORT CONFIG METADATA JSON FILE -----------------
-
-    # we start from all_port_information_struct metadata that was created by add_ports() above
-    if not elmer_thermal:
-        # add units to port information
-        all_port_information_struct['unit'] = unit
-        # add model name
-        all_port_information_struct['name'] = model_basename
-        # de-embedding in combine_extend_snp.py: calibrated at port walls, estimated port inductance elsewhere, 'none' = raw only
-        if settings.get('deembedding') == 'none':
-            all_port_information_struct['deembedding'] = 'none'
-        if port_walls is not None:
-            all_port_information_struct['port_walls'] = util_calibration.port_information_record(port_walls)
-
-        # write JSON with port information to Palace outputmodel directory
-        port_information_file = os.path.join(sim_path, 'port_information' + config_suffix + '.json')
-        with open(port_information_file, 'w', encoding='utf-8') as f:
-            json.dump(all_port_information_struct, f, ensure_ascii=False, indent=4)
-        f.close()
-
-   
-
-    # write Palace JSON simulation config file now, so that we can verify it while geometry is open in gmsh GUI
-    if not elmer: # create Palace when not Elmer solver requested
-        config_data = palace_config(model, physical_groups_3D, physical_groups_2D, physical_groups_ports,
-                                    one_face_conductor_groups, outer_boundary, data_dir, excite_ports)
-        with open(config_name, 'w', encoding='utf-8') as f:
-            json.dump(config_data, f, ensure_ascii=False, indent=4)
-        f.close()
-
-
-
-    # ----------------  ELMER CONFIG  -----------------
-
-    # Optional output for Elmer FEM solver
-    if elmer:
-
-        if not elmer_thermal:
-            # RF EM simulation
-            Elmer_materials, Elmer_bodies, Elmer_boundaries, Elmer_boundaries_PEC = _elmer_em_config(
-                physical_groups_3D, physical_groups_2D, metals_list, materials_list, dielectrics_list)
-
-            # PORTS
-            Elmer_ports = []
-            for item in physical_groups_ports:
-                layername, portname, grouptag = item.values()
-
-                if '_' in portname:
-                    print(f'ERROR: port {port_number_from_group(portname)} has several shapes on its port layer, '
-                          'or its shape is drawn with an area (a tube port): a multielement port. '
-                          'This is supported for Palace only, not for Elmer.')
-                    exit(1)
-                portnum = int(portname.replace('P',''))
-                port = simulation_ports.get_port_by_number(portnum)
-                Elmer_port_boundary = {}
-                Elmer_port_boundary['name'] = portname
-                Elmer_port_boundary['portnum'] = portnum
-                Elmer_port_boundary['Z0'] = port.port_Z0
-
-
-                # convert direction to number for Elmer
-                if 'X' in port.direction.upper():
-                    direction = 1
-                elif 'Y' in port.direction.upper():
-                    direction = 2
-                else:
-                    direction = 3
-                # polarity
-                if '-' in port.direction:
-                    direction = - direction
-                Elmer_port_boundary['direction'] = direction
-                Elmer_ports.append(Elmer_port_boundary)
-
-
-
-            # write simulation frequencies for Elmer
-            elmer_freq_file = os.path.join(sim_path, 'frequencies.dat')
-            num_frequencies = util_elmer.write_elmer_frequencies (elmer_freq_file, 
-                                                                    fstart, 
-                                                                    fstop, 
-                                                                    fstep, 
-                                                                    f_discrete_list, 
-                                                                    f_dump_list)
-
-            # write *.sif file for Elmer
-            elmer_physics_file = os.path.join(sim_path, 'physics.sif')
-            util_elmer.write_elmer_physics_file (unit,
-                                                    elmer_physics_file,
-                                                    num_frequencies,
-                                                    Elmer_materials,
-                                                    Elmer_bodies,
-                                                    Elmer_boundaries,
-                                                    Elmer_boundaries_PEC,
-                                                    Elmer_ports,
-                                                    outer_boundary['PEC']['faces'],
-                                                    outer_boundary['absorbing']['faces'],
-                                                    outer_boundary['PMC']['faces'],
-                                                    f_dump_list=f_dump_list)
-
-
-
-
-            # write_case_and_solver_files (targetdir, order, iterative) 
-            util_elmer.write_case_and_solver_files (sim_path, order, iterative, ELMER_MPI_THREADS=ELMER_MPI_THREADS)
-
-            with open(os.path.join(sim_path, 'ELMERSOLVER_STARTINFO'), "w") as f:
-                f.write('case.sif\n')
-
-        else:
-            # Elmer thermal
-            _write_elmer_thermal_model(sim_path, unit, physical_groups_3D, physical_groups_2D, metals_list,
-                                       materials_list, dielectrics_list, thermal_objects, iterative,
-                                       heat_flux_output)
-            util_thermal_devices.write_sources_record(
-                sim_path, thermal_plan, thermal_objects, stackup=getattr(metals_list, 'xml_filename', None),
-                gds=(getattr(allpolygons, 'gds_source', None) or {}).get('filename'), materials_list=materials_list)
-
-    
-    if save_gmsh_geometry:
+    if settings['save_gmsh_unrolled']:
         # write "raw" geometry with no mesh, so that we can open in gmsh
-        gmsh.write(geo_name)
+        gmsh.write(model.file(model.model_basename + '.geo_unrolled'))
 
 
-    stacked_edges = set_mesh_sizes(model, boundary_line_tags_dict, thermal_volume_dimtags)
+    stacked_edges = set_mesh_sizes(model, geometry, groups)
 
     # open gmsh GUI with unmeshed geometry, but all mesh settings already applied
     if not no_gui:
@@ -4308,11 +4285,11 @@ def create_model (excite_ports, settings):
             gmsh.fltk.run()
 
     if not preview_only:
-        generate_mesh(model, msh_name, stacked_edges, next_physical_tag)
+        generate_mesh(model, msh_name, stacked_edges, groups)
         # show meshed model in gmsh GUI
         if not no_gui:
 
-            if no_preview and not elmer_thermal:
+            if no_preview and not model.elmer_thermal:
                 show_only_conductors(model)
             gmsh.fltk.run()
 
@@ -4331,10 +4308,10 @@ def create_model (excite_ports, settings):
                 continue
             for (tag, factor), record in zip(util_calibration.STANDARDS, group['standards']):
                 print(f"Writing calibration standard {record['name']}: thru line of length {record['length']:g}")
-                standard, standard_ports = util_calibration.standard_settings(settings, group, record, factor, margin, air_around,
-                                                                              boundary_condition)
+                standard, standard_ports = util_calibration.standard_settings(settings, group, record, factor, model.margin,
+                                                                              model.air_around, model.boundary_condition)
                 create_model(standard_ports.all_active_excitations(), standard)
-                util_calibration.write_key(sim_path, record)
+                util_calibration.write_key(model.sim_path, record)
 
     return config_name, data_dir
 

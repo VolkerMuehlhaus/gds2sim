@@ -40,14 +40,15 @@ def keys_in_code():
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):
-            key = None
+            owner = key = None
             if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
                 owner, key = node.value, node.slice
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and node.args:
                 owner, key = node.func.value, node.args[0]
             elif isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn)):
                 owner, key = node.comparators[0], node.left
-            if key is not None and isinstance(key, ast.Constant) and isinstance(owner, ast.Name) and owner.id == "settings":
+            name = owner.id if isinstance(owner, ast.Name) else owner.attr if isinstance(owner, ast.Attribute) else None
+            if isinstance(key, ast.Constant) and name == "settings":      # settings[...] or model.settings[...]
                 keys.add(key.value)
     return keys
 
