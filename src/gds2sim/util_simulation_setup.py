@@ -58,6 +58,7 @@ CONDUCTOR_MODELS = ("surface", "solve_inside", "solve_inside_skin")
 import os
 import sys
 import copy
+import dataclasses
 import gmsh
 import math
 import numbers
@@ -2022,96 +2023,144 @@ def create_palace (excite_ports, settings):
 
 
 
-def create_model (excite_ports, settings):
-    """Create output file for Palace or Elmer
+def get_surface_orientation (s):
+    # get the normal of a surface, we use that to get surface orientation (x, y or z)
+
+    # Exact normal of the CAD face at the centre of its parameter range. All conductor faces
+    # are planar here, so one evaluation gives the orientation of the whole face. The vertex
+    # based estimate below is only a fallback: it collects the boundary points curve by curve,
+    # which does not give them in loop order when curves run against the loop direction (e.g.
+    # faces split by a port box), and then returns a wrong or zero normal.
+    try:
+        umin, umax = gmsh.model.getParametrizationBounds(2, s)
+        exact = np.array(gmsh.model.getNormal(s, [(umin[0] + umax[0]) / 2, (umin[1] + umax[1]) / 2]))
+        norm = np.linalg.norm(exact)
+        if norm > 0:
+            return exact / norm
+    except Exception:
+        pass
+
+    # Get the boundary of the surface
+    boundary_lines  = gmsh.model.getBoundary([(2, s)], oriented=True)
+
+    # Get all points from these lines (not just the first 3): a face rebuilt by an
+    # OpenCASCADE boolean fragment/union can have two of its first few boundary
+    # vertices nearly coincident (a tiny sliver edge left over from the operation),
+    # and a plain 3-point cross product on a near-degenerate triple gives a
+    # near-random normal direction instead of the face's true orientation.
+    points = []
+    seen_points = set()
+
+    for dim, line_tag in boundary_lines:
+        line_points = gmsh.model.getBoundary([(1, line_tag)], oriented=True)
+        for pdim, ptag in line_points:
+            if ptag not in seen_points:
+                coord = gmsh.model.getValue(0, ptag, [])
+                points.append(np.array(coord))
+                seen_points.add(ptag)
+
+    if len(points) < 3:
+        # Degenerate/sliver face left over from an OpenCASCADE boolean
+        # operation (e.g. a zero-width bridge from a self-touching
+        # "keyhole" polygon) - it has no meaningful orientation. Return
+        # NaN so the caller (is_vertical_surface) treats it as planar
+        # instead of crashing.
+        return np.array([np.nan, np.nan, np.nan])
+
+    # Newell's method: uses every boundary vertex, so a handful of
+    # near-collinear/near-duplicate ones (see above) get outvoted by the
+    # dominant planar signal from the rest of the polygon, instead of
+    # single-handedly determining the result the way 3 arbitrary points would.
+    normal = np.zeros(3)
+    n = len(points)
+    for i in range(n):
+        p1 = points[i]
+        p2 = points[(i + 1) % n]
+        normal[0] += (p1[1] - p2[1]) * (p1[2] + p2[2])
+        normal[1] += (p1[2] - p2[2]) * (p1[0] + p2[0])
+        normal[2] += (p1[0] - p2[0]) * (p1[1] + p2[1])
+
+    norm = np.linalg.norm(normal)
+    if norm == 0:
+        return np.array([np.nan, np.nan, np.nan])
+    return normal / norm
+
+def is_vertical_surface (s):
+    # check if surface is not in xy plane
+    normal = get_surface_orientation(s)
+    n = normal[2]
+    if not np.isnan(n):
+        # a horizontal (xy-plane) face has |n_z| close to 1; a vertical face has
+        # |n_z| close to 0. After OCC fragments/unions rebuild a face, its normal
+        # is rarely bit-exact, so compare against a threshold instead of using
+        # int(abs(n))==0, which was only ever False for a perfectly exact 1.0 and
+        # so misclassified almost every reconstructed horizontal face as vertical
+        is_vertical = abs(n) < 0.5
+    else:
+        is_vertical = False
+    return is_vertical
+
+
+@dataclasses.dataclass
+class Frequencies:
+    """The frequencies of an EM model, in Hz."""
+    start: float    # sweep, None without one
+    stop: float
+    step: float
+    points: list    # single frequencies in addition to the sweep
+    dump: list      # frequencies with field output
+
+    @property
+    def highest (self):
+        return max([self.stop or 0, *self.points, *self.dump])
+
+
+@dataclasses.dataclass
+class Model:
+    """What a model is built from, as checked and prepared by read_model(). Lengths are in drawing units."""
+    settings: dict              # the checked settings with their defaults, see util_settings.py
+    elmer: bool                 # Elmer instead of Palace
+    elmer_thermal: bool         # thermal model
+    unit: float                 # drawing unit in m
+    sim_path: str               # folder of the model
+    model_basename: str
+
+    materials_list: object      # stackup
+    dielectrics_list: object
+    metals_list: object
+    allpolygons: object         # layout
+    simulation_ports: object    # EM: ports
+    thermal_objects: object     # thermal: heat sources and fixed temperatures
+    thermal_plan: dict          # thermal: how the heat sources are modelled, see util_thermal_devices
+
+    margin: tuple               # oversize of the dielectrics on each side
+    air_around: list            # air on each side of the dielectrics
+    boundary_condition: list    # EM: condition on each side of the box
+    port_walls: dict            # EM: box sides with calibrated ports, see util_calibration.py; None without
+
+    frequencies: Frequencies
+    max_cellsize_air: float     # largest mesh size in air, from the highest frequency
+    refined_cellsize_override_dict: dict    # layer name: refined cell size
+
+    filled_metals: bool         # conductors are volumes
+    filled_layers: set          # EM: names of the conductor layers that are volumes, without surface impedance
+    skin_layers: bool           # EM: thin layers along all faces of filled conductors
+    no_gui: bool                # no gmsh window
+
+    def file (self, name):
+        """Path of a file in the folder of the model."""
+        return os.path.join(self.sim_path, name)
+
+
+def read_model (settings):
+    """Step 1 of create_model(): check the settings and prepare layout, ports, heat sources and port walls.
 
     Args:
-        excite_ports (list of int): list of ports that are excited (active)
         settings (dict): simulation settings
 
     Returns:
-        config_name(string), data_dir (string): create config.json and Palace result dir specified there
+        Model. Stops with a message if the model can't be built.
     """
-
-    def get_surface_orientation (s):
-        # get the normal of a surface, we use that to get surface orientation (x, y or z)
-
-        # Exact normal of the CAD face at the centre of its parameter range. All conductor faces
-        # are planar here, so one evaluation gives the orientation of the whole face. The vertex
-        # based estimate below is only a fallback: it collects the boundary points curve by curve,
-        # which does not give them in loop order when curves run against the loop direction (e.g.
-        # faces split by a port box), and then returns a wrong or zero normal.
-        try:
-            umin, umax = gmsh.model.getParametrizationBounds(2, s)
-            exact = np.array(gmsh.model.getNormal(s, [(umin[0] + umax[0]) / 2, (umin[1] + umax[1]) / 2]))
-            norm = np.linalg.norm(exact)
-            if norm > 0:
-                return exact / norm
-        except Exception:
-            pass
-
-        # Get the boundary of the surface
-        boundary_lines  = gmsh.model.getBoundary([(2, s)], oriented=True)
-
-        # Get all points from these lines (not just the first 3): a face rebuilt by an
-        # OpenCASCADE boolean fragment/union can have two of its first few boundary
-        # vertices nearly coincident (a tiny sliver edge left over from the operation),
-        # and a plain 3-point cross product on a near-degenerate triple gives a
-        # near-random normal direction instead of the face's true orientation.
-        points = []
-        seen_points = set()
-
-        for dim, line_tag in boundary_lines:
-            line_points = gmsh.model.getBoundary([(1, line_tag)], oriented=True)
-            for pdim, ptag in line_points:
-                if ptag not in seen_points:
-                    coord = gmsh.model.getValue(0, ptag, [])
-                    points.append(np.array(coord))
-                    seen_points.add(ptag)
-
-        if len(points) < 3:
-            # Degenerate/sliver face left over from an OpenCASCADE boolean
-            # operation (e.g. a zero-width bridge from a self-touching
-            # "keyhole" polygon) - it has no meaningful orientation. Return
-            # NaN so the caller (is_vertical_surface) treats it as planar
-            # instead of crashing.
-            return np.array([np.nan, np.nan, np.nan])
-
-        # Newell's method: uses every boundary vertex, so a handful of
-        # near-collinear/near-duplicate ones (see above) get outvoted by the
-        # dominant planar signal from the rest of the polygon, instead of
-        # single-handedly determining the result the way 3 arbitrary points would.
-        normal = np.zeros(3)
-        n = len(points)
-        for i in range(n):
-            p1 = points[i]
-            p2 = points[(i + 1) % n]
-            normal[0] += (p1[1] - p2[1]) * (p1[2] + p2[2])
-            normal[1] += (p1[2] - p2[2]) * (p1[0] + p2[0])
-            normal[2] += (p1[0] - p2[0]) * (p1[1] + p2[1])
-
-        norm = np.linalg.norm(normal)
-        if norm == 0:
-            return np.array([np.nan, np.nan, np.nan])
-        return normal / norm
-    
-    def is_vertical_surface (s):
-        # check if surface is not in xy plane
-        normal = get_surface_orientation(s)
-        n = normal[2]
-        if not np.isnan(n):
-            # a horizontal (xy-plane) face has |n_z| close to 1; a vertical face has
-            # |n_z| close to 0. After OCC fragments/unions rebuild a face, its normal
-            # is rarely bit-exact, so compare against a threshold instead of using
-            # int(abs(n))==0, which was only ever False for a perfectly exact 1.0 and
-            # so misclassified almost every reconstructed horizontal face as vertical
-            is_vertical = abs(n) < 0.5
-        else:
-            is_vertical = False
-        return is_vertical
-    
-   
-    
     # A checked copy of the settings, with the defaults of util_settings.py. Below, settings['key'] is a setting that
     # always has a value, settings.get('key') one without a fixed default. The script's own dictionary isn't changed.
     try:
@@ -2143,20 +2192,6 @@ def create_model (excite_ports, settings):
         print('No frequencies defined, you must define fstart+fstop or fpoint!')
         exit(1)
 
-    adaptive_sweep = settings['adaptive_sweep']
-    order = settings['order']  # order of FEM basis functions
-
-    # Palace linear solver. ComplexCoarseSolve=True factorizes the full complex system
-    # for the coarse (sparse direct) solve instead of only its real part: the real-part-only
-    # preconditioner ignores absorbing boundaries, port resistances and losses, and GMRES then
-    # needs more and more iterations as radiation/leakage grows with frequency (see
-    # test_data/maxits_repro/analysis). It can also fail at a single low frequency (GF180
-    # inductor at 2.4 GHz, test_data/complex_coarse_solve), so it's on for every model.
-    # Costs 1.0-1.6x peak RAM at order 2 and 1.5-1.9x at order 1, model dependent.
-    complex_coarse_solve = bool(settings['complex_coarse_solve'])
-    solver_maxits = settings['solver_maxits']  # GMRES iteration limit
-    solver_tol = settings['solver_tol']        # GMRES relative residual tolerance
-   
     simulation_ports = settings.get('simulation_ports', []) # not required for thermal simulation 
 
     materials_list = settings['materials_list']
@@ -2169,20 +2204,11 @@ def create_model (excite_ports, settings):
 
     sim_path = settings['sim_path'] 
     model_basename = settings['model_basename'] 
-    config_suffix = settings['config_suffix']  # suffix to configuration file name
-
 
     # mesh control
     cells_per_wavelength = settings['cells_per_wavelength'] # how many mesh cells per wavelength
     refined_cellsize = settings['refined_cellsize']  # mesh cell size in conductor region
     meshsize_max = settings['meshsize_max']
-    adaptive_mesh_iterations = settings['adaptive_mesh_iterations']
-    adaptive_mesh_conformal = settings['adaptive_mesh_conformal']  # False = Palace's default nonconformal (hanging-node) AMR
-    amr_tol = settings['amr_tol']  # AMR goal: relative error tolerance
-    amr_max_dof = settings['amr_max_dof']  # AMR maximum number of unknowns
-    save_adaptive_mesh = settings['save_adaptive_mesh']
-    save_gmsh_geometry = settings['save_gmsh_unrolled']
-    substrate_refinement = settings['substrate_refinement']
 
     # optional refined cellsize override per layer
     refined_cellsize_override = settings['refined_cellsize_override']
@@ -2193,14 +2219,6 @@ def create_model (excite_ports, settings):
         value = item[1]
         refined_cellsize_override_dict[layername]=value
 
-    # Elmer thermal: mesh refinement at conductor edges stacked on one vertical plane, see find_stacked_edges().
-    # True: STACKED_EDGE_CELLSIZE, a number: that mesh size (in unit), False or 0: off
-    stacked_edge_refinement = settings['stacked_edge_refinement']
-
-    # gmsh's Mesh.RandomSeed for the first 3D mesh; the retries use the next ones. None: gmsh's default (1).
-    # Another seed can mesh a model where gmsh failed or crashed by chance (issues 131, 134).
-    mesh_random_seed = settings.get('mesh_random_seed')
-
     # conductor_model:
     #   'surface'           (default) surface impedance on all conductor faces: fastest, peak Q of top metal coils (2-8 um traces) 18-30 % high
     #   'solve_inside'      conductors meshed as volumes: Q a few percent low at a 2 um mesh
@@ -2210,14 +2228,10 @@ def create_model (excite_ports, settings):
     conductor_presets = {'surface': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
     filled_metals, skin_layers = conductor_presets[settings['conductor_model']]
 
-    # Elmer: iterative or direct solver. Thermal: BiCGStabl by default, the direct solver is UMFPACK (MUMPS is not
-    # available on Windows Elmer builds)
-    iterative = settings['iterative']
-    # Elmer thermal: also write heat flux and temperature gradient (per body) to the result file
-    heat_flux_output = settings['heat_flux_output']
     # scale via conductivity (thermal: heat conductivity) by the fill factor of merged via arrays
     fill_factor_correction = settings['fill_factor_correction']
     fill_factors_computed = False
+    thermal_objects = thermal_plan = None
     if elmer_thermal:
         filled_metals = True # solid metal volumes for thermal
         thermal_objects = settings['thermal_objects']
@@ -2272,6 +2286,7 @@ def create_model (excite_ports, settings):
             print("Note: settings['fill_factor_correction'] has no effect, no via array merging was done "
                   "when reading GDSII (merge_polygon_size = 0), all via fill factors are 1.0.")
 
+    boundary_condition = None
     if not elmer_thermal:
         boundary_condition = settings['boundary']
         print ('Using boundary condition ', str(boundary_condition))
@@ -2282,22 +2297,7 @@ def create_model (excite_ports, settings):
         # ssh session, container or batch job: gmsh cannot open its window there ("Can't open display")
         print('No display found: the model is built without the gmsh window, as with settings["no_gui"] = True.')
         no_gui = True
-    preview_only = settings['preview_only']   # show unmeshed geometry only  
-    no_preview   = settings['no_preview']   # don't show unmeshed geometry, immediately show meshed model
 
-    geo_name = os.path.join(sim_path, model_basename + '.geo_unrolled')
-    msh_name = os.path.join(sim_path, model_basename + '.msh')
-    config_name = os.path.join(sim_path, 'config' + config_suffix + '.json')
-    data_dir = 'output/' + model_basename 
-
-    
-
-    # optional multithreading for Elmer FEM because it requires modifies settings in case.sif file
-    # (not used for Palace where multithreading is fully defined in external runs script)
-    if elmer:
-        ELMER_MPI_THREADS = util_elmer.get_ELMER_MPI_THREADS(settings)
-   
-   
     # parameter check
     # DC simulation gives errors for now, so replace that
     if fstart is not None:
@@ -2314,23 +2314,10 @@ def create_model (excite_ports, settings):
                       'the solver fails at lower frequencies on such a fine mesh)')
 
 
-    # AdaptiveTol value enables adaptive frequency sweep, 0 means regular sweep (not adaptive)
-    if adaptive_sweep:
-        AdaptiveTol = 2e-2
-    else:    
-        AdaptiveTol = 0
-
     print('Starting to create mesh file and config file')
 
-    fmax = 0
-    if fstop is not None:
-        fmax = max(fmax, fstop)
-    if len(f_discrete_list) > 0:
-        discrete_max = max(f_discrete_list)
-        fmax = max(fmax, discrete_max)
-    if len(f_dump_list) > 0:
-        fmax = max(fmax, max(f_dump_list))
-
+    frequencies = Frequencies(fstart, fstop, fstep, f_discrete_list, f_dump_list)
+    fmax = frequencies.highest
     wavelength_air = 3e8/fmax / unit
     # max_cellsize = min((wavelength_air)/(math.sqrt(materials_list.eps_max)*cells_per_wavelength), meshsize_max)
     max_cellsize_air = wavelength_air/cells_per_wavelength
@@ -2384,6 +2371,94 @@ def create_model (excite_ports, settings):
         except util_calibration.PortWallError as error:
             print(f'ERROR: {error}')
             exit(1)
+
+    return Model(settings=settings, elmer=elmer, elmer_thermal=elmer_thermal, unit=unit, sim_path=sim_path,
+                 model_basename=model_basename, materials_list=materials_list, dielectrics_list=dielectrics_list,
+                 metals_list=metals_list, allpolygons=allpolygons, simulation_ports=simulation_ports,
+                 thermal_objects=thermal_objects, thermal_plan=thermal_plan, margin=margin, air_around=air_around,
+                 boundary_condition=boundary_condition, port_walls=port_walls,
+                 frequencies=frequencies, max_cellsize_air=max_cellsize_air,
+                 refined_cellsize_override_dict=refined_cellsize_override_dict,
+                 filled_metals=filled_metals, filled_layers=filled_layers, skin_layers=skin_layers, no_gui=no_gui)
+
+
+def create_model (excite_ports, settings):
+    """Create output file for Palace or Elmer
+
+    Args:
+        excite_ports (list of int): list of ports that are excited (active)
+        settings (dict): simulation settings
+
+    Returns:
+        config_name(string), data_dir (string): create config.json and Palace result dir specified there
+    """
+
+    model = read_model(settings)
+    settings = model.settings
+    elmer, elmer_thermal, unit = model.elmer, model.elmer_thermal, model.unit
+    sim_path, model_basename, no_gui = model.sim_path, model.model_basename, model.no_gui
+    materials_list, dielectrics_list, metals_list = model.materials_list, model.dielectrics_list, model.metals_list
+    allpolygons, simulation_ports = model.allpolygons, model.simulation_ports
+    thermal_objects, thermal_plan = model.thermal_objects, model.thermal_plan
+    margin, air_around, boundary_condition = model.margin, model.air_around, model.boundary_condition
+    port_walls = model.port_walls
+    frequencies = model.frequencies
+    fstart, fstop, fstep = frequencies.start, frequencies.stop, frequencies.step
+    f_discrete_list, f_dump_list = frequencies.points, frequencies.dump
+    max_cellsize_air = model.max_cellsize_air
+    refined_cellsize_override_dict = model.refined_cellsize_override_dict
+    filled_metals, filled_layers, skin_layers = model.filled_metals, model.filled_layers, model.skin_layers
+
+    refined_cellsize, meshsize_max = settings['refined_cellsize'], settings['meshsize_max']
+    fill_factor_correction = settings['fill_factor_correction']
+
+    AdaptiveTol = 2e-2 if settings['adaptive_sweep'] else 0
+    order = settings['order']  # order of FEM basis functions
+    adaptive_mesh_iterations = settings['adaptive_mesh_iterations']
+    adaptive_mesh_conformal = settings['adaptive_mesh_conformal']  # False = Palace's default nonconformal (hanging-node) AMR
+    amr_tol = settings['amr_tol']  # AMR goal: relative error tolerance
+    amr_max_dof = settings['amr_max_dof']  # AMR maximum number of unknowns
+    save_adaptive_mesh = settings['save_adaptive_mesh']
+    save_gmsh_geometry = settings['save_gmsh_unrolled']
+    substrate_refinement = settings['substrate_refinement']
+    preview_only = settings['preview_only']   # show unmeshed geometry only  
+    no_preview   = settings['no_preview']   # don't show unmeshed geometry, immediately show meshed model
+
+    # Palace linear solver. ComplexCoarseSolve=True factorizes the full complex system
+    # for the coarse (sparse direct) solve instead of only its real part: the real-part-only
+    # preconditioner ignores absorbing boundaries, port resistances and losses, and GMRES then
+    # needs more and more iterations as radiation/leakage grows with frequency (see
+    # test_data/maxits_repro/analysis). It can also fail at a single low frequency (GF180
+    # inductor at 2.4 GHz, test_data/complex_coarse_solve), so it's on for every model.
+    # Costs 1.0-1.6x peak RAM at order 2 and 1.5-1.9x at order 1, model dependent.
+    complex_coarse_solve = bool(settings['complex_coarse_solve'])
+    solver_maxits = settings['solver_maxits']  # GMRES iteration limit
+    solver_tol = settings['solver_tol']        # GMRES relative residual tolerance
+
+    # Elmer thermal: mesh refinement at conductor edges stacked on one vertical plane, see find_stacked_edges().
+    # True: STACKED_EDGE_CELLSIZE, a number: that mesh size (in unit), False or 0: off
+    stacked_edge_refinement = settings['stacked_edge_refinement']
+
+    # gmsh's Mesh.RandomSeed for the first 3D mesh; the retries use the next ones. None: gmsh's default (1).
+    # Another seed can mesh a model where gmsh failed or crashed by chance (issues 131, 134).
+    mesh_random_seed = settings.get('mesh_random_seed')
+
+    # Elmer: iterative or direct solver. Thermal: BiCGStabl by default, the direct solver is UMFPACK (MUMPS is not
+    # available on Windows Elmer builds)
+    iterative = settings['iterative']
+    # Elmer thermal: also write heat flux and temperature gradient (per body) to the result file
+    heat_flux_output = settings['heat_flux_output']
+
+    config_suffix = settings['config_suffix']  # suffix to configuration file name
+    geo_name = model.file(model_basename + '.geo_unrolled')
+    msh_name = model.file(model_basename + '.msh')
+    config_name = model.file('config' + config_suffix + '.json')
+    data_dir = 'output/' + model_basename 
+
+    # optional multithreading for Elmer FEM because it requires modifies settings in case.sif file
+    # (not used for Palace where multithreading is fully defined in external runs script)
+    if elmer:
+        ELMER_MPI_THREADS = util_elmer.get_ELMER_MPI_THREADS(settings)
 
     gmsh.initialize()
     gmsh.option.setNumber("General.Verbosity", 5)
@@ -2457,7 +2532,7 @@ def create_model (excite_ports, settings):
 
     if skin_layers:
         # thin layers along all conductor faces: nested core volumes, split from the conductors by fragment() below
-        depths_by_layer, notes_by_layer = skin_layer_depths(metals_list, materials_list, fmax, unit)
+        depths_by_layer, notes_by_layer = skin_layer_depths(metals_list, materials_list, frequencies.highest, unit)
         metal_dimtags_created_3D.extend(add_conductor_skin_cores(allpolygons, metals_list, depths_by_layer, notes_by_layer))
 
 
@@ -2997,7 +3072,7 @@ def create_model (excite_ports, settings):
                 for curvetag in ct:
                     boundary_line_tags_dict[key].extend(curvetag)     
             except:
-                print(f"Exception when adding sheet layer boundaries to boundary_line_tags_dict")        
+                print("Exception when adding sheet layer boundaries to boundary_line_tags_dict")        
                 exit(1)
 
 
