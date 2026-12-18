@@ -1,8 +1,10 @@
-# Differences from gds2palace
+# Differences from gds2palace and gds2openEMS
 
-gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2). This list has what is different. Changes that came over from gds2palace are in [its own list](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md).
+gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2), and the code of [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) was added. This list has what is different. Changes that came over from the two packages are in their own lists: [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md), [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS/blob/main/doc/CHANGES.md).
 
 Includes gds2palace up to: **0.17.0**
+
+Includes gds2openEMS up to: **0.10.0**
 
 ## 0.1.0 (in development)
 
@@ -17,6 +19,7 @@ Includes gds2palace up to: **0.17.0**
 - **Progress of a run in one form for all simulators**: port, frequency, mesh refinement, unknowns, and a warning for each solve that did not converge.
 - **Warnings and notes as data**, for programs that build models: `model.messages` after reading a model and `built.messages` after building it, each with the setting or layer it belongs to. Model scripts print them as before.
 - **For programs: errors of ports and of the GDSII reader as exceptions**, and a model with port walls can be read without changing the layout: `read_layout()`, the port classes in `gds2sim.core.ports`, `read()` of a simulator. Model scripts work as before.
+- **openEMS models**: the code of gds2openEMS is part of gds2sim, in `gds2sim.simulators.openems`. Scripts that import `gds2openEMS` work with the stand-in in `compat/gds2openEMS`, and build the same models. The stackups for openEMS are in a folder of their own, and each old name lists only its own stackups. openEMS is not yet one of the simulators of the new interface.
 - **Reading results from the library**: each entry of `results()` has `read()`. It returns S-parameters, the saved field states with their frequencies, the run summary of Palace (unknowns, time, memory, mesh refinement passes), temperatures with the place of the highest one, device temperatures and heat flow, in the same form for all simulators. See [Results](architecture/README.md#11-results). The scripts `palace_summary.py` and `thermal_summary.py` work as before.
 
 **Changed**

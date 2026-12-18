@@ -5,9 +5,9 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 ## Rules
 
 - **Keep this work separate** (decision of the user, 2026-12-17). Next-generation changes go into this repository only, never into `gds2palace_ihp_sg13g2`, `openems_ihp_sg13g2`, `setupEM` or `gds2palace_mcp`. Those repositories only get their normal fixes and releases.
-- **Own Python environment**: `d:\venv\gds2sim`. Never install gds2sim or its stand-in into `d:\venv\palace` or `d:\venv\openems`: the stand-in has the name gds2palace and would replace it.
-- **Never upload `compat/gds2palace` to PyPI.**
-- **Own change list**: add every difference from gds2palace to [doc/CHANGES.md](doc/CHANGES.md), in short designer wording.
+- **Own Python environment**: `d:\venv\gds2sim`. Never install gds2sim or its stand-ins into `d:\venv\palace` or `d:\venv\openems`: the stand-ins have the names gds2palace and gds2openEMS and would replace them. The environment also has the Python modules of openEMS (wheels in `D:\openEMS\python`), PySide6 and easyMesh (`D:\github\easyMesh4openEMS`), for the tests of gds2openEMS.
+- **Never upload `compat/gds2palace` or `compat/gds2openEMS` to PyPI.**
+- **Own change list**: add every difference from gds2palace and gds2openEMS to [doc/CHANGES.md](doc/CHANGES.md), in short designer wording.
 - Private repository `volkermuehlhaus-claude/gds2sim`, no upstream.
 
 ## Folders
@@ -17,6 +17,7 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 | `src/gds2sim/` | the package, in the folders of the architecture document (section 4). From top to bottom: `scripting`, `simulators`, `mesh`, `run`, `results`, `core`. A part imports only the parts below it, `core` never imports gmsh, no simulator imports another (`tests/test_import_rules.py`; what doesn't follow the rules yet is listed there) |
 | `src/gds2sim/scripting/util_simulation_setup.py` | what a model script calls: `create_palace()`, `create_elmer()`, `create_elmer_thermal()`, `create_model()`. `create_model()` only calls the simulator, prints an error and stops. The module also has every name that gds2palace's `util_simulation_setup` had. setupEM and the MCP server replace `create_model` in it, so the other three and the calibration standards must call it by this global name |
 | `src/gds2sim/simulators/` | the interface `Simulator` (`base.py`) and one folder each for Palace, Elmer EM and Elmer thermal, listed in `__init__.py`. The files for the solver are written in `palace/config.py`, `elmer_em/files.py`, `elmer_thermal/files.py`, without calls to gmsh. `elmer_files.py`: the file formats of Elmer, for both. Must load without gmsh (`tests/test_simulators.py`) |
+| `src/gds2sim/simulators/openems/` | the package of gds2openEMS as it came (step 5, started), unchanged: own GDSII reader, own stackup reader, own stackups, mesh lines, `convert2settings`. It loads the Python modules of openEMS when it is imported, so nothing else in gds2sim imports it, and it is not in `SIMULATORS` yet. Three checks leave it out until then (settings described, warnings as messages, no Qt) |
 | `src/gds2sim/run/` | runs the steps of a run plan on a target (`local`, `wsl`, `ssh`): `targets.py`, `job.py` (start, status, log, stop), `worker.py` (a process of its own per run), `shell.py`, `plan.py` (`Step`). Knows no simulator. The record and the log of a run are files in the folder of the model. Programs of this computer are started by full path (`shell.program()`): after `gmsh.initialize()` Windows doesn't find them by name |
 | `src/gds2sim/results/` | what reading a result returns (`data.py`: `Result`, `SParameters`, `Fields`, `RunSummary`, `Temperatures`, `DeviceTemperatures`, `HeatFlow`, `ResultError`), and readers for Touchstone and VTK files. Only numpy, loaded when needed. Knows no simulator: the files of one simulator are read in `simulators/palace/results.py`, `simulators/elmer_thermal/results.py` and `simulators/elmer_results.py`, and `results()` gives each `Result` its reader. `scripts/palace_summary.py` and `scripts/thermal_summary.py` have their own readers and stay as in gds2palace |
 | `src/gds2sim/mesh/gmsh/build.py` | one function for each step of a gmsh model: read, geometry, groups, mesh sizes, mesh. It is gds2palace's `util_simulation_setup.py` without the parts that moved out, so fixes from there merge into it. Its functions must not ask for the simulator (`tests/test_create_model.py`) |
@@ -27,7 +28,9 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 | `Simulator.read(settings)` | changes nothing in the settings; at port walls it cuts the port gaps into copies of layout and ports. `create_model()` reads with `in_place=True`, which changes the script's layout as gds2palace did (the tests of gds2palace compare the model with it) |
 | `src/gds2sim/util_stackup_reader.py` | only forwards to the package simstackup (`../simstackup`, own repository, Apache 2.0), and stops a script with a message on a bad file |
 | `compat/gds2palace/` | stand-in for the name gds2palace: the same modules under the old names. The table `OLD_NAMES` in its `__init__.py` says where each old module is now |
+| `compat/gds2openEMS/` | stand-in for the name gds2openEMS, the same way. A module that moves out of `simulators/openems` gets an entry in its `OLD_NAMES` |
 | `tools/update_from_gds2palace.py` | brings over new commits of gds2palace |
+| `tools/update_from_gds2openems.py` | the same for gds2openEMS, with the functions of the first one |
 | `tests/` | tests of what is new here |
 | `doc/architecture/` | design: structure, settings, steps |
 
@@ -59,6 +62,18 @@ A new warning or note in gds2palace: it comes over as `print(...)`. Change it to
 
 A change of the stackup reader conflicts in `src/gds2sim/util_stackup_reader.py`: keep the file of gds2sim, carry the change over to `../simstackup/src/simstackup/reader.py` by hand, and set `__version__` in the file of gds2sim to the one of gds2palace's reader.
 
+## Fixes from gds2openEMS
+
+The same way, on the branch `from-gds2openems`:
+
+```bash
+git -C ../openems_ihp_sg13g2 fetch upstream
+/d/venv/gds2sim/Scripts/python.exe tools/update_from_gds2openems.py
+git merge from-gds2openems
+```
+
+`workflow/modules/` arrives in `src/gds2sim/simulators/openems/`, the stackups of `XML_stackup/latest/IHP` in its folder `stackups`. They stay apart from `src/gds2sim/stackups/` until there is one stackup for all simulators: setupEM, the MCP server and `get_stackup_path()` list a folder, and a stackup of the other kind gives wrong models. After the merge, set the gds2openEMS version in `doc/CHANGES.md` and in `compat/gds2openEMS` (`pyproject.toml` and `__init__.py`; a test compares them with `simulators/openems/__init__.py`), then `pip install --no-deps -e compat/gds2openEMS`. The code itself is unchanged from gds2openEMS.
+
 ## Tests
 
 ```bash
@@ -73,6 +88,11 @@ cd ../gds2palace_ihp_sg13g2
 PYTHONDONTWRITEBYTECODE=1 /d/venv/gds2sim/Scripts/python.exe -m pytest tests -q -p no:cacheprovider
 PYTHONDONTWRITEBYTECODE=1 /d/venv/gds2sim/Scripts/python.exe -m pytest tests -m examples -q -p no:cacheprovider
 
+# old openEMS scripts: the tests of gds2openEMS, run with gds2sim (30 s). They must be the tests of the version that
+# gds2sim includes: when the checkout there is on another branch, export upstream/main with git archive and run that
+cd ../openems_ihp_sg13g2
+PYTHONDONTWRITEBYTECODE=1 QT_QPA_PLATFORM=offscreen /d/venv/gds2sim/Scripts/python.exe -m pytest tests -q -p no:cacheprovider
+
 # today's setupEM on top of gds2sim (1 min); python -m setupEM starts the GUI the same way
 cd ../setupEM
 export PYTHONPATH='D:\github-claude\simstackup\src;D:\github-claude\gds2sim\src;D:\github-claude\gds2sim\compat\gds2palace'
@@ -81,6 +101,6 @@ export PYTHONPATH='D:\github-claude\simstackup\src;D:\github-claude\gds2sim\src;
 
 PYTHONPATH changes only that one shell, the palace environment stays as it is.
 
-A change that should not change models is compared with the code before it: record the calls to gmsh and the other files of the model, for several settings and simulators. The 3D mesh itself differs from run to run.
+A change that should not change models is compared with the code before it: record the calls to gmsh and the other files of the model, for several settings and simulators. The 3D mesh itself differs from run to run. For openEMS, run the example scripts of gds2openEMS with `preview_only`, without the viewer, in both environments, and compare the model files: they are the same byte for byte, except for folder names in them.
 
 Use the `python.exe` of the environment. `python` and `python3` without a path are Microsoft Store placeholders on this machine and hang.

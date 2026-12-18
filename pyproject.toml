@@ -20,6 +20,10 @@ dependencies = [
     "simstackup",
 ]
 
+[project.optional-dependencies]
+# for openEMS models. The Python modules of openEMS are not on PyPI: they come with openEMS itself
+openems = ["CSXCAD", "openEMS"]
+
 [tool.setuptools.dynamic]
 version = {attr = "gds2sim.__version__"}
 

@@ -20,11 +20,14 @@ KEY = re.compile(r"""get_optional_setting\s*\(\s*settings\s*,\s*['"](\w+)['"]"""
                  r"""|settings\s*\[\s*['"](\w+)['"]\s*\]"""
                  r"""|settings\.get\s*\(\s*['"](\w+)['"]""")
 EXAMPLES = {"key", "name"}      # settings['key'] in comments
+OTHER = os.path.join("simulators", "openems")      # not from gds2palace: its settings belong to gds2openEMS
 
 
 def names():
     found = set()
     for path in glob.glob(os.path.join(SOURCE, "**", "*.py"), recursive=True):
+        if os.path.relpath(path, SOURCE).startswith(OTHER + os.sep):
+            continue
         with open(path, encoding="utf-8", errors="replace") as f:
             found |= {next(name for name in match.groups() if name) for match in KEY.finditer(f.read())}
     return sorted(found - EXAMPLES)

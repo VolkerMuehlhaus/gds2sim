@@ -13,7 +13,7 @@ PACKAGE = os.path.dirname(gds2sim.__file__)
 LAYERS = ["scripting", "simulators", "mesh", "run", "results", "core"]
 # the stackup reader only forwards to simstackup, the lowest part of all
 LOWEST = {"util_stackup_reader": "core", "": "core"}
-SIMULATORS = ["palace", "elmer_em", "elmer_thermal"]
+SIMULATORS = ["palace", "elmer_em", "elmer_thermal", "openems"]
 NOT_IN_CORE = {"gmsh", "PySide6", "PyQt5", "PyQt6", "openEMS", "CSXCAD", "skrf"}
 QT = {"PySide6", "PySide2", "PyQt5", "PyQt6"}
 
@@ -23,6 +23,12 @@ KNOWN = {
     # Elmer file names and the port wall standards. They move to run/ with the code that starts a solver
     ("core/utilities.py", "gds2sim.simulators.elmer_files"),
     ("core/utilities.py", "gds2sim.mesh.gmsh.port_walls"),
+}
+# Files of the library that import Qt, with the reason. An entry that is no longer needed fails the test.
+KNOWN_QT = {
+    # the window of convert2settings, the program that turns an old openEMS model script into one with settings.
+    # It came with the code of gds2openEMS (step 5) and moves to setupSim (step 6)
+    "simulators/openems/convert2settings_gui.py",
 }
 
 
@@ -103,8 +109,8 @@ def test_no_simulator_imports_another_simulator():
 
 def test_no_part_of_the_library_imports_qt():
     # scripts/check_system_libs.py tries Qt, to tell what is missing for a GUI: it is a program, not a part
-    assert not {(relative, name) for relative, names in ALL.items() for name in names
-                if layer(relative) and name.split(".")[0] in QT}
+    assert {relative for relative, names in ALL.items() for name in names
+            if layer(relative) and name.split(".")[0] in QT} == KNOWN_QT
 
 
 @pytest.mark.parametrize("module", ["gds2sim", "gds2sim.simulators", "gds2sim.core.settings", "gds2sim.core.ports",

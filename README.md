@@ -12,14 +12,15 @@ gds2sim is developed next to them, in this repository only. It will get its own 
 
 ## State
 
-- The code is a copy of gds2palace 0.17.0, with its history. Palace and Elmer models work, openEMS is not in yet.
+- The code is a copy of gds2palace 0.17.0, with its history. Palace and Elmer models work.
+- The code of gds2openEMS 0.10.0 is in too, with its history. Existing openEMS model scripts run and give the same models. openEMS is not yet one of the simulators of the new interface.
 - New: a [description of all settings](doc/architecture/settings.md), which also checks the settings of a script.
 - New: [one interface for all simulators](doc/architecture/README.md#7-simulators), for programs that build models. Model scripts work as before.
 - New: [running a model](doc/architecture/README.md#10-running) on this computer, in WSL or on a server, from the library.
 - New: [reading the results](doc/architecture/README.md#11-results) from the library: S-parameters, fields, run summary, temperatures, heat flow.
 - The files are in the [folders of the design](doc/architecture/README.md#4-structure). The old module names work through the stand-in.
 
-[doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace.
+[doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace and gds2openEMS.
 
 ## Try it
 
@@ -39,6 +40,13 @@ Then run any existing gds2palace model script in this environment, without chang
 python -c "import gds2palace; print(gds2palace.__version__)"       # 0.17.0+gds2sim
 ```
 
+For openEMS model scripts, the environment also needs the Python modules of openEMS (CSXCAD and openEMS, from your openEMS installation) and the stand-in for the name gds2openEMS:
+
+```
+pip install -e compat/gds2openEMS
+python -c "import gds2openEMS; print(gds2openEMS.__version__)"     # 0.10.0+gds2sim
+```
+
 The settings with their defaults and limits are listed by:
 
 ```
@@ -51,7 +59,7 @@ Model folders are the same as those of gds2palace. They are solved on the same m
 
 - [Architecture](doc/architecture/README.md)
 - [Settings](doc/architecture/settings.md): how settings are described, and the full list
-- [Migration](doc/architecture/migration.md): the steps, and how fixes come over from gds2palace
+- [Migration](doc/architecture/migration.md): the steps, and how fixes come over from gds2palace and gds2openEMS
 
 ## License
 

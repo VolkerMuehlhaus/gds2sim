@@ -23,6 +23,8 @@ from small_model import create
 EVERY = [pytest.param(simulator, setting, id=f"{simulator}-{setting.key}")
          for simulator in util_settings.SIMULATORS for setting in util_settings.describe(simulator).values()]
 GIVEN = dict(margin=50, refined_cellsize=5)       # what has no default
+# the code of gds2openEMS, as it came (step 5): its settings are described when openEMS becomes a simulator class
+NOT_YET = os.path.join("simulators", "openems")
 
 
 def resolve(simulator="palace", **settings):
@@ -39,6 +41,8 @@ def keys_in_code():
     keys = set()
     for path in glob.glob(os.path.join(os.path.dirname(gds2sim.__file__), "**", "*.py"), recursive=True):
         if os.path.basename(path) == "settings.py":
+            continue
+        if os.path.relpath(path, os.path.dirname(gds2sim.__file__)).startswith(NOT_YET + os.sep):
             continue
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())

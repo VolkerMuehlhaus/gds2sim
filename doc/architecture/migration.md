@@ -22,6 +22,8 @@ gds2sim has another package name, so a script that says `from gds2palace import 
 
 So the same script runs with both: in the normal environment with gds2palace, in the other one with gds2sim. The results can be compared directly.
 
+`compat/gds2openEMS` is the same for openEMS model scripts and the name gds2openEMS.
+
 ### Fixes in gds2palace
 
 gds2palace will get new versions while gds2sim is developed. A tool brings them over:
@@ -30,6 +32,8 @@ gds2palace will get new versions while gds2sim is developed. A tool brings them 
 2. `git merge from-gds2palace` merges them.
 
 A problem that is in both is fixed in gds2palace first, and comes over this way.
+
+gds2openEMS has the same: `tools/update_from_gds2openems.py` and the branch `from-gds2openems`. Its modules arrive in `simulators/openems`.
 
 **The limit of this method.** It works well as long as the files look similar. Since step 2, `create_model()` is split into parts. A fix inside this function can give a merge conflict and must be carried over by hand.
 
@@ -43,8 +47,8 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | 1b | Stackup package simstackup | done, not on PyPI yet | other groups can use the stackup files |
 | 2 | Split `create_model()` | done | code that can be read and tested in parts |
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
-| 4 | New folders, `run` and `results` | | the structure of the architecture document |
-| 5 | Bring in openEMS | | no more copies by hand |
+| 4 | New folders, `run` and `results` | done | the structure of the architecture document |
+| 5 | Bring in openEMS | started: the code is in, old scripts run | no more copies by hand |
 | 6 | setupSim | | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
@@ -177,16 +181,47 @@ The MCP server finds the settings that gds2palace reads by looking through the s
 
 ### Step 5: bring in openEMS
 
-Before: the unified stackup ([gds2palace issue 152](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/issues/152)). Today the openEMS stackups differ in the MIM capacitor, in the type of the layer `LBE`, and in the thermal data that openEMS doesn't need.
-
-1. Copy the code of gds2openEMS with its history, with the same tool as for gds2palace.
-2. Merge the two GDSII readers. The one of gds2palace also repairs polygons for gmsh, and the one of gds2openEMS marks vias. Check whether the repair changes openEMS models.
-3. Move the mesh lines to `mesh/grid`, and the rest to `simulators/openems`.
-4. Write the settings description and the capabilities.
+1. Done: the code of gds2openEMS 0.10.0 is in `simulators/openems`, with its history. `tools/update_from_gds2openems.py` brings over new commits, on the branch `from-gds2openems`. The openEMS stackups are in `simulators/openems/stackups`, apart from the ones for Palace, until there is one file for all (below): the two kinds can't be exchanged, and programs list the folder. Not copied: the Stackup Editor (setupSim gets one, step 6), the tests, the examples and the guide.
+2. Merge the two GDSII readers. The one of gds2palace also repairs polygons for gmsh, and the one of gds2openEMS marks vias. Check whether the repair changes openEMS models. The stackup reader of gds2openEMS is replaced by simstackup.
+3. Move the mesh lines to `mesh/grid`, and the rest stays in `simulators/openems`.
+4. Write the settings description and the capabilities, and the simulator class. Today `simulators/openems` is the package of gds2openEMS as it came: it loads the Python modules of openEMS when it is imported, and it is not in the list of simulators.
 5. Add the run command that solves all ports.
-6. Add a stand-in for the name gds2openEMS.
+6. Done: the stand-in for the name gds2openEMS, `compat/gds2openEMS`. A module that moves gets an entry in its table `OLD_NAMES`.
+
+Until items 2 to 4 are done, three checks leave the folder `simulators/openems` out: that every setting is described, that warnings are messages, and that no part of the library imports Qt (the window of `convert2settings`, which moves to setupSim). The tests say where.
+
+How the state of today was checked, with gds2openEMS 0.10.0 and gds2sim side by side:
+
+- The 169 tests of gds2openEMS pass on top of gds2sim.
+- All example scripts of gds2openEMS that use the package (`workflow` and `more_examples`, 34 scripts) were run up to the model files, without viewer and solver: the same 62 model files and 34 port lists, byte for byte, and the same printed lines.
 
 **Done when:** the openEMS examples give the same model files as with gds2openEMS.
+
+#### The unified stackup
+
+One model that all simulators can build needs one stackup file for all ([gds2palace issue 152](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/issues/152)). It is needed for setupSim (step 6), not for the items above. Today the openEMS stackups differ in the MIM capacitor, in the type of the layer `LBE`, in two heights (TopVia1 0.850 and 0.8503, SiO2 15.730 and 15.7303) and in the thermal data that openEMS doesn't need.
+
+Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_FEM_300um.xml` with its thermal data and heat layers, and the MIM capacitor of the candidate from the MIM study (`more_examples/accurate_MIM_modelling/SG13G2_FDTD_modified.xml` in gds2palace):
+
+- the dielectric as a layer `MIM_DK` of 100 nm above Metal5, material `MIM_equiv` with permittivity 16.87
+- the plate `MIM` as a resistive sheet on top of it, 13.36 ohm per square
+- `Vmim` from the sheet up to TopMetal1: 0.7503, because TopVia1 is 0.8503 in this file
+
+| Simulator | The MIM capacitor `rfcmim` with the trial file |
+|---|---|
+| Palace | builds, with `surface` and with `solve_inside` |
+| openEMS | builds. The same model as with the candidate, except for 0.3 nm in the heights above Metal5 |
+| Elmer EM | stops: sheet resistors are not supported for Elmer, and the MIM plate is one now |
+| Elmer thermal | stops: the material `MIM_equiv` has no thermal conductivity. Builds when it has one. The plate is a sheet and has no volume |
+
+`LBE` as `dielectric`, as in the Palace file, works in openEMS: the air volume is the same as with `via`. The mesh lines around it differ, and a trial model with an LBE shape has 720 thousand cells in place of 615 thousand.
+
+To decide before the file goes into `stackups`:
+
+1. The thermal conductivity of `MIM_equiv`, with its source.
+2. Elmer EM: accept that it can't build a layout with a MIM capacitor from this file, or add sheet resistors for Elmer in gds2palace first.
+3. `LBE` as `dielectric` for openEMS too, with the other mesh.
+4. The name of the file, and whether the files with FEM and FDTD in the name stay next to it.
 
 ### Step 6: setupSim
 
