@@ -1,0 +1,76 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+"""AWS Palace: EM, finite elements on a gmsh mesh."""
+
+import json
+import os
+
+from ..model import MeshRequest
+from .base import Simulator, Capabilities, Step, Result, find, touchstone_files
+
+
+class Palace (Simulator):
+    name = "palace"
+    label = "AWS Palace"
+    physics = "em"
+    programs = ("palace",)
+    mesh_request = MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges')
+    capabilities = Capabilities(
+        ports=True, multielement_ports=True, port_walls=True, port_selection=True, sheet_resistors="yes",
+        loss_tangent=True, fem_orders=(1, 2, 3), conductor_models=("surface", "solve_inside", "solve_inside_skin"),
+        adaptive_frequency_sweep=True, adaptive_mesh_refinement=True, open_boundaries=("ABC", "PML"),
+        wall_boundaries=("PEC", "PMC"), field_output="at chosen frequencies")
+
+    @staticmethod
+    def result_folder (model):
+        """Palace's folder for the results of a model, relative to the folder of the model."""
+        return 'output/' + model.model_basename
+
+    @staticmethod
+    def config_name (model):
+        return model.file('config' + model.settings['config_suffix'] + '.json')
+
+    def _write_input (self, model, geometry, groups, excite_ports, state):
+        from .. import util_simulation_setup as setup
+        files = {'port_information': setup.write_port_information(model, geometry), 'config': self.config_name(model)}
+        config_data = setup.palace_config(model, groups, self.result_folder(model), excite_ports)
+        with open(files['config'], 'w', encoding='utf-8') as f:
+            json.dump(config_data, f, ensure_ascii=False, indent=4)
+        return files
+
+    def run_plan (self, built):
+        steps = []
+        for standard in built.standards:
+            record = standard.record
+            steps.append(Step(f"Calibration standard {record['name']}", "palace", (record['config'],), built.folder,
+                              makes=(record['output'] + '/port-S.csv',), key=record['key'], result_of=record['output']))
+        config = os.path.basename(built.files['config'])
+        output = self.result_folder(built.model)
+        steps.append(Step("Palace", "palace", (config,), built.folder, makes=(output + '/port-S.csv',)))
+        steps.append(Step("S-parameter files", "python", ("-m", "gds2sim.scripts.combine_extend_snp", "."), built.folder))
+        return steps
+
+    def results (self, folder):
+        found = touchstone_files(folder)
+        # Palace's own names and folders for field output: its collection files first, then the files of one result
+        for pattern in ('*.pvd', '*.pvtu', '*.vtu'):
+            fields = find(folder, pattern)
+            if fields:
+                found += [Result('fields', path) for path in fields]
+                break
+        return found

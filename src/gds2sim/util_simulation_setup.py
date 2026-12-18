@@ -58,7 +58,6 @@ CONDUCTOR_MODELS = ("surface", "solve_inside", "solve_inside_skin")
 import os
 import sys
 import copy
-import dataclasses
 import gmsh
 import math
 import numbers
@@ -73,6 +72,7 @@ from . import util_gds_reader
 from . import util_mesh_repair
 from . import util_settings
 from .messages import ModelError, stop
+from .model import Frequencies, Model, Geometry, Group, Groups
 from .util_stackup_reader import PEC_MATERIAL_NAME, layer_text, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
@@ -1321,6 +1321,25 @@ def via_port_is_tube (size_x, size_y):
     return long_side > 0 and min(size_x, size_y) > VIA_PORT_TUBE_RATIO * long_side
 
 
+def port_elements (allpolygons, simulation_ports):
+    """How many surfaces each port gets in add_ports(): one for each shape on its port layer, four for a via port
+    drawn as a tube. A port with more than one is a multielement port.
+
+    Returns:
+        dict: port number: number of surfaces
+    """
+    elements = {}
+    for poly in allpolygons.polygons:
+        if poly.layernum not in simulation_ports.portlayers:
+            continue
+        port = simulation_ports.get_port_by_layernumber(poly.layernum)
+        if port is None:
+            continue
+        is_tube = port.target_layername is None and via_port_is_tube(poly.xmax - poly.xmin, poly.ymax - poly.ymin)
+        elements[port.portnumber] = elements.get(port.portnumber, 0) + (4 if is_tube else 1)
+    return elements
+
+
 def add_ports (allpolygons, metals_list, simulation_ports, meshseed = 0):
     """Add ports from special port layers to gmsh
 
@@ -2166,90 +2185,12 @@ def is_vertical_surface (s):
     return is_vertical
 
 
-@dataclasses.dataclass
-class Frequencies:
-    """The frequencies of an EM model, in Hz."""
-    start: float    # sweep, None without one
-    stop: float
-    step: float
-    points: list    # single frequencies in addition to the sweep
-    dump: list      # frequencies with field output
-
-    @property
-    def highest (self):
-        return max([self.stop or 0, *self.points, *self.dump])
-
-
-@dataclasses.dataclass(frozen=True)
-class MeshRequest:
-    """What a simulator needs from the gmsh model. Geometry, groups and mesh are made by the same code for all of them."""
-    airbox: bool                # air around the stackup, and groups for the six sides of the box
-    markers: str                # the shapes on marker layers: 'ports', or 'heat sources' (and fixed temperatures)
-    faces_for_viewing: bool     # the conductors are volumes, and their faces are groups too, only for viewing the results
-    fine_mesh: str              # where the mesh is fine: at 'conductor edges' or 'heat sources'
-    highest_group: dict = None  # highest group number for volumes (3) and surfaces (2); each is numbered from 1. None: no
-                                # limit, gmsh numbers them
-
-
-# ElmerGrid keeps the name of a physical group only below a fixed tag number (volumes 1000, surfaces 4000: MAXBODIES and
-# MAXBCS in its egtypes.h) and ignores the others ("Index ... too high").
-# gmsh's automatic tags count surfaces and volumes together, so a model with many surface groups (e.g. unmerged
-# vias) pushed the dielectrics and heat sources past 1000, and case.sif, which finds bodies by name, lost their
-# materials and heat. For Elmer, volumes and surfaces are numbered separately from 1 (gmsh allows the same tag in
-# two dimensions, ElmerGrid keeps bodies and boundaries apart). Palace models keep gmsh's automatic tags.
-ELMERGRID_HIGHEST_GROUP = {3: 999, 2: 3999}
-
-MESH_REQUESTS = {
-    'palace': MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges'),
-    'elmer': MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges',
-                         highest_group=ELMERGRID_HIGHEST_GROUP),
-    'elmer_thermal': MeshRequest(airbox=False, markers='heat sources', faces_for_viewing=True, fine_mesh='heat sources',
-                                 highest_group=ELMERGRID_HIGHEST_GROUP),
-}
-
-
-@dataclasses.dataclass
-class Model:
-    """What a model is built from, as checked and prepared by read_model(). Lengths are in drawing units."""
-    settings: dict              # the checked settings with their defaults, see util_settings.py
-    simulator: str              # 'palace', 'elmer' or 'elmer_thermal'
-    request: MeshRequest        # what this simulator needs from the gmsh model
-    unit: float                 # drawing unit in m
-    sim_path: str               # folder of the model
-    model_basename: str
-
-    materials_list: object      # stackup
-    dielectrics_list: object
-    metals_list: object
-    allpolygons: object         # layout
-    simulation_ports: object    # EM: ports
-    thermal_objects: object     # thermal: heat sources and fixed temperatures
-    thermal_plan: dict          # thermal: how the heat sources are modelled, see util_thermal_devices
-
-    margin: tuple               # oversize of the dielectrics on each side
-    air_around: list            # air on each side of the dielectrics
-    boundary_condition: list    # EM: condition on each side of the box
-    port_walls: dict            # EM: box sides with calibrated ports, see util_calibration.py; None without
-
-    frequencies: Frequencies
-    max_cellsize_air: float     # largest mesh size in air, from the highest frequency
-    refined_cellsize_override_dict: dict    # layer name: refined cell size
-
-    filled_metals: bool         # conductors are volumes
-    filled_layers: set          # EM: names of the conductor layers that are volumes, without surface impedance
-    skin_layers: bool           # EM: thin layers along all faces of filled conductors
-    no_gui: bool                # no gmsh window
-
-    def file (self, name):
-        """Path of a file in the folder of the model."""
-        return os.path.join(self.sim_path, name)
-
-
-def read_model (settings):
+def read_model (settings, simulator):
     """Check the settings and prepare layout, ports, heat sources and port walls.
 
     Args:
         settings (dict): simulation settings
+        simulator (Simulator): what the model is for, see simulators/base.py
 
     Returns:
         Model
@@ -2259,13 +2200,11 @@ def read_model (settings):
     # A checked copy of the settings, with the defaults of util_settings.py. Below, settings['key'] is a setting that
     # always has a value, settings.get('key') one without a fixed default. The script's own dictionary isn't changed.
     try:
-        settings = util_settings.resolve(settings)
+        settings = util_settings.resolve(settings, simulator=simulator.name)
     except util_settings.SettingsError as error:
         raise ModelError(str(error), setting=error.setting) from error
 
-    # solver choice
-    simulator = util_settings.simulator_of(settings)
-    elmer_thermal = simulator == 'elmer_thermal'
+    thermal = simulator.physics == 'thermal'
 
     unit = settings['unit']
     margin = margin_per_side (settings['margin'])   # oversize of dielectric layers relative to drawing, per side
@@ -2274,7 +2213,7 @@ def read_model (settings):
 
     fstart = settings.get('fstart')
     fstop  = settings.get('fstop')
-    if elmer_thermal:
+    if thermal:
         fstart = fstop = 1e9    # no frequency in a thermal model, only a value for the mesh size calculation below
     fstep  = None
     if (fstart is not None) and (fstop is not None):
@@ -2325,7 +2264,7 @@ def read_model (settings):
     fill_factor_correction = settings['fill_factor_correction']
     fill_factors_computed = False
     thermal_objects = thermal_plan = None
-    if elmer_thermal:
+    if thermal:
         filled_metals = True # solid metal volumes for thermal
         thermal_objects = settings['thermal_objects']
         # settings['device_heat_sources'] = 'coarse': devices from the thermal map get their footprint as heat source
@@ -2363,7 +2302,7 @@ def read_model (settings):
     # thermal need different registration: thermal keeps both volume AND surface (for
     # Paraview visualization, existing behavior below), EM needs volume ONLY (no
     # redundant surface-impedance BC on the same faces as the bulk-conductivity domain).
-    filled_metals_em = filled_metals and not elmer_thermal
+    filled_metals_em = filled_metals and not thermal
 
     # names of the conductor layers meshed as volumes in an EM model (all others: surface impedance)
     filled_layers = set()
@@ -2380,7 +2319,7 @@ def read_model (settings):
                   "when reading GDSII (merge_polygon_size = 0), all via fill factors are 1.0.")
 
     boundary_condition = None
-    if not elmer_thermal:
+    if not thermal:
         boundary_condition = settings['boundary']
         print ('Using boundary condition ', str(boundary_condition))
 
@@ -2428,7 +2367,7 @@ def read_model (settings):
     # the gaps are cut out of the lines here, before meshing, and the standards are written after the device's mesh.
     # Nothing happens without a port wall. The standards themselves come back here with _calibration_standard set.
     port_walls = None
-    if not elmer_thermal and not settings.get('_calibration_standard'):
+    if not thermal and not settings.get('_calibration_standard'):
         try:
             # derived layers that reach past the layout edge where a wall sits on it (passivation oversize around a cut
             # line): cut at the drawn edge, so that the wall is there
@@ -2464,7 +2403,7 @@ def read_model (settings):
         except util_calibration.PortWallError as error:
             raise ModelError(str(error), setting='boundary') from error
 
-    return Model(settings=settings, simulator=simulator, request=MESH_REQUESTS[simulator], unit=unit,
+    return Model(settings=settings, simulator=simulator.name, request=simulator.mesh_request, unit=unit,
                  sim_path=sim_path, model_basename=model_basename, materials_list=materials_list, dielectrics_list=dielectrics_list,
                  metals_list=metals_list, allpolygons=allpolygons, simulation_ports=simulation_ports,
                  thermal_objects=thermal_objects, thermal_plan=thermal_plan, margin=margin, air_around=air_around,
@@ -2472,20 +2411,6 @@ def read_model (settings):
                  frequencies=frequencies, max_cellsize_air=max_cellsize_air,
                  refined_cellsize_override_dict=refined_cellsize_override_dict,
                  filled_metals=filled_metals, filled_layers=filled_layers, skin_layers=skin_layers, no_gui=no_gui)
-
-
-@dataclasses.dataclass
-class Geometry:
-    """The shapes in gmsh, see build_geometry(). The dicts have the layer or group name as key and a list of tags."""
-    fillfactor_by_tag: dict         # fill factor of each volume
-    metal_sheet_dict: dict          # sheet layers: surfaces
-    sheetlayer_dimtags: list        # the same surfaces in one list
-    port_dimtags_created_2D: dict   # EM: surfaces of the ports
-    port_information: dict          # EM: content of port_information.json, from add_ports()
-    thermal_volume_dict: dict       # thermal: names of the heat sources, without tags
-    thermal_volume_dimtags: list    # thermal: all heat source volumes
-    thermal_boundary_dict: dict     # thermal: surfaces with a fixed temperature
-    airbox_bounds: dict             # position of the sides of the simulation box
 
 
 def build_geometry (model):
@@ -2780,45 +2705,6 @@ def build_geometry (model):
                     port_information=all_port_information_struct, thermal_volume_dict=thermal_volume_dict,
                     thermal_volume_dimtags=thermal_volume_dimtags, thermal_boundary_dict=thermal_boundary_dict,
                     airbox_bounds=airbox_bounds)
-
-
-@dataclasses.dataclass
-class Group:
-    """A named group of volumes or surfaces in the mesh. The input files of the solver refer to it."""
-    dim: int            # 3: volumes, 2: surfaces
-    tag: int            # number of the group in the mesh
-    name: str
-    layername: str      # stackup layer or <Dielectric>, for a heat source the layer it is in
-    role: str           # dielectric, conductor, via, sheet, port, heat_source, fixed_temperature or outer_boundary
-    entities: list      # gmsh tags of the volumes or surfaces
-    fill_factor: float = 1.0    # of the merged vias in it
-    # A hollow conductor that lost its top or bottom face at the side of the box. Palace's Conductivity boundary
-    # assumes that two main faces share the current (Zs -> 2/(sigma h) when thin), so a conductor with one main face
-    # needs "External": true (Zs -> 1/(sigma h)). A lost side wall or end face leaves both main faces: no change there.
-    one_face: bool = False
-
-
-class Groups:
-    """All groups of a model, see define_groups()."""
-
-    def __init__ (self):
-        self.all = []
-        self.outer_boundary = {}            # EM: the Group for 'absorbing', 'PEC' and 'PMC', also if it is empty
-        self.edges = {}                     # layer or port name: edges of its shapes, for the mesh size
-        self.number = {2: 0, 3: 0}          # of surface and volume groups
-
-    @property
-    def volumes (self):
-        return [group for group in self.all if group.dim == 3]
-
-    @property
-    def surfaces (self):
-        """Surfaces of conductors, sheets, heat sources and fixed temperatures."""
-        return [group for group in self.all if group.dim == 2 and group.role not in ('port', 'outer_boundary')]
-
-    @property
-    def ports (self):
-        return [group for group in self.all if group.role == 'port']
 
 
 def define_groups (model, geometry):
@@ -3282,7 +3168,7 @@ def find_outer_boundary (model, geometry, hollow_conductor_end_faces, add_group)
 
 
 def write_port_information (model, geometry):
-    """EM models: port_information.json, which the scripts for the S-parameters read."""
+    """EM models: port_information.json, which the scripts for the S-parameters read. Returns its path."""
     settings = model.settings
     port_information = geometry.port_information    # started by add_ports()
 
@@ -3300,6 +3186,7 @@ def write_port_information (model, geometry):
     port_information_file = model.file('port_information' + settings['config_suffix'] + '.json')
     with open(port_information_file, 'w', encoding='utf-8') as f:
         json.dump(port_information, f, ensure_ascii=False, indent=4)
+    return port_information_file
 
 
 def check_conductor_materials (model, groups):
@@ -4231,39 +4118,18 @@ def show_only_conductors (model):
     gmsh.model.setVisibility(entities_to_hide, False)
 
 
-def create_model (excite_ports, settings):
-    """Create output file for Palace or Elmer
+def build_gmsh_model (model, msh_name, preview_only, viewer, write_solver_files):
+    """One model in gmsh: geometry, groups, mesh sizes and mesh. The same code for all simulators.
 
     Args:
-        excite_ports (list of int): list of ports that are excited (active)
-        settings (dict): simulation settings
-
-    Returns:
-        config_name(string), data_dir (string): create config.json and Palace result dir specified there
+        model (Model)
+        msh_name (str): the mesh file
+        preview_only (bool): no mesh
+        viewer: None, or a function that shows the model. It is called with ('geometry', model) before meshing and
+            with ('mesh', model) after it.
+        write_solver_files: called with (geometry, groups) when the groups are defined
     """
-    try:
-        return _create_model(excite_ports, settings)
-    except ThermalModelError:
-        raise
-    except ModelError as error:
-        stop(error)
-
-
-def _create_model (excite_ports, settings):
-
-    model = read_model(settings)
-    settings, simulator, port_walls, no_gui = model.settings, model.simulator, model.port_walls, model.no_gui
-    preview_only = settings['preview_only']   # show unmeshed geometry only
-    no_preview   = settings['no_preview']   # don't show unmeshed geometry, immediately show meshed model
-
-    msh_name = model.file(model.model_basename + '.msh')
-    config_name = model.file('config' + settings['config_suffix'] + '.json')
-    data_dir = 'output/' + model.model_basename
-
-    # optional multithreading for Elmer FEM because it requires modifies settings in case.sif file
-    # (not used for Palace where multithreading is fully defined in external runs script)
-    if simulator != 'palace':
-        ELMER_MPI_THREADS = util_elmer.get_ELMER_MPI_THREADS(settings)
+    settings = model.settings
 
     gmsh.initialize()
     gmsh.option.setNumber("General.Verbosity", 5)
@@ -4285,16 +4151,7 @@ def _create_model (excite_ports, settings):
     check_conductor_materials(model, groups)
 
     # write the input files of the solver now, so that we can verify them while geometry is open in gmsh GUI
-    if model.request.markers == 'ports':
-        write_port_information(model, geometry)
-    if simulator == 'palace':
-        config_data = palace_config(model, groups, data_dir, excite_ports)
-        with open(config_name, 'w', encoding='utf-8') as f:
-            json.dump(config_data, f, ensure_ascii=False, indent=4)
-    elif simulator == 'elmer':
-        write_elmer_em_model(model, groups, ELMER_MPI_THREADS)
-    else:
-        write_elmer_thermal_model(model, groups)
+    write_solver_files(geometry, groups)
 
     if settings['save_gmsh_unrolled']:
         # write "raw" geometry with no mesh, so that we can open in gmsh
@@ -4303,39 +4160,74 @@ def _create_model (excite_ports, settings):
 
     stacked_edges = set_mesh_sizes(model, geometry, groups)
 
-    # open gmsh GUI with unmeshed geometry, but all mesh settings already applied
-    if not no_gui:
-        if not no_preview: # display of unmeshed model can be skipped
-            gmsh.fltk.run()
+    # unmeshed geometry, but all mesh settings already applied
+    if viewer is not None:
+        viewer('geometry', model)
 
     if not preview_only:
         generate_mesh(model, msh_name, stacked_edges, groups)
-        # show meshed model in gmsh GUI
-        if not no_gui:
+        if viewer is not None:
+            viewer('mesh', model)
 
-            if no_preview and not model.request.faces_for_viewing:
-                show_only_conductors(model)
-            gmsh.fltk.run()
 
-    
     gmsh.clear()
     gmsh.finalize()
 
-    # Optional convert mesh file to Elmer format
-    if simulator != 'palace':
-        util_elmer.convert_mesh_to_elmer (msh_name, ELMER_MPI_THREADS)
 
-    # calibration standards of the port walls, into the same _data folder (run_sim solves them before the device)
-    if port_walls is not None and not preview_only:
-        for group in port_walls['groups']:
-            if group.get('shared_with'):
-                continue
-            for (tag, factor), record in zip(util_calibration.STANDARDS, group['standards']):
-                print(f"Writing calibration standard {record['name']}: thru line of length {record['length']:g}")
-                standard, standard_ports = util_calibration.standard_settings(settings, group, record, factor, model.margin,
-                                                                              model.air_around, model.boundary_condition)
-                create_model(standard_ports.all_active_excitations(), standard)
-                util_calibration.write_key(model.sim_path, record)
+def gmsh_window (stage, model):
+    """The gmsh window of a model script: the geometry before meshing, then the meshed model."""
+    if model.no_gui:
+        return
+    no_preview = model.settings['no_preview']   # don't show unmeshed geometry, immediately show meshed model
+    if stage == 'geometry':
+        if not no_preview: # display of unmeshed model can be skipped
+            gmsh.fltk.run()
+    else:
+        if no_preview and not model.request.faces_for_viewing:
+            show_only_conductors(model)
+        gmsh.fltk.run()
 
+
+def calibration_standards (model):
+    """The calibration standards of the port walls of a model, see util_calibration.py.
+
+    Yields (record, settings, ports) of each: its entry in port_information.json, and what its own model is built from.
+    """
+    for group in model.port_walls['groups']:
+        if group.get('shared_with'):
+            continue
+        for (tag, factor), record in zip(util_calibration.STANDARDS, group['standards']):
+            print(f"Writing calibration standard {record['name']}: thru line of length {record['length']:g}")
+            standard, standard_ports = util_calibration.standard_settings(model.settings, group, record, factor, model.margin,
+                                                                          model.air_around, model.boundary_condition)
+            yield record, standard, standard_ports
+
+
+def _create_standard (excite_ports, settings):
+    # by its name in this module: setupEM and the MCP server replace create_model() to change the settings of each model
+    create_model(excite_ports, settings)
+
+
+def create_model (excite_ports, settings):
+    """Create output file for Palace or Elmer
+
+    Args:
+        excite_ports (list of int): list of ports that are excited (active)
+        settings (dict): simulation settings
+
+    Returns:
+        config_name(string), data_dir (string): create config.json and Palace result dir specified there
+    """
+    from . import simulators
+    simulator = simulators.get(util_settings.simulator_of(settings))
+    try:
+        model = simulator.read(settings)
+        simulator.build(model, excite_ports, viewer=gmsh_window, standard_builder=_create_standard)
+    except ThermalModelError:
+        raise       # as before: a ValueError with its banner
+    except ModelError as error:
+        stop(error)
+
+    config_name = model.file('config' + model.settings['config_suffix'] + '.json')
+    data_dir = 'output/' + model.model_basename
     return config_name, data_dir
-

@@ -5,7 +5,7 @@ import inspect
 
 import pytest
 
-from gds2sim import simulation_setup as setup
+from gds2sim import model, simulation_setup as setup
 from small_model import create
 
 
@@ -15,7 +15,8 @@ def names_in(function):
 
 
 @pytest.mark.parametrize("function", ["build_geometry", "define_groups", "find_outer_boundary", "set_mesh_sizes",
-                                      "generate_mesh", "stop_on_zero_volume_elements", "show_only_conductors"])
+                                      "generate_mesh", "stop_on_zero_volume_elements", "show_only_conductors",
+                                      "build_gmsh_model", "gmsh_window", "calibration_standards"])
 def test_geometry_and_mesh_dont_ask_for_the_simulator(function):
     assert not {"simulator", "elmer", "elmer_thermal", "util_elmer"} & names_in(getattr(setup, function))
 
@@ -47,7 +48,7 @@ def test_groups(tmp_path, monkeypatch, creator, numbers):
 
 
 def test_too_many_groups_for_elmergrid(tmp_path, monkeypatch, capsys):
-    monkeypatch.setitem(setup.ELMERGRID_HIGHEST_GROUP, 2, 3)
+    monkeypatch.setitem(model.ELMERGRID_HIGHEST_GROUP, 2, 3)
     with pytest.raises(SystemExit):
         create(tmp_path, "create_elmer", preview_only=False, refined_cellsize=20)
     assert "ElmerGrid keeps the names of at most 999 volume and 3 surface groups" in capsys.readouterr().out

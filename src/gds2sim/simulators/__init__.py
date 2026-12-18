@@ -1,0 +1,46 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+"""The simulators that gds2sim can build models for.
+
+    from gds2sim import simulators
+    for simulator in simulators.SIMULATORS: print(simulator.name, simulator.label)
+    simulator = simulators.get("palace")
+
+How a simulator is used: see base.py. A new simulator is a class there and one entry in SIMULATORS here.
+"""
+
+from .base import Simulator, Capabilities, Built, Step, Result
+from .palace import Palace
+from .elmer_em import ElmerEM
+from .elmer_thermal import ElmerThermal
+
+SIMULATORS = (Palace(), ElmerEM(), ElmerThermal())
+
+__all__ = ["SIMULATORS", "get", "names", "Simulator", "Capabilities", "Built", "Step", "Result"]
+
+
+def names ():
+    return [simulator.name for simulator in SIMULATORS]
+
+
+def get (name):
+    """The simulator with this name."""
+    for simulator in SIMULATORS:
+        if simulator.name == name:
+            return simulator
+    raise ValueError(f"unknown simulator {name!r}, use one of {', '.join(names())}")

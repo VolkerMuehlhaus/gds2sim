@@ -1,0 +1,63 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+"""Elmer as thermal solver: temperatures from heat sources and fixed temperatures."""
+
+from .. import util_elmer
+from .. import util_thermal_devices
+from ..model import MeshRequest, ELMERGRID_HIGHEST_GROUP
+from .base import Simulator, Capabilities, Step, Result, find
+
+
+class ElmerThermal (Simulator):
+    name = "elmer_thermal"
+    label = "Elmer thermal"
+    physics = "thermal"
+    programs = ("ElmerGrid", "ElmerSolver")
+    mesh_request = MeshRequest(airbox=False, markers='heat sources', faces_for_viewing=True, fine_mesh='heat sources',
+                               highest_group=ELMERGRID_HIGHEST_GROUP)
+    capabilities = Capabilities(heat_sources=True, sheet_resistors="left out", field_output="always")
+
+    _find_program = staticmethod(util_elmer.find_program)
+
+    def _start (self, model):
+        return util_elmer.get_ELMER_MPI_THREADS(model.settings)
+
+    def _write_input (self, model, geometry, groups, excite_ports, state):
+        from .. import util_simulation_setup as setup
+        setup.write_elmer_thermal_model(model, groups)
+        return {'case': model.file('case.sif'), 'heat_sources': model.file(util_thermal_devices.SOURCES_FILE)}
+
+    def _after_mesh (self, model, msh_name, state):
+        util_elmer.convert_mesh_to_elmer(msh_name, state)
+
+    def run_plan (self, built):
+        return [Step("Elmer", "ElmerSolver", ("case.sif",), built.folder,
+                     processes=built.model.settings.get('ELMER_MPI_THREADS') or 1)]
+
+    def results (self, folder):
+        found = []
+        # the index file of a run with several processes stands for its parts
+        for pattern in ('thermal_results*.pvtu', 'thermal_results*.vtu'):
+            fields = find(folder, pattern)
+            if fields:
+                found += [Result('temperatures', path) for path in fields]
+                break
+        found += [Result('temperatures', path, 'lowest and highest') for path in find(folder, 'thermal_results.dat')]
+        found += [Result('device temperatures', path) for path in find(folder, util_thermal_devices.SOURCES_DAT)]
+        found += [Result('heat flow', path) for path in find(folder, 'thermal_heatflow.dat')]
+        return found

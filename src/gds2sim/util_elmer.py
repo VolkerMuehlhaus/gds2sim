@@ -747,6 +747,17 @@ def convert_mesh_to_elmer (input_mesh, ELMER_MPI_THREADS=1):
               'to Elmer format. Run: ElmerGrid 14 2 <model>.msh -autoclean -out mesh')
 
 
+def find_program (program):
+    """Path of an Elmer program, e.g. 'ElmerSolver': from ELMER_HOME (Windows installer), else from the PATH. None if it
+    is not found."""
+    Elmer_home = os.environ.get("ELMER_HOME")
+    if Elmer_home:
+        candidate = os.path.join(Elmer_home, "bin", program + (".exe" if platform.system() == "Windows" else ""))
+        if os.path.isfile(candidate):
+            return candidate
+    return shutil.which(program)
+
+
 def run_elmergrid (cmd, what):
     """Run ElmerGrid and print its output; raises ModelError if it fails. Without this check a crashed ElmerGrid (e.g. a
     segmentation fault on a large gmsh mesh) went unnoticed until ElmerSolver reported a missing mesh folder."""

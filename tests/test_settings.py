@@ -34,7 +34,7 @@ def resolve(simulator="palace", **settings):
 def keys_in_code():
     """Every name that the package reads from a dictionary called settings."""
     keys = set()
-    for path in glob.glob(os.path.join(os.path.dirname(gds2sim.__file__), "*.py")):
+    for path in glob.glob(os.path.join(os.path.dirname(gds2sim.__file__), "**", "*.py"), recursive=True):
         if os.path.basename(path) == "util_settings.py":
             continue
         with open(path, encoding="utf-8") as f:

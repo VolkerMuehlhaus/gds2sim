@@ -1,0 +1,274 @@
+"""The simulators: a program uses them through one interface, and the functions of model scripts are short callers."""
+import os
+import subprocess
+import sys
+
+import pytest
+
+from gds2sim import messages, simulators, util_elmer, util_settings
+from gds2sim.messages import ModelError
+from small_model import TM2, create, inputs
+
+NAMES = ["palace", "elmer", "elmer_thermal"]
+
+
+@pytest.fixture
+def no_elmergrid(monkeypatch):
+    """The mesh is not converted: ElmerGrid is not on every computer."""
+    converted = []
+    monkeypatch.setattr(util_elmer, "convert_mesh_to_elmer", lambda *args: converted.append(args))
+    return converted
+
+
+@pytest.fixture
+def window(monkeypatch):
+    import gmsh
+    opened = []
+    monkeypatch.setattr(gmsh.fltk, "run", lambda: opened.append(1))
+    return opened
+
+
+def line(tmp_path, name, **settings):
+    return inputs(tmp_path, thermal=simulators.get(name).physics == "thermal", **settings)
+
+
+# ------------------------------------------------------------------------------------------------------- the list
+
+def test_the_list_of_simulators():
+    assert simulators.names() == NAMES == list(util_settings.SIMULATORS)
+    assert [s.label for s in simulators.SIMULATORS] == ["AWS Palace", "Elmer EM", "Elmer thermal"]
+    assert [s.physics for s in simulators.SIMULATORS] == ["em", "em", "thermal"]
+    with pytest.raises(ValueError, match="unknown simulator 'ansys', use one of palace, elmer, elmer_thermal"):
+        simulators.get("ansys")
+
+
+def test_the_simulators_load_without_gmsh():
+    code = "import sys; from gds2sim import simulators; simulators.get('palace').settings; print('gmsh' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "False"
+
+
+def test_no_simulator_imports_another_simulator():
+    import ast
+    folder = os.path.dirname(simulators.__file__)
+    files = [name[:-3] for name in os.listdir(folder) if name.endswith(".py") and name not in ("__init__.py", "base.py")]
+    assert sorted(files) == ["elmer_em", "elmer_thermal", "palace"]
+    for name in files:
+        with open(os.path.join(folder, name + ".py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        imported |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
+        assert not imported & set(files), name
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_capabilities_agree_with_the_settings(name):
+    simulator = simulators.get(name)
+    can, settings = simulator.capabilities, simulator.settings
+    assert settings == util_settings.describe(name)
+    assert can.ports == (simulator.physics == "em") and can.heat_sources == (simulator.physics == "thermal")
+    assert can.fem_orders == (settings["order"].choices if "order" in settings else ())
+    assert can.conductor_models == (settings["conductor_model"].choices if "conductor_model" in settings else ())
+    assert can.adaptive_mesh_refinement == ("adaptive_mesh_iterations" in settings)
+    assert can.adaptive_frequency_sweep == ("adaptive_sweep" in settings)
+    boundaries = settings["boundary"].choices if "boundary" in settings else ()
+    assert can.port_walls == ("PORTWALL" in boundaries)
+    assert {*can.open_boundaries, *can.wall_boundaries} == set(boundaries) - {"PORTWALL"}
+    assert simulator.mesh_request.markers == ("ports" if can.ports else "heat sources")
+
+
+def test_what_is_missing_on_this_computer(monkeypatch):
+    monkeypatch.setattr(simulators.Palace, "_find_program", staticmethod(lambda program: None))
+    assert [str(m) for m in simulators.get("palace").installed()] == ["Note: palace was not found on this computer."]
+    monkeypatch.setattr(simulators.Palace, "_find_program", staticmethod(lambda program: "/usr/bin/" + program))
+    assert simulators.get("palace").installed() == []
+
+
+# ----------------------------------------------------------------------------------------- one model, each simulator
+
+@pytest.mark.parametrize("name, input_files", [("palace", {"config": "config.json", "port_information": "port_information.json"}),
+                                               ("elmer", {"case": "case.sif", "port_information": "port_information.json"}),
+                                               ("elmer_thermal", {"case": "case.sif", "heat_sources": "thermal_sources.json"})])
+def test_build_one_model_through_the_interface(tmp_path, no_elmergrid, window, name, input_files):
+    simulator = simulators.get(name)
+    settings = line(tmp_path, name, preview_only=False, no_gui=False, refined_cellsize=20)
+    given = dict(settings)
+
+    model = simulator.read(settings)
+    assert settings == given, "the settings of the caller are not changed"
+    assert model.simulator == name and model.request is simulator.mesh_request
+    assert simulator.check(model) == []
+
+    built = simulator.build(model)
+    assert window == [], "build() opens no window, whatever the settings say"
+    folder = settings["sim_path"]
+    assert built.simulator == name and built.folder == folder and built.standards == []
+    assert built.files == {**{key: os.path.join(folder, file) for key, file in input_files.items()},
+                           "mesh": os.path.join(folder, "line.msh")}
+    assert all(os.path.getsize(path) > 0 for path in built.files.values())
+    assert built.excite_ports == ([] if name == "elmer_thermal" else [[1], [2]])
+    assert len(no_elmergrid) == (0 if name == "palace" else 1)
+
+    steps = simulator.run_plan(built)
+    assert all(step.folder == folder for step in steps)
+    if name == "palace":
+        assert [(s.program, s.arguments, s.makes) for s in steps] == [
+            ("palace", ("config.json",), ("output/line/port-S.csv",)),
+            ("python", ("-m", "gds2sim.scripts.combine_extend_snp", "."), ())]
+    else:
+        assert (steps[0].program, steps[0].arguments, steps[0].processes) == ("ElmerSolver", ("case.sif",), 1)
+        assert len(steps) == (2 if name == "elmer" else 1)
+    assert simulator.results(folder) == []
+
+
+def test_preview_shows_the_geometry_and_makes_no_mesh(tmp_path, window):
+    simulator = simulators.get("palace")
+    built = simulator.preview(simulator.read(line(tmp_path, "palace", preview_only=False)))
+    assert window == [1]
+    assert sorted(built.files) == ["config", "port_information"] and not list(tmp_path.rglob("*.msh"))
+
+
+def test_the_number_of_elmer_processes_is_in_the_plan(tmp_path, no_elmergrid):
+    simulator = simulators.get("elmer")
+    built = simulator.build(simulator.read(line(tmp_path, "elmer", ELMER_MPI_THREADS=4)))
+    assert simulator.run_plan(built)[0].processes == 4 and no_elmergrid[0][1] == 4
+
+
+def test_only_some_ports(tmp_path):
+    import json
+    simulator = simulators.get("palace")
+    built = simulator.build(simulator.read(line(tmp_path, "palace")), excite_ports=[[2]])
+    with open(built.files["config"]) as f:
+        ports = json.load(f)["Boundaries"]["LumpedPort"]
+    assert built.excite_ports == [[2]] and [bool(port.get("Excitation")) for port in ports] == [False, True]
+
+
+# ---------------------------------------------------------------------------------------------------------- errors
+
+def test_a_bad_setting_is_an_error_with_its_name_not_the_end_of_the_program(tmp_path):
+    with pytest.raises(ModelError) as error:
+        simulators.get("palace").read(line(tmp_path, "palace", conductor_model="thick"))
+    message = error.value.message
+    assert message.level == messages.ERROR and message.setting == "conductor_model"
+    assert str(message) == ("ERROR: settings['conductor_model'] must be 'surface', 'solve_inside' or 'solve_inside_skin', "
+                            "not 'thick'.")
+
+
+def test_model_scripts_print_the_error_and_stop(tmp_path, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        create(tmp_path, conductor_model="thick")
+    assert stopped.value.code == 1
+    assert "ERROR: settings['conductor_model'] must be 'surface'" in capsys.readouterr().out
+
+
+def test_a_thermal_setup_error_is_a_model_error_and_the_value_error_it_was(tmp_path):
+    from gds2sim import simulation_setup
+    error = simulation_setup._thermal_setup_error("no such layer")
+    assert isinstance(error, ModelError) and isinstance(error, ValueError)
+    assert error.message.text == "no such layer" and "THERMAL MODEL ERROR: no such layer" in str(error)
+
+
+def sheet_layer(settings):
+    return next(metal for metal in settings["metals_list"].metals if metal.is_sheet)
+
+
+def test_what_elmer_cannot_do_is_found_before_the_geometry_is_built(tmp_path, monkeypatch):
+    from gds2sim import simulation_setup
+    settings = line(tmp_path, "elmer")
+    sheet = sheet_layer(settings)
+    settings["allpolygons"].add_rectangle(30, 20, 60, 30, sheet.layernum)
+    settings["allpolygons"].add_rectangle(0, 20, 0, 30, 201)        # a second shape of port 1
+    settings["allpolygons"].add_rectangle(0, 20, 20, 30, TM2)
+
+    palace = simulators.get("palace")
+    assert palace.check(palace.read(settings)) == []
+
+    elmer = simulators.get("elmer")
+    model = elmer.read(settings)
+    found = elmer.check(model)
+    assert [(m.level, m.layer) for m in found] == [("error", sheet.name), ("error", None)]
+    assert found[0].text == f"Sheet resistors are not supported for Elmer models: layer {sheet.name}."
+    assert found[1].text.startswith("port 1 has several shapes on its port layer")
+
+    monkeypatch.setattr(simulation_setup, "build_gmsh_model", lambda *args: pytest.fail("nothing is built"))
+    with pytest.raises(ModelError, match="Sheet resistors are not supported"):
+        elmer.build(model)
+
+
+def test_a_via_port_drawn_as_a_tube_has_four_elements(tmp_path):
+    from gds2sim import simulation_setup
+    settings = line(tmp_path, "palace")
+    assert simulation_setup.port_elements(settings["allpolygons"], settings["simulation_ports"]) == {1: 1, 2: 1}
+    settings["allpolygons"].add_rectangle(-10, 20, 0, 30, 201)
+    assert simulation_setup.port_elements(settings["allpolygons"], settings["simulation_ports"]) == {1: 5, 2: 1}
+
+
+# --------------------------------------------------------------------------------------------------------- results
+
+def test_results_are_found_by_their_files(tmp_path):
+    def touch(*names):
+        for name in names:
+            path = tmp_path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x")
+
+    def found(name):
+        return [(r.kind, os.path.relpath(r.path, tmp_path).replace("\\", "/"), r.note) for r in simulators.get(name).results(str(tmp_path))]
+
+    touch("output/line/line.s2p", "output/line/line_dc.s2p", "output/line/line_deembedded.s2p", "output/line/port-S.csv",
+          "output/line/paraview/driven/driven.pvd", "output/line/paraview/driven/Cycle000001/data.pvtu")
+    assert found("palace") == [("S-parameters", "output/line/line.s2p", ""),
+                               ("S-parameters", "output/line/line_dc.s2p", "with DC point"),
+                               ("S-parameters", "output/line/line_deembedded.s2p", "de-embedded"),
+                               ("fields", "output/line/paraview/driven/driven.pvd", "")]
+    touch("mesh/line.s12p", "mesh/fields_t0001.vtu", "mesh/fields_t0002.vtu")
+    elmer = found("elmer")
+    assert elmer[0] == ("S-parameters", "mesh/line.s12p", "")
+    assert elmer[-2:] == [("fields", "mesh/fields_t0001.vtu", ""), ("fields", "mesh/fields_t0002.vtu", "")]
+    touch("thermal_results_t0001.vtu", "thermal_results.dat", "thermal_sources.dat", "thermal_heatflow.dat")
+    assert found("elmer_thermal") == [("temperatures", "thermal_results_t0001.vtu", ""),
+                                      ("temperatures", "thermal_results.dat", "lowest and highest"),
+                                      ("device temperatures", "thermal_sources.dat", ""),
+                                      ("heat flow", "thermal_heatflow.dat", "")]
+
+
+# ------------------------------------------------------------------------------------------------------ port walls
+
+def test_a_model_with_port_walls_is_built_with_its_calibration_standards(tmp_path):
+    """Two lines between ground lines, cut at the layout edge xmin, which is a port wall."""
+    from gds2sim import simulation_setup, stackup_reader, utilities
+    from gds2sim.util_gds_reader import all_polygons_list
+    materials, dielectrics, metals = stackup_reader.read_substrate(utilities.get_stackup_path("SG13G2_FEM_200um.xml"))
+    polygons = all_polygons_list()
+    for number, (y0, y1) in enumerate([(-15, -5), (5, 15)], start=1):
+        polygons.add_rectangle(0, y0, 300, y1, TM2)
+        polygons.add_rectangle(0, y0, 0, y1, 200 + number)
+    for y0, y1 in [(-65, -25), (25, 65)]:
+        polygons.add_rectangle(0, y0, 300, y1, TM2)
+    ports = simulation_setup.all_simulation_ports()
+    for number in (1, 2):
+        ports.add_port(simulation_setup.simulation_port(portnumber=number, voltage=1, port_Z0=50, source_layernum=200 + number,
+                                                        target_layername="TopMetal2", direction="x"))
+    folder = utilities.create_sim_path(str(tmp_path), "lines", dirname="palace_model")
+    settings = dict(unit=1e-6, margin=50, boundary=["PORTWALL"] + ["ABC"] * 5, fstart=1e9, fstop=100e9, refined_cellsize=10,
+                    meshsize_max=100, order=1, no_gui=True, simulation_ports=ports, materials_list=materials,
+                    dielectrics_list=dielectrics, metals_list=metals, allpolygons=polygons, sim_path=folder,
+                    model_basename="lines")
+
+    elmer = simulators.get("elmer")
+    with pytest.raises(ModelError, match="Port walls are for the Palace flow") as error:
+        elmer.read(settings)
+    assert error.value.message.setting == "boundary"
+
+    palace = simulators.get("palace")
+    built = palace.build(palace.read(settings))
+    names = [standard.record["name"] for standard in built.standards]
+    assert len(names) == 2 and all(standard.folder == folder and standard.standards == [] for standard in built.standards)
+    for standard in built.standards:
+        assert os.path.isfile(standard.files["mesh"]) and os.path.isfile(standard.files["config"])
+        assert os.path.isfile(os.path.join(folder, standard.record["key"]))
+
+    steps = palace.run_plan(built)
+    assert [step.arguments[0] for step in steps[:3]] == [f"config_{names[0]}.json", f"config_{names[1]}.json", "config.json"]
+    assert [(step.key, step.result_of) for step in steps[:3]] == [
+        (f"{names[0]}.key", f"output/lines_{names[0]}"), (f"{names[1]}.key", f"output/lines_{names[1]}"), (None, None)]
+    assert steps[3].program == "python"

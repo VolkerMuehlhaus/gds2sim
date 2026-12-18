@@ -437,12 +437,13 @@ def _report_names(settings, simulator, own, known, report):
         report(f"Note: not used in {SIMULATORS[simulator]} models: {', '.join(unused)}")
 
 
-def resolve(settings, report=print):
+def resolve(settings, report=print, simulator=None):
     """The settings that a model is built with.
 
     Args:
         settings (dict): the settings of the model script. Not changed.
         report: called with each warning and note, a line of text
+        simulator (str): name of the simulator. Default: the one that the flags in the settings name, simulator_of()
 
     Returns:
         dict: a copy with checked values, and the default for each setting that is not given. A setting without a
@@ -451,7 +452,7 @@ def resolve(settings, report=print):
 
     Raises SettingsError for a value the model can't be built with.
     """
-    simulator = simulator_of(settings)
+    simulator = simulator or simulator_of(settings)
     own = describe(simulator)
     known = {key: setting for name in SIMULATORS for key, setting in describe(name).items()}
     if not settings.get("_calibration_standard"):       # made from a device whose settings were reported already

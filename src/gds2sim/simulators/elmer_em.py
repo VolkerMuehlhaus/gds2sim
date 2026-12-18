@@ -1,0 +1,84 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+"""Elmer as EM solver: finite elements on a gmsh mesh, converted by ElmerGrid."""
+
+from .. import messages
+from .. import util_elmer
+from ..model import MeshRequest, ELMERGRID_HIGHEST_GROUP
+from .base import Simulator, Capabilities, Step, Result, find, touchstone_files
+
+
+class ElmerEM (Simulator):
+    name = "elmer"
+    label = "Elmer EM"
+    physics = "em"
+    programs = ("ElmerGrid", "ElmerSolver")
+    mesh_request = MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges',
+                               highest_group=ELMERGRID_HIGHEST_GROUP)
+    capabilities = Capabilities(
+        ports=True, multielement_ports=False, port_walls=False, port_selection=False, sheet_resistors="no",
+        loss_tangent=False, fem_orders=(1, 2), conductor_models=("surface", "solve_inside", "solve_inside_skin"),
+        adaptive_frequency_sweep=False, adaptive_mesh_refinement=False, open_boundaries=("ABC", "PML"),
+        wall_boundaries=("PEC", "PMC"), field_output="at all solved frequencies")
+
+    _find_program = staticmethod(util_elmer.find_program)
+
+    def check (self, model):
+        from .. import util_simulation_setup as setup
+        found = []
+        sheets = []
+        for polygon in model.allpolygons.polygons:
+            metal = model.metals_list.getbylayernumber(polygon.layernum)
+            if metal is not None and metal.is_sheet and metal.name not in sheets:
+                sheets.append(metal.name)
+        for name in sheets:
+            found.append(messages.error(f'Sheet resistors are not supported for Elmer models: layer {name}.', layer=name))
+        for number, elements in setup.port_elements(model.allpolygons, model.simulation_ports).items():
+            if elements > 1:
+                found.append(messages.error(
+                    f'port {number} has several shapes on its port layer, or its shape is drawn with an area (a tube '
+                    'port): a multielement port. This is supported for Palace only, not for Elmer.'))
+        return found
+
+    def _start (self, model):
+        # the number of Elmer processes is part of the model: case.sif names it, and the mesh is divided for it
+        return util_elmer.get_ELMER_MPI_THREADS(model.settings)
+
+    def _write_input (self, model, geometry, groups, excite_ports, state):
+        from .. import util_simulation_setup as setup
+        files = {'port_information': setup.write_port_information(model, geometry)}
+        setup.write_elmer_em_model(model, groups, state)
+        files['case'] = model.file('case.sif')
+        return files
+
+    def _after_mesh (self, model, msh_name, state):
+        util_elmer.convert_mesh_to_elmer(msh_name, state)
+
+    def run_plan (self, built):
+        processes = built.model.settings.get('ELMER_MPI_THREADS') or 1
+        return [Step("Elmer", "ElmerSolver", ("case.sif",), built.folder, processes=processes),
+                Step("S-parameter files", "python", ("-m", "gds2sim.scripts.combine_extend_snp", "."), built.folder)]
+
+    def results (self, folder):
+        found = touchstone_files(folder)
+        for pattern in ('fields*.pvd', 'fields*.pvtu', 'fields*.vtu'):
+            fields = find(folder, pattern)
+            if fields:
+                found += [Result('fields', path) for path in fields]
+                break
+        return found
