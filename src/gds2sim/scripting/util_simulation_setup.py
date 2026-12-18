@@ -43,6 +43,28 @@ for _module in (_build, _ports, _objects, _palace_config, _elmer_em_files, _elme
 __version__ = _build.__version__
 
 
+# The port classes for model scripts: a wrong port prints its message and ends the script, as before. The classes in
+# core/ports.py raise ModelError.
+class simulation_port (_ports.simulation_port):
+    __doc__ = _ports.simulation_port.__doc__
+
+    def __init__ (self, *args, **kwargs):
+        try:
+            super().__init__(*args, **kwargs)
+        except ModelError as error:
+            stop(error)
+
+
+class all_simulation_ports (_ports.all_simulation_ports):
+    __doc__ = _ports.all_simulation_ports.__doc__
+
+    def add_port (self, port):
+        try:
+            super().add_port(port)
+        except ModelError as error:
+            stop(error)
+
+
 def create_elmer (excite_ports, settings):
     """Create output file for Elmer FEM. 
 
@@ -111,7 +133,7 @@ def create_model (excite_ports, settings):
     """
     simulator = simulators.get(util_settings.simulator_of(settings))
     try:
-        model = simulator.read(settings)
+        model = simulator.read(settings, in_place=True)     # a script sees its layout changed at port walls, as before
         simulator.build(model, excite_ports, viewer=gmsh_window, standard_builder=_create_standard)
     except ThermalModelError:
         raise       # as before: a ValueError with its banner

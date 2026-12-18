@@ -90,6 +90,8 @@ class Model:
     skin_layers: bool           # EM: thin layers along all faces of filled conductors
     no_gui: bool                # no gmsh window
 
+    messages: list = dataclasses.field(default_factory=list)    # the warnings and notes of reading it, see messages.py
+
     def file (self, name):
         """Path of a file in the folder of the model."""
         return os.path.join(self.sim_path, name)

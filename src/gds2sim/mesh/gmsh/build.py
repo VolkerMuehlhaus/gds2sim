@@ -70,6 +70,7 @@ from ...core.thermal import devices as util_thermal_devices
 from ...core.layout import gds_reader as util_gds_reader
 from . import repair as util_mesh_repair
 from ...core import settings as util_settings
+from ...core import messages
 from ...core.messages import ModelError
 from ...core.thermal.objects import all_thermal_objects, heatsource, _thermal_setup_error
 from .model import Frequencies, Model, Geometry, Group, Groups
@@ -934,9 +935,10 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
 
         # xy dimensions of dielectric boxes from stackup
         if dielectric.gdsboundary is not None and not outline_is_drawn(dielectric, allpolygons):
-            print(f'WARNING: Dielectric "{dielectric.name}": no shapes were read on its Boundary layer '
-                  f'{layer_text(int(dielectric.gdsboundary))}, so it gets the size of the whole model. Draw its outline on '
-                  f'that layer and give read_gds() gds_boundary_layers=dielectrics_list.get_boundary_layers().')
+            messages.tell(f'WARNING: Dielectric "{dielectric.name}": no shapes were read on its Boundary layer '
+                          f'{layer_text(int(dielectric.gdsboundary))}, so it gets the size of the whole model. Draw its outline on '
+                          f'that layer and give read_gds() gds_boundary_layers=dielectrics_list.get_boundary_layers().',
+                          layer=dielectric.name)
         x1, y1, x2, y2 = dielectric_box_xy(dielectric, allpolygons, margin)
 
         overall_xmin = min(overall_xmin, x1)
@@ -1621,12 +1623,14 @@ def is_vertical_surface (s):
     return is_vertical
 
 
-def read_model (settings, simulator):
+def read_model (settings, simulator, in_place=False):
     """Check the settings and prepare layout, ports, heat sources and port walls.
 
     Args:
         settings (dict): simulation settings
         simulator (Simulator): what the model is for, see simulators/base.py
+        in_place (bool): True: at port walls, change the layout and the ports of the settings, as gds2palace did.
+            For create_model(). False: change copies, so that the same settings can be read again
 
     Returns:
         Model
@@ -1636,7 +1640,7 @@ def read_model (settings, simulator):
     # A checked copy of the settings, with the defaults of core/settings.py. Below, settings['key'] is a setting that
     # always has a value, settings.get('key') one without a fixed default. The script's own dictionary isn't changed.
     try:
-        settings = util_settings.resolve(settings, simulator=simulator.name)
+        settings = util_settings.resolve(settings, report=messages.tell, simulator=simulator.name)
     except util_settings.SettingsError as error:
         raise ModelError(str(error), setting=error.setting) from error
 
@@ -1668,7 +1672,7 @@ def read_model (settings, simulator):
     allpolygons = settings['allpolygons'] 
     dielectrics_list, lines = dielectrics_in_layout(dielectrics_list, metals_list, allpolygons)
     for line in lines:
-        print(line)
+        messages.tell(line)
 
     sim_path = settings['sim_path'] 
     model_basename = settings['model_basename'] 
@@ -1731,7 +1735,7 @@ def read_model (settings, simulator):
             thermal_plan['messages'].extend(rectangle_messages)
         thermal_plan['via_rectangles'] = bool(via_rectangles)
         for line in thermal_plan['messages']:
-            print(line)
+            messages.tell(line)
         thermal_objects = _thermal_objects_with_footprints(thermal_objects, thermal_plan['footprints'])
 
     # filled_metals means "model conductors as solid volumes" either way, but EM and
@@ -1751,8 +1755,9 @@ def read_model (settings, simulator):
         if allpolygons.via_originals:
             allpolygons.compute_via_fill_factors()
         else:
-            print("Note: settings['fill_factor_correction'] has no effect, no via array merging was done "
-                  "when reading GDSII (merge_polygon_size = 0), all via fill factors are 1.0.")
+            messages.tell("Note: settings['fill_factor_correction'] has no effect, no via array merging was done "
+                          "when reading GDSII (merge_polygon_size = 0), all via fill factors are 1.0.",
+                          setting='fill_factor_correction')
 
     boundary_condition = None
     if not thermal:
@@ -1776,10 +1781,11 @@ def read_model (settings, simulator):
             f_DC = low_frequency_point(smallest_cellsize, unit)
             f_discrete_list.append (f_DC)
             f_discrete_list.append (2*f_DC)
-            print('WARNING: Start frequency changed from DC to ', f_DC/1e9, ' GHz!')
+            line = f'WARNING: Start frequency changed from DC to  {f_DC/1e9}  GHz!'
             if f_DC > LOW_FREQUENCY_POINT:
-                print(f'  (above the usual {LOW_FREQUENCY_POINT/1e9:g} GHz because of the small mesh cell size {smallest_cellsize:g}: '
-                      'the solver fails at lower frequencies on such a fine mesh)')
+                line += (f'\n  (above the usual {LOW_FREQUENCY_POINT/1e9:g} GHz because of the small mesh cell size {smallest_cellsize:g}: '
+                         'the solver fails at lower frequencies on such a fine mesh)')
+            messages.tell(line, setting='fstart')
 
 
     print('Starting to create mesh file and config file')
@@ -1807,13 +1813,24 @@ def read_model (settings, simulator):
         try:
             # derived layers that reach past the layout edge where a wall sits on it (passivation oversize around a cut
             # line): cut at the drawn edge, so that the wall is there
-            for line in util_calibration.clip_derived_layers(allpolygons, util_calibration.walls_at_layout_edge(
-                    boundary_condition, margin, air_around, settings.get('wall_extension'))):
-                print(line)
+            walls_at_edge = util_calibration.walls_at_layout_edge(boundary_condition, margin, air_around,
+                                                                  settings.get('wall_extension'))
+            if walls_at_edge and not in_place:
+                # What follows changes the layout and the ports: lines are cut at port walls, ports turned into the
+                # layout. That is done on copies, so that what was read from the files stays as it is.
+                allpolygons = copy.copy(allpolygons)
+                allpolygons.polygons = list(allpolygons.polygons)
+                allpolygons.bounding_box = copy.deepcopy(allpolygons.bounding_box)
+                if simulation_ports:
+                    simulation_ports = copy.copy(simulation_ports)
+                    simulation_ports.ports = [copy.copy(port) for port in simulation_ports.ports]
+                    simulation_ports.portlayers = list(simulation_ports.portlayers)
+            for line in util_calibration.clip_derived_layers(allpolygons, walls_at_edge):
+                messages.tell(line)
             # settings['wall_extension']: a wall that is not a port wall moved outward (pieces of a split region)
             for line in util_calibration.extend_walls(allpolygons, metals_list, settings.get('wall_extension'),
                                                       boundary_condition):
-                print(line)
+                messages.tell(line)
             wall_sides = util_calibration.port_wall_sides(boundary_condition)
             if wall_sides:
                 original_boundary = list(boundary_condition)
@@ -1827,7 +1844,7 @@ def read_model (settings, simulator):
                 util_calibration.apply_port_walls(port_walls, allpolygons, metals_list, simulation_ports)
                 util_calibration.standard_records(port_walls, model_basename, margin, air_around, boundary_condition)
                 for line in util_calibration.describe(port_walls):
-                    print(line)
+                    messages.tell(line, setting='boundary')
             shorted = util_calibration.via_ports_in_pec_walls(allpolygons, simulation_ports, dielectrics_list, boundary_condition,
                                                               margin, air_around)
             if shorted:
@@ -2394,8 +2411,8 @@ def define_groups (model, geometry):
                     role = "heat_source" if is_heat_source(key) else "via" if key in via_surface_dict else "conductor"
                     add_group(2, new_tags, group_name, key, role, one_face=top_or_bottom_face_dropped)
                     if top_or_bottom_face_dropped:
-                        print(f"Note: {group_name} has its top or bottom face on the simulation boundary, "
-                              "its other main face carries all the current (Palace: External)")
+                        messages.tell(f"Note: {group_name} has its top or bottom face on the simulation boundary, "
+                                      "its other main face carries all the current (Palace: External)", layer=key)
 
                 # add for edge mesh refinement also
                 if key not in groups.edges.keys():
@@ -2563,13 +2580,14 @@ def find_outer_boundary (model, geometry, hollow_conductor_end_faces, add_group)
             unmatched_faces.append(tag)
 
     if unmatched_faces:
-        print(f'WARNING: {len(unmatched_faces)} exterior face(s) could not be matched to any of the 6 boundary sides: {unmatched_faces}')
+        messages.tell(f'WARNING: {len(unmatched_faces)} exterior face(s) could not be matched to any of the 6 boundary sides: {unmatched_faces}')
 
     for idx, side in enumerate(side_order):
         bc_type = boundary_condition[idx]
         faces = faces_by_side[side]
         if len(faces) == 0:
-            print(f"WARNING: no exterior face found for simulation boundary side '{side}' (target {airbox_bounds[side]}). No '{bc_type}' boundary applied there.")
+            messages.tell(f"WARNING: no exterior face found for simulation boundary side '{side}' (target {airbox_bounds[side]}). No '{bc_type}' boundary applied there.",
+                          setting='boundary')
         for boundary in faces:
             if bc_type == 'PEC':
                 PEC_boundaries.append(boundary)
@@ -2593,8 +2611,9 @@ def find_outer_boundary (model, geometry, hollow_conductor_end_faces, add_group)
             if boundary_condition[idx] in ('ABC', 'PML') and abs(extent[side]-airbox_bounds[side]) < boundary_face_tol:
                 layers_at_absorbing_side.setdefault(side, set()).add(metal.name)
     for side, layer_names in layers_at_absorbing_side.items():
-        print(f"WARNING: the absorbing boundary at {side} touches {', '.join(sorted(layer_names))}. This changes the "
-              "result of a conductor or resistor there. Keep some air on that side, unless you have checked that this doesn't matter.")
+        messages.tell(f"WARNING: the absorbing boundary at {side} touches {', '.join(sorted(layer_names))}. This changes the "
+                      "result of a conductor or resistor there. Keep some air on that side, unless you have checked that this doesn't matter.",
+                      setting='boundary')
 
     outer_boundary = {}
     for kind, faces, name in (('absorbing', PML_boundaries, 'Absorbing_boundary'), ('PEC', PEC_boundaries, 'PEC_boundary'),
@@ -2870,8 +2889,8 @@ def set_mesh_sizes (model, geometry, groups):
                 i = refine_along_boundary(boundary_line_tags_dict[key], size, i, size_max=max_cellsize_outside,
                                           dist_max=thermal_transition(size))
             else:
-                print(f"WARNING: refined_cellsize_override: {key} is neither a heat source nor a metal layer of "
-                      "this model, ignored")
+                messages.tell(f"WARNING: refined_cellsize_override: {key} is neither a heat source nor a metal layer of "
+                              "this model, ignored", setting='refined_cellsize_override')
 
         if stacked_edge_refinement:
             i = refine_stacked_edges(i, max_cellsize_outside, thermal_transition)

@@ -21,12 +21,17 @@
 __version__ = "1.4.1"
 
 import copy
+import functools
 import gdstk
 import numpy as np
 import os
 from shapely import STRtree, unary_union
 
-from ...util_stackup_reader import layer_text, split_layer_id, stops_on_error
+from simstackup import StackupError
+
+from .. import messages
+from ..messages import ModelError
+from ...util_stackup_reader import layer_text, split_layer_id
 from shapely.geometry import LineString, box
 from shapely.geometry import Polygon as ShapelyPolygon
 from shapely.ops import split
@@ -307,7 +312,7 @@ class gds_polygon:
 def print_unmerged_vias_note (unmerged_layers):
   """The note for via layers where via array merging merged nothing (see all_polygons_list.compute_via_fill_factors)."""
   if unmerged_layers:
-    print(f'Note: via array merging did not merge any vias on layer(s) {", ".join(str(n) for n in unmerged_layers)}, '
+    messages.tell(f'Note: via array merging did not merge any vias on layer(s) {", ".join(str(n) for n in unmerged_layers)}, '
           'all fill factors are 1.0 there. If the vias in this GDSII file are already merged (e.g. by '
           'an older gds_prepare_for_EM or setupEM Tools > Simplify GDS), fill factor correction is not possible: '
           'the original vias are not in the file, and the merged vias are treated as solid metal. '
@@ -353,7 +358,7 @@ class all_polygons_list:
         poly.fill_factor = fill_factor
       # every bit of via area must end up in exactly one merged polygon
       if abs(found_fraction - 1.0) > 0.01:
-        print(f'Warning: via fill factors on layer {layernum} account for {100*found_fraction:.1f}% '
+        messages.tell(f'Warning: via fill factors on layer {layernum} account for {100*found_fraction:.1f}% '
               f'of the original via area, expected 100%. Fill factors on this layer may be inaccurate.')
       # nothing merged, every fill factor 1.0: often the vias in the file are already merged
       if not stored and len(layer_polys) == len(original_vias) and all(abs(f - 1.0) < 1e-6 for f in fill_factors):
@@ -642,7 +647,11 @@ def resolve_derived_layers (LPPpolylist, derived_layers, layerlist, purposelist,
     layer_polygons_gds[layernum] = found_polygons
     return found_polygons
 
-  for derived in stops_on_error(derived_layers.get_ordered)():
+  try:
+    ordered = derived_layers.get_ordered()
+  except StackupError as error:
+    raise ModelError(str(error)) from error
+  for derived in ordered:
 
     target_layer = int(derived.layernum)
     operation = 'not' if derived.operation == 'NOT' else derived.operation.lower()
@@ -1156,16 +1165,15 @@ def _repair_malformed_polygons (all_polygons, solid_layers=None):
     print('Repaired self-intersecting polygon(s) (unresolved GDSII "keyhole" '
           'hole/cutout encoding) on layer(s):', sorted(repaired_layers))
   if unresolved:
-    print('WARNING: could not auto-repair', len(unresolved), 'invalid polygon(s), left as-is:')
-    for layer, reason in unresolved:
-      print(f'  layer {layer}: {reason}')
+    messages.tell('\n'.join([f'WARNING: could not auto-repair {len(unresolved)} invalid polygon(s), left as-is:']
+                            + [f'  layer {layer}: {reason}' for layer, reason in unresolved]))
 
   all_polygons.polygons = new_polygons
 
 
 # ----------- read GDSII file, return openEMS polygon list object -----------
 
-def read_gds(filename, layerlist, purposelist=None, metals_list=None, preprocess=False, merge_polygon_size=0, mirror=False, offset_x=0, offset_y=0, gds_boundary_layers=[], layernumber_offset=0, cellname="", derived_layers=None):
+def read_layout(filename, layerlist, purposelist=None, metals_list=None, preprocess=False, merge_polygon_size=0, mirror=False, offset_x=0, offset_y=0, gds_boundary_layers=[], layernumber_offset=0, cellname="", derived_layers=None):
   """
   Read GDSII file and return polygon list object.
 
@@ -1189,6 +1197,9 @@ def read_gds(filename, layerlist, purposelist=None, metals_list=None, preprocess
 
   Returns:
       all_polygons_list: All polygon information data.
+
+  Raises ModelError for a file that is not there, and for derived layers that can't be built. Model scripts call
+  read_gds(), which prints the message and ends the script.
   """
 
   if derived_layers is None:
@@ -1328,7 +1339,7 @@ def read_gds(filename, layerlist, purposelist=None, metals_list=None, preprocess
                                     if split_layer_id(m.layernum)[0] - layernumber_offset == number}))
           read_text = ', '.join(f'{number}/{dt}' for dt in sorted(read)) or 'nothing'
           skipped_text = ', '.join(f'{number}/{dt} ({len(LPPpolylist[(number, dt)])} polygons)' for dt in skipped)
-          print(f'Note: GDS layer {number} ({names}): read {read_text}; in the file but not read: {skipped_text}')
+          messages.tell(f'Note: GDS layer {number} ({names}): read {read_text}; in the file but not read: {skipped_text}')
 
     # ----------- derived layers: boolean operations on other layers -----------
     if derived_layers is not None and len(derived_layers.derived_layers) > 0:
@@ -1405,8 +1416,18 @@ def read_gds(filename, layerlist, purposelist=None, metals_list=None, preprocess
     return all_polygons
   
   else:
-    print('GDSII input file not found: ', filename)
-    exit()
+    # exit_code: what a model script returned here before
+    raise ModelError(f'GDSII input file not found: {filename}', setting='GdsFile', exit_code=0)
+
+
+@functools.wraps(read_layout)
+def read_gds(*args, **kwargs):
+  """read_layout() for model scripts, with the name and the behaviour that gds2palace had: an error is printed and
+  ends the script. The only place in core that ends the program. Programs call read_layout()."""
+  try:
+    return read_layout(*args, **kwargs)
+  except ModelError as error:
+    messages.stop(error)
  
 
 

@@ -260,7 +260,24 @@ def test_a_model_with_port_walls_is_built_with_its_calibration_standards(tmp_pat
     assert error.value.message.setting == "boundary"
 
     palace = simulators.get("palace")
-    built = palace.build(palace.read(settings))
+
+    # Reading cuts the port gaps into the lines and turns the ports into the layout, on copies: what the script has
+    # read stays as it is, and the model can be read again
+    def layout():
+        return ([(poly.layernum, list(poly.pts_x), list(poly.pts_y)) for poly in polygons.polygons],
+                polygons.get_bounding_box(), [(port.direction, port.target_layername) for port in ports.ports])
+    before = layout()
+    model = palace.read(settings)
+    assert layout() == before
+    assert model.allpolygons is not polygons and model.simulation_ports is not ports
+    assert [p.xmin for p in model.allpolygons.polygons] != [p.xmin for p in polygons.polygons]
+    again = palace.read(settings)
+    assert layout() == before
+    assert again.port_walls == model.port_walls
+    assert [(p.layernum, list(p.pts_x), list(p.pts_y)) for p in again.allpolygons.polygons] == [
+        (p.layernum, list(p.pts_x), list(p.pts_y)) for p in model.allpolygons.polygons]
+
+    built = palace.build(model)
     names = [standard.record["name"] for standard in built.standards]
     assert len(names) == 2 and all(standard.folder == folder and standard.standards == [] for standard in built.standards)
     for standard in built.standards:
@@ -272,3 +289,9 @@ def test_a_model_with_port_walls_is_built_with_its_calibration_standards(tmp_pat
     assert [(step.key, step.result_of) for step in steps[:3]] == [
         (f"{names[0]}.key", f"output/lines_{names[0]}"), (f"{names[1]}.key", f"output/lines_{names[1]}"), (None, None)]
     assert steps[3].program == "python"
+
+    # create_model() of model scripts reads in place, as gds2palace did: the script's layout has the port gaps then
+    in_place = palace.read(settings, in_place=True)
+    assert in_place.allpolygons is polygons and in_place.simulation_ports is ports and layout() != before
+    assert [(p.layernum, list(p.pts_x), list(p.pts_y)) for p in polygons.polygons] == [
+        (p.layernum, list(p.pts_x), list(p.pts_y)) for p in model.allpolygons.polygons]

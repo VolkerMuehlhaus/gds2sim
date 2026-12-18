@@ -22,7 +22,9 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 | `src/gds2sim/mesh/gmsh/build.py` | one function for each step of a gmsh model: read, geometry, groups, mesh sizes, mesh. It is gds2palace's `util_simulation_setup.py` without the parts that moved out, so fixes from there merge into it. Its functions must not ask for the simulator (`tests/test_create_model.py`) |
 | `src/gds2sim/mesh/gmsh/` | also `model.py` (the data that the steps pass on: `Model`, `Geometry`, `Groups`, `MeshRequest`), `repair.py` (was `util_mesh_repair.py`), `port_walls.py` (was `util_calibration.py`) |
 | `src/gds2sim/core/` | `settings.py` (the description of all settings; a model gets its settings through `resolve()`), `messages.py`, `ports.py`, `layout/gds_reader.py`, `thermal/objects.py` (heat sources, fixed temperatures), `thermal/map.py`, `thermal/devices.py`, `utilities.py` |
-| `src/gds2sim/core/messages.py` | `Message` and `ModelError`. Reading and building a model raise `ModelError` and never end the program; `create_model()` prints the message and stops. The port classes and the GDSII reader still call `exit()`, see step 3 in `doc/architecture/migration.md` |
+| `src/gds2sim/core/messages.py` | `Message` and `ModelError`. Reading and building a model raise `ModelError` and never end the program; `create_model()` prints the message and stops. So do the port classes in `core` and `read_layout()` of the GDSII reader. Warnings and notes are printed with `tell()`, never with `print()`: a line that starts with `WARNING:` or `Note:` is then also collected (`collect()`) into `model.messages` and `built.messages` |
+| `src/gds2sim/core/layout/gds_reader.py` | `read_layout()` raises `ModelError`; `read_gds()` is the same for model scripts and ends the script with the message, the only place in `core` that does. The module must stay one module under the old name `util_gds_reader`: setupEM and the tests of gds2palace replace functions in it. The port classes for scripts, which stop too, are in `scripting/util_simulation_setup.py` |
+| `Simulator.read(settings)` | changes nothing in the settings; at port walls it cuts the port gaps into copies of layout and ports. `create_model()` reads with `in_place=True`, which changes the script's layout as gds2palace did (the tests of gds2palace compare the model with it) |
 | `src/gds2sim/util_stackup_reader.py` | only forwards to the package simstackup (`../simstackup`, own repository, Apache 2.0), and stops a script with a message on a bad file |
 | `compat/gds2palace/` | stand-in for the name gds2palace: the same modules under the old names. The table `OLD_NAMES` in its `__init__.py` says where each old module is now |
 | `tools/update_from_gds2palace.py` | brings over new commits of gds2palace |
@@ -50,6 +52,10 @@ The files have other names and folders here (table in step 4 of `doc/architectur
 - A change inside `create_model()` can conflict, because the text now belongs to several functions, partly with less indentation. `git merge -Xignore-space-change from-gds2palace` avoids part of it. Its end (solver files, viewer, mesh conversion, calibration standards) is now in `build_gmsh_model()` and `simulators/`, and an error is `raise ModelError(text)` in place of `print()` and `exit()`: carry such changes over by hand.
 
 A new setting in gds2palace: add it to `core/settings.py`, then run `tools/update_stand_in.py` (the tests say so).
+
+`read_gds()` of gds2palace is `read_layout()` here (`core/layout/gds_reader.py`), and `read_gds()` only calls it. A new parameter in gds2palace conflicts in that one line: keep the name `read_layout`, take the parameters.
+
+A new warning or note in gds2palace: it comes over as `print(...)`. Change it to `messages.tell(...)`, with the setting or layer it belongs to (`tests/test_messages.py` says so). A new `exit()` in `core` or `mesh` becomes `raise ModelError(text)`.
 
 A change of the stackup reader conflicts in `src/gds2sim/util_stackup_reader.py`: keep the file of gds2sim, carry the change over to `../simstackup/src/simstackup/reader.py` by hand, and set `__version__` in the file of gds2sim to the one of gds2palace's reader.
 

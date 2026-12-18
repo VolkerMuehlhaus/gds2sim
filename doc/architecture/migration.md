@@ -136,12 +136,12 @@ Done. The interface is in `simulators/base.py`, see [section 7 of the architectu
 
 Checked as in step 2, with 261 small models: 258 have the same calls to gmsh and the same files. The other three are Elmer models with a sheet resistor or a port of several shapes. They now stop before the geometry is built, because `check()` finds this from the layout.
 
-**Left for step 4**, where the files move:
+**Left for step 4**, where the files move, and done there:
 
-- Warnings and notes are still printed. Only errors are messages.
-- The port classes and the GDSII reader still end the program on an error. Model scripts call them directly, so they need a new name for the version that raises an error.
-- Reading a model with port walls changes the layout that the script has read: the port gaps are cut into it. So a model is read once, and then checked and built.
-- `run_plan()` and `results()` only describe: nothing runs a plan yet, and nothing reads the result files.
+- Warnings and notes were still printed. Only errors were messages.
+- The port classes and the GDSII reader still ended the program on an error.
+- Reading a model with port walls changed the layout that the script had read: the port gaps were cut into it.
+- `run_plan()` and `results()` only described: nothing ran a plan, and nothing read the result files.
 
 ### Step 4: new folders, `run` and `results`
 
@@ -150,7 +150,11 @@ Checked as in step 2, with 261 small models: 258 have the same calls to gmsh and
 3. Done: the test for the rules about imports, `tests/test_import_rules.py`.
 4. Done: `run` starts a run plan on this computer, in WSL or on a server, follows its log, measures the memory and stops it. `progress()` of the simulators reads the log lines. See [section 10 of the architecture](README.md#10-running), also for what is not there yet. Tried with a small line model: Elmer thermal and Elmer EM on Windows, Palace in WSL and on a server.
 5. Done: `results` reads the result files. `results()` of a simulator returns entries with `read()`: S-parameters, fields, run summary, temperatures, device temperatures, heat flow. See [section 11 of the architecture](README.md#11-results), also for what is not there yet. Compared with the code of today on the examples of gds2palace: 845 Touchstone files give the same values as scikit-rf, and 144 Palace runs, 14 of them with mesh refinement, the same numbers as `palace_summary.py`.
-6. Open: what step 3 left, see above.
+6. Done: what step 3 left.
+   - Warnings and notes are messages: `model.messages` and `built.messages`. They are still printed, with the same lines, so scripts show them as before.
+   - The port classes in `core` raise `ModelError`. A model script gets port classes from `scripting` that print the message and stop.
+   - The GDSII reader has `read_layout()`, which raises `ModelError`. `read_gds()` calls it, prints the message and stops. The reader stays one module under its old name, because programs and tests replace functions in it.
+   - `read()` works on copies of layout and ports where it changes them, at port walls. The same settings can be read again. `create_model()` still changes the layout of the script, as in gds2palace: the tests of gds2palace compare the model with it.
 
 Where the old modules are now:
 

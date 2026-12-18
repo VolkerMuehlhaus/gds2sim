@@ -87,7 +87,7 @@ The library:
 
 ```
 gds2sim/
-  scripting/        what a model script calls: create_palace(), create_model() ...
+  scripting/        what a model script calls: create_palace(), create_model(), the port classes ...
   simulators/
     base.py         the interface Simulator
     palace/         the simulator, config.py for Palace's config.json, results.py for its result files
@@ -298,11 +298,24 @@ The Elmer column comes from [EM model limitations with Elmer](https://github.com
 The library doesn't call `exit()`. A message has a level (error, warning, note), a text for the designer, and the setting or layer it belongs to. setupSim can then mark the field in question.
 
 - `check()` returns a list of messages.
-- `read()` and `build()` raise `ModelError` with one message, when the model can't be built.
+- `read()` and `build()` raise `ModelError` with one message, when the model can't be built. So do the port classes in `core`, and `read_layout()` of the GDSII reader.
+- Warnings and notes are in `model.messages` after `read()`, and in `built.messages` after `build()`.
 
-The old functions, for example `create_palace()`, print the message and stop, so a script behaves as before.
+**A model script behaves as before.** `create_palace()` and the port classes of `scripting` print the message of an error and stop. So does `read_gds()`: it is `read_layout()` for model scripts, and the only place in `core` that ends the program. Warnings and notes are printed where they come up, with the same lines as before.
 
-Warnings and notes are still printed while a model is built. They become messages when the files move, in step 4.
+**Warnings outside of a model.** The GDSII reader also has warnings, for example on via layers where nothing was merged. A program gets them like this:
+
+```python
+from gds2sim.core import messages
+from gds2sim.core.layout import gds_reader
+
+with messages.collect() as found:
+    layout = gds_reader.read_layout(...)
+```
+
+A printed line is a message if it starts with `WARNING:` or `Note:`. Other lines tell what is being done, and are only printed.
+
+**Reading changes nothing.** `read()` doesn't change the settings, the layout or the ports that it gets. At port walls, the port gaps are cut into copies. So the same settings can be read again, for example for another simulator. `create_model()` of model scripts is the exception: it reads with `in_place=True`, and the script then has the port gaps in its layout, as in gds2palace.
 
 ## 8. Building a gmsh model
 

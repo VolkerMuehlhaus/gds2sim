@@ -48,14 +48,22 @@ def test_a_warning_is_printed_each_time(capsys, tmp_path):
         assert "attribute Colour is not known and is ignored" in capsys.readouterr().out
 
 
-def test_circular_derived_layers_stop_the_layout_reader(capsys):
+def test_circular_derived_layers_stop_the_layout_reader(tmp_path, capsys):
     import xml.etree.ElementTree as ET
-    from gds2sim.core.layout import gds_reader as util_gds_reader
+    import gdstk
+    from gds2sim.core.layout import gds_reader
+    from gds2sim.core.messages import ModelError
+    library = gdstk.Library()
+    library.new_cell("top").add(gdstk.rectangle((0, 0), (10, 10), layer=1))
+    library.write_gds(str(tmp_path / "layout.gds"))
     derived = stackup_reader.derived_layers_list()
     for name, number, operand in (("A", 1, 2), ("B", 2, 1)):
         derived.append(stackup_reader.derived_layer(ET.fromstring(
             f'<DerivedLayer Name="{name}" Layer="{number}" Operation="SIZE" Oversize="1"><Operand Layer="{operand}" />'
             '</DerivedLayer>')))
-    with pytest.raises(SystemExit):
-        util_gds_reader.stops_on_error(derived.get_ordered)()
-    assert "Circular" in capsys.readouterr().out
+    # read_layout() raises, read_gds() of model scripts ends with the message
+    with pytest.raises(ModelError, match="Circular"):
+        gds_reader.read_layout(str(tmp_path / "layout.gds"), [1, 2], derived_layers=derived)
+    with pytest.raises(SystemExit) as stopped:
+        gds_reader.read_gds(str(tmp_path / "layout.gds"), [1, 2], derived_layers=derived)
+    assert stopped.value.code == 1 and "ERROR: Circular" in capsys.readouterr().out

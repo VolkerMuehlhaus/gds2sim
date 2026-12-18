@@ -78,6 +78,8 @@ class Built:
     standards: list = dataclasses.field(default_factory=list)   # the calibration standards of its port walls, each a
     #                                                             Built that is solved before this model
     record: dict = None     # of a calibration standard: its entry in port_information.json
+    messages: list = dataclasses.field(default_factory=list)    # the warnings and notes of building it, also those
+    #                                                             of its calibration standards
 
 
 @dataclasses.dataclass
@@ -163,21 +165,25 @@ class Simulator:
                 found.append(messages.note(f"{program} was not found on this computer."))
         return found
 
-    def read (self, settings):
+    def read (self, settings, *, in_place=False):
         """Check the settings of a model and prepare layout, ports and heat sources for this simulator.
 
         Args:
-            settings (dict): as in a model script, with layout, stackup, and ports or heat sources. The dictionary is
-                not changed. The layout in it is: at port walls, the gaps of the ports are cut into the lines. So a
-                model is read once, and then checked and built.
+            settings (dict): as in a model script, with layout, stackup, and ports or heat sources. Nothing in it is
+                changed: where a model needs another layout or other ports, as at port walls, it has its own copies.
+            in_place (bool): for create_model(). True: at port walls, the layout and the ports of the settings are
+                changed, as gds2palace did: the port gaps are cut into the lines. Such settings are read once.
 
         Returns:
-            Model
+            Model. Its messages are the warnings and notes of reading it.
 
         Raises ModelError.
         """
         from ..mesh.gmsh import build as setup
-        return setup.read_model(settings, self)
+        with messages.collect() as found:
+            model = setup.read_model(settings, self, in_place)
+        model.messages = found
+        return model
 
     def check (self, model):
         """What this simulator can't do with the model, before anything is built.
@@ -210,10 +216,16 @@ class Simulator:
             standard_builder: called with (excite_ports, settings) for each calibration standard
 
         Returns:
-            Built
+            Built. Its messages are the warnings and notes of building it.
 
         Raises ModelError. gmsh then stays as it was at the error; the next build starts a new gmsh model.
         """
+        with messages.collect() as found:
+            built = self._build(model, excite_ports, mesh, viewer, standard_builder)
+        built.messages = found
+        return built
+
+    def _build (self, model, excite_ports, mesh, viewer, standard_builder):
         from ..mesh.gmsh import build as setup
         from ..mesh.gmsh import port_walls as util_calibration
 

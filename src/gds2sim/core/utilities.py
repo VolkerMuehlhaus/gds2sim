@@ -20,6 +20,8 @@
 
 import os, tempfile, platform, sys, importlib
 
+from . import messages
+
 __version__ = "1.5.0"
 
 # ============================== filename and path  =================================
@@ -65,7 +67,7 @@ def create_sim_path (script_path, model_basename, dirname='palace_model'):
 
     # check if we might run into path length issues, leave some margin for nested subdiretories and filenames
     if platform.system() == "Windows" and len(base_path) > 200:
-        print('[WARNING] Path length limitation, using temp directory for simulation data')
+        messages.tell('[WARNING] Path length limitation, using temp directory for simulation data')
         base_path =  os.path.join(tempfile.gettempdir(), dirname)
 
     # try to create data directory
@@ -74,7 +76,7 @@ def create_sim_path (script_path, model_basename, dirname='palace_model'):
         if not os.path.exists(sim_path):
             os.makedirs(sim_path, exist_ok=True)
     except:
-        print('[WARNING] Could not create simulation data directory ', sim_path)
+        messages.tell('[WARNING] Could not create simulation data directory ', sim_path)
         print('Now trying to use temp directory for simulation data!\n')
         base_path =  os.path.join(tempfile.gettempdir(), dirname)
         sim_path = os.path.join(base_path, model_basename + '_data')

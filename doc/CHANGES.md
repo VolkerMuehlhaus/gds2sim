@@ -15,6 +15,8 @@ Includes gds2palace up to: **0.17.0**
 
 - **Running a model from the library**: `gds2sim.run` starts the run plan of a model on this computer, in WSL or on a server over ssh, and the run goes on when the program is closed. It gives the log of all steps as one file, measures the memory, can stop the run, and stops it at a memory limit. Targets are listed in `~/.gds2sim/targets.toml`. See [Running](architecture/README.md#10-running). Model scripts and `run_sim` work as before.
 - **Progress of a run in one form for all simulators**: port, frequency, mesh refinement, unknowns, and a warning for each solve that did not converge.
+- **Warnings and notes as data**, for programs that build models: `model.messages` after reading a model and `built.messages` after building it, each with the setting or layer it belongs to. Model scripts print them as before.
+- **For programs: errors of ports and of the GDSII reader as exceptions**, and a model with port walls can be read without changing the layout: `read_layout()`, the port classes in `gds2sim.core.ports`, `read()` of a simulator. Model scripts work as before.
 - **Reading results from the library**: each entry of `results()` has `read()`. It returns S-parameters, the saved field states with their frequencies, the run summary of Palace (unknowns, time, memory, mesh refinement passes), temperatures with the place of the highest one, device temperatures and heat flow, in the same form for all simulators. See [Results](architecture/README.md#11-results). The scripts `palace_summary.py` and `thermal_summary.py` work as before.
 
 **Changed**
@@ -27,6 +29,7 @@ Includes gds2palace up to: **0.17.0**
 - An Elmer model with a sheet resistor, or with a port of several shapes, stops before the geometry is built. Before, it stopped after it.
 - Every error message of a model script starts with `ERROR:`. Some had `Error:`, `[ERROR]` or nothing in front.
 - A missing `margin` or `refined_cellsize` stops with a message that names the setting.
+- A missing GDSII file gives `ERROR: GDSII input file not found: ...`, with `ERROR:` in front like all other errors.
 - Thermal models ignore frequencies and other EM settings that are left in a script. Before, a high frequency in `fpoint` or `fdump` made the thermal mesh finer.
 
 **Fixes**

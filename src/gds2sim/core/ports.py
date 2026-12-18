@@ -17,7 +17,12 @@
 ########################################################################
 
 """The ports of an EM model: in-plane ports and via ports.
+
+A wrong port raises ModelError. Model scripts use the classes of scripting/util_simulation_setup.py, which print the
+message and end the script.
 """
+
+from .messages import ModelError
 
 
 class simulation_port:
@@ -51,11 +56,10 @@ class simulation_port:
     via_port = ("Z" in direction.upper()) and (from_layername is not None) and (to_layername is not None)
     in_plane_port = ("X" in direction.upper() or "Y" in direction.upper()) and (target_layername is not None)
     if not (via_port or in_plane_port):
-        print(f'ERROR: Port {portnumber} definition is invalid, port direction does not match from/to/target layer!')
-        print('        Valid port configurations:')
-        print('        direction x, -x- y, -y with target_layername')
-        print('        direction z, -z with from_layername and to_layername')
-        exit(1)
+        raise ModelError(f'Port {portnumber} definition is invalid, port direction does not match from/to/target layer!\n'
+                         '        Valid port configurations:\n'
+                         '        direction x, -x- y, -y with target_layername\n'
+                         '        direction z, -z with from_layername and to_layername', setting='simulation_ports')
         
     
     self.port_Z0 = port_Z0
@@ -97,8 +101,8 @@ class all_simulation_ports:
       # check if we already have that port number in list
       existing = self.get_port_by_number(port.portnumber)
       if existing is not None:
-        print(f'ERROR: Port {port.portnumber} already exists, check for duplicate port definitions!')
-        exit(1)
+        raise ModelError(f'Port {port.portnumber} already exists, check for duplicate port definitions!',
+                         setting='simulation_ports')
 
       self.ports.append(port)
       self.portcount = len(self.ports)
