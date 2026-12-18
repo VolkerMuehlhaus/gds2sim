@@ -337,12 +337,15 @@ class SettingsForm(QWidget):
 
     skip_groups: groups of settings that have their own tab. taken: settings that have their own fields or window.
     hosted: {group: layout} for groups whose rows go into a box of the caller instead of a box of their own.
-    preference: a function that returns the stored preference of a key, or None."""
+    preference: a function that returns the stored preference of a key, or None.
+    scopes: which settings (simulator_choice.settings_to_show()). always_active: no row is greyed because of the
+    value of another one (start values: a value can be set before the setting that switches it on)."""
 
     def __init__(self, simulator, skip_groups=(), taken=(), hosted=None, preference=None, label_width=250,
-                 edit_width=170, parent=None):
+                 edit_width=170, parent=None, scopes=simulator_choice.SCOPES_IN_A_FORM, always_active=False):
         super().__init__(parent)
         self.simulator = simulator
+        self._always_active = always_active
         self.fields = {}
         self.boxes = {}
         self._hosted = {}
@@ -351,7 +354,7 @@ class SettingsForm(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(20)
         hosted = hosted or {}
-        for group, settings in simulator_choice.settings_to_show(simulator, skip_groups, taken).items():
+        for group, settings in simulator_choice.settings_to_show(simulator, skip_groups, taken, scopes).items():
             if group in hosted:
                 rows = hosted[group]
             else:
@@ -398,6 +401,8 @@ class SettingsForm(QWidget):
 
     def update_active(self):
         """Grey the rows of settings that are not used with the values of the others (active_if)."""
+        if self._always_active:
+            return
         values = {}
         for key, field in self.fields.items():
             try:

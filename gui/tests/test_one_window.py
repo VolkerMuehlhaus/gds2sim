@@ -58,8 +58,10 @@ def program(monkeypatch):
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name,
                             staticmethod(lambda parent, title, text, *a, **k: boxes.append((title, text))))
-    for module in (setupEM, setupThermal):
+    # no stored preferences of the user: setup_common has the start values per simulator
+    for module in (setupEM, setupThermal, setup_common):
         monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
+    for module in (setupEM, setupThermal):
         module.saved_values.clear()
     recent = {}
     monkeypatch.setattr(setup_common.MainWindowBase, "_recent_files", lambda self, key: list(recent.get(key, [])))

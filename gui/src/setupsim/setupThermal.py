@@ -66,7 +66,7 @@ if __package__ in (None, ""):
         VectorWidget, PopUpWindow, CreateModelTabBase, MainWindowBase, RefinedCellsizeOverrideDialog,
         MarginSidesDialog, margin_from_saved, margin_to_saved,
         next_available_source_layer, update_missing_layer_column, ensure_table_rows,
-        get_preference, get_preference_bool, set_preference, clear_preferences,
+        get_preference, get_preference_bool, set_preference, clear_preferences, simulator_preference,
         find_paraview_exe, MODEL_KIND_THERMAL,
         protected_script_message,
     )
@@ -78,6 +78,7 @@ if __package__ in (None, ""):
     import one_window
     from script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
     from settings_form import SettingsForm, FormError
+    from start_values import StartValuesTab
     import simulator_choice
 else:
     from .setup_common import (
@@ -87,7 +88,7 @@ else:
         VectorWidget, PopUpWindow, CreateModelTabBase, MainWindowBase, RefinedCellsizeOverrideDialog,
         MarginSidesDialog, margin_from_saved, margin_to_saved,
         next_available_source_layer, update_missing_layer_column, ensure_table_rows,
-        get_preference, get_preference_bool, set_preference, clear_preferences,
+        get_preference, get_preference_bool, set_preference, clear_preferences, simulator_preference,
         find_paraview_exe, MODEL_KIND_THERMAL,
         protected_script_message,
     )
@@ -99,6 +100,7 @@ else:
     from . import one_window
     from .script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
     from .settings_form import SettingsForm, FormError
+    from .start_values import StartValuesTab
     from . import simulator_choice
 
 
@@ -788,8 +790,12 @@ class MeshTab(QWidget):
         self.setLayout(self.main_layout)
 
     def _preference(self, key):
-        """The stored preference of a setting, None if there is none."""
-        return get_preference(self.MainWindow.APP_NAME, key, None)
+        """The stored start value of a setting for the simulator of the window, None if there is none."""
+        return simulator_preference(self.MainWindow.APP_NAME, self.MainWindow.simulator)(key)
+
+    def _stored(self, key, fallback):
+        value = self._preference(key)
+        return fallback if value is None else value
 
     def build_form(self):
         """Make the rows for the settings of the window's simulator. The values are not set here: load_values()."""
@@ -839,7 +845,7 @@ class MeshTab(QWidget):
                 raise ValueError
         except Exception:
             QMessageBox.warning(self, "Error", "Not a valid value for dielectric oversize margin")
-            self.margins_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "margin", "100")))
+            self.margins_edit.setText(str(self._stored("margin", "100")))
             return False
         values["margin"] = margin_to_saved(value, self._margin_overrides)
 
@@ -867,7 +873,7 @@ class MeshTab(QWidget):
         self.form.load(dict(saved_values))
         self._refined_cellsize_override = list(saved_values.get("refined_cellsize_override", []))
         self._update_refined_override_button_label()
-        margin_text, self._margin_overrides = margin_from_saved(saved_values.get("margin", get_preference(app_name, "margin", "100")))
+        margin_text, self._margin_overrides = margin_from_saved(saved_values.get("margin", self._stored("margin", "100")))
         self.margins_edit.setText(margin_text)
         self._update_margin_override_button_label()
         self._update_device_mode_choice()
@@ -1393,15 +1399,14 @@ class PreferencesDialog(QDialog):
         ports_form.addStretch()
         self.tabs.addTab(ports_widget, "Ports")
 
-        # ---------- Mesh tab ----------
-        mesh_widget = QWidget()
-        mesh_form = QVBoxLayout(mesh_widget)
-        mesh_form.setAlignment(Qt.AlignTop)
-        self.refined_cellsize_edit = add_row(mesh_form, "Mesh size at heat sources (µm)", "refined_cellsize", "5")
-        self.meshsize_max_edit = add_row(mesh_form, "Mesh cell maximum size (µm)", "meshsize_max", "100")
-        self.margin_edit = add_row(mesh_form, "Dielectric stackup oversize margin (µm)", "margin", "100")
-        mesh_form.addStretch()
-        self.tabs.addTab(mesh_widget, "Mesh")
+        # ---------- the start values of a new model, one tab per simulator ----------
+        # The rows are made from the description of the settings (start_values.py), stored for each simulator.
+        self.start_tabs = []
+        for simulator in simulator_choice.offered(MainWindow.PHYSICS):
+            tab = StartValuesTab(self.app_name, simulator, skip_groups=MeshTab.GROUPS_ELSEWHERE,
+                                 taken=("refined_cellsize_override",), label_width=label_width)
+            self.start_tabs.append(tab)
+            self.tabs.addTab(tab, simulator.label)
 
         # ---------- Viewer tab ----------
         # Just the one preference for now (unlike setupEM.py's fuller version of
@@ -1488,6 +1493,8 @@ class PreferencesDialog(QDialog):
             elif kind == "combo":
                 combo_index = widget.findData(default)
                 widget.setCurrentIndex(combo_index if combo_index >= 0 else 0)
+        for tab in self.start_tabs:
+            tab.reset()
         # live-apply immediately (matches what accept() does), so the running
         # app reflects the reset right away rather than needing OK afterward
         self.MainWindow.create_model_tab._update_viewer_button_label()
@@ -1497,10 +1504,6 @@ class PreferencesDialog(QDialog):
         # stored as free text, same tolerant convention the Files tab itself uses
         try:
             float(self.viamerge_edit.text())
-            float(self.refined_cellsize_edit.text())
-            float(self.meshsize_max_edit.text())
-            if float(self.margin_edit.text()) < 0:
-                raise ValueError
         except Exception:
             QMessageBox.warning(self, "Error", "Not a valid numeric value")
             return
@@ -1514,6 +1517,14 @@ class PreferencesDialog(QDialog):
             QMessageBox.warning(self, "Error", "Ports: min layer must not be greater than max layer")
             return
 
+        for tab in self.start_tabs:
+            problem = tab.problem()
+            if problem:
+                self.tabs.setCurrentWidget(tab)
+                QMessageBox.warning(self, "Error", problem)
+                return
+        for tab in self.start_tabs:
+            tab.save()
         set_preference(self.app_name, "purpose", self.purpose_edit.text())
         set_preference(self.app_name, "merge_polygon_size", self.viamerge_edit.text())
         set_preference(self.app_name, "in_place_save_without_asking", self.in_place_save_checkbox.isChecked())
@@ -1521,9 +1532,6 @@ class PreferencesDialog(QDialog):
         set_preference(self.app_name, "xml_browse_directory", self.xml_browse_dir_edit.text())
         set_preference(self.app_name, "port_layer_min", self.port_layer_min_edit.text())
         set_preference(self.app_name, "port_layer_max", self.port_layer_max_edit.text())
-        set_preference(self.app_name, "refined_cellsize", self.refined_cellsize_edit.text())
-        set_preference(self.app_name, "meshsize_max", self.meshsize_max_edit.text())
-        set_preference(self.app_name, "margin", self.margin_edit.text())
         set_preference(self.app_name, "simplify_max_hole_area", self.simplify_max_hole_area_edit.text())
         set_preference(self.app_name, "simplify_fill_maxsize", self.simplify_fill_maxsize_edit.text())
         set_preference(self.app_name, "simplify_excluded_layers", self.simplify_excluded_layers_edit.text())

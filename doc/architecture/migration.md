@@ -49,7 +49,7 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
 | 5 | Bring in openEMS | done | no more copies by hand |
-| 6 | setupSim | done, except the start values in the Preferences window: the copy of setupEM runs, its window asks the simulator, the mesh and solver rows are generated, Start Simulation runs the run plan of the library, it is one program for EM and thermal models, it has the project file with several analyses, and it offers openEMS | new simulators without GUI work |
+| 6 | setupSim | done: the copy of setupEM runs, its window asks the simulator, the mesh and solver rows are generated, Start Simulation runs the run plan of the library, it is one program for EM and thermal models, it has the project file with several analyses, and it offers openEMS | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
 
@@ -269,7 +269,7 @@ To decide before the file goes into `stackups`:
      - A value outside the limits of the description is refused with the limit.
      - Rows that are not used are grey: the AMR settings without AMR iterations, the Elmer solver at order 1.
      - A settings file gets the mesh and solver settings of its simulator only. setupEM also saved the hidden fields of the other simulator. What was entered for the other simulator is remembered while the project is open.
-   - Not done here: the Mesh tab of the thermal window (it comes with item 5), the start values in the Preferences window (still its own list of fields), and the window for the box sides, which knew the boundaries of Palace and Elmer only (done after item 7: it takes the boundaries from the simulator).
+   - Not done here: the Mesh tab of the thermal window (it comes with item 5), the start values in the Preferences window (still its own list of fields; done after item 7), and the window for the box sides, which knew the boundaries of Palace and Elmer only (done after item 7: it takes the boundaries from the simulator).
 4. Done: the Create Model tab uses run plan, progress and results of the library, in the EM program and in the thermal program.
    - **The plan reaches the tab through the folder of the model.** The tab builds a model by running its script in a process of its own, so it never has the built model as an object. Building a model now leaves its run plan in the folder (`gds2sim_run/plan.json`), and `run.read_plan(folder)` returns it to any program. A preview leaves none. The folder is not written into the file, so a model that was moved or copied still runs.
    - **Start Simulation** is one function for all simulators, in the shared tab: read the plan, choose the target on this computer (`run.target_here(plan)`: the computer itself, or its WSL for a program that Windows can't run), check that the programs of the plan are there, start the run with `run.start()`. The tab has no solver command any more: `wsl.exe ... ./run_sim`, `run_elmer.bat` and `ElmerSolver` are gone from it, and so are the checks for the run scripts.
@@ -305,7 +305,7 @@ To decide before the file goes into `stackups`:
      - An empty field for the largest mesh size is accepted and means the default of the library. It was refused.
      - The dielectric oversize keeps its own field and its window for single sides, and the mesh size of single heat sources its window.
    - Held back for thermal models: the number of Elmer processes (`ELMER_MPI_THREADS`). The library has the setting, setupThermal has no field for it, and a thermal model on several processes was not tried from the GUI.
-   - Not done: the start values in the Preferences window (still its own list of fields, for each kind of model). One file for the EM and the thermal model of a layout is the project file (item 6).
+   - Not done: the start values in the Preferences window (still its own list of fields, for each kind of model; done after item 7). One file for the EM and the thermal model of a layout is the project file (item 6).
 6. Done: the project file, format 2.0. Decided on 18 December 2026: a file type of its own (`.simproj`), one layout with several analyses, and written only when the designer asks for it.
    - `gds2sim.core.project` reads and writes the file: `Project` (layout, analyses, the one that was open last), `Analysis` (name, simulator, settings, ports or heat sources), `read()`, `write()`. The rules are in the [design](README.md#project-file): unknown keys are kept, paths inside the project folder are relative, later 2.x formats are read.
    - Format 1.0 stays as it is. An analysis goes into a `.simcfg` or `.tsimcfg` file and back without a change, so nothing changes for the KLayout plug-in, setupEM and EMStudio.
@@ -333,9 +333,11 @@ To decide before the file goes into `stackups`:
 | Running a script for the window | the solver of a built model was Palace unless a flag said Elmer; the run command of openEMS was not known as a solver start | the script module names its simulator; commands of the form `python -m gds2sim.simulators.<name>.run` are solver starts |
 | View fields, Check Solver Installation, via correction | each assumed Palace or Elmer | ask the capability, `installed()`, and the description of the settings |
 
-The first four are gaps that the next simulator will not meet again. The lists for scripts (`CREATE_FUNCTIONS`, `SCRIPT_PACKAGES`) still need one entry for a new simulator; a test says so. Not generated yet: the Preferences window has its own list of fields.
+The first four are gaps that the next simulator will not meet again. The lists for scripts (`CREATE_FUNCTIONS`, `SCRIPT_PACKAGES`) still need one entry for a new simulator; a test says so. The Preferences window had its own list of fields; it is generated now (below).
 
 After item 7, on request of the user: the openEMS engine is a list (the default of openEMS, cpu, gpu), and the mesher easyMesh is not in gds2sim (no longer supported; gds2openEMS keeps it, so a change of gds2openEMS in its lines conflicts here).
+
+The start values in the Preferences window, the last open point of step 6 (decisions of the user, 2026-12-18: stored per simulator; all rows of the Mesh tab; the frequency range stays one for all). The tabs Mesh and Palace are gone. One tab per simulator is made from the description of the settings, and a start value is stored as `<simulator>/<setting>`. What was stored once for all simulators is moved, at the first start, to the simulators with a mesh of tetrahedra. Found on the way: a program started with `--simulator elmer` showed the start values of Palace.
 
 ### Step 7: electro-thermal analysis
 

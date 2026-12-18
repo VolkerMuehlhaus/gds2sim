@@ -611,6 +611,8 @@ Not in a form: settings of the level "expert" (they are for model scripts), sett
 
 The form (`settings_form.py`) names no setting. The Mesh tab uses it for all settings that have no other tab, for EM models and for thermal models.
 
+**Start values.** The Preferences window has one tab for each simulator that the program offers, made by the same form (`start_values.py`): every setting of the Mesh tab, also the advanced ones, the settings with `scope` "preference", and one boundary for all box sides. A start value is stored for one simulator, under `<simulator>/<setting>`, and only when it differs from the built-in one (`gui_default`, else `default`). So a new simulator has its tab without work, and a mesh size for Palace is not the start value of an openEMS model. Purpose, via merge distance and frequency range are one value for all simulators: they belong to the layout and the design.
+
 Some settings need more than a text field. setupSim has a window for them:
 
 - box sides: boundary, `margin` and `air_around`. One boundary, one oversize and one air layer for all sides are fields of the tab, and "Advanced..." opens the window for single sides. A model is shown the same way: the most common value is the one of the tab, the sides that differ are in the window. The settings file and the script get the list of six for the boundary (`boundary` or `Boundaries`, the name that the simulator has)
@@ -674,7 +676,7 @@ Limits today:
 - No field output from the window: in openEMS it is defined in a script.
 - Port walls and the split of a region are for Palace only.
 - No easyMesh: the mesher is not in gds2sim. Its settings are left out when a file is opened, with one line in the log of Create Model if it was switched on.
-- Only the EM window offers openEMS. The start values in the Preferences window are the ones of Palace and Elmer.
+- Only the EM window offers openEMS.
 
 ### Model scripts
 

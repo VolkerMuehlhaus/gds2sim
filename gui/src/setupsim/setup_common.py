@@ -209,6 +209,56 @@ def clear_preferences(app_name):
         settings.endGroup()
 
 
+def remove_preference(app_name, key):
+    """Forget one stored preference: its built-in default is used again."""
+    settings = QSettings(RECENT_FILES_ORG, app_name)
+    settings.beginGroup(PREFERENCES_GROUP)
+    try:
+        settings.remove(key)
+    finally:
+        settings.endGroup()
+
+
+# The start values of the settings of a new model are stored for each simulator: a mesh size for Palace is no mesh
+# size for openEMS. These stay one value for all simulators of a program: they belong to the layout or the design.
+SHARED_START_VALUES = ("purpose", "merge_polygon_size", "fstart", "fstop")
+START_VALUES_MOVED = "start_values_per_simulator"
+
+
+def start_value_key(simulator, key):
+    """the name under which the start value of a setting is stored for a simulator"""
+    return f"{simulator.name}/{key}"
+
+
+def simulator_preference(app_name, simulator):
+    """A function that returns the stored start value of a setting for this simulator, None if there is none."""
+    def stored(key):
+        value = get_preference(app_name, start_value_key(simulator, key), None)
+        return None if value is None or str(value).strip() == "" else value
+    return stored
+
+
+def move_start_values_to_simulators(app_name, simulators):
+    """Start values were stored once for all simulators of a program. What is stored that way is taken over, once,
+    for the simulators with a mesh of tetrahedra (Palace, Elmer): the values were entered for them."""
+    if get_preference_bool(app_name, START_VALUES_MOVED, False):
+        return
+    moved = set()
+    for simulator in simulators:
+        if simulator.mesh_kind != "gmsh":
+            continue
+        for key in simulator.settings:
+            value = None if key in SHARED_START_VALUES else get_preference(app_name, key, None)
+            if value is None or str(value).strip() == "":
+                continue
+            moved.add(key)
+            if get_preference(app_name, start_value_key(simulator, key), None) is None:
+                set_preference(app_name, start_value_key(simulator, key), value)
+    for key in moved:
+        remove_preference(app_name, key)
+    set_preference(app_name, START_VALUES_MOVED, True)
+
+
 def find_paraview_exe():
     """Locate a ParaView executable: PATH first, then (Windows only) the usual
     install locations under Program Files, newest version first. Returns None
@@ -5344,6 +5394,8 @@ class MainWindowBase(QMainWindow):
 
     def __init__(self):
         super().__init__()
+        if self.PHYSICS:
+            move_start_values_to_simulators(self.APP_NAME, simulator_choice.offered(self.PHYSICS))
         # let the whole window accept a dropped *.simcfg / *.tsimcfg file,
         # not just the individual file-path fields (see FileDropLineEdit)
         self.setAcceptDrops(True)

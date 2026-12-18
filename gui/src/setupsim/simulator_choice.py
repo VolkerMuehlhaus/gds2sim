@@ -95,16 +95,30 @@ LEVELS_IN_A_FORM = ("basic", "advanced")
 SCOPES_IN_A_FORM = ("model", "run")
 
 
-def settings_to_show(simulator, skip_groups=(), taken=()):
+def settings_to_show(simulator, skip_groups=(), taken=(), scopes=SCOPES_IN_A_FORM):
     """The settings of a simulator for a form, {group: [Setting, ...]}, in the order of their description.
-    skip_groups: the groups that have their own tab. taken: settings that have their own fields or window."""
+    skip_groups: the groups that have their own tab. taken: settings that have their own fields or window.
+    scopes: also 'preference' for the form of the Preferences window."""
     groups = {}
     for key, setting in simulator.settings.items():
         if setting.group in skip_groups or key in taken or not offers(simulator, key):
             continue
-        if setting.level in LEVELS_IN_A_FORM and setting.scope in SCOPES_IN_A_FORM:
+        # a preference of the user is shown at every level: it is no setting of a model script
+        if setting.scope in scopes and (setting.level in LEVELS_IN_A_FORM or setting.scope == "preference"):
             groups.setdefault(setting.group, []).append(setting)
     return groups
+
+
+# What the lists call the boundaries of Palace and Elmer. PML is the same as ABC for them, and a port wall is only
+# for single sides (the window for the box sides adds it).
+BOX_BOUNDARY_NAMES = {"boundary": {"Absorbing": "ABC", "PEC": "PEC", "PMC": "PMC"}}
+
+
+def box_boundary_names(setting):
+    """{text in a list: value} of the boundaries that one list for all box sides offers."""
+    if setting.key in BOX_BOUNDARY_NAMES:
+        return dict(BOX_BOUNDARY_NAMES[setting.key])
+    return dict(zip(setting.choice_labels or setting.choices, setting.choices))
 
 
 def box_boundary(simulator):

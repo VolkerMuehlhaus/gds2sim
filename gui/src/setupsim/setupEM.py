@@ -59,7 +59,7 @@ if __package__ in (None, ""):
         MARGIN_SIDES, as_side_values, format_number_text, most_common_value, margin_from_saved, margin_to_saved,
         epsilon_to_color, default_stackup_dielectric_label, default_stackup_metal_label,
         next_available_source_layer, update_missing_layer_column, ensure_table_rows,
-        get_preference, get_preference_bool, set_preference, clear_preferences,
+        get_preference, get_preference_bool, set_preference, clear_preferences, simulator_preference,
         eval_simple_python_expression, collect_module_level_constants,
         find_paraview_exe, FILL_FACTOR_CORRECTION_SOLVERS, PALACE_LINEAR_SOLVER_SETTINGS,
         GDS2PALACE_CONDUCTOR_MODELS, MODEL_KIND_EM,
@@ -73,6 +73,7 @@ if __package__ in (None, ""):
     from script_writer import em_script_text
     import simulator_choice
     from settings_form import SettingsForm, FormError, preference_values, start_value
+    from start_values import StartValuesTab
 else:
     from .setup_common import (
         MERGE_POLYGON_SIZE_DEFAULT,
@@ -83,7 +84,7 @@ else:
         MARGIN_SIDES, as_side_values, format_number_text, most_common_value, margin_from_saved, margin_to_saved,
         epsilon_to_color, default_stackup_dielectric_label, default_stackup_metal_label,
         next_available_source_layer, update_missing_layer_column, ensure_table_rows,
-        get_preference, get_preference_bool, set_preference, clear_preferences,
+        get_preference, get_preference_bool, set_preference, clear_preferences, simulator_preference,
         eval_simple_python_expression, collect_module_level_constants,
         find_paraview_exe, FILL_FACTOR_CORRECTION_SOLVERS, PALACE_LINEAR_SOLVER_SETTINGS,
         GDS2PALACE_CONDUCTOR_MODELS, MODEL_KIND_EM,
@@ -97,6 +98,7 @@ else:
     from .script_writer import em_script_text
     from . import simulator_choice
     from .settings_form import SettingsForm, FormError, preference_values, start_value
+    from .start_values import StartValuesTab
 
 
 '''
@@ -363,7 +365,7 @@ class FrequenciesTab(QWidget):
         others = tuple({setting.group for setting in simulator.settings.values()} - {"Frequencies"})
         self.more_form = SettingsForm(simulator, skip_groups=others, taken=self.OWN_FIELDS,
                                       hosted={"Frequencies": self.more_layout},
-                                      preference=lambda key: get_preference(self.MainWindow.APP_NAME, key, None),
+                                      preference=simulator_preference(self.MainWindow.APP_NAME, simulator),
                                       label_width=160, edit_width=120)
         self.more_form.set_advanced(True)
         self.more_form.load(saved_values)
@@ -1836,8 +1838,12 @@ class MeshTab(QWidget):
         "complex_coarse_solve": "complex_coarse_box", "iterative": "solver_box", "ELMER_MPI_THREADS": "threads_box"}
 
     def _preference(self, key):
-        """The stored preference of a setting, None if there is none."""
-        return get_preference(self.MainWindow.APP_NAME, key, None)
+        """The stored start value of a setting for the simulator of the window, None if there is none."""
+        return simulator_preference(self.MainWindow.APP_NAME, self.MainWindow.simulator)(key)
+
+    def _stored(self, key, fallback):
+        value = self._preference(key)
+        return fallback if value is None else value
 
     def build_form(self):
         """Make the rows for the settings of the window's simulator. The values are not set here: load_values()."""
@@ -1908,13 +1914,11 @@ class MeshTab(QWidget):
         self._bc_setting, self._bc_key = setting, setting.key
         if same:
             return
+        self._bc_names = simulator_choice.box_boundary_names(setting)
+        self._bc_display = {value: text for text, value in self._bc_names.items()}
         if setting.key == "boundary":
-            # Palace and Elmer: PML is the same as ABC, and a port wall is only for single sides
-            self._bc_names = dict(BOUNDARY_DISPLAY_TO_SETTING)
+            # Palace and Elmer: a port wall is only for single sides
             self._bc_display = dict(BOUNDARY_SETTING_TO_DISPLAY)
-        else:
-            self._bc_names = dict(zip(setting.choice_labels or setting.choices, setting.choices))
-            self._bc_display = {value: text for text, value in self._bc_names.items()}
         self._fill_boundary_box()
 
     def _fill_boundary_box(self):
@@ -2187,7 +2191,7 @@ class MeshTab(QWidget):
                 raise ValueError
         except Exception:
             QMessageBox.warning(self, "Error", "Not a valid value for dielectric oversize margin")
-            self.margins_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "margin", self._margin_start())))
+            self.margins_edit.setText(str(self._stored("margin", self._margin_start())))
             return False
         # a single value unless some side is overridden, then one value per side
         saved_values ["margin"] = margin_to_saved(value, {side: override["margin"]
@@ -2237,6 +2241,14 @@ class MeshTab(QWidget):
             return
         self._load_box_sides(saved_values)
 
+    def load_start_values(self):
+        """Show what a new model of the window's simulator starts with."""
+        self._entered = {}
+        self._entered_box = {}
+        self.form.load({})
+        if self._has_box_sides:
+            self._load_box_sides({})
+
     def _load_box_sides(self, saved_values):
         """Show boundary, dielectric oversize and air layer of the box sides. saved_values: the settings of a model;
         what it doesn't have gets its start value."""
@@ -2248,7 +2260,10 @@ class MeshTab(QWidget):
         self._box_side_overrides = {}
         boundary = saved_values.get(self._bc_key, "")
         if boundary in ("", None):
-            boundary = start_value(self._bc_setting, self._preference) or ""
+            # the start value: one boundary for all sides from the Preferences, else the one of the description
+            boundary = self._preference(self._bc_key)
+            if boundary is None or str(boundary).upper() not in {value.upper() for value in self._bc_names.values()}:
+                boundary = start_value(self._bc_setting) or ""
         bc_values = self._boundary_values(boundary)
         # a port wall is never the tab default, only a side override
         first = next(iter(self._bc_names.values()))
@@ -2264,7 +2279,7 @@ class MeshTab(QWidget):
         # and the other sides overrides, and the default field would set nothing
         port_walls = {side for (side, _), bc in zip(BOX_SIDES, bc_values) if bc == PORTWALL}
         margin_text, margin_overrides = margin_from_saved(
-            saved_values.get("margin", get_preference(app_name, "margin", self._margin_start())))
+            saved_values.get("margin", self._stored("margin", self._margin_start())))
         if port_walls and margin_overrides is not None:
             margin_text, margin_overrides = _default_without_port_walls(margin_text, margin_overrides, MARGIN_SIDES,
                                                                         port_walls)
@@ -2274,9 +2289,9 @@ class MeshTab(QWidget):
 
         air = saved_values.get("air_around", "")
         if str(air).strip() == "" and settings["air_around"].default is not None \
-                and str(get_preference(app_name, "air_around", "")) == "":
+                and str(self._stored("air_around", "")) == "":
             air = settings["air_around"].default    # a simulator with a fixed default, e.g. no air for openEMS
-        if str(air).strip() == "" and margin_overrides and str(get_preference(app_name, "air_around", "")) == "":
+        if str(air).strip() == "" and margin_overrides and str(self._stored("air_around", "")) == "":
             # no air_around with a margin per side: gds2palace's default, the margin
             # of each side and the largest one for the z sides
             margin_values = [margin_overrides.get(side, float(margin_text)) for side in MARGIN_SIDES]
@@ -2299,7 +2314,7 @@ class MeshTab(QWidget):
             # no value defined: an explicit air_around preference wins, otherwise
             # fall back to the (also preference-aware) dielectric margin value -
             # this mirrors the tab's original "same as margins" convenience default
-            air_pref = get_preference(self.MainWindow.APP_NAME, "air_around", "")
+            air_pref = self._stored("air_around", "")
             if str(air_pref) != "":
                 self.airaround_edit.setText(str(air_pref))
             else:
@@ -2850,6 +2865,12 @@ class ModelEditorTab(QWidget):
 
 # ---------- PREFERENCES DIALOG ----------
 
+# Groups of settings without a tab of start values per simulator: they have their own tab in the program, and what
+# has a start value there is one for all simulators (purpose, via merge distance, frequency range)
+START_VALUE_GROUPS_ELSEWHERE = ("Layout and stackup", "Port walls and de-embedding", "Script control")
+# No start value: the frequency fields of the Frequencies tab, and the mesh size of single layers
+START_VALUES_NOT_OFFERED = FrequenciesTab.OWN_FIELDS + ("refined_cellsize_override",)
+
 class PreferencesDialog(QDialog):
     """File > Preferences ...: per-user defaults for fields that used to be plain
     hardcoded literals (e.g. FrequenciesTab's fstart/fstop). Persisted via
@@ -2952,102 +2973,28 @@ class PreferencesDialog(QDialog):
         freq_form.addStretch()
         self.tabs.addTab(freq_widget, "Frequencies")
 
-        # ---------- Mesh tab ----------
-        mesh_widget = QWidget()
-        mesh_form = QVBoxLayout(mesh_widget)
-        mesh_form.setAlignment(Qt.AlignTop)
-        self.refined_cellsize_edit = add_row(mesh_form, "Mesh refinement at metal edges (µm)", "refined_cellsize", "5")
-        self.cells_per_wavelength_edit = add_row(mesh_form, "Mesh cells per wavelength", "cells_per_wavelength", "10")
-        self.meshsize_max_edit = add_row(mesh_form, "Mesh cell maximum size (µm)", "meshsize_max", "100")
-        self.adaptive_mesh_iterations_edit = add_row(mesh_form, "Adaptive mesh iterations", "adaptive_mesh_iterations", "0")
-        self.margin_edit = add_row(mesh_form, "Dielectric stackup oversize margin (µm)", "margin", "200")
-        self.air_around_edit = add_row(mesh_form, "Air layer thickness around stackup (µm)", "air_around", "")
-        self.air_around_edit.setPlaceholderText("same as dielectric margin")
-        mesh_form.addStretch()
-        self.tabs.addTab(mesh_widget, "Mesh")
+        # ---------- the start values of a new model, one tab per simulator ----------
+        # The rows are made from the description of the settings (start_values.py): every setting of the Mesh tab,
+        # and the solver settings that are preferences. Stored for each simulator.
+        self.start_tabs = []
+        for simulator in simulator_choice.offered(MainWindow.PHYSICS):
+            tab = StartValuesTab(self.app_name, simulator, skip_groups=START_VALUE_GROUPS_ELSEWHERE,
+                                 taken=START_VALUES_NOT_OFFERED, label_width=label_width)
+            self.start_tabs.append(tab)
+            self.tabs.addTab(tab, simulator.label)
 
-        # ---------- Palace tab ----------
-        palace_widget = QWidget()
-        palace_form = QVBoxLayout(palace_widget)
-        palace_form.setAlignment(Qt.AlignTop)
-        self.solver_maxits_edit = add_row(
-            palace_form, "Maximum solver iterations", "solver_maxits", "400",
-            tooltip=("Iteration limit of Palace's linear solver (GMRES) per frequency.\n"
-                     "If it is reached, that frequency's result is unreliable - setupEM\n"
-                     "then shows a warning in the log."))
-        self.solver_tol_edit = add_row(
-            palace_form, "Solver tolerance (relative residual)", "solver_tol", "1e-6",
-            tooltip=("Relative residual tolerance of Palace's linear solver (default 1e-6).\n"
-                     "A smaller value such as 1e-8 is more exact and slower. It applies to\n"
-                     "every project: set it back to 1e-6 after the model that needed it."))
-        # an older gds2palace hardcodes these, so changing them would have no effect
-        for edit in (self.solver_maxits_edit, self.solver_tol_edit):
-            edit.setEnabled(bool(PALACE_LINEAR_SOLVER_SETTINGS))
-        self.amr_goal_edit = add_row(
-            palace_form, "AMR goal (relative error tolerance)", "amr_tol", "0.01",
-            tooltip=("Target relative error of Palace's own mesh error estimator "
-                     "(Norm/Max/Mean indicators) - not a change in S-parameters "
-                     "between AMR iterations"))
-        self.amr_maxdof_edit = add_row(palace_form, "AMR maximum DOF", "amr_max_dof", "2000000")
-        # own line, right-aligned under the edit field - sharing the row squeezed the edit
-        self.amr_ram_note = QLabel()
-        self.amr_ram_note.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        palace_form.addWidget(self.amr_ram_note)
-        self.amr_maxdof_edit.textChanged.connect(
-            lambda text: self.amr_ram_note.setText(amr_ram_note_text(text)))
-        self.amr_ram_note.setText(amr_ram_note_text(self.amr_maxdof_edit.text()))
-        self.amr_ram_note.setToolTip(_RAM_NOTE_TOOLTIP + "\nFor order 2; the Mesh tab shows it for the model's order.")
+        # ---------- Run tab ----------
+        run_widget = QWidget()
+        run_form = QVBoxLayout(run_widget)
+        run_form.setAlignment(Qt.AlignTop)
         self.palace_max_ram_edit = add_row(
-            palace_form, "Stop the solver if memory exceeds (GB)", "palace_max_ram_gb", "100",
+            run_form, "Stop the solver if memory exceeds (GB)", "palace_max_ram_gb", "100",
             tooltip=("Stops the solver once the memory of its processes exceeds this,\n"
                      "then writes the S-parameter files from whatever results were\n"
                      "already computed, same as a normal completed run.\n"
                      "For every simulator of this program."))
-        # complex coarse solve and conformal AMR: dropdowns like the Mesh tab's rows,
-        # whose defaults they set
-        complex_coarse_row = QHBoxLayout()
-        complex_coarse_label = QLabel("Complex coarse solve")
-        complex_coarse_label.setFixedWidth(label_width)
-        complex_coarse_row.addWidget(complex_coarse_label)
-        self.complex_coarse_combo = QComboBox()
-        self.complex_coarse_combo.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.complex_coarse_combo.addItem("Yes (recommended)", True)
-        self.complex_coarse_combo.addItem("No", False)
-        self.complex_coarse_combo.setCurrentIndex(
-            0 if get_preference_bool(self.app_name, "complex_coarse_solve", True) else 1)
-        complex_coarse_tooltip = (
-            "Default for new projects. Keep Yes: with No, some frequencies may not\n"
-            "converge and get wrong S-parameters. Choose No only if memory is short.")
-        complex_coarse_label.setToolTip(complex_coarse_tooltip)
-        self.complex_coarse_combo.setToolTip(complex_coarse_tooltip)
-        # an older gds2palace hardcodes the Palace default, so the choice would have no effect
-        complex_coarse_label.setEnabled(bool(PALACE_LINEAR_SOLVER_SETTINGS))
-        self.complex_coarse_combo.setEnabled(bool(PALACE_LINEAR_SOLVER_SETTINGS))
-        complex_coarse_row.addWidget(self.complex_coarse_combo)
-        palace_form.addLayout(complex_coarse_row)
-        self._reset_targets.append((self.complex_coarse_combo, "complex_coarse_solve", True, "combo"))
-
-        amr_conformal_row = QHBoxLayout()
-        amr_conformal_label = QLabel("Conformal AMR (experimental)")
-        amr_conformal_label.setFixedWidth(label_width)
-        amr_conformal_row.addWidget(amr_conformal_label)
-        self.amr_conformal_combo = QComboBox()
-        self.amr_conformal_combo.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.amr_conformal_combo.addItem("No", False)
-        self.amr_conformal_combo.addItem("Yes", True)
-        self.amr_conformal_combo.setCurrentIndex(
-            1 if get_preference_bool(self.app_name, "adaptive_mesh_conformal", False) else 0)
-        amr_conformal_tooltip = (
-            "Default for new projects (Mesh and Boundaries tab, advanced configuration):\n"
-            "with AMR iterations > 0, refine the mesh conformally. May need fewer AMR\n"
-            "iterations, but the mesh grows faster per iteration.")
-        amr_conformal_label.setToolTip(amr_conformal_tooltip)
-        self.amr_conformal_combo.setToolTip(amr_conformal_tooltip)
-        amr_conformal_row.addWidget(self.amr_conformal_combo)
-        palace_form.addLayout(amr_conformal_row)
-        self._reset_targets.append((self.amr_conformal_combo, "adaptive_mesh_conformal", False, "combo"))
-        palace_form.addStretch()
-        self.tabs.addTab(palace_widget, "Palace")
+        run_form.addStretch()
+        self.tabs.addTab(run_widget, "Run")
 
         # ---------- Viewer tab ----------
         create_widget = QWidget()
@@ -3147,13 +3094,14 @@ class PreferencesDialog(QDialog):
             elif kind == "combo":
                 combo_index = widget.findData(default)
                 widget.setCurrentIndex(combo_index if combo_index >= 0 else 0)
+        for tab in self.start_tabs:
+            tab.reset()
         # live-apply immediately (matches what accept() does), so the running
         # app reflects the reset right away rather than needing OK afterward
         self.MainWindow.create_model_tab.apply_preference_visibility()
 
     def accept(self):
-        # via-merge distance and the two mesh sizes must parse as numbers; everything
-        # else here (purpose, fstart/fstop, AMR iterations, air_around) is stored as
+        # the via-merge distance must parse as a number; purpose and fstart/fstop are stored as
         # free text, same tolerant convention already used by the tabs themselves
         try:
             float(self.viamerge_edit.text())
@@ -3170,42 +3118,21 @@ class PreferencesDialog(QDialog):
             QMessageBox.warning(self, "Error", "Ports: min layer must not be greater than max layer")
             return
         try:
-            float(self.refined_cellsize_edit.text())
-            float(self.cells_per_wavelength_edit.text())
-            float(self.meshsize_max_edit.text())
-            if float(self.margin_edit.text()) < 0:
-                raise ValueError
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value in the Mesh tab")
-            return
-        if self.air_around_edit.text() != "":
-            try:
-                float(self.air_around_edit.text())
-            except Exception:
-                QMessageBox.warning(self, "Error", "Not a valid value for air layer thickness")
-                return
-        try:
-            float(self.amr_goal_edit.text())
-            int(self.amr_maxdof_edit.text())
             max_ram_gb = float(self.palace_max_ram_edit.text())
             if max_ram_gb <= 0:
                 raise ValueError
         except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value in the Palace tab")
+            QMessageBox.warning(self, "Error", "Not a valid value for the memory limit")
             return
-        try:
-            if int(self.solver_maxits_edit.text()) < 1:
-                raise ValueError
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for maximum solver iterations (integer >= 1)")
-            return
-        try:
-            if not (0 < float(self.solver_tol_edit.text()) < 1):
-                raise ValueError
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for solver tolerance (between 0 and 1)")
-            return
+        for tab in self.start_tabs:
+            problem = tab.problem()
+            if problem:
+                self.tabs.setCurrentWidget(tab)
+                QMessageBox.warning(self, "Error", problem)
+                return
 
+        for tab in self.start_tabs:
+            tab.save()
         set_preference(self.app_name, "purpose", self.purpose_edit.text())
         set_preference(self.app_name, "in_place_save_without_asking", self.in_place_save_checkbox.isChecked())
         set_preference(self.app_name, "confirm_reuse_import_filename", self.confirm_reuse_checkbox.isChecked())
@@ -3215,18 +3142,6 @@ class PreferencesDialog(QDialog):
         set_preference(self.app_name, "port_layer_max", self.port_layer_max_edit.text())
         set_preference(self.app_name, "fstart", self.fstart_edit.text())
         set_preference(self.app_name, "fstop", self.fstop_edit.text())
-        set_preference(self.app_name, "refined_cellsize", self.refined_cellsize_edit.text())
-        set_preference(self.app_name, "cells_per_wavelength", self.cells_per_wavelength_edit.text())
-        set_preference(self.app_name, "meshsize_max", self.meshsize_max_edit.text())
-        set_preference(self.app_name, "adaptive_mesh_iterations", self.adaptive_mesh_iterations_edit.text())
-        set_preference(self.app_name, "margin", self.margin_edit.text())
-        set_preference(self.app_name, "air_around", self.air_around_edit.text())
-        set_preference(self.app_name, "complex_coarse_solve", bool(self.complex_coarse_combo.currentData()))
-        set_preference(self.app_name, "solver_maxits", self.solver_maxits_edit.text())
-        set_preference(self.app_name, "solver_tol", self.solver_tol_edit.text())
-        set_preference(self.app_name, "amr_tol", self.amr_goal_edit.text())
-        set_preference(self.app_name, "amr_max_dof", self.amr_maxdof_edit.text())
-        set_preference(self.app_name, "adaptive_mesh_conformal", bool(self.amr_conformal_combo.currentData()))
         set_preference(self.app_name, "palace_max_ram_gb", self.palace_max_ram_edit.text())
         set_preference(self.app_name, "enable_model_fit_button", self.enable_model_fit_checkbox.isChecked())
         set_preference(self.app_name, "enable_status_bar", self.enable_status_bar_checkbox.isChecked())
@@ -3735,6 +3650,11 @@ def open_main_window(args):
         # start with this simulator (instead of the default choice); one of the other kind of model opens its window
         win.choose_simulator(args.simulator)
         win = one_window.current(win)
+        if args.simcfg == '':
+            # a new model of this simulator: its own start values. (Changing the simulator of an open model keeps
+            # what the fields have, between simulators with the same kind of mesh.)
+            if hasattr(win.mesh_tab, "load_start_values"):
+                win.mesh_tab.load_start_values()
     elif args.simcfg == '':
         win.set_simulator(default_simulator)
     # else: the simulator of the loaded file stays (a settings file or model script of an Elmer model)
