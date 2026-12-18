@@ -433,3 +433,100 @@ def test_the_tab_names_no_setting_that_the_form_makes():
         text = file.read()
     for key in set(described.describe("palace")) | set(described.describe("openems")):
         assert f'"{key}"' not in text and f"'{key}'" not in text, f"settings_form.py names the setting {key}"
+
+
+# ---------------------------------------------------------------- the Mesh tab of thermal models (step 6, item 5)
+
+@pytest.fixture
+def thermal(monkeypatch, app):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: warnings.append(a[2]) or QMessageBox.Ok))
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: QMessageBox.Ok))
+    from setupsim import setupThermal as module
+    monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
+    module.saved_values.clear()
+    w = module.MainWindow()
+    w.warnings, w.saved = warnings, module.saved_values
+    yield w
+    w._script_dirty = False
+    w._config_baseline = None
+    w.close()
+
+
+def test_the_rows_of_a_thermal_model(thermal):
+    mesh = thermal.mesh_tab
+    assert list(mesh.form.fields) == ["refined_cellsize", "meshsize_max", "iterative", "device_heat_sources",
+                                      "heat_flux_output"]
+    assert list(mesh.form.boxes) == ["Mesh", "Solver", "Thermal"]
+    assert [field.label.text() for field in mesh.form.fields.values()] == [
+        "Mesh size at heat sources (µm)", "Mesh cell maximum size (µm)", "Iterative solver", "Device heat sources",
+        "Heat flux and temperature gradient"]
+    assert not mesh.form.has_advanced()
+    assert "box around each heat source" in mesh.refinement_edit.toolTip()
+    # the oversize of each box side keeps its own field and window
+    assert mesh.margins_edit.text() == "100" and mesh.margin_override_btn.text() == "Advanced..."
+    # held back, with the reason
+    assert simulator_choice.has_setting(thermal.simulator, "ELMER_MPI_THREADS")
+    assert "not tried" in simulator_choice.NOT_OFFERED["elmer_thermal"]["ELMER_MPI_THREADS"]
+
+
+def test_a_new_thermal_project_saves_the_start_values_of_setupthermal_in_its_order(thermal):
+    """The model script has the settings in the order in which the tabs saved them."""
+    thermal.saved.clear()
+    assert thermal.mesh_tab.save_values()
+    assert list(thermal.saved.items()) == [("refined_cellsize", 5.0), ("meshsize_max", 100.0), ("margin", 100.0),
+                                           ("iterative", False), ("device_heat_sources", "detailed")]
+
+
+def test_heat_flux_and_single_mesh_sizes_are_saved_only_when_set(thermal):
+    mesh = thermal.mesh_tab
+    mesh.form.fields["heat_flux_output"].set_value(True)
+    mesh._refined_cellsize_override = [["source_201", 1.0]]
+    mesh.form.fields["iterative"].set_value(True)
+    thermal.saved.clear()
+    assert mesh.save_values()
+    assert list(thermal.saved) == ["refined_cellsize", "refined_cellsize_override", "meshsize_max", "margin",
+                                   "iterative", "heat_flux_output", "device_heat_sources"]
+    assert thermal.saved["heat_flux_output"] is True and thermal.saved["iterative"] is True
+    assert thermal.saved["refined_cellsize_override"] == [["source_201", 1.0]]
+    mesh.form.fields["heat_flux_output"].set_value(False)
+    mesh._refined_cellsize_override = []
+    assert mesh.save_values()
+    assert "heat_flux_output" not in thermal.saved and "refined_cellsize_override" not in thermal.saved
+
+    thermal.saved.update(heat_flux_output=True, meshsize_max=33.3, device_heat_sources="no such choice")
+    mesh.load_values()
+    assert mesh.heat_flux_checkbox.currentData() is True and mesh.cells_maxsize_edit.text() == "33.3"
+    assert mesh.device_mode_box.currentData() == "detailed"
+
+
+def test_the_thermal_fields_have_the_names_of_setupthermal(thermal):
+    mesh = thermal.mesh_tab
+    for key, name in mesh.SETUPTHERMAL_FIELD_NAMES.items():
+        assert getattr(mesh, name) is mesh.form.widget(key) is not None
+    assert mesh.refined_override_btn.parentWidget() is mesh.form.fields["refined_cellsize"].row
+    assert mesh.device_mode_note.parentWidget() is mesh.form.fields["device_heat_sources"].row
+    assert [mesh.device_mode_box.itemText(index) for index in range(2)] == ["detailed", "coarse"]
+    assert thermal.generated_setting_widgets("heat_flux_output") == (mesh, [mesh.heat_flux_checkbox])
+
+
+def test_a_wrong_thermal_value_is_reported_and_replaced_by_the_start_value(thermal):
+    mesh = thermal.mesh_tab
+    mesh.refinement_edit.setText("fine")
+    assert not mesh.save_values()
+    assert thermal.warnings == ["Not a valid value for Mesh size at heat sources: it must be a number above 0."] \
+        or "Mesh size at heat sources" in thermal.warnings[0]
+    assert mesh.refinement_edit.text() == "5"
+    mesh.margins_edit.setText("-1")
+    assert not mesh.save_values() and mesh.margins_edit.text() == "100"
+    mesh.cells_maxsize_edit.setText("")
+    assert mesh.save_values() and "meshsize_max" not in thermal.saved, "an empty field: the default of the library"
+
+
+def test_the_thermal_tab_writes_out_no_row_of_its_own():
+    """Mesh size, solver and output rows come from the description; the tab has the oversize and what it adds."""
+    with open(os.path.join(HERE, "..", "src", "setupsim", "setupThermal.py"), encoding="utf-8") as file:
+        text = file.read()
+    tab = text[text.index("class MeshTab(QWidget):"):text.index("class CreateModelTab(")]
+    assert tab.count("QLineEdit(") == 1 and "QCheckBox(" not in tab and "QComboBox(" not in tab
+    assert "SettingsForm(" in tab

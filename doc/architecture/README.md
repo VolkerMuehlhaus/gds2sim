@@ -574,7 +574,7 @@ What a row takes from the description:
 
 Not in a form: settings of the level "expert" (they are for model scripts), settings that are preferences of the user (`scope` "preference": the tab takes them from the Preferences), and settings that the program sets itself when it builds a model (`scope` "control").
 
-The form (`settings_form.py`) names no setting. The Mesh tab of the EM window uses it for all settings that have no other tab.
+The form (`settings_form.py`) names no setting. The Mesh tab uses it for all settings that have no other tab, for EM models and for thermal models.
 
 Some settings need more than a text field. setupSim has a window for them:
 

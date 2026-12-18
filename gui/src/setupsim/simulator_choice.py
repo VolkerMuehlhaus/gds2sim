@@ -38,7 +38,9 @@ _FOR_PIECES = "set by the program for the pieces of a split region, not by hand"
 NOT_OFFERED = {"palace": {"wall_extension": _FOR_PIECES},
                "elmer": {"wall_extension": _FOR_PIECES,
                          "conductor_model": "volume conductors in Elmer EM models are not tried from the GUI yet",
-                         "filled_metals": "the old name of conductor_model"}}
+                         "filled_metals": "the old name of conductor_model"},
+               "elmer_thermal": {"ELMER_MPI_THREADS": "setupThermal has no field for it, and a thermal model on "
+                                                      "several processes is not tried from the GUI yet"}}
 
 # the name of the solver for "Check Solver Installation" (solver_check.py)
 SOLVER_CHECKS = {"palace": "Palace", "elmer": "Elmer", "elmer_thermal": "Elmer"}

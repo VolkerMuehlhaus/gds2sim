@@ -214,8 +214,9 @@ _add(FEM, "conductor_model", "text", default="surface", choices=("surface", "sol
           "skin effect, for final Q and loss.")
 _add(ALL, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, exclusive=True,
      label="Mesh refinement at metal edges", **LENGTH, **_group, help="Mesh size at conductor edges.",
-     differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size at the heat sources. Choose it "
-                                    "from the smallest one, e.g. the emitter fingers of a transistor.")})
+     differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size in a box around each heat "
+                                    "source. Away from the sources the mesh grows slowly to the maximum size. Choose "
+                                    "it from the smallest heat source, e.g. the emitter fingers of a transistor.")})
 _add(GMSH, "refined_cellsize_override", "list", default=[], default_text="none", level="advanced",
      label="Mesh refinement of single layers", **LENGTH, **_group,
      help="Another mesh size for single layers, e.g. [['Metal3', 10], ['Metal2', 2]].",
@@ -308,12 +309,15 @@ _add(ELMER, "iterative", "bool", default=False, label="Iterative solver", **_gro
 _group = dict(group="Thermal")
 _add(THERMAL, "device_heat_sources", "text", default="detailed", choices=("detailed", "coarse"), on_invalid="stop",
      label="Device heat sources", **_group,
-     help="'detailed': the heat shapes of each device, for single devices and cells. 'coarse': one heat source per "
-          "transistor, for whole chips. It needs the thermal map of the KLayout thermal export.")
+     help="'detailed': the heat shapes of each device, which need a mesh fine enough for them. For single devices "
+          "and cells. 'coarse': each transistor as one rectangle, its footprint, and the device temperature from a "
+          "correction in the results. For whole chips; resistors stay detailed. It needs the thermal map of the "
+          "KLayout thermal export with footprints, and device data for its technology.")
 _add(THERMAL, "thermal_map", "text", default_text="<layout name>_thermalmap.json next to the layout", level="expert",
      label="Thermal map", **_group, help="The list of devices from the KLayout thermal export.")
 _add(THERMAL, "heat_flux_output", "bool", default=False, label="Heat flux and temperature gradient", **_group,
-     help="Also writes the heat flux and the temperature gradient to the result file, which gets larger.")
+     help="Also writes the heat flux (W/m²) and the temperature gradient (K/m) to the result file, which gets "
+          "larger.")
 
 # ----------------------------------------------------------------------------------------------------------- running
 

@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QAbstractItemView,QStyleFactory,QTableWidgetItem, QPlainTextEdit, QDialog,
     QDialogButtonBox,
     )
-from PySide6.QtGui import QAction, QColor, QTextCharFormat, QFont, QSyntaxHighlighter, QPainter, QPen, QActionGroup, QLinearGradient
+from PySide6.QtGui import QAction, QColor, QTextCharFormat, QFont, QFontMetrics, QSyntaxHighlighter, QPainter, QPen, QActionGroup, QLinearGradient
 from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QStandardPaths
 
 
@@ -77,6 +77,7 @@ if __package__ in (None, ""):
     from cli_common import add_version_argument, start_file_errors, app_of_start_file
     import one_window
     from script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
+    from settings_form import SettingsForm, FormError
     import simulator_choice
 else:
     from .setup_common import (
@@ -97,6 +98,7 @@ else:
     from .cli_common import add_version_argument, start_file_errors, app_of_start_file
     from . import one_window
     from .script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
+    from .settings_form import SettingsForm, FormError
     from . import simulator_choice
 
 
@@ -706,6 +708,22 @@ class PortsTab(QWidget):
 
 
 class MeshTab(QWidget):
+    # Groups of settings that are not in this tab: they have the Input Files tab, or are set by the program when it
+    # builds a model.
+    GROUPS_ELSEWHERE = ("Layout and stackup", "Script control")
+    # Settings with a field and a window of their own in this tab: the dielectric oversize of each box side, and the
+    # mesh size of single heat sources or layers ("Advanced..." behind the mesh size)
+    OWN_FIELDS = ("margin", "refined_cellsize_override")
+    # The names that the fields have in setupThermal, for its code and tests. The solver and the heat flux output
+    # are lists here (No / Yes), as every switch of a generated row
+    SETUPTHERMAL_FIELD_NAMES = {"refined_cellsize": "refinement_edit", "meshsize_max": "cells_maxsize_edit",
+                                "iterative": "solver_box", "heat_flux_output": "heat_flux_checkbox",
+                                "device_heat_sources": "device_mode_box"}
+    # The order in which a new model gets the settings of this tab. It is their order in the model script, which has
+    # the settings as the tabs saved them: as in setupThermal
+    SAVE_ORDER = ("refined_cellsize", "refined_cellsize_override", "meshsize_max", "margin", "iterative",
+                  "heat_flux_output", "device_heat_sources")
+
     def __init__(self, MainWindow):
         super().__init__()
 
@@ -716,118 +734,29 @@ class MeshTab(QWidget):
 
         label_width = 250
         edit_width = 150
+        self._label_width, self._edit_width = label_width, edit_width
 
+        # ---------- THE SETTINGS OF THE SIMULATOR ----------
+        # Mesh, solver and output settings are not written out here: the rows are made from the description of the
+        # settings in gds2sim (settings_form.py, build_form() below), as in the Mesh tab of EM models.
+        self.form_area = QVBoxLayout()
+        self.main_layout.addLayout(self.form_area)
+        self.main_layout.addSpacing(20)
+        self.form = None
 
-        # ---------- MESH GROUP ----------
-        self.mesh_group = QGroupBox("Mesh settings")
-        self.mesh_layout = QVBoxLayout()
-
-        self.refinement_layout = QHBoxLayout()
-        self.label2 = QLabel("Mesh size at heat sources")
-        self.label2.setToolTip("The mesh size in a box around each heat source (the source plus this distance on "
-                               "each side); away from the sources the mesh grows slowly to the maximum size. Metal edges are "
-                               "only refined when set under Advanced... Choose it from the smallest heat source, e.g. "
-                               "an npn's emitter fingers.")
-        self.label2.setFixedWidth(label_width)
-        self.refinement_layout.addWidget(self.label2)
-        self.refinement_edit = QLineEdit("5")
-        self.refinement_edit.setFixedWidth(edit_width)
-        self.refinement_edit.setStyleSheet(EDIT_STYLE_REQUIRED)
-        self.refinement_layout.addWidget(self.refinement_edit)
-        self.label3 = QLabel(" µm ")
-        self.refinement_layout.addWidget(self.label3)
+        # What this tab adds to single rows of the form:
+        # - settings['refined_cellsize_override'] (list of [name, value] pairs, name a heat source source_<GDS layer>
+        #   or a metal layer) has a window, opened from the row of the mesh size; the in-memory copy is harvested
+        #   into saved_values by save_values()
         self.refined_override_btn = QPushButton("Advanced...")
         self.refined_override_btn.setToolTip("A different mesh size for single heat sources, or edge refinement for "
                                              "metal layers")
         self.refined_override_btn.clicked.connect(self.open_refined_cellsize_override_dialog)
-        self.refinement_layout.addWidget(self.refined_override_btn)
-        self.refinement_layout.addStretch()
-        self.mesh_layout.addLayout(self.refinement_layout)
-
-        # in-memory copy of settings['refined_cellsize_override'] (list of [name, value] pairs, name a heat source
-        # source_<GDS layer> or a metal layer), edited via the "Advanced..." dialog
         self._refined_cellsize_override = []
-
-        # settings['device_heat_sources']: only shown when the installed gds2palace knows it. 'coarse' is offered
-        # when the layout's thermal map has footprints and gds2palace has device data for its technology.
-        self.device_mode_layout = QHBoxLayout()
-        self.device_mode_label = QLabel("Device heat sources")
-        self.device_mode_label.setFixedWidth(label_width)
-        self.device_mode_layout.addWidget(self.device_mode_label)
-        self.device_mode_box = QComboBox()
-        self.device_mode_box.setFixedWidth(edit_width)
-        self.device_mode_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.device_mode_box.addItems(["detailed", "coarse"])
-        self.device_mode_box.setToolTip(
-            "detailed: each device's own heat shapes. They need a mesh fine enough for them: check with a run at a\n"
-            "finer mesh. For single devices and cells.\n"
-            "coarse: each transistor of the thermal export as one rectangle, its footprint, and the device\n"
-            "temperature from a correction in the results. Mesh size at heat sources up to 2 µm. For whole chips.\n"
-            "Resistors stay detailed; heated ones get a finer mesh: an eighth of their width (Advanced...).\n"
-            "Needs the thermal map of the KLayout thermal export with footprints, and device data for its technology.")
-        self.device_mode_box.activated.connect(self._device_mode_chosen)    # the user's choice, not load_values
-        self.device_mode_layout.addWidget(self.device_mode_box)
+        # - settings['device_heat_sources']: 'coarse' is offered when the layout's thermal map has footprints and
+        #   there is device data for its technology; the note behind the field says why not, or what was set with it
         self.device_mode_note = QLabel("")
         self.device_mode_note.setStyleSheet("color: gray")
-        self.device_mode_layout.addWidget(self.device_mode_note)
-        self.device_mode_layout.addStretch()
-        self.mesh_layout.addLayout(self.device_mode_layout)
-        for widget in (self.device_mode_label, self.device_mode_box, self.device_mode_note):
-            widget.setVisible(COARSE_DEVICE_MODELS)
-
-        self.cells_maxsize_layout = QHBoxLayout()
-        self.label6 = QLabel("Mesh cell maximum size")
-        self.label6.setFixedWidth(label_width)
-        self.cells_maxsize_layout.addWidget(self.label6)
-        self.cells_maxsize_edit = QLineEdit("100")
-        self.cells_maxsize_edit.setFixedWidth(edit_width)
-        self.cells_maxsize_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
-        self.cells_maxsize_layout.addWidget(self.cells_maxsize_edit)
-        self.label5 = QLabel(" µm ")
-        self.cells_maxsize_layout.addWidget(self.label5)
-        self.cells_maxsize_layout.addStretch()
-        self.mesh_layout.addLayout(self.cells_maxsize_layout)
-
-        self.mesh_group.setLayout(self.mesh_layout)
-        self.main_layout.addWidget(self.mesh_group)
-
-
-        # ---------- ELMER SOLVER GROUP ----------
-        self.Elmer_group = QGroupBox("Elmer solver settings")
-        self.Elmer_layout = QVBoxLayout()
-
-        self.solver_layout = QHBoxLayout()
-        self.solverlabel = QLabel("Solver")
-        self.solverlabel.setFixedWidth(label_width)
-        self.solver_layout.addWidget(self.solverlabel)
-
-        self.solver_box = QComboBox()
-        self.solver_box.setFixedWidth(edit_width)
-        self.solver_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.solver_box.addItems(["iterative","direct"])
-        self.solver_layout.addWidget(self.solver_box)
-        self.solver_box.setCurrentIndex(1)
-        self.solver_layout.addStretch()
-        self.Elmer_layout.addLayout(self.solver_layout)
-
-        # settings['heat_flux_output']: only shown when the installed gds2palace knows it (0.13.0 and newer)
-        self.heat_flux_layout = QHBoxLayout()
-        self.heat_flux_label = QLabel("Result output")
-        self.heat_flux_label.setFixedWidth(label_width)
-        self.heat_flux_layout.addWidget(self.heat_flux_label)
-        self.heat_flux_checkbox = QCheckBox("Heat flux and temperature gradient")
-        self.heat_flux_checkbox.setToolTip(
-            "Also write the heat flux (W/m²) and the temperature gradient (K/m) to the result file.\n"
-            "The result file gets about 50 % larger.")
-        self.heat_flux_layout.addWidget(self.heat_flux_checkbox)
-        self.heat_flux_layout.addStretch()
-        self.Elmer_layout.addLayout(self.heat_flux_layout)
-        for widget in (self.heat_flux_label, self.heat_flux_checkbox):
-            widget.setVisible(THERMAL_HEAT_FLUX_OUTPUT)
-
-        self.Elmer_group.setLayout(self.Elmer_layout)
-        self.main_layout.addWidget(self.Elmer_group)
-
 
         # ---------- BOUNDARY GROUP ----------
         self.mesh_group = QGroupBox("Boundary settings")
@@ -855,32 +784,54 @@ class MeshTab(QWidget):
         self.mesh_group.setLayout(self.mesh_layout)
         self.main_layout.addWidget(self.mesh_group)
 
-
+        self.build_form()
         self.setLayout(self.main_layout)
 
+    def _preference(self, key):
+        """The stored preference of a setting, None if there is none."""
+        return get_preference(self.MainWindow.APP_NAME, key, None)
+
+    def build_form(self):
+        """Make the rows for the settings of the window's simulator. The values are not set here: load_values()."""
+        for widget in (self.refined_override_btn, self.device_mode_note):
+            widget.setParent(None)      # they are in a row of the form that goes
+        if self.form is not None:
+            self.form.remove()
+        self.form = SettingsForm(self.MainWindow.simulator, skip_groups=self.GROUPS_ELSEWHERE, taken=self.OWN_FIELDS,
+                                 preference=self._preference, label_width=self._label_width,
+                                 edit_width=self._edit_width)
+        self.form_area.addWidget(self.form)
+        fields = self.form.fields
+        if "refined_cellsize" in fields:
+            fields["refined_cellsize"].add(self.refined_override_btn)
+        if "device_heat_sources" in fields:
+            mode = fields["device_heat_sources"]
+            mode.add(self.device_mode_note)
+            mode.widget.activated.connect(self._device_mode_chosen)    # the user's choice, not load_values
+        for key, name in self.SETUPTHERMAL_FIELD_NAMES.items():
+            setattr(self, name, self.form.widget(key))
+        self._fit_labels()
+
+    def _fit_labels(self):
+        # widen every row label to fit the longest one's own rendered text: a fixed pixel guess doesn't survive
+        # other fonts and DPI scaling (see MeshTab._fit_labels() in setupEM.py)
+        labels = [self.label7] + self.form.labels()
+        widest = max(QFontMetrics(lbl.font()).horizontalAdvance(lbl.text()) for lbl in labels)
+        for lbl in labels:
+            lbl.setFixedWidth(widest + 10)
+
+    def setting_widgets(self, key):
+        """The fields that show a setting which has a generated row, for the main window."""
+        widget = self.form.widget(key)
+        return [] if widget is None else [widget]
 
     def save_values(self):
         try:
-            value = float(self.refinement_edit.text())
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for the mesh size at heat sources")
-            self.refinement_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "refined_cellsize", "5")))
+            values = self.form.values()
+        except FormError as error:
+            QMessageBox.warning(self, "Error", str(error))
+            error.field.reset()
             return False
-        saved_values ["refined_cellsize"] = float(value)
-        # only when set, so models without overrides keep their script unchanged
-        if self._refined_cellsize_override:
-            saved_values["refined_cellsize_override"] = self._refined_cellsize_override
-        else:
-            saved_values.pop("refined_cellsize_override", None)
-
-        try:
-            value = float(self.cells_maxsize_edit.text())
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for max. meshsize")
-            self.cells_maxsize_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "meshsize_max", "100")))
-            return False
-        saved_values ["meshsize_max"] = float(value)
-
 
         try:
             value = float(self.margins_edit.text())
@@ -890,17 +841,20 @@ class MeshTab(QWidget):
             QMessageBox.warning(self, "Error", "Not a valid value for dielectric oversize margin")
             self.margins_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "margin", "100")))
             return False
-        saved_values ["margin"] = margin_to_saved(value, self._margin_overrides)
+        values["margin"] = margin_to_saved(value, self._margin_overrides)
 
-        # iterative or direct solver for Elmer
-        saved_values["iterative"] = "iterative" in self.solver_box.currentText()
-        # only when on, so other models keep their script unchanged
-        if THERMAL_HEAT_FLUX_OUTPUT and self.heat_flux_checkbox.isChecked():
-            saved_values["heat_flux_output"] = True
-        else:
-            saved_values.pop("heat_flux_output", None)
-        if COARSE_DEVICE_MODELS:
-            saved_values["device_heat_sources"] = self.device_mode_box.currentText()
+        # only when set or on, so that models without them keep their script unchanged
+        values["refined_cellsize_override"] = self._refined_cellsize_override or None
+        if "heat_flux_output" in values and not values["heat_flux_output"]:
+            values["heat_flux_output"] = None
+
+        for key in self.SAVE_ORDER + tuple(key for key in values if key not in self.SAVE_ORDER):
+            if key not in values:
+                continue
+            if values[key] is None:
+                saved_values.pop(key, None)     # an empty field: the default of the library
+            else:
+                saved_values[key] = values[key]
 
         # all saved
         return True
@@ -908,22 +862,14 @@ class MeshTab(QWidget):
 
     def load_values(self):
         app_name = self.MainWindow.APP_NAME
-        self.refinement_edit.setText(str(saved_values.get("refined_cellsize", get_preference(app_name, "refined_cellsize", "5"))))
+        # a setting without a value gets its start value: the stored preference, else the one of the description.
+        # Older settings files without device_heat_sources are detailed
+        self.form.load(dict(saved_values))
         self._refined_cellsize_override = list(saved_values.get("refined_cellsize_override", []))
         self._update_refined_override_button_label()
-        self.cells_maxsize_edit.setText(str(saved_values.get("meshsize_max", get_preference(app_name, "meshsize_max", "100"))))
         margin_text, self._margin_overrides = margin_from_saved(saved_values.get("margin", get_preference(app_name, "margin", "100")))
         self.margins_edit.setText(margin_text)
         self._update_margin_override_button_label()
-
-        if saved_values.get("iterative", False):
-            self.solver_box.setCurrentIndex(0)
-        else:
-            self.solver_box.setCurrentIndex(1)
-        self.heat_flux_checkbox.setChecked(bool(saved_values.get("heat_flux_output", False)))
-        # older settings files without it are detailed
-        mode = saved_values.get("device_heat_sources", "detailed")
-        self.device_mode_box.setCurrentIndex(1 if mode == "coarse" else 0)
         self._update_device_mode_choice()
 
     def showEvent(self, event):
@@ -953,7 +899,7 @@ class MeshTab(QWidget):
     def _update_device_mode_choice(self):
         """Offer 'coarse' only where it can be used; a model that already has it keeps it (gds2palace names the
         problem when it builds the model)."""
-        if not COARSE_DEVICE_MODELS:
+        if not COARSE_DEVICE_MODELS or self.device_mode_box is None:
             return
         reason = self._coarse_unavailable()
         self.device_mode_box.model().item(1).setEnabled(reason is None or self.device_mode_box.currentIndex() == 1)
