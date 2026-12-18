@@ -21,7 +21,7 @@ OLD_NAMES = {
     "util_gds_reader": "core.layout.gds_reader",
     "util_utilities": "core.utilities",
     "util_calibration": "mesh.gmsh.port_walls",
-    "util_simulation_setup": "util_simulation_setup",
+    "util_simulation_setup": "scripting.util_simulation_setup",
     "util_elmer": "simulators.elmer_files",
     "util_mesh_repair": "mesh.gmsh.repair",
     "util_thermal_map": "core.thermal.map",
@@ -34,9 +34,9 @@ OLD_NAMES.update({short: OLD_NAMES[name] for short, name in _SHORT_NAMES.items()
 # the names that "from gds2palace import *" gives, in the order that loads gmsh last
 __all__ = ["stackup_reader", "gds_reader", "utilities", "calibration", "simulation_setup", "util_calibration", "util_elmer",
            "util_gds_reader", "util_simulation_setup", "util_stackup_reader", "util_utilities"]
-__path__ = gds2sim.__path__         # programs that look at the files of gds2palace find those of gds2sim
-__file__ = gds2sim.__file__
+__path__ = gds2sim.__path__         # programs that look at the folders of gds2palace find those of gds2sim
 __spec__.submodule_search_locations = list(gds2sim.__path__)
+# __file__ stays this file. Programs look for settings['name'] in the files next to it: settings_read.py has them
 
 
 def _real_name(name):

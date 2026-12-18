@@ -5,8 +5,11 @@ import inspect
 
 import pytest
 
-from gds2sim import util_simulation_setup as setup
-from gds2sim.mesh.gmsh import model
+from gds2sim.mesh.gmsh import build as setup, model
+from gds2sim.simulators import elmer_files as util_elmer
+from gds2sim.simulators.elmer_em import files as elmer_em_files
+from gds2sim.simulators.elmer_thermal import files as elmer_thermal_files
+from gds2sim.simulators.palace import config as palace_config
 from small_model import create
 
 
@@ -22,10 +25,16 @@ def test_geometry_and_mesh_dont_ask_for_the_simulator(function):
     assert not {"simulator", "elmer", "elmer_thermal", "util_elmer"} & names_in(getattr(setup, function))
 
 
-@pytest.mark.parametrize("function", ["palace_config", "write_elmer_em_model", "write_elmer_thermal_model",
-                                      "_elmer_em_config", "_elmer_thermal_config", "write_port_information"])
+@pytest.mark.parametrize("function", [palace_config.palace_config, elmer_em_files.write_elmer_em_model,
+                                      elmer_thermal_files.write_elmer_thermal_model, elmer_em_files._elmer_em_config,
+                                      elmer_thermal_files._elmer_thermal_config, setup.write_port_information])
 def test_the_files_for_the_solver_are_written_without_gmsh(function):
-    assert "gmsh" not in names_in(getattr(setup, function))
+    assert "gmsh" not in names_in(function)
+
+
+@pytest.mark.parametrize("module", [palace_config, elmer_em_files, elmer_thermal_files])
+def test_the_modules_that_write_the_files_dont_have_gmsh(module):
+    assert not hasattr(module, "gmsh")
 
 
 @pytest.mark.parametrize("creator, numbers", [("create_palace", None), ("create_elmer", [1, 2, 3])])
@@ -33,7 +42,7 @@ def test_groups(tmp_path, monkeypatch, creator, numbers):
     found = []
     define_groups = setup.define_groups
     monkeypatch.setattr(setup, "define_groups", lambda *args: found.append(define_groups(*args)) or found[-1])
-    monkeypatch.setattr(setup.util_elmer, "convert_mesh_to_elmer", lambda *args: None)
+    monkeypatch.setattr(util_elmer, "convert_mesh_to_elmer", lambda *args: None)
     create(tmp_path, creator)
     groups = found[0]
     assert {g.role for g in groups.volumes} == {"dielectric"}           # the conductors are hollow

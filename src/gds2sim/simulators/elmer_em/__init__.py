@@ -17,10 +17,10 @@
 ########################################################################
 """Elmer as EM solver: finite elements on a gmsh mesh, converted by ElmerGrid."""
 
-from ..core import messages
-from . import elmer_files as util_elmer
-from ..mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
-from .base import Simulator, Capabilities, Step, Result, find, touchstone_files
+from ...core import messages
+from .. import elmer_files as util_elmer
+from ...mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
+from ..base import Simulator, Capabilities, Step, Result, find, touchstone_files
 
 
 class ElmerEM (Simulator):
@@ -39,7 +39,7 @@ class ElmerEM (Simulator):
     _find_program = staticmethod(util_elmer.find_program)
 
     def check (self, model):
-        from .. import util_simulation_setup as setup
+        from ...mesh.gmsh import build as setup
         found = []
         sheets = []
         for polygon in model.allpolygons.polygons:
@@ -60,9 +60,10 @@ class ElmerEM (Simulator):
         return util_elmer.get_ELMER_MPI_THREADS(model.settings)
 
     def _write_input (self, model, geometry, groups, excite_ports, state):
-        from .. import util_simulation_setup as setup
+        from ...mesh.gmsh import build as setup
+        from .files import write_elmer_em_model
         files = {'port_information': setup.write_port_information(model, geometry)}
-        setup.write_elmer_em_model(model, groups, state)
+        write_elmer_em_model(model, groups, state)
         files['case'] = model.file('case.sif')
         return files
 

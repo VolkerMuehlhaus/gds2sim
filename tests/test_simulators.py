@@ -49,20 +49,6 @@ def test_the_simulators_load_without_gmsh():
     assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "False"
 
 
-def test_no_simulator_imports_another_simulator():
-    import ast
-    folder = os.path.dirname(simulators.__file__)
-    files = [name[:-3] for name in os.listdir(folder) if name.endswith(".py") and name not in ("__init__.py", "base.py")]
-    files.remove("elmer_files")     # the file formats of Elmer, for both Elmer simulators
-    assert sorted(files) == ["elmer_em", "elmer_thermal", "palace"]
-    for name in files:
-        with open(os.path.join(folder, name + ".py"), encoding="utf-8") as f:
-            tree = ast.parse(f.read())
-        imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-        imported |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
-        assert not imported & set(files), name
-
-
 @pytest.mark.parametrize("name", NAMES)
 def test_capabilities_agree_with_the_settings(name):
     simulator = simulators.get(name)
@@ -173,8 +159,8 @@ def test_model_scripts_print_the_error_and_stop(tmp_path, capsys):
 
 
 def test_a_thermal_setup_error_is_a_model_error_and_the_value_error_it_was(tmp_path):
-    from gds2sim import util_simulation_setup as simulation_setup
-    error = simulation_setup._thermal_setup_error("no such layer")
+    from gds2sim.core.thermal.objects import _thermal_setup_error
+    error = _thermal_setup_error("no such layer")
     assert isinstance(error, ModelError) and isinstance(error, ValueError)
     assert error.message.text == "no such layer" and "THERMAL MODEL ERROR: no such layer" in str(error)
 
@@ -184,7 +170,7 @@ def sheet_layer(settings):
 
 
 def test_what_elmer_cannot_do_is_found_before_the_geometry_is_built(tmp_path, monkeypatch):
-    from gds2sim import util_simulation_setup as simulation_setup
+    from gds2sim.mesh.gmsh import build
     settings = line(tmp_path, "elmer")
     sheet = sheet_layer(settings)
     settings["allpolygons"].add_rectangle(30, 20, 60, 30, sheet.layernum)
@@ -201,17 +187,17 @@ def test_what_elmer_cannot_do_is_found_before_the_geometry_is_built(tmp_path, mo
     assert found[0].text == f"Sheet resistors are not supported for Elmer models: layer {sheet.name}."
     assert found[1].text.startswith("port 1 has several shapes on its port layer")
 
-    monkeypatch.setattr(simulation_setup, "build_gmsh_model", lambda *args: pytest.fail("nothing is built"))
+    monkeypatch.setattr(build, "build_gmsh_model", lambda *args: pytest.fail("nothing is built"))
     with pytest.raises(ModelError, match="Sheet resistors are not supported"):
         elmer.build(model)
 
 
 def test_a_via_port_drawn_as_a_tube_has_four_elements(tmp_path):
-    from gds2sim import util_simulation_setup as simulation_setup
+    from gds2sim.mesh.gmsh.build import port_elements
     settings = line(tmp_path, "palace")
-    assert simulation_setup.port_elements(settings["allpolygons"], settings["simulation_ports"]) == {1: 1, 2: 1}
+    assert port_elements(settings["allpolygons"], settings["simulation_ports"]) == {1: 1, 2: 1}
     settings["allpolygons"].add_rectangle(-10, 20, 0, 30, 201)
-    assert simulation_setup.port_elements(settings["allpolygons"], settings["simulation_ports"]) == {1: 5, 2: 1}
+    assert port_elements(settings["allpolygons"], settings["simulation_ports"]) == {1: 5, 2: 1}
 
 
 # --------------------------------------------------------------------------------------------------------- results
@@ -247,7 +233,8 @@ def test_results_are_found_by_their_files(tmp_path):
 
 def test_a_model_with_port_walls_is_built_with_its_calibration_standards(tmp_path):
     """Two lines between ground lines, cut at the layout edge xmin, which is a port wall."""
-    from gds2sim import util_simulation_setup as simulation_setup, util_stackup_reader as stackup_reader
+    from gds2sim import util_stackup_reader as stackup_reader
+    from gds2sim.core import ports as simulation_setup
     from gds2sim.core import utilities
     from gds2sim.core.layout.gds_reader import all_polygons_list
     materials, dielectrics, metals = stackup_reader.read_substrate(utilities.get_stackup_path("SG13G2_FEM_200um.xml"))

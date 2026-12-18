@@ -87,22 +87,36 @@ The library:
 
 ```
 gds2sim/
+  scripting/        what a model script calls: create_palace(), create_model() ...
+  simulators/
+    base.py         the interface Simulator
+    palace/         the simulator, and config.py for Palace's config.json
+    elmer_em/       the simulator, and files.py for the Elmer input files
+    elmer_thermal/  the same for thermal models
+    elmer_files.py  the file formats of Elmer, for both Elmer simulators
+    openems/        (step 5)
+  mesh/
+    gmsh/
+      build.py      geometry, groups, mesh sizes, mesh
+      model.py      the data that the steps pass on: Model, Geometry, Groups, MeshRequest
+      repair.py     mesh repair
+      port_walls.py port walls and their calibration standards
+    grid/           mesh lines for FDTD (step 5)
+  run/              (next part of step 4)
+  results/          (next part of step 4)
   core/
     layout/         GDSII reader, via merging, derived layers, polygon repair
     ports.py        ports, in-plane and via
-    thermal.py      heat sources, fixed temperatures, thermal map, device data
+    thermal/        objects.py: heat sources and fixed temperatures; map.py: thermal map; devices.py: device data
     settings.py     Setting, reading and checking of settings
-    project.py      project file, analyses
     messages.py     errors, warnings and notes for the designer
-  mesh/
-    gmsh/           geometry, groups, mesh sizes, mesh repair, port walls
-    grid/           mesh lines for FDTD
-  simulators/
-    palace/  elmer_em/  elmer_thermal/  openems/
-  run/
-  results/
+    utilities.py    paths of the stackups, run scripts for the model folder
+    project.py      project file, analyses (step 6)
+  util_stackup_reader.py   forwards to simstackup
   stackups/         the IHP stackup files
 ```
+
+The folders are listed from top to bottom. `scripting` is on top: it is the part for model scripts, as setupSim and the MCP server are programs on top of the library. It has the module name `util_simulation_setup` and all names of that gds2palace module.
 
 ### Rules for dependencies
 
@@ -112,7 +126,9 @@ gds2sim/
 - No part of the library imports Qt. Windows belong to setupSim.
 - Solver packages are loaded when they are needed, not when gds2sim is imported. gds2palace works this way already.
 
-A test checks these rules by reading the imports.
+`tests/test_import_rules.py` checks these rules by reading the imports of every file, also those inside functions. What doesn't follow them yet is listed there with the reason. Today that is one file: `core/utilities.py` writes the run scripts into the model folder, and asks the Elmer files and the port walls for names. It moves to `run`.
+
+`simulators/elmer_files.py` is used by both Elmer simulators. It is not a simulator, so the rule allows it.
 
 ### The stackup package: simstackup
 
@@ -166,7 +182,7 @@ The new format 2.0 names the simulator and holds the list of analyses. Three rul
 
 ## 6. Settings
 
-Each setting is described once. For Palace and Elmer this is done, in `util_settings.py`:
+Each setting is described once. For Palace and Elmer this is done, in `core/settings.py`:
 
 ```python
 Setting("amr_tol", "float", default=1e-2, minimum=0, exclusive=True,
@@ -278,24 +294,24 @@ Warnings and notes are still printed while a model is built. They become message
 
 ## 8. Building a gmsh model
 
-Palace and both Elmer simulators use the same steps. Each one is a function in `util_simulation_setup.py`:
+Palace and both Elmer simulators use the same steps. Each one is a function:
 
-| Step | Function | Result | Called by |
-|---|---|---|---|
-| 1. Read and check settings | `read_model()` | `Model`: checked settings, layout, stackup, ports | `read()` |
-| 2. Build the 3D geometry | `build_geometry()` | `Geometry`: shapes in gmsh | `build_gmsh_model()` |
-| 3. Define groups | `define_groups()`, `find_outer_boundary()` | `Groups`: named volumes and surfaces | `build_gmsh_model()` |
-| 4. Write port information | `write_port_information()` | `port_information.json` | Palace, Elmer EM |
-| 5. Write the Palace file | `palace_config()` | `config.json` | Palace |
-| 6. Write the Elmer files | `write_elmer_em_model()`, `write_elmer_thermal_model()` | `.sif` files | Elmer EM, Elmer thermal |
-| 7. Set the mesh sizes | `set_mesh_sizes()` | size fields in gmsh | `build_gmsh_model()` |
-| 8. Mesh, repair, save | `generate_mesh()` | `.msh` file | `build_gmsh_model()` |
-| 9. Convert the mesh | `convert_mesh_to_elmer()` | Elmer mesh folder | Elmer EM, Elmer thermal |
-| 10. Calibration standards | `calibration_standards()` | a model for each standard | `build()` |
+| Step | Function | In | Result | Called by |
+|---|---|---|---|---|
+| 1. Read and check settings | `read_model()` | `mesh/gmsh/build.py` | `Model`: checked settings, layout, stackup, ports | `read()` |
+| 2. Build the 3D geometry | `build_geometry()` | `mesh/gmsh/build.py` | `Geometry`: shapes in gmsh | `build_gmsh_model()` |
+| 3. Define groups | `define_groups()`, `find_outer_boundary()` | `mesh/gmsh/build.py` | `Groups`: named volumes and surfaces | `build_gmsh_model()` |
+| 4. Write port information | `write_port_information()` | `mesh/gmsh/build.py` | `port_information.json` | Palace, Elmer EM |
+| 5. Write the Palace file | `palace_config()` | `simulators/palace/config.py` | `config.json` | Palace |
+| 6. Write the Elmer files | `write_elmer_em_model()`, `write_elmer_thermal_model()` | `simulators/elmer_em/files.py`, `simulators/elmer_thermal/files.py` | `.sif` files | Elmer EM, Elmer thermal |
+| 7. Set the mesh sizes | `set_mesh_sizes()` | `mesh/gmsh/build.py` | size fields in gmsh | `build_gmsh_model()` |
+| 8. Mesh, repair, save | `generate_mesh()` | `mesh/gmsh/build.py` | `.msh` file | `build_gmsh_model()` |
+| 9. Convert the mesh | `convert_mesh_to_elmer()` | `simulators/elmer_files.py` | Elmer mesh folder | Elmer EM, Elmer thermal |
+| 10. Calibration standards | `calibration_standards()` | `mesh/gmsh/build.py` | a model for each standard | `build()` |
 
 `build_gmsh_model()` runs steps 2, 3, 7 and 8 in gmsh. Between 3 and 7 it calls the simulator, which writes its input files. `build()` of the base class runs the whole list. A simulator adds only what is its own: its input files, and for Elmer the mesh conversion.
 
-Steps 2, 3, 7 and 8 become the shared part in `mesh/gmsh`. The functions of steps 5 and 6 move to the folders of the simulators.
+Steps 2, 3, 7 and 8 are the shared part in `mesh/gmsh`. The functions of steps 5 and 6 are in the folders of the simulators. `build.py` still has a few values that only one simulator uses, for example the equivalent conductivity of a PEC via: they are needed for the groups as well, and stay where gds2palace has them, so that its fixes can be merged.
 
 ### What the simulator asks for
 

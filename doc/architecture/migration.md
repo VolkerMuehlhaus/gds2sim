@@ -89,7 +89,7 @@ Both use the stand-in, so they also check the stand-in. The commands are in [CLA
 
 ### Step 1: describe the settings once
 
-1. Done: the `Setting` class and the descriptions for Palace, Elmer EM and Elmer thermal, in `util_settings.py`.
+1. Done: the `Setting` class and the descriptions for Palace, Elmer EM and Elmer thermal, in `util_settings.py` (since step 4: `core/settings.py`).
 2. Done: a test that compares the descriptions with the settings the code reads.
 3. Done: `create_model()` reads its settings through the description. The many single checks at its beginning are gone.
 4. Open: generate the settings tables of a user's guide, and the lists for EMStudio.
@@ -121,7 +121,7 @@ Done. `create_model()` had 2150 lines and now has less than 100: it calls one fu
 
 The order of the calls to gmsh did not change, because gmsh can give another mesh for the same geometry when the order is different. This was checked for 261 small models: the same calls to gmsh and the same files before and after.
 
-All functions are still in `util_simulation_setup.py`, in the old order and mostly with the old text, so that fixes from gds2palace can be merged. They move to their own files in step 4.
+All functions stayed in `util_simulation_setup.py`, in the old order and mostly with the old text, so that fixes from gds2palace can be merged. Step 4 moved them to their own files.
 
 ### Step 3: simulator classes
 
@@ -143,9 +143,29 @@ Checked as in step 2, with 261 small models: 258 have the same calls to gmsh and
 
 ### Step 4: new folders, `run` and `results`
 
-1. Move the files to the folders of [section 4 of the architecture](README.md#4-structure). The stand-in maps the old module names to the new places.
-2. Add the test for the rules about imports.
-3. Write the code that starts a solver and follows its log, from what setupEM and the MCP server have today, in `run`.
+1. Done: the files are in the folders of [section 4 of the architecture](README.md#4-structure). The stand-in maps the old module names to the new places, with the table `OLD_NAMES`.
+2. Done: `util_simulation_setup.py` is split. Ports and heat sources are in `core`, the gmsh model in `mesh/gmsh/build.py`, the files of each solver in the folder of its simulator, and what a model script calls in `scripting`.
+3. Done: the test for the rules about imports, `tests/test_import_rules.py`.
+4. Open: the code that starts a solver and follows its log, from what setupEM and the MCP server have today, in `run`.
+5. Open: reading result files, in `results`.
+6. Open: what step 3 left, see above.
+
+Where the old modules are now:
+
+| gds2palace | gds2sim |
+|---|---|
+| `util_simulation_setup.py` | `mesh/gmsh/build.py`, and parts in `core/ports.py`, `core/thermal/objects.py`, `simulators/palace/config.py`, `simulators/elmer_em/files.py`, `simulators/elmer_thermal/files.py`, `scripting/util_simulation_setup.py` |
+| `util_gds_reader.py` | `core/layout/gds_reader.py` |
+| `util_utilities.py` | `core/utilities.py` |
+| `util_calibration.py` | `mesh/gmsh/port_walls.py` |
+| `util_mesh_repair.py` | `mesh/gmsh/repair.py` |
+| `util_elmer.py` | `simulators/elmer_files.py` |
+| `util_thermal_map.py`, `util_thermal_devices.py` | `core/thermal/map.py`, `core/thermal/devices.py` |
+| `util_stackup_reader.py` | the same, forwards to simstackup |
+
+Checked with the 261 small models of step 2: all have the same calls to gmsh and the same files as before the files were moved.
+
+The MCP server finds the settings that gds2palace reads by looking through the source files in its folder. It doesn't look into the new folders, so the stand-in has a file with these names, written by `tools/update_stand_in.py`. A test fails when it is out of date.
 
 **Done when:** old scripts still run with the stand-in.
 

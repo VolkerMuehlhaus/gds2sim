@@ -4,11 +4,11 @@ Status: design draft, 17 December 2026. Part of the [gds2sim architecture](READM
 
 This document has three parts: how a setting is described, the rules for reading settings, and the full list of settings as they are in gds2palace 0.17.0 and gds2openEMS 0.10.0.
 
-For Palace, Elmer EM and Elmer thermal, sections 1 and 2 describe what is built, in `src/gds2sim/util_settings.py`. This file is the place to look up or change a setting:
+For Palace, Elmer EM and Elmer thermal, sections 1 and 2 describe what is built, in `src/gds2sim/core/settings.py`. This file is the place to look up or change a setting:
 
 ```
-python -m gds2sim.util_settings palace            the list with defaults, limits and meaning (or elmer, elmer_thermal)
-python -m gds2sim.util_settings palace --json     the same as data
+python -m gds2sim.core.settings palace            the list with defaults, limits and meaning (or elmer, elmer_thermal)
+python -m gds2sim.core.settings palace --json     the same as data
 ```
 
 openEMS has no description yet.

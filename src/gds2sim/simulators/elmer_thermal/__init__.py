@@ -17,10 +17,10 @@
 ########################################################################
 """Elmer as thermal solver: temperatures from heat sources and fixed temperatures."""
 
-from . import elmer_files as util_elmer
-from ..core.thermal import devices as util_thermal_devices
-from ..mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
-from .base import Simulator, Capabilities, Step, Result, find
+from .. import elmer_files as util_elmer
+from ...core.thermal import devices as util_thermal_devices
+from ...mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
+from ..base import Simulator, Capabilities, Step, Result, find
 
 
 class ElmerThermal (Simulator):
@@ -38,8 +38,8 @@ class ElmerThermal (Simulator):
         return util_elmer.get_ELMER_MPI_THREADS(model.settings)
 
     def _write_input (self, model, geometry, groups, excite_ports, state):
-        from .. import util_simulation_setup as setup
-        setup.write_elmer_thermal_model(model, groups)
+        from .files import write_elmer_thermal_model
+        write_elmer_thermal_model(model, groups)
         return {'case': model.file('case.sif'), 'heat_sources': model.file(util_thermal_devices.SOURCES_FILE)}
 
     def _after_mesh (self, model, msh_name, state):

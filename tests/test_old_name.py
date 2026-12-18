@@ -18,8 +18,8 @@ from gds2palace import *
 import gds2sim, gds2palace, gds2palace.util_gds_reader
 from gds2palace import util_thermal_map
 from gds2palace.util_stackup_reader import PEC_MATERIAL_NAME
-import gds2sim.util_simulation_setup, gds2sim.core.layout.gds_reader
-assert simulation_setup is util_simulation_setup is gds2sim.util_simulation_setup
+import gds2sim.scripting.util_simulation_setup, gds2sim.core.layout.gds_reader
+assert simulation_setup is util_simulation_setup is gds2sim.scripting.util_simulation_setup
 assert gds2palace.util_gds_reader is gds2sim.core.layout.gds_reader is gds_reader
 assert util_thermal_map.__name__ == util_thermal_map.__spec__.name == "gds2sim.core.thermal.map"
 assert gds2palace.__version__.endswith("+gds2sim")
@@ -59,3 +59,16 @@ def test_smoke_tests_find_their_models():
     code = ("from gds2sim.scripts import check_elmer, check_palace\n"
             "print(check_elmer.testdata_dir()); print(check_palace.testdata_dir())")
     assert "None" not in python("-c", code)
+
+
+def test_the_settings_list_of_the_stand_in_is_up_to_date():
+    """programs find the settings that gds2palace reads in the files of its folder: python tools/update_stand_in.py"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("update_stand_in", os.path.join(REPO, "tools", "update_stand_in.py"))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    with open(tool.LIST, encoding="utf-8") as f:
+        assert f.read() == tool.text()
+    import gds2palace
+    assert os.path.dirname(gds2palace.__file__) == os.path.dirname(tool.LIST)
+    assert {"margin", "refined_cellsize", "conductor_model", "fstop", "no_gui"} <= set(tool.names())

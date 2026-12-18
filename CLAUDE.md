@@ -14,14 +14,15 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 
 | Folder | Content |
 |---|---|
-| `src/gds2sim/` | the package. File names are still those of gds2palace, so that fixes can be merged |
-| `src/gds2sim/util_settings.py` | the description of all settings; `create_model()` gets its settings through `resolve()` |
-| `src/gds2sim/util_simulation_setup.py` | one function for each step of a model, and `create_model()`, which only calls the simulator. The functions for geometry, groups and mesh must not ask for the simulator, and the writers of the solver files must not call gmsh (`tests/test_create_model.py`) |
-| `src/gds2sim/simulators/` | the interface `Simulator` (`base.py`) and one class each for Palace, Elmer EM and Elmer thermal, listed in `__init__.py`. Must load without gmsh, and no simulator imports another (`tests/test_simulators.py`) |
-| `src/gds2sim/model.py` | the data that the steps pass on: `Model`, `Geometry`, `Groups`, `MeshRequest` |
-| `src/gds2sim/messages.py` | `Message` and `ModelError`. Reading and building a model raise `ModelError` and never end the program; `create_model()` prints the message and stops. The port classes and the GDSII reader still call `exit()`, see step 3 in `doc/architecture/migration.md` |
+| `src/gds2sim/` | the package, in the folders of the architecture document (section 4). From top to bottom: `scripting`, `simulators`, `mesh`, `core`. A part imports only the parts below it, `core` never imports gmsh, no simulator imports another (`tests/test_import_rules.py`; what doesn't follow the rules yet is listed there) |
+| `src/gds2sim/scripting/util_simulation_setup.py` | what a model script calls: `create_palace()`, `create_elmer()`, `create_elmer_thermal()`, `create_model()`. `create_model()` only calls the simulator, prints an error and stops. The module also has every name that gds2palace's `util_simulation_setup` had. setupEM and the MCP server replace `create_model` in it, so the other three and the calibration standards must call it by this global name |
+| `src/gds2sim/simulators/` | the interface `Simulator` (`base.py`) and one folder each for Palace, Elmer EM and Elmer thermal, listed in `__init__.py`. The files for the solver are written in `palace/config.py`, `elmer_em/files.py`, `elmer_thermal/files.py`, without calls to gmsh. `elmer_files.py`: the file formats of Elmer, for both. Must load without gmsh (`tests/test_simulators.py`) |
+| `src/gds2sim/mesh/gmsh/build.py` | one function for each step of a gmsh model: read, geometry, groups, mesh sizes, mesh. It is gds2palace's `util_simulation_setup.py` without the parts that moved out, so fixes from there merge into it. Its functions must not ask for the simulator (`tests/test_create_model.py`) |
+| `src/gds2sim/mesh/gmsh/` | also `model.py` (the data that the steps pass on: `Model`, `Geometry`, `Groups`, `MeshRequest`), `repair.py` (was `util_mesh_repair.py`), `port_walls.py` (was `util_calibration.py`) |
+| `src/gds2sim/core/` | `settings.py` (the description of all settings; a model gets its settings through `resolve()`), `messages.py`, `ports.py`, `layout/gds_reader.py`, `thermal/objects.py` (heat sources, fixed temperatures), `thermal/map.py`, `thermal/devices.py`, `utilities.py` |
+| `src/gds2sim/core/messages.py` | `Message` and `ModelError`. Reading and building a model raise `ModelError` and never end the program; `create_model()` prints the message and stops. The port classes and the GDSII reader still call `exit()`, see step 3 in `doc/architecture/migration.md` |
 | `src/gds2sim/util_stackup_reader.py` | only forwards to the package simstackup (`../simstackup`, own repository, Apache 2.0), and stops a script with a message on a bad file |
-| `compat/gds2palace/` | stand-in for the name gds2palace: the same modules under the old name |
+| `compat/gds2palace/` | stand-in for the name gds2palace: the same modules under the old names. The table `OLD_NAMES` in its `__init__.py` says where each old module is now |
 | `tools/update_from_gds2palace.py` | brings over new commits of gds2palace |
 | `tests/` | tests of what is new here |
 | `doc/architecture/` | design: structure, settings, steps |

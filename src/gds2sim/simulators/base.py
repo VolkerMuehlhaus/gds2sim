@@ -159,7 +159,7 @@ class Simulator:
 
         Raises ModelError.
         """
-        from .. import util_simulation_setup as setup
+        from ..mesh.gmsh import build as setup
         return setup.read_model(settings, self)
 
     def check (self, model):
@@ -197,7 +197,7 @@ class Simulator:
 
         Raises ModelError. gmsh then stays as it was at the error; the next build starts a new gmsh model.
         """
-        from .. import util_simulation_setup as setup
+        from ..mesh.gmsh import build as setup
         from ..mesh.gmsh import port_walls as util_calibration
 
         errors = [message for message in self.check(model) if message.level == messages.ERROR]

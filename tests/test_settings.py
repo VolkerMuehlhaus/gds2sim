@@ -14,7 +14,8 @@ import sys
 import pytest
 
 import gds2sim
-from gds2sim import util_simulation_setup as simulation_setup, util_stackup_reader as stackup_reader
+from gds2sim import util_stackup_reader as stackup_reader
+from gds2sim.scripting import util_simulation_setup as simulation_setup
 from gds2sim.core import settings as util_settings, utilities
 from gds2sim.core.layout import gds_reader
 from small_model import create

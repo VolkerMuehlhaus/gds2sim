@@ -1089,7 +1089,7 @@ def standard_model(group, factor, metals_list):
     """polygons and ports of one standard: the profile extruded along x from 0 to factor x L, the lines cut by their gaps
     at both ends; ports 1..N at x = 0 in the group's order, N+1..2N at the far end"""
     from ...core.layout.gds_reader import all_polygons_list
-    from ...util_simulation_setup import all_simulation_ports, simulation_port
+    from ...core.ports import all_simulation_ports, simulation_port
     L = factor * group['L']
     polygons = all_polygons_list()
     signal = {}

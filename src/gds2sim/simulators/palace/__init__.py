@@ -20,8 +20,8 @@
 import json
 import os
 
-from ..mesh.gmsh.model import MeshRequest
-from .base import Simulator, Capabilities, Step, Result, find, touchstone_files
+from ...mesh.gmsh.model import MeshRequest
+from ..base import Simulator, Capabilities, Step, Result, find, touchstone_files
 
 
 class Palace (Simulator):
@@ -46,9 +46,10 @@ class Palace (Simulator):
         return model.file('config' + model.settings['config_suffix'] + '.json')
 
     def _write_input (self, model, geometry, groups, excite_ports, state):
-        from .. import util_simulation_setup as setup
+        from ...mesh.gmsh import build as setup
+        from .config import palace_config
         files = {'port_information': setup.write_port_information(model, geometry), 'config': self.config_name(model)}
-        config_data = setup.palace_config(model, groups, self.result_folder(model), excite_ports)
+        config_data = palace_config(model, groups, self.result_folder(model), excite_ports)
         with open(files['config'], 'w', encoding='utf-8') as f:
             json.dump(config_data, f, ensure_ascii=False, indent=4)
         return files

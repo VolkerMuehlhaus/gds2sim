@@ -8,14 +8,14 @@ Includes gds2palace up to: **0.17.0**
 
 **New**
 
-- **Description of all settings**, with default, limits, unit and meaning, for Palace, Elmer EM and Elmer thermal. `python -m gds2sim.util_settings palace` prints it, `--json` gives it as data for other programs. See [Settings](architecture/settings.md).
+- **Description of all settings**, with default, limits, unit and meaning, for Palace, Elmer EM and Elmer thermal. `python -m gds2sim.core.settings palace` prints it, `--json` gives it as data for other programs. See [Settings](architecture/settings.md).
 - **A mistyped setting gives a warning** with the closest known name. Before, it was ignored without a message.
 - **A note for settings that the simulator doesn't use**, for example `amr_tol` in an Elmer model.
 - **One interface for all simulators**, for programs that build models: `gds2sim.simulators`. It gives the settings and limits of each simulator, builds a model, and lists the commands that solve it and the result files. An error is returned as a message with the setting or layer it belongs to, and no longer ends the program. See [Simulators](architecture/README.md#7-simulators).
 
 **Changed**
 
-- The modules are in the package `gds2sim`. Scripts that import `gds2palace` work with the stand-in in `compat/gds2palace`.
+- The modules are in the package `gds2sim`, in folders: `core`, `mesh`, `simulators` and `scripting`. Scripts that import `gds2palace` work with the stand-in in `compat/gds2palace`, with the module names of gds2palace. The [migration plan](architecture/migration.md#step-4-new-folders-run-and-results) has a table of where each module is now.
 - The stackup reader is now the package [simstackup](https://github.com/volkermuehlhaus-claude/simstackup). Model scripts use it as before through `stackup_reader`, and a bad stackup file still stops them with a message.
 - `create_model()` is split into one function for each step, see [Building a gmsh model](architecture/README.md#8-building-a-gmsh-model). The models are the same.
 - Elmer models no longer print messages about Palace.

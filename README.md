@@ -39,7 +39,7 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.17.0+gds2
 The settings with their defaults and limits are listed by:
 
 ```
-python -m gds2sim.util_settings palace                              # or elmer, elmer_thermal
+python -m gds2sim.core.settings palace                              # or elmer, elmer_thermal
 ```
 
 Model folders are the same as those of gds2palace. They are solved on the same machines, with the same scripts.

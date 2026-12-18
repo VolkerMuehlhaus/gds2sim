@@ -1,5 +1,6 @@
 """A small model for the tests: a TopMetal2 line over a Metal1 plane."""
-from gds2sim import util_simulation_setup as simulation_setup, util_stackup_reader as stackup_reader
+from gds2sim import util_stackup_reader as stackup_reader
+from gds2sim.scripting import util_simulation_setup as simulation_setup
 from gds2sim.core import utilities
 from gds2sim.core.layout.gds_reader import all_polygons_list
 
