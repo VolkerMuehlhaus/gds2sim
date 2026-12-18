@@ -1,0 +1,12 @@
+*.egg-info/
+*.pyc
+__pycache__/
+*.pkl
+dist/
+build/
+README_pypi.md
+examples/*.gds
+palace_model/
+.vscode/
+*.bat
+

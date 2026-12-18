@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "setupEM"
+dynamic = ["version"]
+description = "Python tool for configuration of gds2palace workflow with GUI."
+license = "GPL-3.0-or-later"
+readme = "README_pypi.md"
+authors = [
+    { name = "Volker Muehlhaus", email = "volker@muehlhaus.com" }
+]
+dependencies = [
+    "gds2palace>=0.16.0",
+    "gds_prepare_for_EM>=1.10.0",
+    "PySide6",
+    "shiboken6",
+    "scipy",
+    "requests",
+    "scikit-rf",
+    "matplotlib",
+    "numpy",
+    "gdstk",
+    "meshio",
+    "pyvista",
+    "pyvistaqt"
+]
+requires-python = ">=3.9"
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/VolkerMuehlhaus/setupEM"
+Repository = "https://github.com/VolkerMuehlhaus/setupEM"
+Changelog = "https://github.com/VolkerMuehlhaus/setupEM/blob/main/doc/CHANGES.md"
+
+[project.scripts]
+setupEM = "setupEM.setupEM:main"
+setupThermal = "setupEM.setupThermal:main"
+stackupEditor = "setupEM.stackupEditor:main"
+resultViewer = "setupEM.result_viewer:main"
+fieldViewer = "setupEM.field_viewer:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "setupEM.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["setupEM*"]
+
+[tool.setuptools.package-data]
+"setupEM" = ["data/*.xml"]
+
