@@ -19,6 +19,7 @@ Made by tools/update_stand_in.py: do not change it by hand."""
 # settings['deembedding_length']
 # settings['device_heat_sources']
 # settings['dielectrics_list']
+# settings['easyMesh']
 # settings['elmer']
 # settings['elmer_thermal']
 # settings['fdump']

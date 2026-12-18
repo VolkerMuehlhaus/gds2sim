@@ -6030,6 +6030,7 @@ class MainWindowBase(QMainWindow):
                     stored = {key: saved_values.get(key) for key in FILE_KEYS}
                     path_messages = resolve_missing_file_paths(saved_values, folder)
                     self._relative_file_paths = relative_file_paths(stored, saved_values, folder)
+                    path_messages += simulator_choice.drop_unsupported(saved_values)
                     # update ports/thermal objects, separate from the other internal data
                     self.apply_native_config_data(data)
                     self.load_all_tabs()
@@ -6976,7 +6977,7 @@ class MainWindowBase(QMainWindow):
         "adaptive_mesh_iterations": "Adaptive mesh iterations", "amr_tol": "AMR goal",
         "amr_max_dof": "AMR max. DOF", "adaptive_mesh_conformal": "Conformal AMR",
         "complex_coarse_solve": "Complex coarse solve", "iterative": "Solver",
-        "boundary": "Boundary conditions", "margin": "Dielectric oversize",
+        "boundary": "Boundary conditions", "Boundaries": "Boundary conditions", "margin": "Dielectric oversize",
         "air_around": "Air layer", "ELMER_MPI_THREADS": "Multithreading",
         "heat_flux_output": "Heat flux output",
     }

@@ -36,7 +36,7 @@ The openEMS settings keep the names and defaults of gds2openEMS. The simulator c
 | `per_side` | a list with one value for each box side; with `one_for_all`, a single value is allowed too | `margin`: 4, `air_around`: 6 |
 | `read_by` | the function that uses it | `"create_model"`, `"read_gds"` |
 
-Two more fields may come with the next steps: other names for a setting, for `Boundaries` of openEMS, and the special windows of setupSim.
+One more field may come with the next steps: other names for a setting, for `Boundaries` of openEMS. The fields of setupSim for the box sides need none: they take the setting with `per_side` 6 and `choices` in the group "Simulation box".
 
 ### Why two defaults
 
@@ -192,11 +192,8 @@ Note: Palace and Elmer need `fstart` and `fstop`, or `fpoint`, or `fdump`. openE
 | `mesh_random_seed` | gmsh's own | x | x | x | | Start value for the mesher, after a failed mesh. Not in setupEM |
 | `xy_mesh_function` | from the polygons | | | | x | Function that makes the mesh lines in x and y |
 | `z_mesh_function` | from the stackup | | | | x | Function that makes the mesh lines in z |
-| `easyMesh` | off | | | | x | Use the mesher easyMesh4openEMS |
-| `mesh_resolution` | `'medium'` | | | | x | Only with `easyMesh` |
-| `use_circle_detection` | off | | | | x | Only with `easyMesh` |
-| `boundary_distance` | none | | | | x | Only with `easyMesh` |
-| `handle_closely_placed_edges` | on | | | | x | Only with `easyMesh` |
+
+Not in gds2sim: the mesher easyMesh4openEMS of gds2openEMS (`easyMesh`, `mesh_resolution`, `use_circle_detection`, `boundary_distance`, `handle_closely_placed_edges`). It is no longer supported. A script that sets `easyMesh` gets a warning, and its model is built with the standard mesh lines.
 
 ### Adaptive mesh refinement
 

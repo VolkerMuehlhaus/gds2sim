@@ -29,6 +29,7 @@ import contextlib
 import functools
 
 from ...core import messages
+from ...core import settings as util_settings
 from ...core.messages import ModelError
 from . import util_utilities as utilities
 from . import util_resonance_estimation as _resonance_estimation   # name differs from the runSimulation() option
@@ -590,9 +591,7 @@ def addGeometry_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials
                             CSX_material.SetColor('#' + material.color, 255)  # transparency value 255 = solid
 
                     # add Polygon to CSX
-                    # remember value for optional easyMesh meshing algorithm, which works on CSX polygons rather than our GDS polygons
-                    # vias and metals have different priorities (50 and 200 without Priority in the stackup), also because
-                    # easyMesh evaluates that to prioritize closely spaced edges
+                    # vias and metals have different priorities (50 and 200 without Priority in the stackup)
                     for points in point_sets:
                         p = CSX_material.AddLinPoly(priority=priority_by_name[metal.name], points=points, norm_dir ='z', elevation=metal.zmin, length=metal.thickness)
                         poly.CSXpoly = p
@@ -992,7 +991,7 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
 
 
 @_for_scripts
-def addMesh_to_CSX (CSX, allpolygons, dielectrics_list, metals_list, refined_cellsize, max_cellsize, margin, air_around, unit, z_mesh_function, xy_mesh_function, primitives_mesh_setup=None, properties_mesh_setup=None, settings=None):
+def addMesh_to_CSX (CSX, allpolygons, dielectrics_list, metals_list, refined_cellsize, max_cellsize, margin, air_around, unit, z_mesh_function, xy_mesh_function):
 # Add mesh using default method
     mesh = CSX.GetGrid()
     mesh.SetDeltaUnit(unit)
@@ -1001,16 +1000,11 @@ def addMesh_to_CSX (CSX, allpolygons, dielectrics_list, metals_list, refined_cel
     no_z_mesh_list = [] # exclude from meshing, specify stackup layer name here
 
     if z_mesh_function is not None:
-        # not used when using easyMesh module, which does xyz meshing all togerther in one call
         mesh = z_mesh_function (mesh, dielectrics_list, metals_list, refined_cellsize, max_cellsize, air_around, no_z_mesh_list)
 
-    # mesh using easyMesh module requires extra parameters
-    if xy_mesh_function==util_meshlines.create_xy_using_easyMesh:
-        mesh = xy_mesh_function (CSX, dielectrics_list, metals_list, refined_cellsize, max_cellsize, air_around, no_z_mesh_list, primitives_mesh_setup, properties_mesh_setup, settings)
-    else:
-        mesh = xy_mesh_function (mesh, allpolygons, margin, air_around, refined_cellsize, max_cellsize)
-        # every port needs a mesh line inside it in x and y, or it excites nothing
-        mesh, _ = util_meshlines.add_port_mesh_lines(mesh, allpolygons)
+    mesh = xy_mesh_function (mesh, allpolygons, margin, air_around, refined_cellsize, max_cellsize)
+    # every port needs a mesh line inside it in x and y, or it excites nothing
+    mesh, _ = util_meshlines.add_port_mesh_lines(mesh, allpolygons)
 
     return mesh
 
@@ -1246,24 +1240,9 @@ def setupSimulation (excite_portnumbers=None,
     CSX = ContinuousStructure()
     FDTD.SetCSX(CSX)
 
-    # check if easyMesh is enabled
-    if settings is not None:
-        if settings.get('easyMesh', False):
-            # load easyMesh module
-            try: 
-                from easyMesh import enhance_csx_for_auto_mesh, enhance_FDTD_for_auto_mesh
-                # configure easyMesh
-                primitives_mesh_setup = {}
-                properties_mesh_setup = {}
-                CSX = enhance_csx_for_auto_mesh(CSX, primitives_mesh_setup)
-                FDTD = enhance_FDTD_for_auto_mesh(FDTD, primitives_mesh_setup)        
-                xy_mesh_function=util_meshlines.create_xy_using_easyMesh
-                z_mesh_function=None
-            except ImportError:
-                # easymesh module not found
-                print("\n\nERROR: could not load Python module easyMesh, available at https://github.com/MustafaAlchalabi/easyMesh4openEMS")    
-                print("==> settings['easyMesh']=True is ignored until you install that module!\n\n")
-                settings['easyMesh']=False
+    # the mesher easyMesh is no longer supported here (gds2openEMS has it): the standard mesh lines are used
+    if settings is not None and settings.get('easyMesh'):
+        _print_once("WARNING: " + util_settings.EASYMESH_REMOVED)
 
     # scale via conductivity by the fill factor of merged via arrays
     if settings is not None:
@@ -1299,13 +1278,7 @@ def setupSimulation (excite_portnumbers=None,
             poly.is_via = metal.is_via
 
     # add mesh
-    easyMesh = False
-    if settings is not None:
-        easyMesh = settings.get('easyMesh', False)
-    if easyMesh:        
-        mesh = addMesh_to_CSX (CSX, allpolygons, dielectrics_list, metals_list, refined_cellsize, max_cellsize, margin, air_around, unit, z_mesh_function, xy_mesh_function, primitives_mesh_setup=primitives_mesh_setup, properties_mesh_setup=properties_mesh_setup, settings=settings )
-    else:    
-        mesh = addMesh_to_CSX (CSX, allpolygons, dielectrics_list, metals_list, refined_cellsize, max_cellsize, margin, air_around, unit, z_mesh_function, xy_mesh_function)
+    mesh = addMesh_to_CSX (CSX, allpolygons, dielectrics_list, metals_list, refined_cellsize, max_cellsize, margin, air_around, unit, z_mesh_function, xy_mesh_function)
 
 
     if field_dumps is not False:

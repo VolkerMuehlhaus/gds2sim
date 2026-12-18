@@ -72,7 +72,7 @@ if __package__ in (None, ""):
     import one_window
     from script_writer import em_script_text
     import simulator_choice
-    from settings_form import SettingsForm, FormError, preference_values
+    from settings_form import SettingsForm, FormError, preference_values, start_value
 else:
     from .setup_common import (
         MERGE_POLYGON_SIZE_DEFAULT,
@@ -96,7 +96,7 @@ else:
     from . import one_window
     from .script_writer import em_script_text
     from . import simulator_choice
-    from .settings_form import SettingsForm, FormError, preference_values
+    from .settings_form import SettingsForm, FormError, preference_values, start_value
 
 
 '''
@@ -1454,16 +1454,20 @@ class BoxSidesOverrideDialog(QDialog):
     boundary. The dielectric oversize has no z sides: the stackup sets the z range.
     overrides: {side: {'bc': 'PEC', 'margin': 10.0, 'air': 0.0}}, all keys optional.
     margin_editable: False if a script edited in place sets the margin itself.
+    boundary_names: {text in the lists: value of the setting}, the boundaries of the window's simulator
+    (default: the ones of settings['boundary'], for Palace and Elmer).
     """
 
     def __init__(self, parent, default_bc_display, default_air_text, current_overrides,
-                 default_margin_text="", margin_editable=True, allow_port_wall=False, locked_sides=None):
+                 default_margin_text="", margin_editable=True, allow_port_wall=False, locked_sides=None,
+                 boundary_names=None):
         super().__init__(parent)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle("Simulation Box Sides")
         self.setModal(True)
 
-        self._default_bc = BOUNDARY_DISPLAY_TO_SETTING.get(default_bc_display, "ABC")
+        boundary_names = dict(BOUNDARY_DISPLAY_TO_SETTING if boundary_names is None else boundary_names)
+        self._default_bc = boundary_names.get(default_bc_display, next(iter(boundary_names.values())))
         try:
             self._default_air = float(default_air_text)
         except ValueError:
@@ -1511,7 +1515,7 @@ class BoxSidesOverrideDialog(QDialog):
             combo = QComboBox()
             combo.setStyleSheet(COMBO_STYLE_OPTIONAL)
             combo.addItem(f"default ({default_bc_display})", None)
-            for display, setting in BOUNDARY_DISPLAY_TO_SETTING.items():
+            for display, setting in boundary_names.items():
                 combo.addItem(display, setting)
             if (allow_port_wall or current_overrides.get(side, {}).get("bc") == PORTWALL) and side in MARGIN_SIDES:
                 combo.addItem(PORTWALL_DISPLAY, PORTWALL)
@@ -1742,6 +1746,16 @@ class MeshTab(QWidget):
 
         self.mesh_group = QGroupBox("Boundary settings")
         self.mesh_layout = QVBoxLayout()
+        # The boundary of the box sides is settings['boundary'] for Palace and Elmer and settings['Boundaries'] for
+        # openEMS, each with its own boundaries: build_form() asks the simulator of the window. One list sets all
+        # six sides, single sides get another boundary in the "Advanced..." window.
+        self._bc_setting = None
+        self._bc_key = "boundary"
+        self._bc_names = dict(BOUNDARY_DISPLAY_TO_SETTING)      # text in the lists: value of the setting
+        self._bc_display = dict(BOUNDARY_SETTING_TO_DISPLAY)    # and back, with the port wall
+        # (setting of the boundary, kind of mesh): what the box fields had when the designer changed to a simulator
+        # with another box. Palace and Elmer have the same one.
+        self._entered_box = {}
 
         self.boundary_layout = QHBoxLayout()
         self.label6 = QLabel("Boundary conditions")
@@ -1751,7 +1765,7 @@ class MeshTab(QWidget):
         self.boundary_box = QComboBox()
         self.boundary_box.setFixedWidth(edit_width)
         self.boundary_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.boundary_box.addItems(list(BOUNDARY_DISPLAY_TO_SETTING))
+        self.boundary_box.addItems(list(self._bc_names))
         self.boundary_layout.addWidget(self.boundary_box)
         self.boundary_override_btn = QPushButton("Advanced...")
         self.boundary_override_btn.clicked.connect(self.open_box_sides_override_dialog)
@@ -1809,8 +1823,9 @@ class MeshTab(QWidget):
     # the program when it builds a model.
     GROUPS_ELSEWHERE = ("Layout and stackup", "Frequencies", "Port walls and de-embedding", "Script control")
     # Settings with fields and a window of their own in this tab, when the simulator has all of them: the boundary,
-    # dielectric oversize and air layer of each box side (the boundary group and its "Advanced..." window)
-    BOX_SIDE_SETTINGS = ("boundary", "margin", "air_around")
+    # dielectric oversize and air layer of each box side (the boundary group and its "Advanced..." window). The
+    # setting of the boundary has the name that the simulator gives it (simulator_choice.box_boundary()).
+    BOX_SIZE_SETTINGS = ("margin", "air_around")
     # The names that the fields have in setupEM, for its code and tests: the field of the setting, None if the
     # simulator of the window doesn't have it
     SETUPEM_FIELD_NAMES = {
@@ -1832,9 +1847,12 @@ class MeshTab(QWidget):
         if self.form is not None:
             self.form.remove()
         has = lambda key: simulator_choice.has_setting(simulator, key)
-        self._has_box_sides = all(has(key) for key in self.BOX_SIDE_SETTINGS)
+        boundary = simulator_choice.box_boundary(simulator)
+        self._has_box_sides = boundary is not None and all(has(key) for key in self.BOX_SIZE_SETTINGS)
+        if self._has_box_sides:
+            self._set_boundaries(boundary)
         self._has_cellsize_override = has("refined_cellsize") and has("refined_cellsize_override")
-        taken = (self.BOX_SIDE_SETTINGS if self._has_box_sides else ()) + \
+        taken = ((self._bc_key,) + self.BOX_SIZE_SETTINGS if self._has_box_sides else ()) + \
                 (("refined_cellsize_override",) if self._has_cellsize_override else ())
         self.form = SettingsForm(simulator, skip_groups=self.GROUPS_ELSEWHERE, taken=taken,
                                  hosted={"Simulation box": self.mesh_layout}, preference=self._preference,
@@ -1876,9 +1894,75 @@ class MeshTab(QWidget):
             lbl.setFixedWidth(widest + 10)
 
     def setting_widgets(self, key):
-        """The fields that show a setting which has a generated row, for the main window."""
+        """The fields that show a setting which has a generated row, for the main window. Also the list of the
+        boundary, when its setting has another name than the one in the table of the window."""
+        if self._has_box_sides and key == self._bc_key and key not in self.MainWindow.SETTING_WIDGETS:
+            return [self.boundary_box]
         widget = self.form.widget(key)
         return [] if widget is None else [widget]
+
+    def _set_boundaries(self, setting):
+        """The lists offer the boundaries of this setting, the one that the simulator of the window has for the
+        sides of its box."""
+        same = self._bc_setting is not None and setting.key == self._bc_key
+        self._bc_setting, self._bc_key = setting, setting.key
+        if same:
+            return
+        if setting.key == "boundary":
+            # Palace and Elmer: PML is the same as ABC, and a port wall is only for single sides
+            self._bc_names = dict(BOUNDARY_DISPLAY_TO_SETTING)
+            self._bc_display = dict(BOUNDARY_SETTING_TO_DISPLAY)
+        else:
+            self._bc_names = dict(zip(setting.choice_labels or setting.choices, setting.choices))
+            self._bc_display = {value: text for text, value in self._bc_names.items()}
+        self._fill_boundary_box()
+
+    def _fill_boundary_box(self):
+        chosen = self.boundary_box.currentText()
+        self.boundary_box.blockSignals(True)
+        self.boundary_box.clear()
+        self.boundary_box.addItems(list(self._bc_names))
+        if chosen in self._bc_names:
+            self.boundary_box.setCurrentText(chosen)
+        self.boundary_box.blockSignals(False)
+
+    def _boundary_values(self, saved):
+        """The boundary of the six sides from a saved value (a list, its text, or one word for all sides), written
+        as the lists have them."""
+        values = as_side_values(saved)
+        if values is None:
+            values = [str(saved).strip("[]() '\"")] * 6
+        known = {value.upper(): value for value in self._bc_display}
+        if "ABC" in known:
+            # gds2palace treats PML the same as ABC; missing/unknown -> default Absorbing
+            return [known.get(str(v).upper(), "ABC") for v in values]
+        # a boundary that the lists don't have, e.g. a PML of another thickness from a script: it gets an entry
+        values = [known.get(str(v).upper(), str(v)) for v in values]
+        new = [v for v in dict.fromkeys(values) if v not in self._bc_display]
+        if new:
+            for value in new:
+                self._bc_names[value] = self._bc_display[value] = value
+            self._fill_boundary_box()
+        return values
+
+    def _box_state(self):
+        return (self.boundary_box.currentText(), self.margins_edit.text(), self.airaround_edit.text(),
+                {side: dict(override) for side, override in self._box_side_overrides.items()})
+
+    def _set_box_state(self, state):
+        boundary, margin, air, overrides = state
+        # a boundary that only the model had (_boundary_values()) has its entry again
+        new = [value for value in [boundary] + [override.get("bc") for override in overrides.values()]
+               if value is not None and value not in self._bc_names and value not in self._bc_display]
+        if new:
+            for value in new:
+                self._bc_names[value] = self._bc_display[value] = value
+            self._fill_boundary_box()
+        self.boundary_box.setCurrentText(boundary)
+        self.margins_edit.setText(margin)
+        self.airaround_edit.setText(air)
+        self._box_side_overrides = {side: dict(override) for side, override in overrides.items()}
+        self._update_boundary_override_button_label()
 
 
     def _update_refined_override_button_label(self):
@@ -1906,7 +1990,7 @@ class MeshTab(QWidget):
             override = overrides.get(side, {})
             parts = []
             if "bc" in override:
-                parts.append(BOUNDARY_SETTING_TO_DISPLAY[override["bc"]])
+                parts.append(self._bc_display.get(override["bc"], override["bc"]))
             if "margin" in override:
                 parts.append(f"oversize {format_number_text(override['margin'])} µm")
             if "air" in override:
@@ -1932,7 +2016,8 @@ class MeshTab(QWidget):
                                         default_margin_text=self.margins_edit.text().strip(),
                                         margin_editable=self.margins_edit.isEnabled(),
                                         allow_port_wall=util_calibration is not None and self.MainWindow.simulator.capabilities.port_walls,
-                                        locked_sides=getattr(self, "_split_locked_sides", None))
+                                        locked_sides=getattr(self, "_split_locked_sides", None),
+                                        boundary_names=self._bc_names)
         if dialog.exec() == QDialog.Accepted:
             self._box_side_overrides = dialog.get_overrides()
             self._update_boundary_override_button_label()
@@ -1979,7 +2064,7 @@ class MeshTab(QWidget):
     def box_sides_for_preview(self):
         """per side: boundary (display name), port wall or not, dielectric oversize (None for z) and air, for the box
         drawn in the layout preview"""
-        default_bc = BOUNDARY_DISPLAY_TO_SETTING.get(self.boundary_box.currentText(), "ABC")
+        default_bc = self._bc_names.get(self.boundary_box.currentText(), next(iter(self._bc_names.values())))
         try:
             default_margin = float(self.margins_edit.text())
         except ValueError:
@@ -1992,7 +2077,7 @@ class MeshTab(QWidget):
         for side, _ in BOX_SIDES:
             override = self._box_side_overrides.get(side, {})
             bc = override.get("bc", default_bc)
-            out[side] = {"bc": BOUNDARY_SETTING_TO_DISPLAY.get(bc, bc), "portwall": bc == PORTWALL,
+            out[side] = {"bc": self._bc_display.get(bc, bc), "portwall": bc == PORTWALL,
                          "margin": override.get("margin", default_margin) if side in MARGIN_SIDES else None,
                          "air": override.get("air", default_air),
                          "shift": self.MainWindow.ports_tab._port_wall_shift.get(side, 0.0) if bc == PORTWALL else 0.0,
@@ -2039,8 +2124,19 @@ class MeshTab(QWidget):
         entered = self.form.raw()
         before = self.form.simulator
         self._entered[before.name] = entered
+        box_before = (self._bc_key, before.mesh_kind) if self._has_box_sides else None
+        if self._has_box_sides:
+            self._entered_box[box_before] = self._box_state()
         self.build_form()
         simulator = self.MainWindow.simulator
+        box = (self._bc_key, simulator.mesh_kind)
+        if self._has_box_sides and box != box_before:
+            # other boundaries, or a box for another kind of mesh: what a simulator with this box had before in
+            # this window, else the start values
+            if box in self._entered_box:
+                self._set_box_state(self._entered_box[box])
+            else:
+                self._load_box_sides({})
         if simulator.mesh_kind == before.mesh_kind:
             self.load_form_values()
             self.form.set_raw(self._entered.get(simulator.name, {}))
@@ -2080,9 +2176,9 @@ class MeshTab(QWidget):
 
         # one value per side (xmin, xmax, ymin, ymax, zmin, zmax): the tab
         # default, unless overridden for that side in the "Advanced..." dialog
-        default_bc = BOUNDARY_DISPLAY_TO_SETTING[self.boundary_box.currentText()]
-        saved_values ["boundary"] = [self._box_side_overrides.get(side, {}).get("bc", default_bc)
-                                     for side, _ in BOX_SIDES]
+        default_bc = self._bc_names[self.boundary_box.currentText()]
+        saved_values [self._bc_key] = [self._box_side_overrides.get(side, {}).get("bc", default_bc)
+                                       for side, _ in BOX_SIDES]
 
 
         try:
@@ -2091,7 +2187,7 @@ class MeshTab(QWidget):
                 raise ValueError
         except Exception:
             QMessageBox.warning(self, "Error", "Not a valid value for dielectric oversize margin")
-            self.margins_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "margin", "200")))
+            self.margins_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "margin", self._margin_start())))
             return False
         # a single value unless some side is overridden, then one value per side
         saved_values ["margin"] = margin_to_saved(value, {side: override["margin"]
@@ -2128,27 +2224,37 @@ class MeshTab(QWidget):
         self._refined_cellsize_override = list(saved_values.get("refined_cellsize_override", []))
         self._update_refined_override_button_label()
 
+    def _margin_start(self):
+        """the dielectric oversize of a new model of the window's simulator, as text"""
+        setting = self.MainWindow.simulator.settings["margin"]
+        return format_number_text(setting.default if setting.gui_default is None else setting.gui_default)
+
     def load_values(self):
-        app_name = self.MainWindow.APP_NAME
         self._entered = {}
+        self._entered_box = {}
         self.load_form_values()
         if not self._has_box_sides:
             return
+        self._load_box_sides(saved_values)
 
-        # boundary and air_around are 6-value lists (xmin, xmax, ymin, ymax, zmin,
+    def _load_box_sides(self, saved_values):
+        """Show boundary, dielectric oversize and air layer of the box sides. saved_values: the settings of a model;
+        what it doesn't have gets its start value."""
+        app_name = self.MainWindow.APP_NAME
+        settings = self.MainWindow.simulator.settings
+        # The boundary and air_around are 6-value lists (xmin, xmax, ymin, ymax, zmin,
         # zmax) or a single value. The most common value becomes the tab default,
         # the other sides become overrides in the "Advanced..." dialog.
         self._box_side_overrides = {}
-        boundary = saved_values.get("boundary", "")
-        bc_values = as_side_values(boundary)
-        if bc_values is None:
-            bc_values = [str(boundary).strip("[]() '\"")] * 6
-        # gds2palace treats PML the same as ABC; missing/unknown -> default Absorbing
-        bc_values = [v.upper() if v.upper() in BOUNDARY_SETTING_TO_DISPLAY else "ABC" for v in bc_values]
+        boundary = saved_values.get(self._bc_key, "")
+        if boundary in ("", None):
+            boundary = start_value(self._bc_setting, self._preference) or ""
+        bc_values = self._boundary_values(boundary)
         # a port wall is never the tab default, only a side override
-        default_bc = most_common_value([v for v in bc_values if v != PORTWALL] or ["ABC"],
-                                       preferred_order=list(BOUNDARY_DISPLAY_TO_SETTING.values()))
-        self.boundary_box.setCurrentText(BOUNDARY_SETTING_TO_DISPLAY[default_bc])
+        first = next(iter(self._bc_names.values()))
+        default_bc = most_common_value([v for v in bc_values if v != PORTWALL] or [first],
+                                       preferred_order=list(self._bc_names.values()))
+        self.boundary_box.setCurrentText(self._bc_display[default_bc])
         for (side, _), bc in zip(BOX_SIDES, bc_values):
             if bc != default_bc:
                 self._box_side_overrides.setdefault(side, {})["bc"] = bc
@@ -2157,7 +2263,8 @@ class MeshTab(QWidget):
         # its own override: it does not take part in choosing the default, else two port walls make 0 the default
         # and the other sides overrides, and the default field would set nothing
         port_walls = {side for (side, _), bc in zip(BOX_SIDES, bc_values) if bc == PORTWALL}
-        margin_text, margin_overrides = margin_from_saved(saved_values.get("margin", get_preference(app_name, "margin", "200")))
+        margin_text, margin_overrides = margin_from_saved(
+            saved_values.get("margin", get_preference(app_name, "margin", self._margin_start())))
         if port_walls and margin_overrides is not None:
             margin_text, margin_overrides = _default_without_port_walls(margin_text, margin_overrides, MARGIN_SIDES,
                                                                         port_walls)
@@ -2166,6 +2273,9 @@ class MeshTab(QWidget):
             self._box_side_overrides.setdefault(side, {})["margin"] = value
 
         air = saved_values.get("air_around", "")
+        if str(air).strip() == "" and settings["air_around"].default is not None \
+                and str(get_preference(app_name, "air_around", "")) == "":
+            air = settings["air_around"].default    # a simulator with a fixed default, e.g. no air for openEMS
         if str(air).strip() == "" and margin_overrides and str(get_preference(app_name, "air_around", "")) == "":
             # no air_around with a margin per side: gds2palace's default, the margin
             # of each side and the largest one for the z sides

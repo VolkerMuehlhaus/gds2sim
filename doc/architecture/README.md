@@ -565,7 +565,8 @@ The window has one simulator, an object of the library, and the tabs ask it what
 | field output as a list of frequencies, as one switch, or not at all | the kind of field output (capability) |
 | frequency step, single frequencies | the simulator has these settings |
 | number of Elmer processes | the simulator has this setting |
-| the window for the box sides | the simulator has the settings `boundary`, `margin` and `air_around` |
+| the fields and the window for the box sides | the simulator has `margin`, `air_around` and a setting with one choice per box side: `boundary` (Palace, Elmer) or `Boundaries` (openEMS). The lists show the choices of that setting, with their `choice_labels` |
+| Port wall as the boundary of a side | capability |
 
 Any other setting of a simulator gets a generated row: in the Mesh tab, or in the Frequencies tab for a setting of the group "Frequencies" (the number of frequency points of openEMS).
 
@@ -598,7 +599,7 @@ What a row takes from the description:
 |---|---|
 | label, with the unit | `label`, `gui_unit` |
 | a text field, a list or a No / Yes list | `type`, `choices`, and `choice_labels` for the texts of the choices |
-| one list for each box side | `per_side` with `choices` (the boundary conditions of openEMS) |
+| one list for each box side | `per_side` with `choices`. setupSim doesn't use it for the boundary conditions: they have the fields for the box sides |
 | tool tip | `help` |
 | yellow field | `required` |
 | start value | the stored preference, else `gui_default`, else `default` |
@@ -612,7 +613,7 @@ The form (`settings_form.py`) names no setting. The Mesh tab uses it for all set
 
 Some settings need more than a text field. setupSim has a window for them:
 
-- box sides: `boundary`, `margin` and `air_around` per side
+- box sides: boundary, `margin` and `air_around`. One boundary, one oversize and one air layer for all sides are fields of the tab, and "Advanced..." opens the window for single sides. A model is shown the same way: the most common value is the one of the tab, the sides that differ are in the window. The settings file and the script get the list of six for the boundary (`boundary` or `Boundaries`, the name that the simulator has)
 - mesh size per layer: `refined_cellsize_override`
 - port walls: `reference_plane_shift`, `port_wall_extension`
 
@@ -661,7 +662,7 @@ A file that is opened shows its own values, whatever was in the window before.
 
 openEMS is one of the simulators of the Simulator menu (step 6, item 7).
 
-- **Tabs.** Frequencies: start, stop and the number of frequency points. Mesh: cell size at metal edges, cells per wavelength, energy limit, stop on convergence, threads, and the box with oversize, air and one boundary condition per side. The start values are the values that most example scripts of gds2openEMS use. The correction for the via array cross section is offered as for the other simulators.
+- **Tabs.** Frequencies: start, stop and the number of frequency points. Mesh: cell size at metal edges, cells per wavelength, energy limit, stop on convergence, threads, the engine (advanced), and the box as for Palace: one boundary for all six sides (PEC, PMC, Absorbing (MUR), Absorbing (PML_8)), dielectric oversize and air layer, with "Advanced..." for single sides. A boundary that the list doesn't have (a PML of another thickness in a script) gets an entry and is kept. The start values are the values that most example scripts of gds2openEMS use. The correction for the via array cross section is offered as for the other simulators.
 - **Create Model** writes a script in the [short form](#9-openems) and runs it. Preview opens the viewer AppCSXCAD. Create Mesh writes the model files and the run plan.
 - **Start Simulation** runs the plan, as for every simulator: status line with port, energy and cells, memory, stop. The S-parameter file is written into the model folder, and results of an earlier run are asked about before a new one.
 - **Scripts.** A script in the short form is read back and can be edited in place. An openEMS script that sets up the simulation itself (`setupSimulation()`, `runSimulation()`) can't be written back in its form: its settings give a new openEMS model next to it, and the script is not changed.
@@ -672,6 +673,7 @@ Limits today:
 - The Python modules of openEMS must be in the Python environment of setupSim (open question 5).
 - No field output from the window: in openEMS it is defined in a script.
 - Port walls and the split of a region are for Palace only.
+- No easyMesh: the mesher is not in gds2sim. Its settings are left out when a file is opened, with one line in the log of Create Model if it was switched on.
 - Only the EM window offers openEMS. The start values in the Preferences window are the ones of Palace and Elmer.
 
 ### Model scripts

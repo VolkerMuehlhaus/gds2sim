@@ -30,6 +30,7 @@ import os
 import re
 
 from gds2sim import simulators
+from gds2sim.core import settings as settings_description
 
 # the simulators that setupSim offers, by what is simulated; the first one is the start value
 OFFERED = {"em": ("palace", "elmer", "openems"), "thermal": ("elmer_thermal",)}
@@ -106,6 +107,15 @@ def settings_to_show(simulator, skip_groups=(), taken=()):
     return groups
 
 
+def box_boundary(simulator):
+    """The setting that has the boundary of each side of the simulation box: settings['boundary'] of Palace and
+    Elmer, settings['Boundaries'] of openEMS. None if the simulator has no such setting."""
+    for key, setting in simulator.settings.items():
+        if setting.group == "Simulation box" and setting.per_side == 6 and setting.choices and offers(simulator, key):
+            return setting
+    return None
+
+
 def fields_at_chosen_frequencies(simulator):
     """Field output at the frequencies of a list (settings['fdump'])."""
     return simulator.capabilities.field_output == "at chosen frequencies"
@@ -122,6 +132,22 @@ def stale_name_prefixes(simulator):
     own = simulator.name.split("_")[0] + "_"
     names = [name for group in OFFERED.values() for name in group]
     return sorted({name.split("_")[0] + "_" for name in names} - {own})
+
+
+# ---------------------------------------------------------------- settings that are no longer supported
+
+def drop_unsupported(values):
+    """Take the settings of the mesher easyMesh, which is no longer supported, out of the values of a file that
+    was opened. Returns lines for the designer: one if the file had easyMesh switched on, because its model now gets
+    the standard mesh."""
+    found = [key for key in settings_description.EASYMESH_SETTINGS if key in values]
+    wanted = bool(values.get("easyMesh"))
+    for key in found:
+        del values[key]
+    if not wanted:
+        return []
+    return ["⚠️ This file has the mesher easyMesh switched on, which is no longer supported. The model is built "
+            f"with the standard mesh. Left out: {', '.join(found)}."]
 
 
 # ---------------------------------------------------------------- the stackup file

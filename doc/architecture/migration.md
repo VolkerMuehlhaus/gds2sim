@@ -269,7 +269,7 @@ To decide before the file goes into `stackups`:
      - A value outside the limits of the description is refused with the limit.
      - Rows that are not used are grey: the AMR settings without AMR iterations, the Elmer solver at order 1.
      - A settings file gets the mesh and solver settings of its simulator only. setupEM also saved the hidden fields of the other simulator. What was entered for the other simulator is remembered while the project is open.
-   - Not done here: the Mesh tab of the thermal window (it comes with item 5), the start values in the Preferences window (still its own list of fields), and the window for the box sides, which knows the boundaries of Palace and Elmer only. A simulator with other boundary settings gets text fields for them until then (item 7).
+   - Not done here: the Mesh tab of the thermal window (it comes with item 5), the start values in the Preferences window (still its own list of fields), and the window for the box sides, which knew the boundaries of Palace and Elmer only (done after item 7: it takes the boundaries from the simulator).
 4. Done: the Create Model tab uses run plan, progress and results of the library, in the EM program and in the thermal program.
    - **The plan reaches the tab through the folder of the model.** The tab builds a model by running its script in a process of its own, so it never has the built model as an object. Building a model now leaves its run plan in the folder (`gds2sim_run/plan.json`), and `run.read_plan(folder)` returns it to any program. A preview leaves none. The folder is not written into the file, so a model that was moved or copied still runs.
    - **Start Simulation** is one function for all simulators, in the shared tab: read the plan, choose the target on this computer (`run.target_here(plan)`: the computer itself, or its WSL for a program that Windows can't run), check that the programs of the plan are there, start the run with `run.start()`. The tab has no solver command any more: `wsl.exe ... ./run_sim`, `run_elmer.bat` and `ElmerSolver` are gone from it, and so are the checks for the run scripts.
@@ -326,14 +326,16 @@ To decide before the file goes into `stackups`:
 | What | Why it was needed | Now |
 |---|---|---|
 | Frequencies tab | it had fixed fields for frequency step, single frequencies and field output | fields are shown when the simulator has the setting, other frequency settings get a generated row |
-| Boundary conditions | a setting with one choice per box side was a text field | the form makes one list per side |
+| Boundary conditions | the fields and the window for the box sides had the three boundaries of Palace and the setting `boundary` | they ask the simulator for its setting with one choice per box side and show its choices: one boundary for all sides, single sides in "Advanced..." |
 | Script writer | package, run command and headings were a table per simulator; settings of another simulator were written into the script | asks the simulator; leaves out what the simulator doesn't have |
 | Changing the simulator | values were always carried over | carried over only between simulators with the same kind of mesh |
 | Script import and editing in place | lists of script functions and of settings that are read; openEMS scripts were always turned into Palace models | the lists have openEMS and are checked by a test; the settings that are read include every setting with a generated row |
 | Running a script for the window | the solver of a built model was Palace unless a flag said Elmer; the run command of openEMS was not known as a solver start | the script module names its simulator; commands of the form `python -m gds2sim.simulators.<name>.run` are solver starts |
 | View fields, Check Solver Installation, via correction | each assumed Palace or Elmer | ask the capability, `installed()`, and the description of the settings |
 
-The first four are gaps that the next simulator will not meet again. The lists for scripts (`CREATE_FUNCTIONS`, `SCRIPT_PACKAGES`) still need one entry for a new simulator; a test says so. Not generated yet: the window for the box sides knows the boundaries of Palace and Elmer only, and the Preferences window has its own list of fields.
+The first four are gaps that the next simulator will not meet again. The lists for scripts (`CREATE_FUNCTIONS`, `SCRIPT_PACKAGES`) still need one entry for a new simulator; a test says so. Not generated yet: the Preferences window has its own list of fields.
+
+After item 7, on request of the user: the openEMS engine is a list (the default of openEMS, cpu, gpu), and the mesher easyMesh is not in gds2sim (no longer supported; gds2openEMS keeps it, so a change of gds2openEMS in its lines conflicts here).
 
 ### Step 7: electro-thermal analysis
 

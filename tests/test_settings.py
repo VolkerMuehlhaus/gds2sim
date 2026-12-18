@@ -60,6 +60,7 @@ def test_every_setting_in_the_code_is_described_and_the_other_way_round():
     described = {s.key for simulator in util_settings.SIMULATORS for s in util_settings.describe(simulator).values()
                  if s.read_by == "create_model"}
     in_code = {key for key in keys_in_code() if not key.startswith("_")} - set(util_settings.INPUTS)
+    in_code -= set(util_settings.REPLACED)      # read only to say that they are not supported any more
     assert in_code - described == set(), "read by the code, but not in util_settings.py"
     assert described - in_code == set(), "in util_settings.py, but not read by the code"
 
@@ -321,7 +322,7 @@ def test_openems_defaults_in_the_code_of_gds2openems_are_the_ones_of_the_descrip
                     found.setdefault(node.args[0].value, set()).add(repr(ast.literal_eval(node.args[1])))
                 except ValueError:      # a function
                     pass
-    assert {"numfreq", "numThreads", "air_around", "easyMesh", "mesh_resolution", "boundary_distance"} <= set(found)
+    assert {"numfreq", "numThreads", "air_around", "fill_factor_correction"} <= set(found)
     for key, defaults in found.items():
         if key in util_settings.INPUTS or described[key].required:
             continue

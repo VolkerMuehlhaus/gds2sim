@@ -265,3 +265,49 @@ def test_a_program_that_runs_scripts_replaces_create_model(tmp_path, setup, monk
 def test_results_are_the_touchstone_files(tmp_path):
     (tmp_path / "line.s2p").write_text("# Hz S RI R 50\n")
     assert [(r.kind, os.path.basename(r.path)) for r in openems.results(str(tmp_path))] == [("S-parameters", "line.s2p")]
+
+
+# ---------------------------------------------------------------------------------------- easyMesh is not supported
+
+EASYMESH = dict(easyMesh=True, mesh_resolution="high", boundary_distance=[None] * 6, use_circle_detection=True,
+                handle_closely_placed_edges=False)
+EASYMESH_WARNING = "settings['easyMesh'] is no longer supported, the model is built with the standard mesh."
+
+
+def test_a_model_with_easymesh_is_read_with_one_warning(tmp_path):
+    """The settings of the mesher are taken out, whatever their capitals. Only the switch gives a line."""
+    model = openems.read(openems_inputs(tmp_path, **EASYMESH))
+    assert [(m.level, m.text) for m in model.messages] == [("warning", EASYMESH_WARNING)]
+    assert not set(EASYMESH) & set(model.settings)
+    model = openems.read(openems_inputs(tmp_path, EasyMesh=True))
+    assert EASYMESH_WARNING in [m.text for m in model.messages] and "easyMesh" not in model.settings
+    # switched off, or only its other settings: nothing to say, the model is the same as before
+    for settings in (dict(easyMesh=False), dict(mesh_resolution="medium", easyMesh=False), dict(mesh_resolution="low")):
+        assert openems.read(openems_inputs(tmp_path, **settings)).messages == [], settings
+    # no setting of openEMS any more, and no row in a program
+    assert not set(EASYMESH) & set(openems.settings)
+    # another simulator never had it: nothing is built differently there
+    from gds2sim.core import settings as described
+    lines = []
+    described.resolve(dict(easyMesh=True, margin=50, refined_cellsize=5), lines.append, "palace")
+    assert lines == []
+
+
+def test_a_model_with_easymesh_gets_the_standard_mesh(tmp_path, setup, capsys):
+    """Through the class and from a script in the form of gds2openEMS: the same model files as without the
+    settings, and the warning once, also for several ports. The package easyMesh is not loaded."""
+    plain = openems.build(openems.read(openems_inputs(tmp_path / "plain")))
+    capsys.readouterr()
+    built = openems.build(openems.read(openems_inputs(tmp_path / "class", **EASYMESH)))
+    assert model_files(built.folder) == model_files(plain.folder)
+    assert capsys.readouterr().out.count(EASYMESH_WARNING) == 1, "when the model is read, not again for each port"
+
+    setup._printed_once.clear()
+    script = as_a_script(setup, openems_inputs(tmp_path / "script", setup, **EASYMESH))
+    assert capsys.readouterr().out.count("WARNING: " + EASYMESH_WARNING) == 1
+    files = model_files(plain.folder)
+    del files["openems_run.json"], files["gds2sim_run/plan.json"]
+    assert model_files(script) == files
+    assert "easyMesh" not in sys.modules
+    from gds2sim.mesh.grid import meshlines
+    assert not hasattr(meshlines, "create_xy_using_easyMesh")

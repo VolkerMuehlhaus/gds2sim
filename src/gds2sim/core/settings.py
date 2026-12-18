@@ -93,7 +93,6 @@ LENGTH = dict(unit="drawing units", gui_unit="µm")
 FREQUENCY = dict(unit="Hz", gui_unit="GHz")
 AMR = ("adaptive_mesh_iterations", ">", 0)
 PORT_WALL = ("boundary", "contains", "PORTWALL")
-EASYMESH = ("easyMesh", "==", True)
 
 # (simulators, setting, {simulator: fields that are different there})
 _TABLE = []
@@ -181,6 +180,7 @@ _add(FEM, "boundary", "text", default=["ABC"] * 6, per_side=6, one_for_all=False
                             help="ABC: open, PEC: metal wall, PMC: symmetry plane. PML is the same as ABC.")})
 _add(OPENEMS, "Boundaries", "text", required=True, gui_default=["PEC"] * 6, per_side=6, one_for_all=False,
      choices=("PEC", "PMC", "MUR", "PML_8"), label="Boundary conditions", **_group,
+     choice_labels=("PEC", "PMC", "Absorbing (MUR)", "Absorbing (PML_8)"),
      help="PEC: metal wall, PMC: symmetry plane, MUR: open, PML_8: open with less reflection, and much slower. "
           "Antennas and other radiating layouts need open boundaries at some distance.")
 _add(FEM, "wall_extension", "dict", default_text="none", level="advanced", label="Wall extension", **LENGTH, **_group,
@@ -235,18 +235,6 @@ _add(GMSH, "meshsize_max", "float", default=70, gui_default=100, minimum=0, excl
 _add(OPENEMS, "max_cellsize", "float", default_text="from cells_per_wavelength at fstop", minimum=0, exclusive=True,
      level="expert", label="Mesh cell maximum size absolute", **LENGTH, **_group,
      help="Largest mesh cell. Only used if it can't be calculated from fstop, unit and cells_per_wavelength.")
-_add(OPENEMS, "easyMesh", "bool", default=False, level="advanced", label="Mesh lines from easyMesh", **_group,
-     help="Uses the mesher easyMesh4openEMS, a separate package, in place of gds2sim's own mesh lines.")
-_add(OPENEMS, "mesh_resolution", "text", default="medium", choices=("low", "medium", "high", "very_high"),
-     level="advanced", active_if=EASYMESH, label="easyMesh: mesh resolution", **_group,
-     help="How fine easyMesh makes the mesh.")
-_add(OPENEMS, "boundary_distance", "list", default=[None] * 6, default_text="none", level="expert",
-     active_if=EASYMESH, label="easyMesh: distance to the boundary", **_group,
-     help="For each side of the box: a distance, 'auto' or None. Passed on to easyMesh.")
-_add(OPENEMS, "handle_closely_placed_edges", "bool", default=True, level="expert", active_if=EASYMESH,
-     label="easyMesh: merge close edges", **_group, help="easyMesh merges edges that are close together.")
-_add(OPENEMS, "use_circle_detection", "bool", default=False, level="expert", active_if=EASYMESH,
-     label="easyMesh: circle detection", **_group, help="Passed on to easyMesh.")
 _ORDERS = ("faster, less accurate (N=1)", "recommended (N=2)", "slower, most accurate (N=3)")
 _add(FEM, "order", "int", default=2, choices=(1, 2, 3), choice_labels=_ORDERS, on_invalid="default",
      label="Mesh basis function", **_group,
@@ -327,7 +315,9 @@ _add(ELMER, "ELMER_MPI_THREADS", "int", default_text="1", minimum=1, scope="run"
      differs={"elmer": dict(gui_default=4)})
 _add(OPENEMS, "numThreads", "int", default=0, default_text="automatic", minimum=0, scope="run", label="Threads",
      group="Running", help="Number of threads of openEMS. 0: openEMS decides.")
+# not checked (no on_invalid): a script can name any engine that its openEMS has, the value is passed on as it is
 _add(OPENEMS, "engine", "text", default_text="the default of openEMS", scope="run", level="advanced",
+     choices=("cpu", "gpu"), choice_labels=("cpu: the new CPU engine", "gpu: the GPU engine"),
      label="openEMS engine", group="Running",
      help="'gpu' for the GPU engine, 'cpu' for the new CPU engine. Both need an openEMS that is newer than 0.37.0.")
 _add(OPENEMS, "gpu_device", "int", default_text="the best GPU", minimum=0, scope="run", level="expert",
@@ -365,8 +355,14 @@ INPUTS = ("materials_list", "dielectrics_list", "metals_list", "allpolygons", "l
           # openEMS scripts: the port that is excited, the field dumps, and their own functions for the mesh lines
           "excite_portnumbers", "field_dumps", "z_mesh_function", "xy_mesh_function")
 
+# The mesher easyMesh4openEMS is no longer supported (gds2openEMS has it): its switch and the settings that were
+# passed on to it. A model that names them is built with the standard mesh lines.
+EASYMESH_SETTINGS = ("easyMesh", "mesh_resolution", "boundary_distance", "handle_closely_placed_edges",
+                     "use_circle_detection")
+EASYMESH_REMOVED = "settings['easyMesh'] is no longer supported, the model is built with the standard mesh."
+
 # Settings of older versions, handled in _translate_replaced()
-REPLACED = ("filled_metals", "skin_layers", "z_thickness_factor")
+REPLACED = ("filled_metals", "skin_layers", "z_thickness_factor") + EASYMESH_SETTINGS
 
 
 # ---------------------------------------------------------------------------------------------------- read the table
@@ -458,6 +454,11 @@ def _checked(setting, value, report):
 
 def _translate_replaced(values, simulator, report):
     """Settings of older versions, in values: translated to today's, or a message."""
+    wanted_easymesh = bool(values.get("easyMesh"))
+    for key in EASYMESH_SETTINGS:
+        values.pop(key, None)
+    if wanted_easymesh and simulator == "openems":
+        report("WARNING: " + EASYMESH_REMOVED)
     if "skin_layers" in values:
         raise SettingsError("settings['skin_layers'] was replaced by settings['conductor_model'] = 'solve_inside_skin'",
                             "conductor_model")

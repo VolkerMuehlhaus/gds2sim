@@ -150,6 +150,7 @@ def _put(window, data, simulator=None):
     values.clear()
     values.update(copy.deepcopy(data.get("saved_values") or {}))
     messages = resolve_missing_file_paths(values, os.path.dirname(os.path.abspath(_open.path))) if _open.path else []
+    messages = list(messages) + simulator_choice.drop_unsupported(values)
     window.apply_native_config_data(data)
     if simulator and window.simulator.name != simulator:
         window.set_simulator(simulator)

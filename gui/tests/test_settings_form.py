@@ -231,6 +231,38 @@ def test_rows_that_are_not_used_are_grey(app):
     form.remove()
 
 
+def test_one_list_per_box_side(app):
+    """a setting with one choice per box side, for a program that has no fields of its own for the box sides
+    (setupSim has: the boundary group of the Mesh tab)"""
+    form = SettingsForm(simulators.get("openems"), skip_groups=ELSEWHERE)
+    field = form.fields["Boundaries"]
+    sides = field.widget
+    assert isinstance(sides, settings_form.SideChoices) and len(sides.boxes) == 6
+    assert [box.accessibleName().split()[-1] for box in sides.boxes] == list(described.SIDES)
+    choices = list(simulators.get("openems").settings["Boundaries"].choices)
+    assert all([box.itemData(i) for i in range(box.count())] == choices and isinstance(box, QComboBox)
+               for box in sides.boxes)
+    assert sides.boxes[0].itemText(choices.index("MUR")) == "Absorbing (MUR)"
+    sides.boxes[2].setCurrentIndex(choices.index("MUR"))
+    sides.boxes[5].setCurrentIndex(choices.index("PML_8"))
+    assert field.value() == ["PEC", "PEC", "MUR", "PEC", "PEC", "PML_8"]
+    # a value that the lists don't have (a settings file written by hand): the start value
+    field.set_value(["PEC", "PEC", "ABC", "PEC", "PEC", "PEC"])
+    assert field.value() == ["PEC"] * 6
+    field.set_value(["MUR"] * 5)
+    assert field.value() == ["PEC"] * 6
+    # the text of a text field, and one word for all sides
+    assert field.set_raw("['PMC', 'PMC', 'PEC', 'PEC', 'MUR', 'MUR']")
+    assert field.value() == ["PMC", "PMC", "PEC", "PEC", "MUR", "MUR"]
+    assert field.set_raw("MUR") and field.value() == ["MUR"] * 6
+    assert not field.set_raw("no list") and field.value() == ["MUR"] * 6
+    changes = []
+    field.on_change(lambda: changes.append(1))
+    sides.boxes[0].setCurrentIndex(0)
+    assert changes
+    form.remove()
+
+
 def test_rows_in_a_box_of_the_caller(app):
     from PySide6.QtWidgets import QVBoxLayout, QWidget
     host = QWidget()
@@ -307,8 +339,12 @@ def test_the_rows_of_palace_and_of_elmer(window):
     assert list(mesh.form.fields) == ["refined_cellsize", "cells_per_wavelength", "meshsize_max",
                                       "order", "iterative", "ELMER_MPI_THREADS"]
     assert mesh.amr_ram_note.parentWidget() is None
-    # the box sides keep their own fields and window
+    # the box sides keep their own fields and window, for every simulator that has the three settings
     assert not mesh.boundary_box.isHidden() and not mesh.margins_edit.isHidden()
+    window.set_simulator("openems")
+    assert not mesh.boundary_box.isHidden() and not mesh.margins_edit.isHidden()
+    assert not {"Boundaries", "margin", "air_around"} & set(mesh.form.fields)
+    window.set_simulator("elmer")
 
 
 def test_one_label_width_for_all_rows(window):

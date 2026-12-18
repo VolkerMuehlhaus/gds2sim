@@ -19,8 +19,8 @@
 """A form for the settings of a simulator, made from their description in gds2sim (core/settings.py).
 
 The description gives each setting a type, a label, a unit, a help text, a group and a level. The form shows the
-groups as boxes, one row per setting: a field for a number or a text, a list for a setting with choices or a switch,
-and one list per box side for a setting with choices that has a value per side. Another setting with a list or a
+groups as boxes, one row per setting: a field for a number or a text, a list for a setting with choices or a switch
+(with a first entry that sets nothing, where the setting can be left open), and one list per box side for a setting with choices that has a value per side. Another setting with a list or a
 dictionary as value that has no window of its own is a text field, written as in a model script. So the settings of
 a new simulator always get a field.
 
@@ -237,6 +237,9 @@ class Field:
                 self.widget.addItem(text, value)
         elif setting.choices and not is_literal(setting):
             self.widget = QComboBox()
+            if not setting.required and setting.default is None and setting.gui_default is None:
+                # a choice that can be left open: the first entry says what happens then, and saves no value
+                self.widget.addItem(setting.default_text or "not set", None)
             labels = setting.choice_labels or [str(choice) for choice in setting.choices]
             for value, text in zip(setting.choices, labels):
                 self.widget.addItem(text, value)
@@ -284,13 +287,19 @@ class Field:
         if isinstance(self.widget, SideChoices):
             return self.widget.set_values(raw)
         if isinstance(self.widget, QComboBox):
-            index = self.widget.findData(raw)
+            index = self._index_of(raw)
             if index < 0:
                 return False
             self.widget.setCurrentIndex(index)
         else:
             self.widget.setText(raw if isinstance(raw, str) else to_text(self.setting, raw))
         return True
+
+    def _index_of(self, value):
+        """The entry of a list with this value, -1 if there is none. None is the entry for "not set"."""
+        if value is not None:
+            return self.widget.findData(value)
+        return next((index for index in range(self.widget.count()) if self.widget.itemData(index) is None), -1)
 
     def value(self):
         """The value of the field, None for an empty one. Raises FormError if it is not a value of the setting."""

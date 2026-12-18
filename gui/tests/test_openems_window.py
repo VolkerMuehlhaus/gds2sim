@@ -15,7 +15,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from PySide6.QtWidgets import QApplication, QComboBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog  # noqa: E402
 
 import gds2sim  # noqa: E402
 from gds2sim import run  # noqa: E402
@@ -45,6 +45,13 @@ def settings_file(folder, gds, name="line.simcfg", simulator="openems", stackup=
     return path
 
 
+def box_sides(window):
+    """the boundary of the six sides, the dielectric oversize and the air layer, as the Mesh tab saves them"""
+    assert window.mesh_tab.save_values()
+    saved = setupEM.saved_values
+    return saved["Boundaries"], saved["margin"], saved["air_around"]
+
+
 def script_text(window, export=False):
     window.save_all_tabs()
     window.modeleditor_tab.create_model_text(forExport=export)
@@ -63,58 +70,147 @@ def test_the_tabs_show_what_openems_has(program):  # noqa: F811
     assert not shown(frequencies.step_edit) and not shown(frequencies.discrete_group)
     assert not shown(frequencies.dump_group)
     assert list(frequencies.more_form.fields) == ["numfreq"] and frequencies.more_form.fields["numfreq"].value() == 401
-    # mesh, solver and box come from the description of the settings
+    # mesh and solver come from the description of the settings
     fields = mesh.form.fields
-    for key in ("refined_cellsize", "cells_per_wavelength", "energy_limit", "numThreads", "margin", "air_around",
-                "Boundaries"):
+    for key in ("refined_cellsize", "cells_per_wavelength", "energy_limit", "numThreads"):
         assert key in fields, key
     for key in ("order", "meshsize_max", "adaptive_mesh_iterations", "conductor_model", "boundary", "iterative"):
         assert key not in fields, key
     assert mesh.mesh_order_box is None and mesh.AMR_iterations_edit is None
-    assert not shown(mesh.boundary_box) and not shown(mesh.margins_edit), "the box fields of Palace and Elmer"
-    # the box of openEMS is in the same group as theirs
-    assert fields["Boundaries"].row.parentWidget() is mesh.mesh_group
+    # the sides of the box have the fields of Palace and Elmer, with the boundaries of openEMS: one for all six
+    # sides, and no rows of their own
+    for key in ("Boundaries", "margin", "air_around"):
+        assert key not in fields, key
+    assert shown(mesh.boundary_box) and shown(mesh.margins_edit) and shown(mesh.airaround_edit)
+    assert shown(mesh.boundary_override_btn) and mesh.boundary_override_btn.text() == "Advanced..."
+    assert [mesh.boundary_box.itemText(i) for i in range(mesh.boundary_box.count())] == \
+        ["PEC", "PMC", "Absorbing (MUR)", "Absorbing (PML_8)"]
     # the start values are the ones of the example scripts of gds2openEMS
+    assert mesh.boundary_box.currentText() == "PEC" and mesh.margins_edit.text() == "50"
+    assert mesh.airaround_edit.text() == "0", "openEMS has no air around the stackup unless it is asked for"
+    # for "set by the script"
+    assert window.generated_setting_widgets("Boundaries") == (mesh, [mesh.boundary_box])
     window.save_all_tabs()
     saved = setupEM.saved_values
     assert {key: saved[key] for key in ("refined_cellsize", "cells_per_wavelength", "energy_limit", "margin",
-                                        "Boundaries", "numfreq")} == \
+                                        "air_around", "Boundaries", "numfreq")} == \
         {"refined_cellsize": 1.0, "cells_per_wavelength": 20.0, "energy_limit": -40.0, "margin": 50,
-         "Boundaries": ["PEC"] * 6, "numfreq": 401}
+         "air_around": 0, "Boundaries": ["PEC"] * 6, "numfreq": 401}
     # what the window had for Palace before stays in the settings, for the way back, and is not in the script
     text = script_text(window)
     assert "settings['boundary']" not in text and "settings['order']" not in text and "fstep" not in text
 
 
-def test_boundary_conditions_are_one_list_per_side(program):  # noqa: F811
+def test_one_boundary_for_all_sides_and_single_sides_in_their_window(program, monkeypatch):  # noqa: F811
+    """as for Palace: one list sets all six sides, "Advanced..." opens the window for single sides"""
     window = program("--simulator", "openems")
-    field = window.mesh_tab.form.fields["Boundaries"]
-    sides = field.widget
-    assert isinstance(sides, settings_form.SideChoices) and len(sides.boxes) == 6
-    assert [box.accessibleName().split()[-1] for box in sides.boxes] == list(described.SIDES)
-    choices = list(OPENEMS.settings["Boundaries"].choices)
-    assert all([box.itemData(i) for i in range(box.count())] == choices and isinstance(box, QComboBox)
-               for box in sides.boxes)
-    sides.boxes[2].setCurrentIndex(choices.index("MUR"))
-    sides.boxes[5].setCurrentIndex(choices.index("PML_8"))
-    assert field.value() == ["PEC", "PEC", "MUR", "PEC", "PEC", "PML_8"]
+    mesh = window.mesh_tab
+    mesh.boundary_box.setCurrentText("Absorbing (MUR)")
+    mesh.airaround_edit.setText("100")
+    assert box_sides(window) == (["MUR"] * 6, 50, 100)
+    assert "settings['Boundaries'] = ['MUR', 'MUR', 'MUR', 'MUR', 'MUR', 'MUR']" in script_text(window)
+
+    # the window gets the boundaries of openEMS, and no port wall
+    captured = {}
+
+    class Recorded(setupEM.BoxSidesOverrideDialog):
+        def __init__(self, *args, **kwargs):
+            captured.update(kwargs, args=args)
+            super().__init__(*args, **kwargs)
+
+        def exec(self):
+            for side, value in (("zmin", "PEC"), ("zmax", "PML_8")):
+                self._bc_boxes[side].setCurrentIndex(self._bc_boxes[side].findData(value))
+            self._air_edits["zmin"].setText("0")
+            self._margin_edits["xmax"].setText("20")
+            self._on_ok()
+            captured["choices"] = [(self._bc_boxes["xmin"].itemText(i), self._bc_boxes["xmin"].itemData(i))
+                                   for i in range(self._bc_boxes["xmin"].count())]
+            return QDialog.Accepted
+
+    monkeypatch.setattr(setupEM, "BoxSidesOverrideDialog", Recorded)
+    mesh.open_box_sides_override_dialog()
+    assert captured["allow_port_wall"] is False
+    assert captured["choices"] == [("default (Absorbing (MUR))", None), ("PEC", "PEC"), ("PMC", "PMC"),
+                                   ("Absorbing (MUR)", "MUR"), ("Absorbing (PML_8)", "PML_8")]
+    assert mesh._box_side_overrides == {"xmax": {"margin": 20.0}, "zmin": {"bc": "PEC", "air": 0.0},
+                                        "zmax": {"bc": "PML_8"}}
+    assert mesh.boundary_override_btn.text() == "Advanced... (3)"
+    assert "zmax (top): Absorbing (PML_8)" in mesh.boundary_override_btn.toolTip()
+    assert box_sides(window) == (["MUR", "MUR", "MUR", "MUR", "PEC", "PML_8"], [50, 20, 50, 50],
+                                 [100, 100, 100, 100, 0, 100])
+    text = script_text(window)
+    assert "settings['Boundaries'] = ['MUR', 'MUR', 'MUR', 'MUR', 'PEC', 'PML_8']" in text
+    assert "settings['margin'] = [50.0, 20.0, 50.0, 50.0]" in text
+    assert "settings['air_around'] = [100.0, 100.0, 100.0, 100.0, 0.0, 100.0]" in text
+    # the box in the layout preview
+    sides = window.box_sides_for_preview()
+    assert sides["xmin"]["bc"] == "Absorbing (MUR)" and sides["zmin"]["bc"] == "PEC" and not sides["zmin"]["portwall"]
+    assert sides["xmax"]["margin"] == 20 and sides["zmin"]["air"] == 0 and sides["zmax"]["air"] == 100
+
+
+def test_the_boundaries_of_a_file_are_one_list_and_the_sides_that_differ(program, tmp_path):  # noqa: F811
+    """the most common boundary is the one of the tab, the other sides are in the window for single sides"""
+    path = settings_file(tmp_path, layout(tmp_path), Boundaries=["MUR", "MUR", "MUR", "MUR", "PEC", "PML_8"],
+                         margin=[80, 80, 80, 30], air_around=[0, 0, 0, 0, 0, 400])
+    mesh = program("-simcfg", path).mesh_tab
+    assert mesh.boundary_box.currentText() == "Absorbing (MUR)"
+    assert mesh.margins_edit.text() == "80" and mesh.airaround_edit.text() == "0"
+    assert mesh._box_side_overrides == {"ymax": {"margin": 30.0}, "zmin": {"bc": "PEC"},
+                                        "zmax": {"bc": "PML_8", "air": 400.0}}
+    assert box_sides(one_window.current(mesh.MainWindow)) == \
+        (["MUR", "MUR", "MUR", "MUR", "PEC", "PML_8"], [80, 80, 80, 30], [0, 0, 0, 0, 0, 400])
+    # one word for all sides, in small letters, and a file without the settings: the start values
+    for values, expected in ((dict(Boundaries="pmc"), ["PMC"] * 6), ({}, ["PEC"] * 6)):
+        path = settings_file(tmp_path, layout(tmp_path), name="next.simcfg", **values)
+        window = program("-simcfg", path)
+        assert window.mesh_tab._box_side_overrides == {} and box_sides(window) == (expected, 50, 0)
+
+
+def test_a_boundary_that_the_list_does_not_have_is_kept(program, tmp_path):  # noqa: F811
+    """openEMS has PML of other thicknesses, which a script can name: the value gets an entry and is not replaced"""
+    path = settings_file(tmp_path, layout(tmp_path), Boundaries=["PML_12"] * 4 + ["PEC", "PML_12"])
+    window = program("-simcfg", path)
+    mesh = window.mesh_tab
+    assert mesh.boundary_box.currentText() == "PML_12" and mesh._box_side_overrides == {"zmin": {"bc": "PEC"}}
+    assert box_sides(window)[0] == ["PML_12"] * 4 + ["PEC", "PML_12"]
+    # also after a look at another simulator
+    window.set_simulator("palace")
+    assert mesh.boundary_box.findText("PML_12") == -1 and mesh.boundary_box.currentText() == "Absorbing"
+    window.set_simulator("openems")
+    assert mesh.boundary_box.currentText() == "PML_12" and box_sides(window)[0] == ["PML_12"] * 4 + ["PEC", "PML_12"]
+
+
+def test_the_box_sides_of_palace_and_openems_are_kept_apart(program):  # noqa: F811
+    """ABC is no boundary of openEMS and MUR none of Palace, and the box of a grid is another one: each simulator
+    shows what it had in this window, a new one its start values"""
+    window = program()
+    mesh = window.mesh_tab
+    mesh.boundary_box.setCurrentText("PMC")
+    mesh.margins_edit.setText("300")
+    mesh.airaround_edit.setText("250")
+    mesh._box_side_overrides = {"zmin": {"bc": "PEC", "air": 0.0}}
+    mesh._update_boundary_override_button_label()
+    window.set_simulator("openems")
+    assert [mesh.boundary_box.itemText(i) for i in range(mesh.boundary_box.count())][2:] == \
+        ["Absorbing (MUR)", "Absorbing (PML_8)"]
+    assert mesh.boundary_box.currentText() == "PEC" and mesh.margins_edit.text() == "50"
+    assert mesh.airaround_edit.text() == "0" and mesh._box_side_overrides == {}
+    assert mesh.boundary_override_btn.text() == "Advanced..."
+    mesh.boundary_box.setCurrentText("Absorbing (MUR)")
+    mesh._box_side_overrides = {"zmax": {"air": 500.0}}
+    # Palace and Elmer have the same box
+    window.set_simulator("elmer")
+    assert [mesh.boundary_box.itemText(i) for i in range(mesh.boundary_box.count())] == ["Absorbing", "PEC", "PMC"]
+    assert mesh.boundary_box.currentText() == "PMC" and mesh.margins_edit.text() == "300"
+    assert mesh.airaround_edit.text() == "250" and mesh._box_side_overrides == {"zmin": {"bc": "PEC", "air": 0.0}}
+    window.set_simulator("palace")
+    assert mesh.boundary_box.currentText() == "PMC" and mesh._box_side_overrides == {"zmin": {"bc": "PEC", "air": 0.0}}
     window.save_all_tabs()
-    assert setupEM.saved_values["Boundaries"] == ["PEC", "PEC", "MUR", "PEC", "PEC", "PML_8"]
-    assert "settings['Boundaries'] = ['PEC', 'PEC', 'MUR', 'PEC', 'PEC', 'PML_8']" in script_text(window)
-    # a value that the lists don't have (a settings file written by hand): the start value
-    field.set_value(["PEC", "PEC", "ABC", "PEC", "PEC", "PEC"])
-    assert field.value() == ["PEC"] * 6
-    field.set_value(["MUR"] * 5)
-    assert field.value() == ["PEC"] * 6
-    # the text of a text field, and one word for all sides
-    assert field.set_raw("['PMC', 'PMC', 'PEC', 'PEC', 'MUR', 'MUR']")
-    assert field.value() == ["PMC", "PMC", "PEC", "PEC", "MUR", "MUR"]
-    assert field.set_raw("MUR") and field.value() == ["MUR"] * 6
-    assert not field.set_raw("no list") and field.value() == ["MUR"] * 6
-    changes = []
-    field.on_change(lambda: changes.append(1))
-    sides.boxes[0].setCurrentIndex(0)
-    assert changes
+    assert setupEM.saved_values["boundary"] == ["PMC"] * 4 + ["PEC", "PMC"]
+    window.set_simulator("openems")
+    assert mesh.boundary_box.currentText() == "Absorbing (MUR)" and mesh._box_side_overrides == {"zmax": {"air": 500.0}}
+    assert box_sides(window) == (["MUR"] * 6, 50, [0, 0, 0, 0, 0, 500])
 
 
 def test_mesh_values_are_not_carried_to_the_other_kind_of_mesh(program):  # noqa: F811
@@ -128,7 +224,7 @@ def test_mesh_values_are_not_carried_to_the_other_kind_of_mesh(program):  # noqa
     window.set_simulator("openems")
     fields = mesh.form.fields
     assert fields["refined_cellsize"].value() == 1 and fields["cells_per_wavelength"].value() == 20
-    assert fields["margin"].value() == 50
+    assert mesh.margins_edit.text() == "50"
     fields["refined_cellsize"].widget.setText("0.5")
     fields["energy_limit"].widget.setText("-50")
     window.set_simulator("elmer")
@@ -181,7 +277,7 @@ def test_a_settings_file_names_openems(program, tmp_path):  # noqa: F811
     path = settings_file(tmp_path, layout(tmp_path), fstop=30, Boundaries=["MUR"] * 6, energy_limit=-45)
     window = program("-simcfg", path)
     assert window.simulator.name == "openems" and not program.boxes
-    assert window.mesh_tab.form.fields["Boundaries"].value() == ["MUR"] * 6
+    assert window.mesh_tab.boundary_box.currentText() == "Absorbing (MUR)" and not window.mesh_tab._box_side_overrides
     assert window.mesh_tab.form.fields["energy_limit"].value() == -45
     assert window.frequencies_tab.stop_edit.text() in ("30", "30.0")
     assert [port["portnumber"] for port in ports(window)] == [1]
@@ -270,7 +366,7 @@ def test_the_script_of_setupsim_is_read_back_and_edited_in_place(program, tmp_pa
     window = one_window.current(window)
     assert window.simulator.name == "openems" and window.script_model is not None
     assert window.mesh_tab.form.fields["energy_limit"].value() == -45
-    assert window.mesh_tab.form.fields["Boundaries"].value() == ["PEC", "PEC", "MUR", "MUR", "PEC", "PEC"]
+    assert box_sides(window)[0] == ["PEC", "PEC", "MUR", "MUR", "PEC", "PEC"]
     assert window.frequencies_tab.stop_edit.text() in ("30", "30.0")
     assert [port["portnumber"] for port in ports(window)] == [1]
     window.mesh_tab.form.fields["energy_limit"].widget.setText("-60")
@@ -320,8 +416,8 @@ def test_an_openems_script_in_the_long_form_gives_a_new_openems_model(program, t
     window = one_window.current(window)
     assert window.simulator.name == "openems"
     fields = window.mesh_tab.form.fields
-    assert fields["margin"].value() == 70 and fields["refined_cellsize"].value() == 2
-    assert fields["Boundaries"].value() == ["PEC"] * 5 + ["MUR"] and fields["energy_limit"].value() == -35
+    assert window.mesh_tab.margins_edit.text() == "70" and fields["refined_cellsize"].value() == 2
+    assert box_sides(window)[0] == ["PEC"] * 5 + ["MUR"] and fields["energy_limit"].value() == -35
     assert fields["cells_per_wavelength"].value() == 15
     assert window.frequencies_tab.more_form.fields["numfreq"].value() == 201
     assert window.frequencies_tab.stop_edit.text() in ("110", "110.0")
@@ -432,3 +528,95 @@ def test_an_openems_analysis_of_a_project_has_its_own_stackup(program, tmp_path)
         assert window.mesh_tab.form.fields["energy_limit"].value() == -45
     finally:
         project_file.close()
+
+
+def test_the_engine_is_a_list_that_can_be_left_open(program):  # noqa: F811
+    window = program("--simulator", "openems")
+    field = window.mesh_tab.form.fields["engine"]
+    box = field.widget
+    assert isinstance(box, QComboBox)
+    assert [(box.itemText(i), box.itemData(i)) for i in range(box.count())] == [
+        ("the default of openEMS", None), ("cpu: the new CPU engine", "cpu"), ("gpu: the GPU engine", "gpu")]
+    # left open: no setting in the file and in the script, so openEMS takes its own engine
+    assert field.value() is None
+    window.save_all_tabs()
+    assert "engine" not in setupEM.saved_values and "settings['engine']" not in script_text(window)
+    box.setCurrentIndex(2)
+    window.save_all_tabs()
+    assert setupEM.saved_values["engine"] == "gpu" and "settings['engine'] = 'gpu'" in script_text(window)
+    field.set_value("cpu")
+    assert field.value() == "cpu"
+    field.set_value(None)
+    assert field.value() is None and box.currentIndex() == 0
+    # an engine that the list doesn't have (a file written by hand) is not kept by the window
+    field.set_value("gpu")
+    field.set_value("another")
+    assert field.value() is None
+    # a script can still name any engine of its openEMS: the library passes the value on
+    assert OPENEMS.settings["engine"].on_invalid == ""
+
+
+# ---------------------------------------------------------------- easyMesh is no longer supported
+
+def test_no_row_for_easymesh_and_its_entries_are_dropped_when_a_file_is_opened(program, tmp_path):  # noqa: F811
+    path = settings_file(tmp_path, layout(tmp_path), easyMesh=True, mesh_resolution="high", energy_limit=-45)
+    window = program("-simcfg", path)
+    assert not {"easyMesh", "mesh_resolution"} & set(window.mesh_tab.form.fields)
+    assert not {"easyMesh", "mesh_resolution"} & set(setupEM.saved_values)
+    log = window.create_model_tab.log_area.toPlainText()
+    assert log.count("easyMesh switched on, which is no longer supported") == 1
+    assert "Left out: easyMesh, mesh_resolution." in log and not program.boxes
+    assert window.mesh_tab.form.fields["energy_limit"].value() == -45
+    # nothing to save by this alone; the next save writes the file without the entries, and the script has none
+    assert not window.config_has_unsaved_changes()
+    assert "easyMesh" not in script_text(window) and "mesh_resolution" not in script_text(window)
+    assert window.save_current_file()
+    with open(path) as f:
+        written = json.load(f)["saved_values"]
+    assert "easyMesh" not in written and "mesh_resolution" not in written and written["energy_limit"] == -45
+    # a file that had it switched off, as setupSim wrote it for a short time: no line
+    quiet = settings_file(tmp_path, layout(tmp_path), name="off.simcfg", easyMesh=False, mesh_resolution="medium")
+    window.load_configuration_from_file(quiet)
+    window = one_window.current(window)
+    assert "easyMesh" not in window.create_model_tab.log_area.toPlainText()
+    assert "easyMesh" not in setupEM.saved_values and "mesh_resolution" not in setupEM.saved_values
+
+
+def test_easymesh_entries_of_a_project_analysis_are_dropped(program, tmp_path):  # noqa: F811
+    from setupsim import project_file
+    project_file.close()
+    gds = layout(tmp_path)
+    path = str(tmp_path / "chip.simproj")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"application": "setupSim", "data_format": "2.0",
+                   "layout": {"GdsFile": gds, "SubstrateFile": STACKUP, "cellname": "", "variable_overrides": {}},
+                   "current": "fdtd",
+                   "analyses": [{"name": "fdtd", "simulator": "openems", "ports": [PORT],
+                                 "settings": {"SubstrateFile": FDTD_STACKUP, "easyMesh": True, "use_circle_detection": True,
+                                              "purpose": "0", "energy_limit": -45}}]}, f)
+    try:
+        window = program("-simcfg", path)
+        assert window.simulator.name == "openems" and project_file.is_open()
+        assert "easyMesh" not in setupEM.saved_values and "use_circle_detection" not in setupEM.saved_values
+        assert "easyMesh switched on, which is no longer supported" in window.create_model_tab.log_area.toPlainText()
+        assert window.save_current_file()
+        with open(path, encoding="utf-8") as f:
+            settings = json.load(f)["analyses"][0]["settings"]
+        assert "easyMesh" not in settings and "use_circle_detection" not in settings and settings["energy_limit"] == -45
+    finally:
+        project_file.close()
+
+
+def test_the_layout_preview_draws_the_box_of_openems(program, tmp_path):  # noqa: F811
+    from setupsim.layout_preview import LayoutPreviewWindow, _ClickableBoxLabel
+    path = settings_file(tmp_path, layout(tmp_path), Boundaries=["MUR", "PEC", "PMC", "PML_8", "PEC", "PEC"],
+                         margin=[80, 80, 80, 30], air_around=100)
+    window = program("-simcfg", path)
+    preview = LayoutPreviewWindow(window)
+    preview.refresh()
+    labels = [item.text() for item in preview._box_items if isinstance(item, _ClickableBoxLabel)]
+    for text in ("Absorbing (MUR), oversize 80", "PEC, oversize 80", "PMC, oversize 80",
+                 "Absorbing (PML_8), oversize 30"):
+        assert any(label.startswith(text) and label.endswith("air 100 µm") for label in labels), (text, labels)
+    assert "port wall" not in labels
+    preview.close()
