@@ -549,7 +549,7 @@ class ResultViewerWindow(QDialog):
 
         # Live preview of Palace's raw port-S.csv, one per completed AMR iteration,
         # while a run hasn't produced real Touchstone files yet - see _rescan_files(),
-        # _is_palace_run_active(), _network_from_port_s_data().
+        # _is_run_active(), _network_from_port_s_data().
         self._live_paths = set()         # subset of _master_files sourced from a live port-S.csv
         self._live_timer = QTimer(self)  # polls while a Palace run is active; starts inactive
         self._live_timer.timeout.connect(self._rescan_files)
@@ -716,25 +716,23 @@ class ResultViewerWindow(QDialog):
 
     # ---------- Live preview (raw port-S.csv, before combine_snp has run) ----------
 
-    def _is_palace_run_active(self):
-        """True only while this window's associated CreateModelTab is actively
-        running a real Palace simulation (not mesh creation / model fit / snp2le
+    def _is_run_active(self):
+        """True only while this window's associated CreateModelTab is following
+        the simulation run of a model (not mesh creation / model fit / snp2le
         install). False in standalone mode (_StandaloneMainWindow has no
-        create_model_tab/PalaceMode at all) and for Elmer mode (this feature is
-        Palace-only). Used only to word the live banner and arm/disarm the polling
-        timer - NOT to decide whether live data is offered at all, see
-        _rescan_files() (a crashed/stopped run keeps showing its last completed
-        iteration until real results appear)."""
+        create_model_tab at all). Used only to word the live banner and
+        arm/disarm the polling timer - NOT to decide whether live data is offered
+        at all, see _rescan_files() (a crashed/stopped run keeps showing its last
+        completed iteration until real results appear). Live data are the results
+        that a solver leaves before its run has ended: where there are none, no
+        banner is shown."""
         create_model_tab = getattr(self.MainWindow, 'create_model_tab', None)
-        if create_model_tab is None or not getattr(self.MainWindow, 'PalaceMode', False):
-            return False
-        return (create_model_tab.process.state() == QProcess.Running
-                and create_model_tab._process_purpose == "run_simulation")
+        return create_model_tab is not None and create_model_tab.simulation_running()
 
     def _sync_live_timer(self):
         """Poll for newly-completed iterations only while a run is actually active -
         an idle, already-open viewer shouldn't keep scanning the filesystem forever."""
-        should_poll = self._is_palace_run_active()
+        should_poll = self._is_run_active()
         if should_poll and not self._live_timer.isActive():
             self._live_timer.start(5000)  # iterations take tens of seconds to minutes
         elif not should_poll and self._live_timer.isActive():
@@ -782,10 +780,10 @@ class ResultViewerWindow(QDialog):
         include_all_models = self.include_all_models_cb.isChecked()
 
         # "<model_basename>_data" is the run-folder-naming convention used for both
-        # palace_model/ and elmer_model/ (see run_model()/find_output_dir() in
-        # setupEM.py/palace_results.py) - checking for it as a path component,
-        # rather than branching on PalaceMode, restricts to the current model
-        # regardless of which solver produced it.
+        # palace_model/ and elmer_model/ (see run_folder() in setup_common.py and
+        # find_output_dir() in palace_results.py) - checking for it as a path
+        # component, rather than asking for the simulator, restricts to the current
+        # model regardless of which solver produced it.
         saved_values = self.MainWindow.saved_values
         model_basename = saved_values.get('model_basename', '') if isinstance(saved_values, dict) else ''
         current_model_dirs = {f"{model_basename}_data"} if model_basename else set()
@@ -841,7 +839,9 @@ class ResultViewerWindow(QDialog):
             # results in the same sim_path can't wrongly suppress or feed this.
             model_basename = saved_values.get('model_basename', '') if isinstance(saved_values, dict) else ''
             if model_basename:
-                run_path = os.path.join(target_dir, "palace_model", model_basename + "_data")
+                simulator = getattr(self.MainWindow, "simulator", None)     # none in the standalone viewer
+                run_path = os.path.join(target_dir, simulator.model_folder if simulator is not None else "palace_model",
+                                        model_basename + "_data")
                 output_dir = os.path.normpath(find_output_dir(run_path, model_basename))
                 has_final_result = any(
                     not is_amr_iteration_snapshot(p)
@@ -1099,7 +1099,7 @@ class ResultViewerWindow(QDialog):
                 notes.append(f"Calibration doubtful ({self._legend_label_for_path(path)}): " + "; ".join(doubtful))
         self.warning_label.setText("   ".join(notes))
         if live_labels:
-            if self._is_palace_run_active():
+            if self._is_run_active():
                 self.live_banner_label.setText(
                     "⚡ LIVE PREVIEW - simulation running. Showing raw, not-yet-combined "
                     f"Palace results from: {', '.join(live_labels)}. Final combined results "

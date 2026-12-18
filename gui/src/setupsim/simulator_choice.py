@@ -44,6 +44,10 @@ NOT_OFFERED = {"palace": {"wall_extension": _FOR_PIECES},
 SOLVER_CHECKS = {"palace": "Palace", "elmer": "Elmer", "elmer_thermal": "Elmer"}
 
 
+# what the 3D field viewer calls the files of a simulator (field_viewer.py: array names, units, what to show first)
+FIELD_VIEWER_SOURCE = {"palace": "palace", "elmer": "elmer_em", "elmer_thermal": "elmer_thermal"}
+
+
 def get(name):
     """The simulator of gds2sim with this name: 'palace', 'elmer', 'elmer_thermal'."""
     return simulators.get(name)

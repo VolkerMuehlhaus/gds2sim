@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     )
 from PySide6.QtGui import QAction, QColor, QTextCharFormat, QFont, QSyntaxHighlighter, QPainter, QPen, QActionGroup, QLinearGradient
-from PySide6.QtCore import Qt, QRegularExpression, QProcess, QProcessEnvironment, QRect, QStandardPaths
+from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QStandardPaths
 
 
 # Local dev: if the gds2palace_ihp_sg13g2 fork is checked out as a sibling repo next to
@@ -1049,17 +1049,14 @@ class CreateModelTab(CreateModelTabBase):
     """Elmer thermal specific model-building and run behavior.
 
     UI construction, log panel, preview/create-mesh, and the QProcess
-    plumbing all live in CreateModelTabBase (setup_common.py). Only the
-    "is the model complete?" check and how ElmerSolver is actually launched
-    are specific to this app.
+    plumbing and Start Simulation (the run plan of the model, run by
+    gds2sim.run) all live in CreateModelTabBase (setup_common.py). Only the
+    "is the model complete?" check and what is shown of the results are
+    specific to this app.
     """
 
     def __init__(self, MainWindow):
         super().__init__(MainWindow)
-
-        # Tracks which action self.process is currently running, so on_finished() can tell a
-        # simulation run apart from a mesh-creation run (self.process is reused for both).
-        self._process_purpose = None
 
         # "View fields ..." opens the thermal result in whichever viewer
         # Preferences > Create Model > "3D field viewer" selects - built-in
@@ -1093,7 +1090,7 @@ class CreateModelTab(CreateModelTabBase):
         # Parse thermal_results.dat / thermal_results.vtu and append a results summary
         # to the log. Called from on_finished() after a real simulation run, and by
         # "Show results" (write_csv=False) for a run that is already there.
-        run_path = self.run_folder("elmer_model")
+        run_path = self.model_folder()
 
         # Heat sources first, then constant-temperature boundaries, regardless of the
         # order they were added in the GUI.
@@ -1154,6 +1151,9 @@ class CreateModelTab(CreateModelTabBase):
         # Auto-append the results summary after a real simulation run (not after mesh creation)
         if self._process_purpose == "run_simulation":
             self._append_thermal_results_summary()
+            warnings = self.run_warnings_summary()
+            if warnings:
+                self.log_area.appendPlainText(warnings)
 
     def _viewer_preference(self):
         return get_preference(self.MainWindow.APP_NAME, "viewer_3d", "builtin")
@@ -1180,7 +1180,7 @@ class CreateModelTab(CreateModelTabBase):
         self.open_field_viewer()
 
     def launch_paraview(self):
-        run_path = self.run_folder("elmer_model")
+        run_path = self.model_folder()
         vtu_path = find_thermal_paraview_file(run_path)
         self._open_in_paraview(
             [vtu_path] if vtu_path else [],
@@ -1199,7 +1199,7 @@ class CreateModelTab(CreateModelTabBase):
             self.MainWindow.field_viewer_window.activateWindow()
             return
 
-        run_path = self.run_folder("elmer_model")
+        run_path = self.model_folder()
         vtu_path = find_thermal_paraview_file(run_path)
         if not vtu_path:
             self.log_area.appendPlainText(f"⚠️ No thermal results .vtu found yet under {run_path}\n")
@@ -1312,60 +1312,6 @@ class CreateModelTab(CreateModelTabBase):
                 QMessageBox.warning(self, "Error", "Model incomplete, no constant temperature boundary in model!")
 
 
-
-    def run_model(self):
-        # Run model that we created before
-
-        # try to start from output directory
-        run_path = self.run_folder("elmer_model")
-
-        # ---------- pre-flight checks: fail fast, before touching QProcess ----------
-        # ELMERSOLVER_STARTINFO (written by "Create Mesh", alongside case.sif) is
-        # the exact file a bare "ElmerSolver" invocation reads from its working
-        # directory - a more precise proxy than just checking run_path exists,
-        # which could be a stale/empty leftover directory.
-        startinfo_path = os.path.join(run_path, "ELMERSOLVER_STARTINFO")
-        if not os.path.isfile(startinfo_path):
-            self.log_area.appendPlainText(
-                f"⚠️ No simulation settings found in {run_path}.\n"
-                "Click 'Create mesh and simulation settings file' first.\n"
-            )
-            return
-        if self._check_command_on_path(
-            "ElmerSolver", "Install Elmer FEM and make sure ElmerSolver is on PATH."
-        ) is None:
-            return
-
-        try:
-            # clear log (not between the models of one Start Simulation queue)
-            if self.should_clear_log():
-                self.log_area.clear()
-            self._process_purpose = "run_simulation"
-
-            # Windows and Linux/Mac both just resolve ElmerSolver via PATH
-            self.log_area.appendPlainText('Setting work directory ' + run_path)
-            self.process.setWorkingDirectory(run_path)
-            self.process.setProcessEnvironment(elmer_environment())
-            # start simulation
-            self.process.start("ElmerSolver")
-        except Exception as e:
-            # defense in depth: the checks above cover every known missing-
-            # prerequisite case, this is a last-resort net against anything
-            # unanticipated, so it never surfaces as an uncaught traceback
-            self.log_area.appendPlainText(f"⚠️ Unexpected error while starting the simulation: {e}\n")
-
-
-
-def elmer_environment():
-    """The environment for ElmerSolver: the system's, with hwloc's OpenGL plug-in off unless HWLOC_COMPONENTS is set.
-    OpenMPI loads hwloc at startup, and its GL plug-in probes every X display; on a Linux desktop where one display
-    does not accept connections (seen on Ubuntu 26.04: gnome-shell's :1), ElmerSolver waits there forever after
-    "Authorization required, but no authorization protocol specified". The plug-in only finds GPUs for the hardware
-    topology, which Elmer does not use."""
-    environment = QProcessEnvironment.systemEnvironment()
-    if not environment.contains("HWLOC_COMPONENTS"):
-        environment.insert("HWLOC_COMPONENTS", "-gl")
-    return environment
 
 
 class ModelEditorTab(QWidget):

@@ -101,11 +101,69 @@ def test_how_a_step_becomes_a_command():
 
 def test_the_script_of_a_step_on_a_server():
     text = shell.wrapper("ab12", "run_palace config.json", "s.session", log="s.log", exit_file="s.exit")
-    assert text.splitlines()[-3:] == ["export GDS2SIM_RUN=ab12", "run_palace config.json", "echo $? > s.exit"]
+    assert text.splitlines()[-4:] == ["export GDS2SIM_RUN=ab12", 'export HWLOC_COMPONENTS="${HWLOC_COMPONENTS--gl}"',
+                                      "run_palace config.json", "echo $? > s.exit"]
     assert "exec > s.log 2>&1 < /dev/null" in text
     assert shell.sections("hello from .profile\n@@exit\n0\n@@memory\n 1000000\n 500000\n") == {"exit": ["0"],
                                                                                            "memory": [" 1000000", " 500000"]}
     assert shell.memory_gb([" 1000000", " 500000"]) == 1.5 and shell.memory_gb([]) is None
+
+
+def test_the_target_on_this_computer_that_can_run_a_plan(tmp_path, monkeypatch):
+    elmer = [run.Step("Elmer", "ElmerSolver", ("case.sif",), str(tmp_path)), run.Step("Results", "python", ("-m", "x"), str(tmp_path))]
+    palace = [run.Step("Palace", "palace", ("config.json",), str(tmp_path))]
+    monkeypatch.setenv(targets.TARGETS_ENV, str(tmp_path / "none.toml"))
+    assert run.target_here(elmer).type == "local"
+    if sys.platform == "win32":
+        monkeypatch.setattr(targets.shutil, "which", lambda name: "wsl.exe")
+        assert run.target_here(palace).type == "wsl"
+        monkeypatch.setattr(targets.shutil, "which", lambda name: None)
+        with pytest.raises(RunError, match="does not run on Windows itself"):
+            run.target_here(palace)
+    else:
+        assert run.target_here(palace).type == "local"
+
+    # a targets file says how programs start here; a server in it is never chosen by itself
+    file = tmp_path / "targets.toml"
+    file.write_text('[targets.cluster]\ntype = "ssh"\nhost = "big"\n'
+                    '[targets.here]\ntype = "local"\n[targets.here.programs]\npalace = "my_palace {arguments}"\n')
+    monkeypatch.setenv(targets.TARGETS_ENV, str(file))
+    chosen = run.target_here(palace)
+    assert chosen.name == "here" and chosen.command(palace[0])[0] == "my_palace"
+
+
+# ------------------------------------------------------------------------------------- the plan in the folder
+
+def test_a_plan_is_kept_in_the_folder_of_its_model(tmp_path):
+    steps = [run.Step("Solver", "palace", ("config.json",), str(tmp_path), makes=("output/port-S.csv",), processes=4,
+                      key="a.key", result_of="output", needs=("config.json", "a.msh"), results=("output",),
+                      large=("paraview",)),
+             run.Step("Results", "python", ("-m", "some.module", "."), str(tmp_path), also_after_failure=True)]
+    assert run.read_plan(str(tmp_path)) is None
+    run.write_plan(str(tmp_path), steps, "palace")
+    plan = run.read_plan(str(tmp_path))
+    assert plan == steps and plan.simulator == "palace" and isinstance(plan, list)
+
+    # the folder is not in the file: a model that was moved or copied still runs
+    moved = tmp_path.parent / (tmp_path.name + "_moved")
+    shutil.copytree(tmp_path, moved)
+    assert [step.folder for step in run.read_plan(str(moved))] == [str(moved)] * 2
+    assert str(tmp_path).replace("\\", "/") not in open(tmp_path / "gds2sim_plan.json").read().replace("\\", "/")
+
+    with pytest.raises(ValueError, match="in the folder of its model"):
+        run.write_plan(str(moved), steps)
+    (moved / "gds2sim_plan.json").write_text('{"format": 1, "steps": [{"label": "no program"}]}')
+    with pytest.raises(RunError, match="can't be read.*Build the model again"):
+        run.read_plan(str(moved))
+    (moved / "gds2sim_plan.json").write_text('{"format": 2, "steps": []}')
+    with pytest.raises(RunError, match="newer version"):
+        run.read_plan(str(moved))
+
+
+def test_a_plan_from_the_folder_runs(tmp_path):
+    run.write_plan(str(tmp_path), [run.Step("Say", "python", ("-c", "print('from the plan')"), str(tmp_path))], "any")
+    job = run.start(run.read_plan(str(tmp_path)), detached=False)
+    assert finished(job)["state"] == "finished" and "from the plan" in job.log()[0]
 
 
 # ------------------------------------------------------------------------------------------ runs on this computer

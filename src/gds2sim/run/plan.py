@@ -15,9 +15,20 @@
 # limitations under the License.
 #
 ########################################################################
-"""One step of a run plan. The simulators write the plan, the code in this folder runs it."""
+"""One step of a run plan. The simulators write the plan, the code in this folder runs it.
+
+A build leaves the plan of its model in the folder of the model (gds2sim_plan.json), so that the model can be run
+later, and by another program than the one that built it:
+
+    run.start(run.read_plan(folder), "wsl")
+"""
 
 import dataclasses
+import json
+import os
+
+PLAN_FILE = "gds2sim_plan.json"
+PLAN_FORMAT = 1
 
 
 @dataclasses.dataclass(frozen=True)
@@ -38,3 +49,53 @@ class Step:
     results: tuple = ()     # what a server sends back: files and folders, a name may have a * in it
     large: tuple = ()       # names in the results that a server only sends back on request: field output
     also_after_failure: bool = False    # run it also when an earlier step failed or was stopped, on what is there
+
+
+class Plan (list):
+    """The steps of a run plan as read_plan() found them in the folder of a model"""
+    simulator = ""      # the name of the simulator that built the model
+
+
+def write_plan (folder, steps, simulator=""):
+    """Keep a run plan in the folder of its model. The folder itself is not written into the file: the plan stays
+    good when the folder is moved or copied."""
+    steps = list(steps)
+    if any(os.path.abspath(step.folder) != os.path.abspath(folder) for step in steps):
+        raise ValueError("The steps of a run plan must be in the folder of its model.")
+    data = {"format": PLAN_FORMAT, "simulator": simulator,
+            "steps": [{name: value for name, value in dataclasses.asdict(step).items() if name != "folder"}
+                      for step in steps]}
+    path = os.path.join(folder, PLAN_FILE)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    os.replace(path + ".new", path)
+    return path
+
+
+def read_plan (folder):
+    """The run plan that a build left in the folder of a model.
+
+    Returns:
+        Plan: a list of Step, with the name of the simulator. None: no model was built in this folder, or by a
+        version that left no plan.
+    """
+    from .targets import RunError
+    path = os.path.join(folder, PLAN_FILE)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if data["format"] != PLAN_FORMAT:
+            raise RunError(f"{path} was written by a newer version of gds2sim (format {data['format']}). "
+                           "Build the model again.")
+        known = {field.name: field.type for field in dataclasses.fields(Step)}
+        plan = Plan()
+        plan.simulator = data.get("simulator", "")
+        for raw in data["steps"]:
+            values = {name: tuple(value) if isinstance(value, list) else value
+                      for name, value in raw.items() if name in known}
+            plan.append(Step(folder=os.path.abspath(folder), **values))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise RunError(f"{path} can't be read ({type(e).__name__}: {e}). Build the model again.") from None
+    return plan

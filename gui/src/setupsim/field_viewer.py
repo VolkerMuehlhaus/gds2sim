@@ -3100,9 +3100,9 @@ def main():
         elif args.source == _ELMER_THERMAL:
             candidates = [find_thermal_paraview_file(args.run_path)]
         else:
-            # Elmer-as-EM-solver: no dedicated resolver module (setupEM.py's
-            # _resolve_elmer_field_files() glob-searches "fields*.pvd/pvtu/vtu"
-            # directly instead) - mirror that here for standalone use.
+            # Elmer-as-EM-solver: no dedicated resolver module here (in the program,
+            # the simulator finds "fields*.pvd/pvtu/vtu", see setupEM.py's
+            # _field_files()) - the same search here for standalone use.
             search_dirs = [os.path.join(args.run_path, "mesh"), args.run_path]
             candidates = []
             for pattern in ("fields*.pvd", "fields*.pvtu", "fields*.vtu"):

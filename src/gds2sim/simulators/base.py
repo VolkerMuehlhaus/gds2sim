@@ -44,7 +44,7 @@ from ..core import settings as util_settings
 from ..core.messages import ModelError
 from ..run.job import RUN_LINE, step_of_line
 from ..results import Result    # a part of the interface: results() returns them
-from ..run.plan import Step     # a part of the interface: run_plan() returns steps
+from ..run.plan import Step, write_plan     # Step is a part of the interface: run_plan() returns steps
 
 
 @dataclasses.dataclass(frozen=True)
@@ -70,7 +70,8 @@ class Capabilities:
 class Built:
     """A model as build() wrote it."""
     simulator: str          # name of the simulator
-    model: object           # the Model it was built from
+    model: object           # the Model it was built from. None for a calibration standard that create_model() of a
+    #                         model script built: that function returns no Built
     folder: str             # of the model files
     basename: str
     files: dict             # what was written: 'mesh', and the input files of the solver, each with its path
@@ -224,11 +225,17 @@ class Simulator:
         Returns:
             Built. Its messages are the warnings and notes of building it.
 
+        A model that can be solved (not a preview) leaves its run plan in its folder: run.read_plan(folder) returns
+        it, also to a program that did not build the model.
+
         Raises ModelError. gmsh then stays as it was at the error; the next build starts a new gmsh model.
         """
         with messages.collect() as found:
             built = self._build(model, excite_ports, mesh, viewer, standard_builder)
         built.messages = found
+        # a calibration standard is solved by the plan of its model
+        if mesh and not model.settings.get('preview_only') and not model.settings.get('_calibration_standard'):
+            write_plan(built.folder, self.run_plan(built), self.name)
         return built
 
     def _build (self, model, excite_ports, mesh, viewer, standard_builder):
@@ -259,10 +266,13 @@ class Simulator:
                 def standard_builder (ports, standard):
                     return self.build(self.read(standard), ports)
             for record, standard, standard_ports in setup.calibration_standards(model):
-                standard_built = standard_builder(standard_ports.all_active_excitations(), standard)
-                if standard_built is not None:
-                    standard_built.record = record
-                    built.standards.append(standard_built)
+                standard_excitations = standard_ports.all_active_excitations()
+                standard_built = standard_builder(standard_excitations, standard)
+                if standard_built is None:
+                    # create_model() of a model script built it: the run plan needs its record
+                    standard_built = Built(self.name, None, model.sim_path, record['model'], {}, list(standard_excitations))
+                standard_built.record = record
+                built.standards.append(standard_built)
                 util_calibration.write_key(model.sim_path, record)
         return built
 

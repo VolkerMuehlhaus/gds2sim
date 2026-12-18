@@ -233,17 +233,12 @@ KEPT_IN_THE_WINDOW = ["PalaceMode = property(", "ElmerMode = property(", "option
 STILL_THERE = {
     "simulator_choice.py": "the flag of a settings file of format 1.0",
     "config_update.py": "compares the flag of two settings files, until the format 2.0 (step 6, item 6)",
-    "result_viewer.py": "a question to the Create Model tab, until it gets the run plan (step 6, item 4)",
 }
 
 
 def old_names(file_name):
     with open(os.path.join(PACKAGE, file_name), encoding="utf-8") as file:
         text = file.read()
-    if file_name == "setupEM.py":
-        # the Create Model tab gets the run plan, progress and results of the library in item 4 of step 6
-        start, end = text.index("\nclass CreateModelTab("), text.index("\nclass ModelEditorTab(")
-        text = text[:start] + text[end:]
     return [line.strip() for line in text.splitlines() if OLD_NAMES.search(line)]
 
 

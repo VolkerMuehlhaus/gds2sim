@@ -146,7 +146,7 @@ class OpenEMS (Simulator):
     def preview (self, model, excite_ports=None):
         """Show the model of the first port in the viewer AppCSXCAD, and wait until it is closed."""
         import subprocess
-        built = self.build(model, self._excitations(model, excite_ports)[:1])
+        built = self.build(model, self._excitations(model, excite_ports)[:1], mesh=False)
         from CSXCAD import AppCSXCAD_BIN
         subprocess.run([AppCSXCAD_BIN, next(iter(built.files.values()))], stderr=subprocess.DEVNULL)
         return built
@@ -158,7 +158,8 @@ class OpenEMS (Simulator):
             model (Model): from read()
             excite_ports (list): the ports that are excited, e.g. [[1], [2]] or [1, 2]. Default: all ports with a
                 voltage.
-            mesh: has no effect, the grid is a part of the model file and takes no time
+            mesh: the grid is a part of the model file and takes no time. False only says that this is a preview,
+                which leaves no run plan in the folder
 
         Returns:
             Built. files has one entry for each excitation, 'model_1', 'model_2', ...: sub-1/<name>.xml in the folder

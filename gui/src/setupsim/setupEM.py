@@ -44,6 +44,7 @@ _dev_gds2palace_dir = os.path.abspath(os.path.join(
 if os.path.isdir(os.path.join(_dev_gds2palace_dir, 'gds2palace')):
     sys.path.insert(0, _dev_gds2palace_dir)
 from gds2palace import *
+from gds2sim import run as solver_run       # the run plan that a build leaves in the folder of a model
 
 # shared building blocks used by both setupEM.py and setupThermal.py
 # __package__ is None/"" when this file is run directly (e.g. `python setupEM.py`)
@@ -163,26 +164,6 @@ _RAM_NOTE_TOOLTIP = ("Estimated peak RAM of Palace at this number of degrees of 
 _RAM_NOTE_STYLE_OVER_LIMIT = "color: #d35400; font-weight: bold;"
 _RAM_NOTE_STYLE_NORMAL = "color: palette(window-text); font-weight: normal;"
 
-# Palace solver binaries, one process per MPI rank: palace-x86_64.bin for Palace's own build (Apptainer image,
-# Spack), palace-aarch64.bin or palace-arm64.bin on ARM, palace-real for the pip package palace-solver. The
-# memory poll sums their RSS, the RAM limit kills them.
-PALACE_PROCESS_NAMES = ("palace-x86_64", "palace-aarch64", "palace-arm64", "palace-real")
-
-
-def is_palace_process(command_line):
-    """True if a command line (ps -o args) runs one of the Palace solver binaries."""
-    return any(name in command_line for name in PALACE_PROCESS_NAMES)
-
-
-def palace_pkill_commands(wsl):
-    """Commands that kill the running Palace solver processes, and the one that kills run_palace instead when
-    pkill found none. pkill runs without a shell (wsl.exe -e on Windows): a 'bash -c "pkill -f palace-x86_64 ..."'
-    has the names in its own command line, so pkill killed its own shell and later names were never tried."""
-    prefix = ["wsl.exe", "-e"] if wsl else []
-    return (prefix + ["pkill", "-f", "|".join(PALACE_PROCESS_NAMES)],
-            prefix + ["pkill", "-f", "run_palace"])
-
-
 def amr_ram_estimate_gb(max_dof_text, order=2):
     """(typical, upper bound) estimated Palace peak RAM in GB for an AMR maximum DOF value at FEM order 1, 2 or 3,
     or None if max_dof_text isn't an integer. See _RAM_TYPICAL and _RAM_UPPER."""
@@ -205,7 +186,7 @@ def amr_ram_note_text(max_dof_text, order=2):
 
 def update_amr_ram_estimate(max_dof_text, ram_limit_text, note_label, order=2):
     """Show the estimated Palace peak RAM for an AMR maximum DOF value in note_label,
-    as a warning if the upper bound exceeds the "Stop Palace if memory exceeds" limit."""
+    as a warning if the upper bound exceeds the "Stop the solver if memory exceeds" limit."""
     estimate = amr_ram_estimate_gb(max_dof_text, order)
     try:
         limit = float(ram_limit_text)
@@ -2154,20 +2135,18 @@ class MeshTab(QWidget):
 
 
 class CreateModelTab(CreateModelTabBase):
-    """Palace/Elmer specific model-building and run behavior.
+    """Model building and results of EM models.
 
-    UI construction, log panel, preview/create-mesh, and the QProcess
-    plumbing all live in CreateModelTabBase (setup_common.py). Only the
-    "is the model complete?" check and how the solver is actually launched
-    are specific to this app.
+    UI construction, log panel, preview/create-mesh, the QProcess plumbing
+    and Start Simulation (the run plan of the model, run by gds2sim.run) all
+    live in CreateModelTabBase (setup_common.py). Here: the "is the model
+    complete?" check, the question about results of an earlier run, and what
+    is shown of the results (S-parameters, model fit, fields, run summary).
+    Which files these are is asked from the simulator (simulator.results()).
     """
 
     def __init__(self, MainWindow):
         super().__init__(MainWindow)
-
-        # Tracks which action self.process is currently running, so on_finished() can tell a
-        # simulation run apart from a mesh-creation run (self.process is reused for both).
-        self._process_purpose = None
 
         # S-parameter result viewer + model fit: appended here (not in the shared
         # CreateModelTabBase) since setupThermal has no S-parameters and must not
@@ -2200,457 +2179,37 @@ class CreateModelTab(CreateModelTabBase):
         self.buttons_grid.addWidget(self.viewer_btn, row, 0)
         self._update_viewer_button()
 
-        # Live solver-progress status line, below the log area. Palace-only: visibility is
-        # driven by MainWindow.setPalaceMode()/setElmerMode() combined with the
-        # "enable_status_bar" preference (see apply_preference_visibility()); this is
-        # just a placeholder default, replaced immediately below.
-        self.status_line = QLabel()
-        self.actions_layout.addWidget(self.status_line)
-        self._init_status_state()
         self.apply_preference_visibility()
 
-        # Polls the real memory footprint of the running Palace process(es) - see
-        # _poll_palace_memory()/_measure_palace_memory_gb() below. Started in run_model()
-        # right after the Palace process launches; self-stops (in _poll_palace_memory())
-        # once self.process is no longer running, so no separate wiring is needed in
-        # on_finished()/on_process_error()/terminate_run().
-        self._ram_poll_timer = QTimer(self)
-        self._ram_poll_timer.setInterval(5000)
-        self._ram_poll_timer.timeout.connect(self._poll_palace_memory)
-
     def apply_preference_visibility(self):
-        # Called from __init__, from MainWindow.setPalaceMode()/setElmerMode() (mode
-        # switch also affects status_line visibility), and from MainWindow's Preferences
-        # dialog on accept (live update, no restart needed).
+        # Called from __init__, from MainWindow.set_simulator(), and from MainWindow's
+        # Preferences dialog on accept (live update, no restart needed).
         enable_fit = get_preference_bool(self.MainWindow.APP_NAME, "enable_model_fit_button", True)
         self.model_fit_btn.setVisible(enable_fit)
         enable_status = get_preference_bool(self.MainWindow.APP_NAME, "enable_status_bar", True)
-        self.status_line.setVisible(enable_status and self.MainWindow.PalaceMode)
+        self.status_line.setVisible(enable_status)
         self._update_viewer_button_label()
 
-    # --- Live Palace solver status line ------------------------------------------------
-    #
-    # Regexes matched against real Palace 0.16.0 stdout (see palace-x86_64.bin console
-    # output), one AMR iteration's worth of an 8-port sweep:
-    #   "Running with 16 MPI processes"
-    #   "Sweeping excitation index 2 (2/8):"
-    #   "It 1/1: ω/2π = 9.300e+01 GHz (total elapsed time = 1.52e+01 s, solve 1/8)"
-    #   "Completed 1 iteration of adaptive mesh refinement (AMR):"
-    # "Sweeping excitation" marks a port in a uniform sweep; "Adding excitation" is the
-    # equivalent during PROM/adaptive offline construction (Beginning PROM construction
-    # offline phase: / Adding excitation index 1 (1/2):) - both mean "now on port N/M".
-    #
-    # Memory ("Est. memory" on the status line, and the "Stop Palace if memory exceeds"
-    # kill switch) is NOT parsed from Palace's own self-reported "Estimated .../rank
-    # memory usage" log lines - real-world comparisons showed that figure can be
-    # inaccurate. Instead self._status_mem_gb is measured directly from the OS by
-    # _poll_palace_memory()/_measure_palace_memory_gb() (below), on a QTimer, summing the
-    # real RSS of the actual Palace solver process(es) (one per MPI rank,
-    # PALACE_PROCESS_NAMES) - the same names _kill_palace_process_for_ram_limit() pkills by.
-    _RE_MPI = re.compile(r"Running with (\d+) MPI processes")
-    # run_sim of a model with port walls solves the calibration standards first, then the model, and says so:
-    #   "calibration standard 1 of 2: cal_xmin_L, 3 frequencies", "  reused, solved ...", "device model"
-    _RE_STANDARD = re.compile(r"^calibration standard (\d+) of (\d+): ([^,\s]+)")
-    _RE_STANDARD_REUSED = re.compile(r"^\s*reused, solved")
-    _RE_DEVICE_MODEL = re.compile(r"^device model\s*$")
-    # Palace 0.19 prints "Sweeping excitation index 5:" without "(k/N)" in the PROM online
-    # phase, so the position is optional here and then comes from the excitation map below.
-    _RE_EXCITATION = re.compile(r"(?:Sweeping|Adding) excitation index (\d+)(?: \((\d+)/(\d+)\))?:")
-    # Printed once per excitation before any solve, same wording in Palace 0.15 to 0.19:
-    #   "Excitation 2/3 with index 5 has contributions from:" (several excitations)
-    #   "Excitation with index 1 has contributions from:"     (one excitation)
-    # It maps an excitation index to its position, for log lines that only name the index.
-    _RE_EXCITATION_MAP = re.compile(r"^Excitation(?: (\d+)/(\d+))? with index (\d+) has contributions from:")
-    # "It i/n: ... (total elapsed time = t s, solve k/N)" in a uniform sweep, but only
-    # "It i/n: ... (total elapsed time = t s)" - no trailing solve k/N - during PROM's online
-    # (interpolated-evaluation) phase, so the solve suffix is matched separately and is
-    # optional; its presence is what distinguishes a real full-order solve from a PROM
-    # evaluation (see _parse_palace_status_line).
-    # Palace 0.19 names the excitation in the PROM online phase, which runs frequency by
-    # frequency through all excitations: "It 5/119, excitation 2: ω/2π = ..." (0.18 and older:
-    # "It 5/119: ω/2π = ...", one excitation after the other).
-    _RE_FREQ = re.compile(r"It (\d+)/(\d+)(?:, excitation (\d+))?:")
-    _RE_SOLVE_SUFFIX = re.compile(r"solve (\d+)/(\d+)\)")
-    # PROM's offline phase (building the reduced-order model) has no "It i/n" progress at
-    # all - only these per-port greedy-sampling steps, with no fixed total to divide by:
-    #   "Greedy iteration 1 (n = 4): ω* = 2.716e+01 GHz (4.986e-01), error = 7.573e-03, memory = 1/2"
-    _RE_GREEDY = re.compile(r"Greedy iteration (\d+) \(n = (\d+)\):")
-    # AMR lines, the same wording in Palace 0.12 to 0.19 (checked in the sources and in 0.18.1 and
-    # 0.19.0 runs). Palace numbers solve passes from 1, the unrefined mesh being pass 1, like the
-    # output folders iteration1/, iteration2/, ... that palace_results.py reads:
-    #   "Adaptive mesh refinement (AMR) iteration 1:"    after pass 1 is solved, before refining
-    #   "Proceeding with solve/estimate iteration 2..."  pass 2 (on the refined mesh) starts
-    #   "Completed 2 iterations of adaptive mesh refinement (AMR):"  once, at the end
-    # The status line counts refinements instead (the unrefined mesh is 0, the last pass of a
-    # MaxIts=2 run is 2/2): pass numbers minus 1, but the final "Completed N" already counts
-    # refinements and is shown as it is.
-    _RE_AMR_DONE = re.compile(r"Completed (\d+) iterations? of adaptive mesh refinement \(AMR\)")
-    _RE_AMR_ITER = re.compile(r"Adaptive mesh refinement \(AMR\) iteration (\d+):")
-    _RE_AMR_PROCEEDING = re.compile(r"Proceeding with solve/estimate iteration (\d+)")
-    # Frequency of the solve that follows: "It 7/7: ω/2π = 1.700e+02 GHz (...)" in a uniform
-    # sweep, "Greedy iteration 1 (n = 4): ω* = 2.716e+01 GHz (...)" while PROM builds its model.
-    _RE_SOLVE_FREQ = re.compile(r"(?:ω/2π|ω\*) = ([0-9.eE+-]+) GHz")
-    # Palace keeps going after an unconverged linear solve and only logs it, e.g.
-    #   "GMRES solver did NOT converge in 400 iterations (avg. reduction factor: ...)"
-    # - that frequency's result is unreliable. Wording is independent of the KSP type.
-    _RE_NOT_CONVERGED = re.compile(r"solver did NOT converge in (\d+) iterations?")
+    def memory_limit_gb(self):
+        """Preferences: the solver is stopped when it uses more memory (the library measures and stops it)."""
+        try:
+            limit = float(get_preference(self.MainWindow.APP_NAME, "palace_max_ram_gb", "100"))
+        except (TypeError, ValueError):
+            limit = 100.0
+        return limit if limit > 0 else None
 
-    def _init_status_state(self):
-        """Reset the tracked fields to unknown ('n/a'). Split out from
-        _reset_status_for_run() so __init__ can establish the attributes without
-        touching disk (config.json may not exist yet at construction time)."""
-        self._status_mpi = None
-        self._status_mem_gb = None
-        self._status_port_cur = None
-        self._status_port_total = None
-        self._status_freq_display = None
-        self._status_solve_display = ""
-        self._status_amr_cur = None
-        self._status_amr_max = None
-        self._ram_kill_triggered = False
-        self._ram_kill_message = None
-        # frequency (GHz) of the solve currently in progress, and one description per
-        # unconverged solve seen in this run - see _report_nonconvergence()
-        self._status_solve_freq_ghz = None
-        self._nonconverged = []
-        self._status_stage = None       # with port walls: which solve of run_sim runs (a standard or the model)
-        self._status_excitations = {}   # excitation index -> (position, total), see _RE_EXCITATION_MAP
-        self._update_status_line()
-
-    def _reset_status_for_run(self):
-        """Called from run_model() right after the log is cleared. Re-reads MaxIts out
-        of the just-generated config.json so the AMR field has a known ceiling from the
-        start, instead of only appearing once the first iteration-report line shows up
-        in the log."""
-        self._init_status_state()
-        if self.MainWindow.PalaceMode:
-            run_path = self.run_folder("palace_model")
-            try:
-                with open(os.path.join(run_path, "config.json")) as f:
-                    config_data = json.load(f)
-                max_its = config_data.get("Model", {}).get("Refinement", {}).get("MaxIts", 0)
-                # 0 (AMR off) is a known value, distinct from None (unknown, e.g. config
-                # unreadable) - _update_status_line() shows "0/0" for the former, "n/a" for
-                # the latter.
-                self._status_amr_max = max_its
-                self._status_amr_cur = 0  # the initial, unrefined-mesh solve displays as "0"
-            except (OSError, ValueError, KeyError):
-                pass
-            self._update_status_line()
-
-    def _on_stdout_line(self, line):
-        if self.MainWindow.PalaceMode:
-            self._parse_palace_status_line(line)
-
-    def _reset_live_status(self):
-        self._init_status_state()
-
-    def _new_solve(self, stage):
-        """A new Palace run in run_sim (a calibration standard or the model): its own ports and frequencies"""
-        self._status_stage = stage
-        self._status_excitations = {}
-        self._status_port_cur = self._status_port_total = None
-        self._status_freq_display = None
-        self._status_solve_display = ""
-        self._update_status_line()
-
-    def _parse_palace_status_line(self, line):
-        m = self._RE_STANDARD.search(line)
-        if m:
-            self._new_solve(f"calibration standard {m.group(1)}/{m.group(2)} ({m.group(3)})")
-            return
-        if self._RE_STANDARD_REUSED.search(line) and self._status_stage:
-            self._status_stage = self._status_stage + ", reused"
-            self._update_status_line()
-            return
-        if self._RE_DEVICE_MODEL.search(line):
-            self._new_solve("model")
-            return
-        m = self._RE_NOT_CONVERGED.search(line)
-        if m:
-            self._report_nonconvergence(int(m.group(1)))
-            return
-
-        # no return: the same line is also a progress line (_RE_FREQ/_RE_GREEDY below)
-        m = self._RE_SOLVE_FREQ.search(line)
-        if m:
-            self._status_solve_freq_ghz = float(m.group(1))
-
-        m = self._RE_MPI.search(line)
-        if m:
-            self._status_mpi = int(m.group(1))
-            self._update_status_line()
-            return
-
-        m = self._RE_EXCITATION_MAP.search(line)
-        if m:
-            position, total = (int(m.group(1)), int(m.group(2))) if m.group(1) else (1, 1)
-            self._status_excitations[int(m.group(3))] = (position, total)
-            return
-
-        m = self._RE_EXCITATION.search(line)
-        if m:
-            if m.group(2):
-                self._status_port_cur, self._status_port_total = int(m.group(2)), int(m.group(3))
-            else:
-                self._set_port_from_excitation_index(int(m.group(1)))
-            # New port: the previous port's frequency/solve position no longer applies.
-            self._status_freq_display = None
-            self._status_solve_display = ""
-            self._status_solve_freq_ghz = None
-            self._update_status_line()
-            return
-
-        m = self._RE_FREQ.search(line)
-        if m:
-            if m.group(3):
-                self._set_port_from_excitation_index(int(m.group(3)))
-            elif self._status_port_cur is None and len(self._status_excitations) == 1:
-                # one excitation: Palace prints no "excitation index" line at all
-                self._status_port_cur = self._status_port_total = 1
-            solve_m = self._RE_SOLVE_SUFFIX.search(line)
-            if solve_m:
-                # Real per-frequency full-order solve (uniform sweep) - meaningful progress.
-                self._status_freq_display = f"{m.group(1)}/{m.group(2)}"
-                self._status_solve_display = f" (solve {solve_m.group(1)}/{solve_m.group(2)})"
-            else:
-                # PROM online phase: cheap interpolated evaluation of the already-built
-                # reduced-order model, not a real solve (the whole sweep runs in ~1-2s) -
-                # still real progress through the output frequency list, just far cheaper
-                # than "It i/n" would mean for a uniform sweep, hence the distinct label.
-                self._status_freq_display = f"{m.group(1)}/{m.group(2)} (PROM eval)"
-                self._status_solve_display = ""
-            self._update_status_line()
-            return
-
-        m = self._RE_GREEDY.search(line)
-        if m:
-            # PROM offline phase: building the reduced-order model. No fixed total to show
-            # progress against, so just the greedy-sampling iteration and sample count.
-            self._status_freq_display = f"ROM build: iter {m.group(1)} (n={m.group(2)})"
-            self._status_solve_display = ""
-            self._update_status_line()
-            return
-
-        if self._status_amr_max:
-            m = self._RE_AMR_DONE.search(line)
-            if m:
-                self._status_amr_cur = int(m.group(1))
-            else:
-                m = self._RE_AMR_ITER.search(line) or self._RE_AMR_PROCEEDING.search(line)
-                if m:
-                    # Not clamped to MaxIts: showing what Palace reports is more honest.
-                    self._status_amr_cur = int(m.group(1)) - 1
-            if m:
-                self._update_status_line()
-                return
-
-    def _set_port_from_excitation_index(self, index):
-        """Port k/N from a log line that only names the excitation index (Palace 0.19)"""
-        if index in self._status_excitations:
-            self._status_port_cur, self._status_port_total = self._status_excitations[index]
-        else:
-            self._status_port_cur, self._status_port_total = index, "?"
-
-    def _report_nonconvergence(self, iterations):
-        """Flag an unconverged Palace linear solve right away in the log, and remember
-        it for the end-of-run summary (_nonconvergence_summary(), from on_finished()).
-        Palace itself keeps going and still writes S-parameters for that frequency, so
-        without this the only trace is one easily missed line in a long log."""
-        if self._status_solve_freq_ghz is not None:
-            where = f"at {self._status_solve_freq_ghz:g} GHz"
-        else:
-            where = "at a frequency not identified in the log"
-        details = []
-        if self._status_port_cur is not None and self._status_port_total is not None:
-            details.append(f"excitation {self._status_port_cur}/{self._status_port_total}")
-        if self._status_amr_max and self._status_amr_cur is not None:
-            details.append(f"AMR pass {self._status_amr_cur}")
-        if details:
-            where += f" ({', '.join(details)})"
-        self._nonconverged.append(where)
-        self.log_area.appendPlainText(
-            f"⚠ Palace linear solver did NOT converge {where} after {iterations} iterations"
-            " - results at this frequency are unreliable.")
-
-    def _nonconvergence_summary(self):
-        """End-of-run repeat of every unconverged solve, with what to change."""
+    def _warnings_hint(self):
+        """What to change after a linear solve that did not converge, for a simulator with these settings."""
+        warnings = self.progress.warnings if self.progress is not None else []
+        simulator = self._run_simulator or self.MainWindow.simulator
+        if not any("did not converge" in text for text in warnings) \
+                or not simulator_choice.has_setting(simulator, "complex_coarse_solve"):
+            return ""
         if saved_values.get("complex_coarse_solve", True) or not PALACE_LINEAR_SOLVER_SETTINGS:
-            hint = ('Raise "Maximum solver iterations" (File > Preferences > Palace) and run again,'
-                    " or check the model and mesh.")
-        else:
-            hint = ('Set "Complex coarse solve" to Yes (Mesh and Boundaries tab > Solver & Adaptive'
-                    ' Mesh Refinement (AMR), advanced configuration) and run again:'
-                    " it usually converges in far fewer iterations.")
-        lines = [f"⚠ Palace's linear solver did NOT converge in {len(self._nonconverged)} solve(s):"]
-        lines += [f"   - {where}" for where in self._nonconverged]
-        lines.append("S-parameters at these frequencies are unreliable. " + hint)
-        return "\n" + "\n".join(lines) + "\n"
-
-    def _poll_palace_memory(self):
-        """QTimer callback (self._ram_poll_timer, every 5s) started in run_model()
-        right after the Palace process launches. Self-stopping: once self.process is
-        no longer running, stops the timer and returns, so on_finished()/
-        on_process_error()/terminate_run() don't need to separately stop it.
-
-        Measures the real RSS of the running palace-x86_64 process(es) via
-        _measure_palace_memory_gb() instead of trusting Palace's own self-reported
-        "Estimated .../rank memory usage" log lines, which real-world comparisons
-        showed can be inaccurate. If no such process can be found right now (e.g.
-        Palace is actually running on a remote host via run_palace_remote, where this
-        machine has no visibility into its process tree at all), self._status_mem_gb
-        is simply left as-is - the status line shows "n/a" rather than a guessed or
-        stale number, and _check_ram_limit() is not called for that tick.
-        """
-        if self.process.state() != QProcess.Running:
-            self._ram_poll_timer.stop()
-            return
-        mem_gb = self._measure_palace_memory_gb()
-        if mem_gb is not None:
-            self._status_mem_gb = mem_gb
-            self._check_ram_limit()
-            self._update_status_line()
-
-    def _measure_palace_memory_gb(self):
-        """Return the summed RSS, in GB, of every Palace solver process currently
-        running (one per MPI rank, see PALACE_PROCESS_NAMES: palace-x86_64.bin in
-        the Apptainer image, palace-real from the pip package palace-solver), or
-        None if none can be found or the query itself fails.
-        Matches on the process's full command line ("args"), the same way
-        _kill_palace_process_for_ram_limit() pkills it (pkill -f), rather than the
-        kernel-truncated 15-char "comm" name (real binary name observed on a live
-        run: palace-x86_64.bin under /opt/palace/bin/, launched via mpirun -n N
-        under hydra_pmi_proxy).
-
-        Deliberately does NOT filter with awk/grep on the ps command line itself:
-        wsl.exe reconstructs and re-parses everything after "--" through an extra
-        shell layer, which silently drops "$"-prefixed tokens like awk's "$1"
-        before awk ever sees them (confirmed directly - even single-quoted "$1"
-        came back empty). So ps's raw, unfiltered output is fetched instead, and
-        the per-process filtering/summing happens here in Python instead, which
-        sidesteps that quoting layer entirely.
-
-        Never raises: a failed/timed-out query just means this poll tick reports
-        nothing, the same as no matching process being found.
-        """
-        try:
-            if os.name == "nt":
-                result = subprocess.run(
-                    ["wsl.exe", "--", "bash", "-lc", "ps -eo rss,args --no-headers"],
-                    capture_output=True, text=True, timeout=5, check=False)
-            else:
-                result = subprocess.run(
-                    ["ps", "-eo", "rss,args", "--no-headers"],
-                    capture_output=True, text=True, timeout=5, check=False)
-        except (subprocess.TimeoutExpired, OSError):
-            return None
-
-        total_kb = 0
-        for line in result.stdout.splitlines():
-            rss_str, _, args = line.strip().partition(" ")
-            if not is_palace_process(args):
-                continue
-            try:
-                total_kb += int(rss_str)
-            except ValueError:
-                continue
-        return total_kb / 1024 / 1024 if total_kb > 0 else None
-
-    def _check_ram_limit(self):
-        """Called every time _poll_palace_memory() gets a real measurement (see
-        _measure_palace_memory_gb()) - the same latest value already shown on the
-        live status line (see _update_status_line()). If it exceeds Preferences >
-        Palace's "Stop Palace if memory exceeds" limit, kill the solver and let
-        run_sim's own postprocessing step run on whatever it already computed (see
-        _kill_palace_process_for_ram_limit()). Guarded by _ram_kill_triggered so this
-        only ever fires once per run, even though more polls may still land before
-        the kill actually takes effect.
-        """
-        if self._ram_kill_triggered or self._status_mem_gb is None:
-            return
-        if self.process.state() != QProcess.Running:
-            return
-        try:
-            limit_gb = float(get_preference(self.MainWindow.APP_NAME, "palace_max_ram_gb", "100"))
-        except (TypeError, ValueError):
-            limit_gb = 100.0
-        if limit_gb <= 0 or self._status_mem_gb <= limit_gb:
-            return
-
-        self._ram_kill_triggered = True
-        # also re-appended at the very end of the log once the run actually
-        # finishes (on_finished(), after the results summary) - by then
-        # Palace's own remaining output plus combine_snp's could easily push
-        # this first appearance out of view
-        self._ram_kill_message = (
-            f"⚠️ Palace memory usage ({self._status_mem_gb:.2f} GB) exceeded the "
-            f"configured limit ({limit_gb:.0f} GB) - terminated the solver."
-        )
-        self.log_area.appendPlainText(
-            f"\n{self._ram_kill_message}\n"
-            "Running S-parameter postprocessing on whatever results were already computed...\n"
-        )
-        self._kill_palace_process_for_ram_limit()
-
-    def _kill_palace_process_for_ram_limit(self):
-        """Kill only the actual Palace solver process, not run_sim's own
-        wrapper shell (self.process) - run_sim is a plain 2-line script
-        (run_palace, then combine_snp) with no 'set -e', so bash continues
-        to the combine_snp line regardless of how the first one exited,
-        same as it already does today when run_palace simply isn't found
-        (see _check_run_script_ready()'s docstring). Leaving self.process
-        itself alone means that still happens here: on_finished() fires
-        normally once run_sim's whole script (both lines) completes, same
-        as any other run - no separate postprocessing step to launch.
-
-        self.process (wsl.exe, or the shell directly on Linux/Mac) is only
-        the wrapper - the real Palace binary(ies) run one or more layers
-        deeper (inside WSL, and/or under mpirun for multi-rank runs), so
-        this reaches in with pkill by process name instead of signaling
-        self.process. Best-effort: if the actual binary/launcher name ever
-        changes, or Palace is otherwise unkillable this way (hung mpirun,
-        etc.), _escalate_ram_kill_if_still_running() force-terminates
-        self.process (the whole wrapper) after a grace period instead -
-        at the cost of combine_snp not getting to run in that fallback.
-        """
-        try:
-            kill_palace, kill_run_palace = palace_pkill_commands(wsl=os.name == "nt")
-            result = subprocess.run(kill_palace, capture_output=True, text=True, timeout=10)
-            if result.returncode == 1:    # pkill: no process matched
-                subprocess.run(kill_run_palace, capture_output=True, text=True, timeout=10)
-        except (subprocess.TimeoutExpired, OSError) as e:
-            self.log_area.appendPlainText(f"⚠️ Could not signal the Palace process directly: {e}\n")
-
-        QTimer.singleShot(10000, self._escalate_ram_kill_if_still_running)
-
-    def _escalate_ram_kill_if_still_running(self):
-        if self.process.state() == QProcess.Running:
-            self.log_area.appendPlainText(
-                "⚠️ Palace did not stop within 10s of the memory-limit kill signal - "
-                "forcefully terminating the run (S-parameter postprocessing will be skipped).\n"
-            )
-            self.terminate_run()
-
-    def _update_status_line(self):
-        mpi = self._status_mpi if self._status_mpi is not None else "n/a"
-        try:
-            mem_limit_gb = float(get_preference(self.MainWindow.APP_NAME, "palace_max_ram_gb", "100"))
-        except (TypeError, ValueError):
-            mem_limit_gb = 100.0
-        mem = (f"{self._status_mem_gb:.2f}/{mem_limit_gb:.0f} GB"
-               if self._status_mem_gb is not None else "n/a")
-        port = (f"{self._status_port_cur}/{self._status_port_total}"
-                if self._status_port_cur is not None else "n/a")
-        freq = self._status_freq_display if self._status_freq_display is not None else "n/a"
-        solve = self._status_solve_display
-        amr = "n/a" if self._status_amr_max is None else f"{self._status_amr_cur}/{self._status_amr_max}"
-
-        stage = getattr(self, "_status_stage", None)
-        self.status_line.setText(
-            (f"Running: {stage}    |    " if stage else "") +
-            f"MPI processes: {mpi}    |    Est. memory: {mem}    |    "
-            f"Port: {port}    |    Freq: {freq}{solve}    |    AMR iteration: {amr}"
-        )
+            return ('Raise "Maximum solver iterations" (File > Preferences > Palace) and run again,'
+                    " or check the model and mesh.\n")
+        return ('Set "Complex coarse solve" to Yes (Mesh and Boundaries tab, with "Show advanced settings")'
+                " and run again: it usually converges in far fewer iterations.\n")
 
     def open_model_fit(self):
         SNP2LE_URL = "https://github.com/iic-jku/snp2le"
@@ -2701,10 +2260,7 @@ class CreateModelTab(CreateModelTabBase):
             self._start_snp2le(joined[0], SNP2LE_URL)
             return
 
-        if self.MainWindow.PalaceMode:
-            run_path = self.run_folder("palace_model")
-        else:
-            run_path = self.run_folder("elmer_model")
+        run_path = self.model_folder()
 
         raw_files = [
             path for path in find_touchstone_files(run_path)
@@ -2754,14 +2310,14 @@ class CreateModelTab(CreateModelTabBase):
         self.process.start(sys.executable, ["-m", "snp2le", raw_file])
 
     def _append_results_summary(self):
-        # Palace-only: parse palace.json / error-indicators.csv and append a results summary
-        # to the log. Called from on_finished() after a real simulation run.
-        run_path = self.run_folder("palace_model")
-        summary = build_results_summary(run_path, self.run_basename())
-        self.log_area.appendPlainText("\n" + summary + "\n")
+        # time, memory, unknowns and mesh refinement of the run, for a simulator whose results have a run summary
+        # (palace.json / error-indicators.csv). Called from on_finished() after a real simulation run.
+        if self.model_results('run summary'):
+            summary = build_results_summary(self.model_folder(), self.run_basename())
+            self.log_area.appendPlainText("\n" + summary + "\n")
 
     def _update_viewer_button(self):
-        if self.MainWindow.ElmerMode:
+        if simulator_choice.fields_at_all_frequencies(self.MainWindow.simulator):
             visible = bool(saved_values.get('fdump_enabled'))
         else:
             visible = bool(saved_values.get('fdump'))
@@ -2779,44 +2335,15 @@ class CreateModelTab(CreateModelTabBase):
         super().load_values()
         self._update_viewer_button()
 
-    def _resolve_palace_field_files(self):
-        """(file_paths, not_found_message) for Palace's field-dump output - shared
-        by launch_paraview() (external ParaView) and open_field_viewer() (in-app
-        PyVista viewer), so both use the exact same file resolution."""
-        run_path = self.run_folder("palace_model")
-        file_paths = find_paraview_files(run_path, self.run_basename())
+    def _field_files(self):
+        """(file_paths, not_found_message): the field output of the model, as its simulator finds it - shared by
+        launch_paraview() (external ParaView) and open_field_viewer() (in-app PyVista viewer), so both use the
+        exact same files. Often more than one: a collection per kind of output, or one file per frequency."""
+        run_path = self.model_folder()
+        file_paths = [result.path for result in self.model_results('fields')]
         not_found = (
-            f"⚠️ No Palace field-dump output found under "
-            f"{find_output_dir(run_path, self.run_basename())}\n"
-            "(set fdump to specific frequencies before running the simulation)\n"
-        )
-        return file_paths, not_found
-
-    def _resolve_elmer_field_files(self):
-        """(file_paths, not_found_message) for Elmer-as-EM-solver's field-dump
-        output - shared by launch_paraview() (external ParaView) and
-        open_field_viewer() (in-app PyVista viewer), same as
-        _resolve_palace_field_files() for Palace. Usually resolves to more than
-        one file: Elmer has no per-frequency .pvd collection like Palace, so
-        each solved frequency's fields_t000N.vtu/.pvtu is its own separate file -
-        the viewer's Result File picker lets the user choose between them."""
-        run_path = self.run_folder("elmer_model")
-        # Output File Name = File "fields" has no path prefix, so Elmer resolves it
-        # relative to the Mesh DB directory ("mesh" under run_path) rather than
-        # run_path itself - confirmed against a real run (same resolution mechanism
-        # found for thermal_results.vtu). Check run_path too, defensively.
-        search_dirs = [os.path.join(run_path, "mesh"), run_path]
-        file_paths = []
-        for pattern in ("fields*.pvd", "fields*.pvtu", "fields*.vtu"):
-            for d in search_dirs:
-                file_paths = sorted(glob.glob(os.path.join(d, pattern)))
-                if file_paths:
-                    break
-            if file_paths:
-                break
-        not_found = (
-            f"⚠️ No Elmer field-dump output found under {run_path}\n"
-            "(enable field dump before running the simulation)\n"
+            f"⚠️ No field output of {self.MainWindow.simulator.label} found under {run_path}\n"
+            "(switch on the field output on the Frequencies tab before running the simulation)\n"
         )
         return file_paths, not_found
 
@@ -2838,16 +2365,12 @@ class CreateModelTab(CreateModelTabBase):
         self.open_field_viewer()
 
     def launch_paraview(self):
-        if self.MainWindow.PalaceMode:
-            file_paths, not_found = self._resolve_palace_field_files()
-        else:
-            file_paths, not_found = self._resolve_elmer_field_files()
+        file_paths, not_found = self._field_files()
         self._open_in_paraview(file_paths, not_found)
 
     def open_field_viewer(self):
-        """Open the in-app PyVista 3D field viewer on the current mode's
-        field-dump output - Palace's fdump or Elmer-as-EM-solver's fields*.vtu,
-        see _resolve_palace_field_files()/_resolve_elmer_field_files()."""
+        """Open the in-app PyVista 3D field viewer on the field output of the
+        model, see _field_files()."""
         if __package__ in (None, ""):
             from field_viewer import FieldViewerWindow
         else:
@@ -2858,12 +2381,8 @@ class CreateModelTab(CreateModelTabBase):
             self.MainWindow.field_viewer_window.activateWindow()
             return
 
-        if self.MainWindow.PalaceMode:
-            file_paths, not_found = self._resolve_palace_field_files()
-            source = "palace"
-        else:
-            file_paths, not_found = self._resolve_elmer_field_files()
-            source = "elmer_em"
+        file_paths, not_found = self._field_files()
+        source = simulator_choice.FIELD_VIEWER_SOURCE[self.MainWindow.simulator.name]
         if not file_paths:
             self.log_area.appendPlainText(not_found)
             return
@@ -2882,16 +2401,12 @@ class CreateModelTab(CreateModelTabBase):
     def on_finished(self, exit_code, exit_status):
         super().on_finished(exit_code, exit_status)
         # Auto-append the results summary after a real simulation run (not after mesh creation)
-        if self._process_purpose == "run_simulation" and self.MainWindow.PalaceMode:
+        if self._process_purpose == "run_simulation":
             self._append_results_summary()
-            if self._ram_kill_triggered and self._ram_kill_message:
-                # repeat the warning after the summary/combine_snp output that
-                # followed it, so it's not lost above everything else logged
-                # since the kill actually happened
-                self.log_area.appendPlainText(f"\n{self._ram_kill_message}\n")
-            if self._nonconverged:
-                # same idea: the per-solve warnings are far up in the log by now
-                self.log_area.appendPlainText(self._nonconvergence_summary())
+            warnings = self.run_warnings_summary()
+            if warnings:
+                # the warnings again, after the summary: they are far up in the log by now
+                self.log_area.appendPlainText(warnings + self._warnings_hint())
         elif self._process_purpose == "install_snp2le":
             importlib.invalidate_caches()
             if exit_code == 0 and importlib.util.find_spec("snp2le") is not None:
@@ -2904,10 +2419,9 @@ class CreateModelTab(CreateModelTabBase):
                     f"⚠️ snp2le installation failed (exit code {exit_code}). "
                     f"Try manually: pip install snp2le\n"
                 )
-        # self.process here is run_sim's whole script (run_palace THEN combine_snp,
-        # run sequentially), so "finished" firing guarantees combine_snp has already
-        # run - an already-open result viewer can safely rescan for real Touchstone
-        # files now, seamlessly replacing any live port-S.csv preview it was showing.
+        # The run plan has ended, with its last step that writes the Touchstone files:
+        # an already-open result viewer can safely rescan for them now, seamlessly
+        # replacing any live preview it was showing.
         if self._process_purpose == "run_simulation" and self.MainWindow.result_viewer_window is not None:
             self.MainWindow.result_viewer_window._rescan_files()
 
@@ -3005,18 +2519,9 @@ class CreateModelTab(CreateModelTabBase):
     def _confirm_clear_previous_results(self, run_path):
         """If run_path already holds solver output from a previous run, ask the user
         (default: delete) whether to remove it before starting a new simulation. Only
-        ever touches solver-OUTPUT data - never the mesh/config/run script that "Create
-        Mesh" just wrote, since those are still needed to start this run.
-
-        Palace writes all of its results into one dedicated subdirectory (named in
-        config.json's Problem.Output, resolved via find_output_dir()), so that whole
-        subtree is the deletion target. Elmer's SaveScalars/ResultOutputSolver write
-        bare filenames (no path prefix) in their .sif config, so Elmer resolves them
-        relative to the Mesh DB directory ("mesh" under run_path) rather than run_path
-        itself - confirmed against real runs (same resolution mechanism found for
-        thermal_results.vtu, and combine_snp.py itself expects "scalar_results" under
-        a "mesh" parent and writes the resulting .sNp file there too). run_path itself
-        is also checked, defensively, in case some variant writes there directly.
+        ever touches solver-OUTPUT data - never the mesh/config that "Create Mesh" just
+        wrote, since those are still needed to start this run. What the output is, says
+        the run plan of the model: see _previous_result_targets().
         """
         targets = self._previous_result_targets(run_path)
         if not targets:
@@ -3035,23 +2540,40 @@ class CreateModelTab(CreateModelTabBase):
         return True
 
     def _previous_result_targets(self, run_path):
-        """Solver output of a previous run in run_path: [output folder] (Palace) or the result files (Elmer)."""
-        if self.MainWindow.PalaceMode:
-            output_dir = find_output_dir(run_path, self.run_basename())
-            if not os.path.isdir(output_dir) or not os.listdir(output_dir):
-                return []
-            return [output_dir]
-        targets = []
-        for search_dir in (os.path.join(run_path, "mesh"), run_path):
-            if not os.path.isdir(search_dir):
+        """Solver output of a previous run in run_path, as files and folders: what the solver steps of the run plan
+        leave (Step.results), and the S-parameter files. Not the result of a calibration standard: the run solves
+        it again only when the standard has changed. Never a file that a step reads."""
+        try:
+            plan = solver_run.read_plan(run_path) if os.path.isdir(run_path) else None
+        except solver_run.RunError:
+            plan = None
+        if not plan:
+            return []
+
+        def same(path):
+            return os.path.normcase(os.path.normpath(path))
+
+        def inside(path, folder):
+            return same(path) == same(folder) or same(path).startswith(same(folder) + os.sep)
+
+        needed = [os.path.join(run_path, name) for step in plan for name in step.needs]
+        kept = [os.path.join(run_path, step.result_of) for step in plan if step.result_of]
+        found = []
+        for step in plan:
+            if step.key:
                 continue
-            for fn in os.listdir(search_dir):
-                full_path = os.path.join(search_dir, fn)
-                if not os.path.isfile(full_path):
-                    continue
-                if fn in ("scalar_results", "scalar_results.names") or \
-                   fn.startswith("fields") or re.search(r'\.s\d+p$', fn, re.IGNORECASE):
-                    targets.append(full_path)
+            for pattern in step.results:
+                found += glob.glob(os.path.join(glob.escape(run_path), pattern))
+        found += [result.path for result in self._simulator_of(plan).results(run_path) if result.kind == 'S-parameters']
+        targets = []
+        for path in sorted(set(os.path.normpath(path) for path in found), key=len):
+            if any(inside(path, folder) for folder in kept) or any(inside(need, path) for need in needed):
+                continue
+            if any(inside(path, target) for target in targets):
+                continue        # in a folder that is a target itself
+            if os.path.isdir(path) and not os.listdir(path):
+                continue
+            targets.append(path)
         return targets
 
     def _ask_previous_results(self, text):
@@ -3085,8 +2607,7 @@ class CreateModelTab(CreateModelTabBase):
         try:
             for run in runs:
                 self._active_run = run
-                run_path = self.run_folder("palace_model" if self.MainWindow.PalaceMode else "elmer_model")
-                targets = self._previous_result_targets(run_path)
+                targets = self._previous_result_targets(self.model_folder())
                 if targets:
                     found.append((run, targets))
         finally:
@@ -3104,148 +2625,13 @@ class CreateModelTab(CreateModelTabBase):
                 self._delete_results(targets)
         return True
 
-    def run_model(self):
-        # Run model that we created before
+    def _run_started(self):
+        # If the result viewer is already open, arm its live-preview polling
+        # immediately rather than waiting for some other trigger (e.g. the window's
+        # own showEvent(), which won't fire again for an already-visible window).
+        if self.MainWindow.result_viewer_window is not None:
+            self.MainWindow.result_viewer_window._rescan_files()
 
-        if self.MainWindow.PalaceMode:
-            run_path = self.run_folder("palace_model")
-        else:
-            run_path = self.run_folder("elmer_model")
-
-        # ---------- pre-flight checks: fail fast, before asking to delete
-        # previous results or touching QProcess at all - see setup_common.py's
-        # _check_*/_check_wsl_* helpers for the shared checking logic ----------
-        if self.MainWindow.PalaceMode:
-            if self._check_run_script_ready(run_path, "run_sim") is None:
-                return
-            if os.name == "nt":
-                if not self._check_wsl_ready():
-                    return
-                wsl_run_path = self._windows_to_wsl_path(run_path)
-                if not self._check_wsl_commands_ready(wsl_run_path, ["run_palace", "combine_snp"]):
-                    return
-            else:
-                palace_hint = ("Install Palace and make sure it is on PATH "
-                                "(see the gds2palace scripts/README.md).")
-                if self._check_command_on_path("run_palace", palace_hint) is None:
-                    return
-                if self._check_command_on_path("combine_snp", palace_hint) is None:
-                    return
-        else:
-            elmer_script = "run_elmer.bat" if os.name == "nt" else "run_elmer"
-            if self._check_run_script_ready(run_path, elmer_script) is None:
-                return
-            elmer_hint = "Install Elmer FEM and make sure ElmerSolver is on PATH."
-            if self._check_command_on_path("ElmerSolver", elmer_hint) is None:
-                return
-            if saved_values.get('ELMER_MPI_THREADS', 1) > 1:
-                if os.name == "nt":
-                    mpi_hint = (
-                        "On Windows, Elmer uses Microsoft MPI - download and install it "
-                        "from https://learn.microsoft.com/en-us/message-passing-interface/microsoft-mpi "
-                        "and restart setupEM, or switch to 1 thread (no multithreading) on "
-                        "the Mesh and Boundaries tab."
-                    )
-                    if self._check_command_on_path("mpiexec", mpi_hint,
-                                                    reason="This model requests MPI multithreading") is None:
-                        return
-                else:
-                    mpi_hint = (
-                        "Install an MPI implementation (e.g. OpenMPI or MPICH), "
-                        "or switch to 1 thread (no multithreading) on the "
-                        "Mesh and Boundaries tab."
-                    )
-                    if self._check_command_on_path("mpirun", mpi_hint,
-                                                    reason="This model requests MPI multithreading") is None:
-                        return
-
-        try:
-            if not self._confirm_clear_previous_results(run_path):
-                self.log_area.appendPlainText("Start Simulation cancelled, the existing results are kept.\n")
-                self._run_cancelled = True
-                return
-
-            # clear log (not between the models of one Start Simulation queue)
-            if self.should_clear_log():
-                self.log_area.clear()
-            self._reset_status_for_run()
-            self._process_purpose = "run_simulation"
-
-            if self.MainWindow.PalaceMode:
-                self.log_area.appendPlainText("Trying to start Palace using script ./run_sim now")
-
-                if os.name == "nt":
-                    #  Windows
-                    wsl_run_path = self._windows_to_wsl_path(run_path)
-                    self.log_area.appendPlainText("Running on Windows with WSL: starting ./run_sim ...")
-                    self.log_area.appendPlainText("Note that this works for LOCAL drives only, we can't open WSL on network drive.\n")
-                    # Run wsl.exe directly as self.process (no terminal emulator in between), so Palace's
-                    # stdout/stderr stream into this log via the existing on_stdout/on_stderr handlers, and
-                    # on_finished fires with the real exit code when ./run_sim actually completes -- instead
-                    # of opening a detached terminal window, whose own quoting/tokenization rules (cmd's
-                    # "start", and wt.exe's own use of ";" as a pane/command separator) make embedding a
-                    # multi-step shell command fragile, and whose completion can't be tracked anyway.
-                    # bash -lc: login shell so ~/.profile (where PATH additions for run_palace/combine_snp
-                    # usually live, per gds2palace's scripts/README.md) gets sourced, same as a manually
-                    # typed ./run_sim in a fresh WSL login shell would.
-                    # wsl.exe's target directory is passed explicitly via --cd, not via
-                    # QProcess's own working directory - but reset the latter anyway, since
-                    # it's shared with the Elmer branches below and open_model_fit(), and a
-                    # stale, since-deleted directory left over from one of those would make
-                    # Windows' CreateProcess refuse to launch wsl.exe itself (FailedToStart).
-                    self.process.setWorkingDirectory("")
-                    self.process.start("wsl.exe", [
-                        "--cd", wsl_run_path,
-                        "--", "bash", "-lc", "./run_sim"
-                    ])
-                else:
-                    # Linux
-                    self.log_area.appendPlainText('Setting work directory ' + run_path)
-                    # make file executable
-                    run_file = os.path.join(run_path, 'run_sim')
-                    os.chmod(run_file, 0o755)
-
-                    self.process.setWorkingDirectory(run_path)
-                    # start simulation
-                    self.process.start(".//run_sim")
-
-                # Start polling the real Palace process memory now that it's launched -
-                # see _poll_palace_memory()/_measure_palace_memory_gb().
-                self._ram_poll_timer.start()
-
-            else:
-                # Elmer mode
-                self.log_area.appendPlainText('Setting work directory ' + run_path)
-
-                if os.name == "nt":
-                    #  Windows
-                    self.process.setWorkingDirectory(run_path)
-                    # start simulation - full path, not just "run_elmer.bat": Windows'
-                    # CreateProcess resolves a bare relative program name against the
-                    # CALLING process's own cwd/PATH, not the child's setWorkingDirectory(),
-                    # so a bare filename here silently fails with FailedToStart even though
-                    # setWorkingDirectory() is set correctly.
-                    self.process.start(os.path.join(run_path, "run_elmer.bat"))
-                else:
-                    # Linux
-                    # make file executable
-                    run_file = os.path.join(run_path, 'run_elmer')
-                    os.chmod(run_file, 0o755)
-
-                    self.process.setWorkingDirectory(run_path)
-                    # start simulation
-                    self.process.start(".//run_elmer")
-
-            # If the result viewer is already open, arm its live-preview polling
-            # immediately rather than waiting for some other trigger (e.g. the window's
-            # own showEvent(), which won't fire again for an already-visible window).
-            if self.MainWindow.result_viewer_window is not None:
-                self.MainWindow.result_viewer_window._rescan_files()
-        except Exception as e:
-            # defense in depth: the checks above cover every known missing-
-            # prerequisite case, this is a last-resort net against anything
-            # unanticipated, so it never surfaces as an uncaught traceback
-            self.log_area.appendPlainText(f"⚠️ Unexpected error while starting the simulation: {e}\n")
 
 
 class ModelEditorTab(QWidget):
@@ -3430,10 +2816,11 @@ class PreferencesDialog(QDialog):
         self.amr_ram_note.setText(amr_ram_note_text(self.amr_maxdof_edit.text()))
         self.amr_ram_note.setToolTip(_RAM_NOTE_TOOLTIP + "\nFor order 2; the Mesh tab shows it for the model's order.")
         self.palace_max_ram_edit = add_row(
-            palace_form, "Stop Palace if memory exceeds (GB)", "palace_max_ram_gb", "100",
-            tooltip=("Terminates the solver once its reported memory usage exceeds this,\n"
-                     "then runs S-parameter postprocessing on whatever results were\n"
-                     "already computed, same as a normal completed run."))
+            palace_form, "Stop the solver if memory exceeds (GB)", "palace_max_ram_gb", "100",
+            tooltip=("Stops the solver once the memory of its processes exceeds this,\n"
+                     "then writes the S-parameter files from whatever results were\n"
+                     "already computed, same as a normal completed run.\n"
+                     "For every simulator of this program."))
         # complex coarse solve and conformal AMR: dropdowns like the Mesh tab's rows,
         # whose defaults they set
         complex_coarse_row = QHBoxLayout()
@@ -3488,7 +2875,7 @@ class PreferencesDialog(QDialog):
         self.enable_model_fit_checkbox.setChecked(get_preference_bool(self.app_name, "enable_model_fit_button", True))
         create_form.addWidget(self.enable_model_fit_checkbox)
         self._reset_targets.append((self.enable_model_fit_checkbox, "enable_model_fit_button", True, "bool"))
-        self.enable_status_bar_checkbox = QCheckBox("Show live solver status line (Palace mode)")
+        self.enable_status_bar_checkbox = QCheckBox("Show live solver status line")
         self.enable_status_bar_checkbox.setChecked(get_preference_bool(self.app_name, "enable_status_bar", True))
         create_form.addWidget(self.enable_status_bar_checkbox)
         self._reset_targets.append((self.enable_status_bar_checkbox, "enable_status_bar", True, "bool"))

@@ -139,7 +139,10 @@ def wrapper (run_id, command, session_file, log=None, exit_file=None):
              'cd "$(dirname "$0")" || exit 1']
     if log:
         lines += ['umask 077', f'exec > {shlex.quote(log)} 2>&1 < /dev/null']
-    lines += [f"ps -o sid= -p $$ | tr -d ' ' > {shlex.quote(session_file)}", f'export {RUN_ENV}={run_id}', command]
+    lines += [f"ps -o sid= -p $$ 2>/dev/null | tr -d ' ' > {shlex.quote(session_file)}", f'export {RUN_ENV}={run_id}',
+              # OpenMPI loads hwloc, whose OpenGL plug-in asks every X display. On a Linux desktop with a display
+              # that doesn't answer, a solver waits there forever. The plug-in only looks for graphics cards
+              'export HWLOC_COMPONENTS="${HWLOC_COMPONENTS--gl}"', command]
     if exit_file:
         lines += [f'echo $? > {shlex.quote(exit_file)}']
     return "\n".join(lines) + "\n"

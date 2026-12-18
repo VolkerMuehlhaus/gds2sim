@@ -57,6 +57,7 @@ from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QRectF, QPoi
 # we expect gds2palace in the same directory as this code, or installed as module
 import gds2palace
 from gds2palace import *
+from gds2sim import run as solver_run       # runs the run plan of a model: start, log, state, stop
 
 if __package__ in (None, ""):
     import gds_hierarchy_scan
@@ -66,6 +67,7 @@ if __package__ in (None, ""):
                                settings_differences, is_absolute_path, FILE_KEYS, relative_file_paths,
                                portable_file_paths)
     import simulator_choice
+    from run_follower import RunFollower
     from script_writer import (FILL_FACTOR_CORRECTION_SOLVERS, PALACE_LINEAR_SOLVER_SETTINGS, NO_GUI_EXPORT_LINE,
                                READ_DEFAULTS)
 else:
@@ -76,6 +78,7 @@ else:
                                 settings_differences, is_absolute_path, FILE_KEYS, relative_file_paths,
                                 portable_file_paths)
     from . import simulator_choice
+    from .run_follower import RunFollower
     from .script_writer import (FILL_FACTOR_CORRECTION_SOLVERS, PALACE_LINEAR_SOLVER_SETTINGS, NO_GUI_EXPORT_LINE,
                                 READ_DEFAULTS)
 
@@ -4091,9 +4094,13 @@ class CreateModelTabBase(QWidget):
     setupThermal. What differs per app:
       - create_model(): the "is the model complete enough to build" check
         (simulation ports vs. thermal source+boundary) and its warning text
-      - run_model(): how the solver is actually launched (Palace via WSL,
-        Elmer via a Windows .bat rename, or plain ElmerSolver for thermal)
-    Both are left undefined here and implemented in each app's subclass.
+    It is left undefined here and implemented in each app's subclass.
+
+    Start Simulation is the same for every simulator (run_model()): building a
+    model leaves its run plan in the folder of the model, and gds2sim.run runs
+    it, in a process of its own. This tab starts the run, shows its log, reads
+    the progress with simulator.progress() and stops it. It has no solver
+    command and no log format of its own.
     """
 
     def __init__(self, MainWindow):
@@ -4252,6 +4259,11 @@ class CreateModelTabBase(QWidget):
         self.log_area.setFont(log_font)
         self.actions_layout.addWidget(self.log_area)
 
+        # where the run is, below the log: from the lines of the log (simulator.progress()) and the record of the run
+        self.status_line = QLabel()
+        self.status_line.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.actions_layout.addWidget(self.status_line)
+
         self.actions_group.setLayout(self.actions_layout)
 
         # edit-in-place mode shows the script instead of the output fields
@@ -4275,6 +4287,20 @@ class CreateModelTabBase(QWidget):
         self.process.readyReadStandardError.connect(self.on_stderr)
         self.process.finished.connect(self.on_finished)
         self.process.errorOccurred.connect(self.on_process_error)
+        # Tracks what runs now, so on_finished() can tell a simulation run apart from a mesh-creation run
+        self._process_purpose = None
+
+        # --- the run of a model: gds2sim.run runs it, this follows its log and its state ---
+        self.runner = RunFollower(self)
+        self.runner.line.connect(self._on_run_line)
+        self.runner.changed.connect(self._update_status_line)
+        self.runner.finished.connect(self._on_run_finished)
+        self.progress = None            # of the run: what simulator.progress() read from its log
+        self._run_simulator = None      # the simulator of the model that runs
+        self._warnings_shown = 0
+        self._finish_line = None
+        self._run_cancelled = False
+        self._update_status_line()
 
     # ---------- models created by a script (e.g. a parameter sweep) ----------
 
@@ -4391,6 +4417,8 @@ class CreateModelTabBase(QWidget):
         """Start Simulation: one model, or each ticked model of a script that
         created several, one after another; for a split region, each ticked piece
         (Create Mesh, then the simulation) and then the join."""
+        if self.refuse_while_simulating("Start Simulation"):
+            return
         if getattr(self.MainWindow, "piece_set", None) is not None:
             self._start_pieces(simulate=True)
             return
@@ -4428,7 +4456,7 @@ class CreateModelTabBase(QWidget):
         self._set_run_status(run, "running")
         self._run_cancelled = False
         self.run_model()
-        if self.process.state() == QProcess.NotRunning:
+        if not self.simulation_running():
             if self._run_cancelled:
                 # "Cancel simulation" when asked about previous results
                 self._set_run_status(run, self._run_status(run))
@@ -4484,9 +4512,9 @@ class CreateModelTabBase(QWidget):
                 self._on_stdout_line(line)
 
     def _on_stdout_line(self, line):
-        """Hook called with each stdout line as it arrives, after it's appended to
-        log_area. No-op here; overridden by setupEM.py's CreateModelTab to parse
-        live solver progress (MPI/memory/port/AMR) out of Palace's log output.
+        """Hook called with each stdout line of a process of this tab (Create Mesh) as it
+        arrives, after it's appended to log_area. No-op here. The lines of a
+        simulation run don't come this way: see _on_run_line().
         """
         pass
 
@@ -4608,14 +4636,16 @@ class CreateModelTabBase(QWidget):
         return [pymodel_filename]
 
     def _reset_live_status(self):
-        """Hook called whenever the loaded model changes (new *.py/*.simcfg loaded,
+        """Called whenever the loaded model changes (new *.py/*.simcfg loaded,
         or a fresh mesh/config is about to be created) - anywhere the previous
-        run's status is no longer relevant to what's now loaded. No-op here;
-        overridden by setupEM.py's CreateModelTab to clear the live solver-status
-        line (MPI/memory/port/AMR) back to "n/a" rather than leave it showing a
-        stale run's data for a model that's no longer the one on screen.
+        run's status is no longer relevant to what's now loaded: the status line
+        goes back to "not started" rather than showing a stale run's data for a
+        model that's no longer the one on screen.
         """
-        pass
+        if not self.runner.going():
+            self.progress = None
+            self.runner.record = None
+            self._update_status_line()
 
     def on_stderr(self):
         data = self.process.readAllStandardError().data().decode()
@@ -4624,8 +4654,9 @@ class CreateModelTabBase(QWidget):
                 self.log_area.appendPlainText(f"[Error] {line}")
 
     def on_finished(self, exit_code, exit_status):
-        """Handle process completion."""
-        self.log_area.appendPlainText(f"\n--- Process finished with exit code {exit_code} ---\n")
+        """A process of this tab has ended, or the run of a model (_on_run_finished): exit code 0 is success."""
+        self.log_area.appendPlainText(self._finish_line or f"\n--- Process finished with exit code {exit_code} ---\n")
+        self._finish_line = None
         purpose = getattr(self, "_process_purpose", None)
         if purpose == "create_mesh" and self.MainWindow.script_model is not None:
             # the script just recorded the models it created
@@ -4744,6 +4775,8 @@ class CreateModelTabBase(QWidget):
 
     def preview_model(self):
         # create model and run gmsh, but skip the final mesh and output file creation
+        if self.refuse_while_simulating("Preview"):
+            return
         saved_values = self.MainWindow.saved_values
 
         # check if filenames are valid, maybe they are from different machine
@@ -4762,6 +4795,8 @@ class CreateModelTabBase(QWidget):
             self.log_area.appendPlainText("⚠️ Cannot load GDSII layout stackup file!\n" + saved_values.get("GdsFile") + "\n")
 
     def create_mesh(self):
+        if self.refuse_while_simulating("Create Mesh"):
+            return
         # a split region: every ticked piece, one after another
         if getattr(self.MainWindow, "piece_set", None) is not None and self._piece_runner is None:
             self._start_pieces(simulate=False)
@@ -4811,7 +4846,7 @@ class CreateModelTabBase(QWidget):
         the others are meshed and simulated one after another; after a simulation the results are joined."""
         main = self.MainWindow
         piece_set = main.piece_set
-        if self.process.state() != QProcess.NotRunning:
+        if self.is_busy():
             self.log_area.appendPlainText("⚠️ A process is still running.\n")
             return
         rows = self.ticked_runs()
@@ -4886,7 +4921,7 @@ class CreateModelTabBase(QWidget):
             runner["step"] = "simulate"
             self._run_cancelled = False
             self.run_model()
-            if self.process.state() == QProcess.NotRunning:
+            if not self.simulation_running():
                 self._set_run_status(row, self._run_status(row) if self._run_cancelled else "not started")
                 self._finish_pieces(stopped="cancelled" if self._run_cancelled else f"{row['piece']} could not be started")
             return
@@ -4938,6 +4973,10 @@ class CreateModelTabBase(QWidget):
         if self._run_queue:
             self.log_area.appendPlainText(f"\nTerminated: {len(self._run_queue)} more model(s) are not run.\n")
             self._run_queue = []
+        if self.runner.going():
+            # the library ends the solver with all its processes; the end arrives as for a run that finished
+            self.log_area.appendPlainText("\nStopping the simulation ...\n")
+            self.runner.stop()
         if self.process.state() == QProcess.Running:
             self.process.terminate()
             if not self.process.waitForFinished(2000):
@@ -4969,42 +5008,6 @@ class CreateModelTabBase(QWidget):
         rest = rest.replace("\\", "/").lstrip("/")
         return f"/mnt/{drive}/{rest}"
 
-    def _check_run_script_ready(self, run_path, script_name):
-        """Return the full path to script_name inside run_path if it's a real
-        file, else log a "run Create Mesh first" message and return None.
-        Fixes an uncaught FileNotFoundError os.chmod() would otherwise raise
-        on Linux/Mac when "Create Mesh" was never run for this target dir/
-        model name, and gives the same-quality message on Windows too
-        (previously only caught generically, post-hoc, by on_process_error's
-        "could not be started" line).
-        """
-        script_path = os.path.join(run_path, script_name)
-        if not os.path.isfile(script_path):
-            self.log_area.appendPlainText(
-                f"⚠️ '{script_name}' not found in {run_path}.\n"
-                "Click 'Create mesh and simulation settings file' first.\n"
-            )
-            return None
-        return script_path
-
-    def _check_command_on_path(self, command, hint, reason=None):
-        """shutil.which() wrapper: return the resolved path if command is on
-        PATH, else log a message and return None. `hint` is free-form
-        guidance text (install link, PATH instructions, etc.). `reason`, if
-        given, is prepended as "<reason>, but '<command>' was not found on
-        PATH." instead of the bare "'<command>' was not found on PATH." -
-        lets a check that only fires under an extra condition (e.g. MPI
-        threads > 1) explain why it ran.
-        """
-        resolved = shutil.which(command)
-        if resolved is None:
-            lead = f"{reason}, but '{command}'" if reason else f"'{command}'"
-            self.log_area.appendPlainText(
-                f"⚠️ {lead} was not found on PATH.\n{hint}\n"
-            )
-            return None
-        return resolved
-
     def _check_wsl_ready(self):
         """Windows-only: confirm wsl.exe is on PATH and at least one WSL
         distro is installed and enumerable. Returns True if both hold, else
@@ -5025,8 +5028,7 @@ class CreateModelTabBase(QWidget):
         # wsl.exe writes its own diagnostic/list output (like this -l -q
         # listing) as UTF-16LE by default when stdout isn't a real console -
         # WSL_UTF8=1 switches it to plain UTF-8. This only affects wsl.exe's
-        # own text, not the piped stdout of a command run *inside* WSL (see
-        # _check_wsl_commands_ready below, which needs no such handling).
+        # own text, not the piped stdout of a command run *inside* WSL.
         env["WSL_UTF8"] = "1"
         try:
             result = subprocess.run(
@@ -5055,48 +5057,243 @@ class CreateModelTabBase(QWidget):
             return False
         return True
 
-    def _check_wsl_commands_ready(self, wsl_path, commands):
-        """Windows+Palace only: confirm each name in `commands` resolves
-        inside a WSL login shell rooted at wsl_path, via the same 'bash -lc'
-        invocation run_model() itself uses to launch run_sim - so PATH/
-        ~/.profile is checked under the exact conditions the real run will
-        use. Returns True only if every command resolves; else logs one
-        combined message and returns False.
-        """
-        missing = []
-        for command in commands:
-            try:
-                result = subprocess.run(
-                    ["wsl.exe", "--cd", wsl_path, "--", "bash", "-lc", f"command -v {command}"],
-                    capture_output=True, text=True, encoding="utf-8", errors="replace",
-                    timeout=10,
-                )
-            except subprocess.TimeoutExpired:
-                self.log_area.appendPlainText(f"⚠️ Checking for '{command}' inside WSL timed out.\n")
-                missing.append(command)
-                continue
-            except OSError as e:
-                self.log_area.appendPlainText(f"⚠️ Could not check for '{command}' inside WSL: {e}\n")
-                missing.append(command)
-                continue
-            if result.returncode != 0 or not result.stdout.strip():
-                missing.append(command)
+    # What to do when a program of the run plan is missing, by program and kind of target. A program without an
+    # entry gets the plain message.
+    PROGRAM_HINTS = {
+        ("run_palace", "wsl"): "Install Palace inside WSL (via apptainer/~/palace.sif, see "
+                               "https://awslabs.github.io/palace/stable/install/, or 'spack load palace'), and add "
+                               "the gds2palace scripts folder (run_palace) to PATH via ~/.profile inside WSL - see "
+                               "gds2palace's scripts/README.md.",
+        "run_palace": "Install Palace and make sure the script run_palace is on PATH (see the gds2palace "
+                      "scripts/README.md).",
+        "ElmerSolver": "Install Elmer FEM and make sure ElmerSolver is on PATH.",
+        "mpiexec": "This model is set up for several MPI processes. On Windows, Elmer uses Microsoft MPI - download "
+                   "and install it from https://learn.microsoft.com/en-us/message-passing-interface/microsoft-mpi "
+                   "and restart the program, or switch to 1 thread (no multithreading) on the Mesh and Boundaries "
+                   "tab.",
+        "mpirun": "This model is set up for several MPI processes. Install an MPI implementation (e.g. OpenMPI or "
+                  "MPICH), or switch to 1 thread (no multithreading) on the Mesh and Boundaries tab.",
+    }
 
-        if missing:
-            self.log_area.appendPlainText(
-                "⚠️ The following required command(s) were not found on PATH inside "
-                "WSL: " + ", ".join(f"'{c}'" for c in missing) + ".\n"
-                "Install Palace inside WSL (via apptainer/~/palace.sif, see "
-                "https://awslabs.github.io/palace/stable/install/, or 'spack load "
-                "palace'), and add the gds2palace scripts folder (run_palace, "
-                "combine_snp) to PATH via ~/.profile inside WSL - see "
-                "gds2palace's scripts/README.md.\n"
-            )
-            return False
+    # ---------- Start Simulation: the run plan of the model, run by gds2sim.run ----------
+
+    def is_busy(self):
+        """A process of this tab (Create Mesh, model fit) or the run of a model is going on."""
+        return self.process.state() != QProcess.NotRunning or self.runner.going()
+
+    def simulation_running(self):
+        """The run of a model is going on."""
+        return self.runner.going()
+
+    def model_folder(self):
+        """The folder of the model to run: of the simulator of the window, or the one a script created."""
+        return self.run_folder(self.MainWindow.simulator.model_folder)
+
+    def model_plan(self, folder=None):
+        """The run plan that building the model left in its folder. None, with a message in the log, without one."""
+        folder = folder or self.model_folder()
+        try:
+            plan = solver_run.read_plan(folder) if os.path.isdir(folder) else None
+        except solver_run.RunError as e:
+            self.log_area.appendPlainText(f"⚠️ {e}\n")
+            return None
+        if plan is None:
+            self.log_area.appendPlainText(f"⚠️ No model to simulate in {folder}.\n"
+                                          "Click 'Create mesh and simulation settings file' first.\n")
+        return plan
+
+    def memory_limit_gb(self):
+        """The run is stopped when its solver uses more memory. None: no limit."""
+        return None
+
+    def run_model(self):
+        """Start the simulation of the model that was created before: the steps of its run plan."""
+        folder = self.model_folder()
+        try:
+            going = solver_run.find(folder) if os.path.isdir(folder) else None
+            if going is not None and going.status()["state"] not in solver_run.job.GOING:
+                going = None
+        except (OSError, ValueError):
+            going = None
+        plan = self.model_plan(folder)
+        if plan is None:
+            return
+        simulator = self._simulator_of(plan)
+        try:
+            if going is not None:
+                # started before, e.g. by a window that was closed since: a run goes on without its window
+                self._begin_run(simulator)
+                self.log_area.appendPlainText("The simulation of this model is still running: showing its log.\n")
+                self.runner.follow(going)
+                self._run_started()
+                return
+            target = solver_run.target_here(plan)
+            if not self._check_target_ready(target, plan):
+                return
+            if not self._confirm_clear_previous_results(folder):
+                self.log_area.appendPlainText("Start Simulation cancelled, the existing results are kept.\n")
+                self._run_cancelled = True
+                return
+            self._begin_run(simulator)
+            self.runner.start(plan, target, memory_limit_gb=self.memory_limit_gb())
+        except solver_run.RunError as e:
+            self.log_area.appendPlainText(f"⚠️ {e}\n")
+        except Exception as e:
+            # defense in depth: the checks above cover every known missing-
+            # prerequisite case, this is a last-resort net against anything
+            # unanticipated, so it never surfaces as an uncaught traceback
+            self.log_area.appendPlainText(f"⚠️ Unexpected error while starting the simulation: {e}\n")
+        self._run_started()
+
+    def _simulator_of(self, plan):
+        """The simulator that built the model: it reads the log of its run. Else the one of the window."""
+        try:
+            return simulator_choice.get(plan.simulator)
+        except Exception:      # noqa: BLE001 - a plan of a simulator that this program doesn't know still runs
+            return self.MainWindow.simulator
+
+    def _begin_run(self, simulator):
+        # clear log (not between the models of one Start Simulation queue)
+        if self.should_clear_log():
+            self.log_area.clear()
+        self._run_simulator = simulator
+        self.progress = None
+        self._warnings_shown = 0
+        self._update_status_line()
+
+    def _run_started(self):
+        """Hook: called after Start Simulation has started a run, or has failed to."""
+
+    def _confirm_clear_previous_results(self, folder):
+        """Hook: results of an earlier run in the folder. False cancels Start Simulation."""
         return True
 
-    # create_model() and run_model() are app-specific and implemented in
-    # each app's CreateModelTab subclass (see setupEM.py / setupThermal.py)
+    def _check_target_ready(self, target, plan):
+        """Are the programs of the plan there, on this computer or in its WSL? If not: a message that says what to
+        install, and False."""
+        if target.type == "wsl" and not self._check_wsl_ready():
+            return False
+        missing = solver_run.missing_programs(plan, target)
+        where = "inside WSL" if target.type == "wsl" else "on this computer"
+        for program in missing:
+            name = os.path.basename(program)
+            hint = self.PROGRAM_HINTS.get((name, target.type)) or self.PROGRAM_HINTS.get(name, "")
+            self.log_area.appendPlainText(f"⚠️ '{name}' was not found on PATH {where}.\n{hint}\n")
+        return not missing
+
+    def _on_run_line(self, line):
+        """A new line of the log of the run"""
+        if line.strip() and not is_qt_platform_noise(line):
+            self.log_area.appendPlainText(line)
+        simulator = self._run_simulator or self.MainWindow.simulator
+        self.progress = simulator.progress(line, self.progress)
+        # a warning (a solve that did not converge) right away in the log: the line of the solver is easily missed
+        for text in self.progress.warnings[self._warnings_shown:]:
+            self.log_area.appendPlainText(f"⚠ {text}")
+        self._warnings_shown = len(self.progress.warnings)
+        self._update_status_line()
+
+    def _on_run_finished(self, exit_code, state):
+        message = self.runner.message()
+        if message.startswith("Stopped"):
+            message = message[len("Stopped"):].lstrip(":. ")       # "Stopped: more memory than the limit."
+        text = {"finished": "Simulation finished",
+                "failed": "Simulation failed" + (f": {message}" if message else ""),
+                "stopped": "Simulation stopped" + (f": {message}" if message else ""),
+                "interrupted": "The simulation ended without a result: the process that ran it is gone"}.get(state, state)
+        self._finish_line = f"\n--- {text} ---\n"
+        self._update_status_line()
+        # on_finished() tells by _process_purpose what has ended. A process of this tab (the window of a model
+        # fit) may be open at the same time, with its own purpose: that one comes back afterwards
+        of_process = self._process_purpose
+        self._process_purpose = "run_simulation"
+        try:
+            self.on_finished(exit_code, None)
+        finally:
+            self._process_purpose = of_process
+
+    def model_results(self, kind):
+        """What there is to look at in the folder of the model, of one kind ('S-parameters', 'fields',
+        'run summary', 'temperatures', ...): simulator.results() says which files these are. Without the results
+        of calibration standards, which are in the same folder and belong to the de-embedding of the model."""
+        folder = self.model_folder()
+        if not os.path.isdir(folder):
+            return []
+        try:
+            plan = solver_run.read_plan(folder) or []
+        except solver_run.RunError:
+            plan = []
+        standards = [os.path.normcase(os.path.normpath(os.path.join(folder, step.result_of)))
+                     for step in plan if step.result_of]
+        simulator = self._simulator_of(plan) if plan else self.MainWindow.simulator
+        return [result for result in simulator.results(folder) if result.kind == kind
+                and not any(os.path.normcase(os.path.normpath(result.path)).startswith(standard + os.sep)
+                            for standard in standards)]
+
+    def refuse_while_simulating(self, what):
+        """Create Mesh would replace the files that the solver reads. True, with a message, while a run goes on."""
+        if not self.runner.going():
+            return False
+        self.log_area.appendPlainText(f"⚠️ A simulation is running: {what} is possible when it has ended, or after "
+                                      "Terminate.\n")
+        return True
+
+    def run_warnings_summary(self):
+        """The warnings of the run again, for the end of the log: by then they are far up."""
+        warnings = self.progress.warnings if self.progress is not None else []
+        if not warnings:
+            return ""
+        return "\n".join([f"\n⚠ {len(warnings)} warning(s) in this run:"] + [f"   - {text}" for text in warnings]) + "\n"
+
+    STATE_WORDS = {"waiting": "Starting", "running": "Running", "finished": "Finished", "failed": "Failed",
+                   "stopped": "Stopped", "interrupted": "Ended without a result"}
+
+    def status_text(self):
+        """One line: the state of the run, where the solver is, and its memory."""
+        state = self.runner.state()
+        if not state and self.progress is None:
+            return "Simulation: not started"
+        parts = []
+        if self.progress is not None and state == "finished":
+            # where the solver was is of no interest any more; a warning still is
+            count = len(self.progress.warnings)
+            parts += [f"{count} warning" + ("s" if count > 1 else "")] if count else []
+        elif self.progress is not None and self.progress.text():
+            parts.append(self.progress.text())
+        record = self.runner.record or {}
+        limit = self.memory_limit_gb()
+        if self.runner.going() and record.get("memory_gb") is not None:
+            parts.append(f"memory {record['memory_gb']:.2f}" + (f" of at most {limit:g}" if limit else "") + " GB")
+        elif not self.runner.going() and record.get("peak_memory_gb"):
+            parts.append(f"peak memory {record['peak_memory_gb']:.2f} GB")
+        return self.STATE_WORDS.get(state, "Starting") + (": " + " · ".join(parts) if parts else "")
+
+    def _update_status_line(self):
+        self.status_line.setText(self.status_text())
+
+    def confirm_close_with_run(self):
+        """The window closes while a simulation runs: it can go on without the window. False: don't close."""
+        if not self.runner.going():
+            return True
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle("Simulation is running")
+        box.setText("A simulation is still running.\n\nIt can go on without this window: Start Simulation for the "
+                    "same model shows its log again.")
+        keep_btn = box.addButton("Keep it running", QMessageBox.AcceptRole)
+        stop_btn = box.addButton("Stop it", QMessageBox.DestructiveRole)
+        box.addButton("Cancel", QMessageBox.RejectRole)
+        box.setDefaultButton(keep_btn)
+        box.exec()
+        if box.clickedButton() is stop_btn:
+            self.runner.stop()
+        elif box.clickedButton() is not keep_btn:
+            return False
+        self.runner.release()
+        return True
+
+    # create_model() is app-specific and implemented in each app's
+    # CreateModelTab subclass (see setupEM.py / setupThermal.py)
 
 
 # ---------- MAIN WINDOW (shared base) ----------
@@ -7069,6 +7266,10 @@ class MainWindowBase(QMainWindow):
         return answer == QMessageBox.Discard
 
     def closeEvent(self, event):
+        tab = getattr(self, "create_model_tab", None)
+        if tab is not None and not tab.confirm_close_with_run():
+            event.ignore()
+            return
         if self.confirm_unsaved_script():
             self._save_window_layout()
             super().closeEvent(event)

@@ -151,14 +151,12 @@ def test_layer_used_twice_stops_create_model(app, monkeypatch, export):
     win.close()
 
 
-def test_elmer_environment(monkeypatch):
+def test_elmer_environment():
     """ElmerSolver runs with hwloc's GL plug-in off (it hangs probing a display that does not accept connections),
-    unless HWLOC_COMPONENTS is set already."""
-    import setupsim.setupThermal as setupthermal
-    monkeypatch.delenv("HWLOC_COMPONENTS", raising=False)
-    assert setupthermal.elmer_environment().value("HWLOC_COMPONENTS") == "-gl"
-    monkeypatch.setenv("HWLOC_COMPONENTS", "-cuda")
-    assert setupthermal.elmer_environment().value("HWLOC_COMPONENTS") == "-cuda"
+    unless HWLOC_COMPONENTS is set already. The solver is started by gds2sim.run: on Linux through a script that
+    sets it."""
+    from gds2sim.run import shell
+    assert 'export HWLOC_COMPONENTS="${HWLOC_COMPONENTS--gl}"' in shell.wrapper("id", "ElmerSolver case.sif", "s").splitlines()
 
 
 def test_create_model_writes_config(app, monkeypatch, export, tmp_path):

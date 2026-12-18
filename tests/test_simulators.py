@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from gds2sim import simulators
+from gds2sim import run, simulators
 from gds2sim.core import messages, settings as util_settings, utilities
 from gds2sim.core.messages import ModelError
 from gds2sim.simulators import elmer_files as util_elmer
@@ -123,6 +123,9 @@ def test_build_one_model_through_the_interface(tmp_path, no_elmergrid, window, n
 
     steps = simulator.run_plan(built)
     assert all(step.folder == folder for step in steps)
+    # the build left the plan in the folder, for a program that did not build the model
+    plan = run.read_plan(folder)
+    assert plan == steps and plan.simulator == name
     if name == "palace":
         assert [(s.program, s.arguments, s.makes) for s in steps] == [
             ("palace", ("config.json",), ("output/line/port-S.csv",)),
@@ -138,6 +141,7 @@ def test_preview_shows_the_geometry_and_makes_no_mesh(tmp_path, window):
     built = simulator.preview(simulator.read(line(tmp_path, "palace", preview_only=False)))
     assert window == [1]
     assert sorted(built.files) == ["config", "port_information"] and not list(tmp_path.rglob("*.msh"))
+    assert not list(tmp_path.rglob("gds2sim_plan.json")), "a preview can't be solved: no run plan"
 
 
 @pytest.mark.parametrize("name", ["elmer", "elmer_thermal"])
@@ -145,6 +149,7 @@ def test_a_preview_does_not_convert_the_mesh(tmp_path, no_elmergrid, window, nam
     simulator = simulators.get(name)
     simulator.build(simulator.read(line(tmp_path, name, preview_only=True)))
     simulator.preview(simulator.read(line(tmp_path / "2", name, preview_only=False)))
+    assert not list(tmp_path.rglob("gds2sim_plan.json"))
     assert no_elmergrid == []
 
 
@@ -313,6 +318,14 @@ def test_a_model_with_port_walls_is_built_with_its_calibration_standards(tmp_pat
     assert [(step.key, step.result_of) for step in steps[:3]] == [
         (f"{names[0]}.key", f"output/lines_{names[0]}"), (f"{names[1]}.key", f"output/lines_{names[1]}"), (None, None)]
     assert steps[3].program == "python"
+    assert run.read_plan(folder) == steps, "one plan in the folder: of the model, not of its last standard"
+
+    # create_model() of a model script builds the standards through its own name and returns no Built: the plan
+    # still has their steps
+    os.remove(os.path.join(folder, "gds2sim_plan.json"))
+    by_script = palace.build(again, standard_builder=lambda ports, standard: palace.build(palace.read(standard), ports) and None)
+    assert [standard.model for standard in by_script.standards] == [None, None]
+    assert palace.run_plan(by_script) == steps and run.read_plan(folder) == steps
 
     # create_model() of model scripts reads in place, as gds2palace did: the script's layout has the port gaps then
     in_place = palace.read(settings, in_place=True)

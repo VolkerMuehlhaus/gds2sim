@@ -204,6 +204,24 @@ def load_targets (path=None):
         raise RunError(f"{path}: {e}") from None
 
 
+def target_here (steps, path=None):
+    """The target on this computer that can run a plan: the computer itself, or its WSL for a program that does not
+    run on Windows (Palace). A targets file can say how programs are started on them; its servers are not chosen."""
+    listed = [target for target in load_targets(path).values() if target.type != "ssh"]
+    candidates = listed + [target for target in default_targets().values()
+                           if target.type not in [known.type for known in listed]]
+    candidates.sort(key=lambda target: TYPES.index(target.type))
+    reason = None
+    for target in candidates:
+        try:
+            for step in steps:
+                target.command(step)
+            return target
+        except RunError as e:
+            reason = reason or e
+    raise reason or RunError("No target on this computer.")
+
+
 def get_target (name="", path=None):
     """The target with this name. Without a name: the only one, or 'local'."""
     targets = load_targets(path)

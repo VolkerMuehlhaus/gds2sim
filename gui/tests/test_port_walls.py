@@ -427,10 +427,14 @@ def test_queue_asks_about_previous_results_once_before_it_starts(monkeypatch, tm
     window, _module = open_window(monkeypatch)
     tab = window.create_model_tab if hasattr(window, "create_model_tab") else window.run_tab
     runs = []
+    from gds2sim import run
     for name in ("sweep_T25", "sweep_T85"):
         data = tmp_path / f"{name}_data"
         data.mkdir()
         runs.append({"sim_path": str(data), "model_basename": name, "solver": "palace", "params": {}, "label": name})
+        # what building the model leaves: its run plan says what the results of a run are
+        run.write_plan(str(data), [run.Step("Palace", "palace", ("config.json",), str(data), needs=("config.json",),
+                                            results=(f"output/{name}",))], "palace")
     old = tmp_path / "sweep_T85_data" / "output" / "sweep_T85"
     old.mkdir(parents=True)
     (old / "port-S.csv").write_text("old")
@@ -445,21 +449,24 @@ def test_queue_asks_about_previous_results_once_before_it_starts(monkeypatch, tm
     assert tab._ask_queue_previous_results(runs) is False and old.exists()
 
 def test_status_line_names_the_solve_that_runs(monkeypatch, app, messages):
-    """run_sim of a port wall model solves the standards first, then the model: the status line says which runs"""
+    """The run plan of a port wall model solves the standards first, then the model: the status line says which
+    step runs (the lines of gds2sim.run, read by the simulator)"""
     window, module = open_window(monkeypatch)
     tab = window.create_model_tab
     tab._reset_live_status()
-    assert "Running:" not in tab.status_line.text()            # a model without port walls: as before
-    tab._parse_palace_status_line("calibration standard 1 of 2: cal_xmin_L, 3 frequencies")
-    assert tab.status_line.text().startswith("Running: calibration standard 1/2 (cal_xmin_L)")
-    tab._parse_palace_status_line("Sweeping excitation index 1 (1/2):")
-    assert "Port: 1/2" in tab.status_line.text()
-    tab._parse_palace_status_line("calibration standard 2 of 2: cal_xmin_2L, 3 frequencies")
-    tab._parse_palace_status_line("  reused, solved Mon Nov  9 11:00:00 CET 2026")
-    assert tab.status_line.text().startswith("Running: calibration standard 2/2 (cal_xmin_2L), reused")
-    assert "Port: n/a" in tab.status_line.text()               # the next solve starts without the last one's port
-    tab._parse_palace_status_line("device model")
-    assert tab.status_line.text().startswith("Running: model    |")
+    assert tab.status_line.text() == "Simulation: not started"
+    tab._begin_run(window.simulator)
+    tab._on_run_line("[gds2sim] Step 1 of 4: Calibration standard cal_xmin_L")
+    assert tab.status_line.text().startswith("Starting: Calibration standard cal_xmin_L")
+    tab._on_run_line("Sweeping excitation index 1 (1/2):")
+    assert "port 1/2" in tab.status_line.text()
+    tab._on_run_line("[gds2sim] Step 2 of 4: Calibration standard cal_xmin_2L")
+    tab._on_run_line("[gds2sim] reused, solved 2026-11-09 11:00:00")
+    assert tab.status_line.text().startswith("Starting: Calibration standard cal_xmin_2L")
+    assert "port" not in tab.status_line.text()                # the next solve starts without the last one's port
+    assert "reused, solved 2026-11-09" in tab.log_area.toPlainText()
+    tab._on_run_line("[gds2sim] Step 3 of 4: Palace")
+    assert tab.status_line.text().startswith("Starting: Palace")
     close_window(window)
 
 def test_port_wall_settings_come_back_from_the_script(monkeypatch, app, messages, tmp_path):

@@ -49,7 +49,7 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
 | 5 | Bring in openEMS | done | no more copies by hand |
-| 6 | setupSim | started: the copy of setupEM runs, its window asks the simulator, and the mesh and solver rows are generated | new simulators without GUI work |
+| 6 | setupSim | started: the copy of setupEM runs, its window asks the simulator, the mesh and solver rows are generated, and Start Simulation runs the run plan of the library | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
 
@@ -248,13 +248,13 @@ To decide before the file goes into `stackups`:
    - setupSim still imports the library by the name gds2palace, which is the stand-in here. The scripts that it writes do the same, so they also run with gds2palace.
    - The tests of setupEM run in `gui/tests`: 468 pass. Four test files don't load, because setupEM 0.26.0 names stackup files that gds2palace 0.17.0 renamed. The new names are in setupEM's pull request 91, and come over with it.
    - Found by these tests: the port class for scripts hid its parameter names, so "Import from model script" of setupEM lost the ports on top of gds2sim. Fixed in gds2sim.
-2. Done, except for the Create Model tab: the questions "Palace or Elmer?" are replaced by the simulator.
+2. Done: the questions "Palace or Elmer?" are replaced by the simulator. The Create Model tab followed with item 4.
    - The window has one simulator of gds2sim, `window.simulator`, set with `set_simulator(name)`. The Simulator menu is made from the list of simulators that setupSim offers, with their labels.
    - The tabs ask the simulator, not its name: port walls, the order of the elements, adaptive mesh refinement and the kind of field output are capabilities; the number of Elmer processes is shown when the simulator has that setting. The script writer asks the same way, and takes the folder of the models and the function that builds a model from the simulator (new in the library: `model_folder`, `script_function`).
    - What is a choice of setupSim, not a property of a simulator, is in two tables in `simulator_choice.py`: which simulators are offered, and which settings are held back (the conductor model for Elmer EM, as in setupEM).
    - The scripts are the same as before, character by character: the old and the new script writer were compared for 64,800 combinations of settings, simulator, export form and library version.
    - Kept from setupEM, so that its fixes and tests still merge: `setPalaceMode()`, `setElmerMode()`, `PalaceMode`, `ElmerMode` and the two menu entries by name, each one line on top of `set_simulator()`; the option `--elmer` next to the new `--simulator`; and the flag `elmer_mode` in settings files, until the format 2.0. A test lists where these names may still be used.
-   - Not done here, on purpose: the Create Model tab (which solver to start, where the results are) still asks "Palace or Elmer?". Item 4 replaces that code by the run plan, so it is not rewritten twice. The start lines of an exported script (`run_sim`, `run_elmer`) are a small table per simulator in the script writer; where they belong is decided with item 7.
+   - Not done with this item, on purpose: the Create Model tab (which solver to start, where the results are). Item 4 replaced that code by the run plan, so it was not rewritten twice. The start lines of an exported script (`run_sim`, `run_elmer`) are a small table per simulator in the script writer; where they belong is decided with item 7.
    - Seen by the designer: the menu entries are now "AWS Palace" and "Elmer EM" (were "Palace FEM" and "Elmer FEM"), the names that the library has.
 3. Done for the EM window: the mesh and solver rows of the Mesh tab are generated. Compared with the tab of setupEM for Palace and Elmer EM.
    - `settings_form.py` makes a form from the description of the settings: one box per group, one row per setting, with label, unit, tool tip, list of choices and limits from the description. It names no setting. The Mesh tab shows the form for the simulator of the window and makes it again when the simulator changes.
@@ -270,7 +270,24 @@ To decide before the file goes into `stackups`:
      - Rows that are not used are grey: the AMR settings without AMR iterations, the Elmer solver at order 1.
      - A settings file gets the mesh and solver settings of its simulator only. setupEM also saved the hidden fields of the other simulator. What was entered for the other simulator is remembered while the project is open.
    - Not done here: the Mesh tab of the thermal window (it comes with item 5), the start values in the Preferences window (still its own list of fields), and the window for the box sides, which knows the boundaries of Palace and Elmer only. A simulator with other boundary settings gets text fields for them until then (item 7).
-4. Use run plan, progress and results of the library in the Create Model tab.
+4. Done: the Create Model tab uses run plan, progress and results of the library, in the EM program and in the thermal program.
+   - **The plan reaches the tab through the folder of the model.** The tab builds a model by running its script in a process of its own, so it never has the built model as an object. Building a model now leaves its run plan in the folder (`gds2sim_plan.json`), and `run.read_plan(folder)` returns it to any program. A preview leaves none. The folder is not written into the file, so a model that was moved or copied still runs.
+   - **Start Simulation** is one function for all simulators, in the shared tab: read the plan, choose the target on this computer (`run.target_here(plan)`: the computer itself, or its WSL for a program that Windows can't run), check that the programs of the plan are there, start the run with `run.start()`. The tab has no solver command any more: `wsl.exe ... ./run_sim`, `run_elmer.bat` and `ElmerSolver` are gone from it, and so are the checks for the run scripts.
+   - **Following the run.** The library runs the steps in a process of its own and keeps log and state as files. `run_follower.py` reads them with a timer and passes them on as Qt signals: each new line, a change of the state, the end. The end arrives at the same function as before (`on_finished()`), so the queue of several models of a script and the pieces of a split region work unchanged.
+   - **The status line** is `Progress.text()` of the simulator plus the memory that the run measured. The tab's own reader for Palace's log (15 patterns), its memory measurement by process names and its `pkill` commands are gone: the library reads the log, measures the processes of the run and ends them. The status line is now there for Elmer and for thermal models too.
+   - **Stop** asks the run to stop. The memory limit of the preferences is passed to the run.
+   - **Results.** Which files are field output and whether there is a run summary is asked from `simulator.results(folder)`. What an earlier run left, for the question "delete the existing results?", is read from the plan: the results of its solver steps and the S-parameter files, but not the results of calibration standards and never a file that a step reads.
+   - **Found on the way, fixed in the library:** the plan of a model with port walls had no steps for its calibration standards when a model script built it, because `create_model()` returns nothing for a standard. The build now keeps the record of such a standard. And steps that run through bash switch off hwloc's OpenGL plug-in, as the thermal program did for Elmer (a solver can wait forever on a Linux desktop otherwise).
+   - Tried with a small line model, built by a script and run from the tab without a window on the screen: Elmer EM on Windows with 2 processes, Palace 0.20 in WSL, and a thermal model with Elmer. Each ran its steps, wrote its S-parameter files or temperatures, and showed its summary.
+   - Different from setupEM, on purpose:
+     - A simulation goes on when the window is closed. The window asks first: keep it running, stop it, or don't close. Start Simulation for a model whose run is still going on shows its log again instead of starting a second run.
+     - While a simulation runs, Preview, Create Mesh and a second Start Simulation are refused with a message. Before, they did nothing.
+     - The log has the lines of the run itself (`[gds2sim] Step 1 of 2: Palace`), and the status line has another wording: "Running: Palace · frequency sweep · port 1/2 · frequency 3/40 (2 GHz) · 15,319 unknowns · 8 processes · memory 1.20 of at most 100 GB".
+     - The memory limit ("Stop the solver if memory exceeds") now holds for Elmer EM runs too.
+     - A thermal model that was divided for several processes now runs with them. The thermal program started one ElmerSolver process, whatever the model said.
+     - In WSL only `run_palace` is needed. The S-parameter files are written by the Python of setupSim, so `combine_snp` need not be installed there.
+     - A model folder that an older program built has no run plan: Start Simulation says "Create mesh ... first".
+   - Not done here: a choice of the target in the window (a server of the targets file; the library can run there), showing a run that is going on when a model is opened, and the live preview of the S-parameter viewer, which still reads Palace's files itself.
 5. Merge the thermal program. Its settings files open in the same window.
 6. Add the project file format 2.0.
 7. Add openEMS to the list of simulators.

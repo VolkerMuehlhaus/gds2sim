@@ -107,7 +107,7 @@ gds2sim/
       meshlines.py  mesh lines of a rectangular grid, for openEMS
       model.py      the data of a model on a grid: Model
   run/
-    plan.py         Step: one step of a run plan
+    plan.py         Step: one step of a run plan; the plan file in the folder of a model
     targets.py      where a plan can run: this computer, WSL, a server
     job.py          start, status, log, stop
     worker.py       the process that goes through the steps
@@ -443,6 +443,7 @@ state = simulator.progress(line, state)      # for each new line of the log
 job.stop()
 ```
 
+- **The plan is in the folder of the model.** A build leaves it there, `gds2sim_plan.json`, and `run.read_plan(folder)` returns it. So a model can be run later, and by another program than the one that built it: setupSim builds a model by running its script in a process of its own and starts the run from the folder. A preview leaves no plan. The folder itself is not in the file: a model that was moved or copied still runs.
 - **A process of its own** goes through the steps, the worker. The run goes on when the program that started it is closed. `run.find(folder)` finds it again.
 - **The record of the run** is a file in the folder of the model, `gds2sim_run.json`: target, steps with their state, memory. Every program reads the same file.
 - **One log** for all steps, `gds2sim_run.log` in the folder of the model, also for a step on a server. Lines of `run` itself start with `[gds2sim]`.
@@ -452,6 +453,7 @@ job.stop()
 - **A result that is still good** is not solved again: a step can name a key file, and is left out when its result folder has a copy with the same content. The calibration standards of port walls use this, as in `run_sim` today.
 - **`python` steps** are modules of this package, for example the one that writes the S-parameter files. They always run on this computer, after the results are here. A server needs no Python. A plan that has only such steps (openEMS, which runs inside Python) runs on this computer: `start()` refuses another target for it, and takes this computer when no target is given.
 - **An interrupted run**: when the computer is switched off, a step on a server goes on. `resume()` follows it again and then finishes the plan.
+- **The target on this computer**: `run.target_here(plan)` returns the computer itself, or its WSL for a program that does not run on Windows. A program that offers no choice of the target uses it.
 
 `run` knows no simulator. The simulator's `progress()` turns the log lines into a common form, `Progress`: the step, the phase, port and frequency, mesh refinement, unknowns, processes, and warnings such as a solve that did not converge.
 
@@ -460,7 +462,7 @@ job.stop()
 - A server doesn't refuse a second run while one is going on. The MCP server does.
 - The check of a target before a run: free memory, number of cores, the memory that the model will need.
 - Removing the copy on the server. It stays until the designer deletes it.
-- Several runs in a queue, and the pieces of a split region. This is in setupEM today and belongs to setupSim.
+- Several runs in a queue, and the pieces of a split region. This is in setupSim, on top of `run`: it starts the next run when one has ended.
 - Model scripts still write `run_sim` into the folder of the model. Both ways solve the same model.
 
 ## 11. Results
@@ -535,7 +537,22 @@ The window has one simulator, an object of the library, and the tabs ask it what
 
 The Simulator menu is made from the simulators that setupSim offers. Two things are choices of setupSim and not properties of a simulator: which simulators it offers, and which settings it holds back for one of them (the conductor model for Elmer EM; the wall extension, which the split of a region sets for its pieces). Both are short tables in `simulator_choice.py`, with the reason.
 
-The Create Model tab still has its own code for Palace and for Elmer, until it uses the run plan (step 6, item 4).
+### Start Simulation
+
+The Create Model tab has no solver command and no log format of its own. Start Simulation is one function for all simulators, also for thermal models:
+
+1. It reads the run plan from the folder of the model (`run.read_plan`). Without a plan it says that the model must be built first.
+2. It takes the target on this computer (`run.target_here`) and checks that the programs of the plan are there (`run.missing_programs`). A missing program is named, with what to install.
+3. It asks whether results of an earlier run are deleted. Which files these are is read from the plan: the results of its solver steps and the S-parameter files. Results of calibration standards stay, because the run solves a standard again only when it has changed.
+4. It starts the run (`run.start`), with the memory limit of the preferences.
+
+`run_follower.py` follows the run: it reads the log and the record of the run with a timer and passes them on as signals. Each line goes to the log of the tab and to `simulator.progress()`. The status line is `Progress.text()` with the memory of the run. Stop asks the run to stop.
+
+The run does not belong to the window. When the window is closed, it asks whether the simulation keeps running. Start Simulation for a model whose run is going on shows that run again.
+
+Several models of one script and the pieces of a split region run one after another, as in setupEM: the end of a run arrives where the end of the solver process arrived before.
+
+After the run, the tab asks `simulator.results(folder)` which files are field output and whether there is a run summary.
 
 ### The generated settings tab
 
