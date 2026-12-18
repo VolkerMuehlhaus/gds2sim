@@ -90,6 +90,7 @@ class Progress:
     phase: str = ""             # what the solver does now, for the designer
     processes: int = None       # MPI processes
     unknowns: int = None
+    cells: int = None           # cells of the grid (openEMS)
     port: tuple = None          # (number, of how many): the excitation that is solved. "of how many" can be None
     frequency: tuple = None     # (number, of how many): the place in the frequency sweep
     frequency_hz: float = None
@@ -112,6 +113,8 @@ class Progress:
             parts.append(f"mesh refinement {self.refinement}")
         if self.unknowns:
             parts.append(f"{self.unknowns:,} unknowns")
+        if self.cells:
+            parts.append(f"{self.cells:,} cells")
         if self.processes:
             parts.append(f"{self.processes} process" + ("es" if self.processes > 1 else ""))
         if self.warnings:

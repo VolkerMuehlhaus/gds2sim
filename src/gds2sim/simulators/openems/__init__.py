@@ -19,7 +19,8 @@
 
 OpenEMS is the simulator for programs, see ../base.py. This folder also holds the code of gds2openEMS, which model
 scripts use under its old names (compat/gds2openEMS): util_simulation_setup.py with setupSimulation(),
-runSimulation() and runOpenEMS(), and util_utilities.py. The class builds its models with the same functions.
+runSimulation() and runOpenEMS(), and util_utilities.py. The class builds its models with the same functions, and
+its run plan is the command of run.py, which solves them with the same functions.
 
 Loading this module doesn't load the Python modules of openEMS: they are loaded when a model is built, or when a
 script asks for one of the names below.
@@ -35,7 +36,8 @@ from ...core import messages
 from ...core import settings as util_settings
 from ...core.messages import ModelError
 from ...mesh.grid.model import Model
-from ..base import Simulator, Capabilities, Built, touchstone_files
+from ..base import Simulator, Capabilities, Built, Step, touchstone_files
+from . import run as run_command     # loads no openEMS
 
 __version__ = "0.10.0"   # version of gds2openEMS
 
@@ -158,7 +160,8 @@ class OpenEMS (Simulator):
 
         Returns:
             Built. files has one entry for each excitation, 'model_1', 'model_2', ...: sub-1/<name>.xml in the folder
-            of the model, which the program openEMS can run (openEMS 0.37.0 and newer). And 'port_information'.
+            of the model, which the program openEMS can run (openEMS 0.37.0 and newer). And 'port_information', and
+            'run': how the model is run and what is calculated from it, for the run plan.
 
         Raises ModelError. The polygons and the stackup layers of the model get marks (is_via, is_used), as in a model
         script.
@@ -186,7 +189,7 @@ class OpenEMS (Simulator):
         run_options = {'numThreads': settings['numThreads'], 'verbose': 1}
         run_options.update(setup._engine_options(settings.get('engine'), settings.get('gpu_device'))[0])
 
-        files = {}
+        files, model_files = {}, []
         with setup.raising():
             for excitation in excitations:
                 setup.setupSimulation(FDTD=FDTD, settings={**settings, 'simulation_ports': ports,
@@ -195,10 +198,27 @@ class OpenEMS (Simulator):
                 name = os.path.join(folder, model.model_basename + '.xml')
                 setup._write_model_xml(FDTD, FDTD.GetCSX(), name, folder, run_options)
                 files['model_' + '_'.join(str(number) for number in excitation)] = name
+                model_files.append(name)
         files['port_information'] = model.file('port_information.json')
         with open(files['port_information'], 'w', encoding='utf-8') as f:
             json.dump({**setup.all_port_information_struct, 'name': model.model_basename}, f, ensure_ascii=False, indent=4)
+        files['run'] = run_command.write_run_file(model, excitations, model_files)
         return Built(self.name, model, model.sim_path, model.model_basename, files, excitations)
+
+    def run_plan (self, built):
+        """One step: the command of run.py. It solves the ports one after another, each until its energy has decayed
+        or its S-parameters have settled (resonance_estimation), and writes the Touchstone file.
+
+        openEMS runs inside that Python process, so the step runs on this computer, not on a server. A port whose
+        results are of the same model file is not solved again.
+        """
+        numbers = [port.portnumber for port in built.model.simulation_ports.ports]
+        complete = not run_command.ports_without_own_run(built.excite_ports, numbers)
+        return [Step("openEMS", "python", ("-u", "-m", run_command.__name__, "."), built.folder,
+                     makes=(f"{built.basename}.s{len(numbers)}p",) if complete else ())]
+
+    def _progress (self, line, state):
+        run_command.read_progress(line, state)
 
     def results (self, folder):
         return touchstone_files(folder)

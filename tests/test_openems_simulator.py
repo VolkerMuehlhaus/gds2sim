@@ -161,18 +161,21 @@ def test_build_writes_the_files_of_a_model_script(tmp_path, setup, ports):
     assert built.excite_ports == [[1], [2]] and built.standards == []
     assert built.files == {"model_1": os.path.join(folder, "sub-1", "line.xml"),
                            "model_2": os.path.join(folder, "sub-2", "line.xml"),
-                           "port_information": os.path.join(folder, "port_information.json")}
+                           "port_information": os.path.join(folder, "port_information.json"),
+                           "run": os.path.join(folder, "openems_run.json")}
     assert all(port.CSXport is None for port in settings["simulation_ports"].ports), "the ports of the caller stay as given"
 
     script = as_a_script(setup, openems_inputs(tmp_path / "script", setup))
-    assert model_files(folder) == model_files(script)
-    assert sorted(model_files(folder)) == ["port_information.json", "sub-1/line.xml", "sub-2/line.xml"]
+    files = model_files(folder)
+    assert files.pop("openems_run.json"), "only the simulator writes it, for its run plan"
+    assert files == model_files(script)
+    assert sorted(files) == ["port_information.json", "sub-1/line.xml", "sub-2/line.xml"]
     assert "<Excitation" in model_files(folder)["sub-1/line.xml"], "the complete model, which the program openEMS runs"
 
 
 def test_build_for_one_port_only(tmp_path, setup):
     built = openems.build(openems.read(openems_inputs(tmp_path)), [2])
-    assert built.excite_ports == [[2]] and sorted(built.files) == ["model_2", "port_information"]
+    assert built.excite_ports == [[2]] and sorted(built.files) == ["model_2", "port_information", "run"]
     assert not os.path.exists(os.path.join(built.folder, "sub-1"))
 
 

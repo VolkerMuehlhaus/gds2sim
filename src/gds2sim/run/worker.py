@@ -208,7 +208,7 @@ class Worker:
         killed, last_memory = False, time.monotonic()
         while process.poll() is None:
             time.sleep(0.2)
-            if step["program"] != "python" and time.monotonic() - last_memory > self.record["memory_interval"]:
+            if time.monotonic() - last_memory > self.record["memory_interval"]:
                 last_memory = time.monotonic()
                 self.note_memory(self.memory_here(process.pid, native, session))
             if self.stop_asked() and not killed:

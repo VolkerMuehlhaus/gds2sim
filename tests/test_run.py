@@ -248,18 +248,43 @@ def test_a_plan_must_be_in_one_folder_that_exists(tmp_path):
 
 def test_run_knows_no_simulator_and_the_plans_say_what_a_server_needs(tmp_path):
     from gds2sim import simulators
-    from small_model import inputs
+    from small_model import inputs, openems_inputs
     for name in simulators.names():
-        if name == "openems":       # its run command: step 5 of the migration, item 5
-            continue
         simulator = simulators.get(name)
         folder = tmp_path / name
         folder.mkdir()
-        built = simulator.build(simulator.read(inputs(folder, thermal=simulator.physics == "thermal")), mesh=False)
-        for step in simulator.run_plan(built):
+        if name == "openems":
+            pytest.importorskip("openEMS")
+            given = openems_inputs(folder)
+        else:
+            given = inputs(folder, thermal=simulator.physics == "thermal")
+        built = simulator.build(simulator.read(given), mesh=False)
+        plan = simulator.run_plan(built)
+        assert plan
+        for step in plan:
             assert isinstance(step, run.Step)
             if step.program != "python":
                 assert step.needs and step.results and step.makes, step
+
+
+def test_a_plan_of_python_steps_runs_here_whatever_the_targets_file_says(tmp_path, monkeypatch):
+    path = tmp_path / "targets.toml"
+    path.write_text('[targets.big]\ntype = "ssh"\nhost = "sim1"\n', encoding="utf-8")
+    monkeypatch.setenv(targets.TARGETS_ENV, str(path))
+    plan = [run.Step("Here", "python", ("-c", "print('done here')"), str(tmp_path))]
+    with pytest.raises(RunError, match="runs on this computer only, not on the target 'big'"):
+        run.start(plan, "big")
+    job = run.start(plan, detached=False)      # no target given: not the only one of the file, which is a server
+    assert finished(job)["state"] == "finished" and job.status()["target"]["type"] == "local"
+    assert "done here" in job.log()[0]
+
+
+def test_the_memory_of_a_python_step_is_measured(tmp_path):
+    code = "import time; data = bytearray(150000000); time.sleep(3)"
+    job = run.start([run.Step("Solver in Python", "python", ("-c", code), str(tmp_path))], LOCAL, memory_interval=0.5,
+                    detached=False)
+    status = finished(job)
+    assert status["state"] == "finished" and status["peak_memory_gb"] > 0.1
 
 
 # --------------------------------------------------------------------------------- runs through bash: WSL, a server

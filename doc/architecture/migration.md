@@ -193,7 +193,12 @@ The MCP server finds the settings that gds2palace reads by looking through the s
    - For this, the code of gds2openEMS got three changes. Warnings and notes are printed with `tell()`, so that programs get them. A model that can't be built raises `ModelError`. The functions that scripts call are marked (`_for_scripts`), and end the script with the message as before.
    - The ports of the other simulators work too: the class makes port objects of gds2openEMS from them.
    - Not yet: the results of field dumps, and `installed()` for another Python environment.
-5. Add the run command that solves all ports, with the run plan and the progress of a run.
+5. Done: the run command that solves all ports, with the run plan and the progress of a run.
+   - `python -m gds2sim.simulators.openems.run <folder>` loads the model file of each port, runs openEMS on it and writes the Touchstone file, with the functions that `runSimulation()` uses: resonance estimation, reuse of results, the same files in the folders of the ports. `build()` writes what the command needs besides the model files into `openems_run.json`.
+   - The run plan of the class is this one command. It runs on this computer only, since openEMS runs inside Python. `gds2sim.run` refuses another target for such a plan and measures the memory of the step.
+   - Checked with the small line of the tests (two via ports, one of them with two elements and in the direction -z): the S-parameters of the command are the ones that the functions of a script calculate from the same port signals. A second run solves nothing again. With resonance estimation on, the signals are extended as in a script, and a model that was loaded from its file can be stopped early.
+   - A script runs the model in memory, the command runs the model file, in which coordinates have 7 digits. For the line this moves the current probe of a port into the next cell: port currents differ by about 0.1 %, S-parameters by up to 0.002. See "A model file is not exactly the model in memory" in section 9 of the [design](README.md).
+   - Not yet: a run on a server or in WSL. It needs openEMS as a program there, started with the model files (openEMS 0.37 and newer), and the S-parameters calculated here afterwards.
 6. Done: the stand-in for the name gds2openEMS, `compat/gds2openEMS`. A module that moves gets an entry in its table `OLD_NAMES`.
 
 One check still leaves a file of `simulators/openems` out: that no part of the library imports Qt. The file is the window of `convert2settings`, which moves to setupSim (step 6).
@@ -203,7 +208,7 @@ How the state of today was checked, with gds2openEMS 0.10.0 and gds2sim side by 
 - The 169 tests of gds2openEMS pass on top of gds2sim.
 - All example scripts of gds2openEMS that use the package (`workflow` and `more_examples`, 34 scripts) were run up to the model files, without viewer and solver: the same 62 model files and 34 port lists, byte for byte, and the same printed lines.
 
-Both were repeated after items 2, 3 and 4, with the same result. After item 4, a model built by the class was also compared with the one of the script functions: the same files, except for the colours that CSXCAD gives the materials at random.
+Both were repeated after items 2, 3 and 4, with the same result, and the tests again after item 5, which changed nothing in the code of gds2openEMS. After item 4, a model built by the class was also compared with the one of the script functions: the same files, except for the colours that CSXCAD gives the materials at random.
 
 **Done when:** the openEMS examples give the same model files as with gds2openEMS.
 

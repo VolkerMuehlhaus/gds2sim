@@ -37,9 +37,10 @@ def inputs(tmp_path, thermal=False, **settings):
                 allpolygons=polygons, sim_path=sim_path, model_basename="line")
 
 
-def openems_inputs(tmp_path, ports=None, **settings):
+def openems_inputs(tmp_path, ports=None, two_elements=False, **settings):
     """The same line as settings for openEMS, with a stackup for openEMS and a via port at each end. ports: the
-    module with the port classes. Default: the ports that the other simulators use."""
+    module with the port classes. Default: the ports that the other simulators use. two_elements: port 2 is drawn
+    as two shapes, which makes it a port of two elements."""
     from gds2sim.core import ports as core_ports
     from gds2sim.simulators.openems.util_gds_reader import all_polygons_list as as_drawn
     stackups = os.path.join(os.path.dirname(utilities.__file__), os.pardir, "simulators", "openems", "stackups")
@@ -48,7 +49,11 @@ def openems_inputs(tmp_path, ports=None, **settings):
     polygons.add_rectangle(0, -10, 200, 10, TM2)
     polygons.add_rectangle(-20, -40, 220, 40, M1)
     polygons.add_rectangle(0, -10, 0, 10, 201)
-    polygons.add_rectangle(200, -10, 200, 10, 202)
+    if two_elements:
+        polygons.add_rectangle(200, -10, 200, -2, 202)
+        polygons.add_rectangle(200, 2, 200, 10, 202)
+    else:
+        polygons.add_rectangle(200, -10, 200, 10, 202)
     ports = ports or core_ports
     all_ports = ports.all_simulation_ports()
     for n in (1, 2):

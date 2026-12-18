@@ -376,17 +376,25 @@ openEMS is different from the other three in almost every step. That makes it th
 | End of a run | all frequencies solved | energy decayed, or results converged |
 | S-parameters | from the solver's tables | calculated from voltages and currents over time |
 
-**Built so far** (step 5 of the [migration plan](migration.md)): the simulator class `OpenEMS` with `installed()`, `read()`, `check()`, `preview()`, `build()` and `results()`, and the description of its settings. The run plan and the progress of a run are the next item.
+**Built** (step 5 of the [migration plan](migration.md)): the simulator class `OpenEMS` with the whole interface, the description of its settings, and the command that runs a model.
 
 **One code for scripts and programs.** The class builds a model with the functions of gds2openEMS, `setupSimulation()` and the ones below it. Model scripts call the same functions. So both give the same model file, and a fix from gds2openEMS reaches both. Where a model can't be built, these functions raise `ModelError`: a script ends with the message as before, and a program gets the error.
 
 **Reading.** `read()` checks the settings against their description and fills in the defaults. It needs no openEMS. The ports can be the ones of gds2openEMS or the ones that the other simulators use: `build()` makes its own port objects from them.
 
-**Building.** `build()` writes one model file for each port that is excited, `sub-1/<name>.xml` and so on, and `port_information.json`. With openEMS 0.37 and newer it is a complete file that the openEMS program can run. Nothing is simulated.
+**Building.** `build()` writes one model file for each port that is excited, `sub-1/<name>.xml` and so on, and `port_information.json`. With openEMS 0.37 and newer it is a complete file that the openEMS program can run. It also writes `openems_run.json`: how the model is run (energy limit, resonance estimation, threads, engine) and the frequencies of the S-parameters. Nothing is simulated.
 
 **Layout.** openEMS models are built from the polygons as drawn, without the repair for gmsh (`repair_polygons` of the class, `repair_for_gmsh` of `read_layout()`).
 
-**Running.** The run plan is one Python command. It runs the ports one after another, watches for convergence (resonance estimation), and writes the Touchstone file. It is a separate process, so setupSim can show its log and stop it, like Palace.
+**Running.** The run plan is one Python command, `python -m gds2sim.simulators.openems.run <folder>` (`run.py`). It loads the model file of each port and runs openEMS on it, one port after another, watches for convergence (resonance estimation), and writes the Touchstone file. It is a separate process, so setupSim can show its log and stop it, like Palace. It uses the functions that `runSimulation()` of a model script uses, and prints the same lines.
+
+- openEMS runs inside the Python process of the command, through its Python modules. So the step runs on this computer only: `run.start()` refuses a server or WSL for it, and takes this computer when no target is given. Its memory is measured like that of a solver.
+- A port whose results are of the same model file is not solved again. The mark is `simulation_model.hash` in the folder of the port, as in gds2openEMS, but of the model file alone (without the colours that CSXCAD gives the materials at random, with the resonance estimation), because there is no script. So results of a script are solved once more, and the other way round. A run that is stopped leaves no mark.
+- The S-parameters are calculated from the port signals by `calculate_Sij()` of gds2openEMS. It needs port objects, which a script has from building the model. The command makes them from `port_information.json`: number, impedance and elements of each port are enough to find its signal files.
+- A model where not every port is excited alone gets no Touchstone file, and a note. A script reads single S-parameters from such a model itself.
+- Progress: the run of which port, the energy with its end value, the cells of the grid, and whether results were there already or the run ended early.
+
+**A model file is not exactly the model in memory.** A script runs the model that it has in memory. The command runs the model file, as the openEMS program does. CSXCAD writes coordinates with 7 digits into the file. The current probe of a port is in the middle of the port, and where a grid line is exactly there, the rounded coordinate can lie in the next cell. Seen with the test line: the voltages are the same in all digits, the port currents differ by about 0.1 %, the S-parameters by up to 0.002. With the rounded coordinate set in memory, both give the same signals in all digits, so this is the only difference there.
 
 **Installation.** The Python modules of openEMS are not on PyPI. They are often installed in another Python environment than setupSim. So `installed()` must be able to look in a Python environment that the user chose in the preferences. Today it looks in its own environment only.
 
@@ -440,7 +448,7 @@ job.stop()
 - **Memory** of the running step is measured, not read from the log. With a limit, the step is stopped when it uses more.
 - **After a stop or a failure**, the later steps are left out, except those that make results from what is there. Palace has then written the frequencies and mesh refinements that it finished.
 - **A result that is still good** is not solved again: a step can name a key file, and is left out when its result folder has a copy with the same content. The calibration standards of port walls use this, as in `run_sim` today.
-- **`python` steps** are modules of this package, for example the one that writes the S-parameter files. They always run on this computer, after the results are here. A server needs no Python.
+- **`python` steps** are modules of this package, for example the one that writes the S-parameter files. They always run on this computer, after the results are here. A server needs no Python. A plan that has only such steps (openEMS, which runs inside Python) runs on this computer: `start()` refuses another target for it, and takes this computer when no target is given.
 - **An interrupted run**: when the computer is switched off, a step on a server goes on. `resume()` follows it again and then finishes the plan.
 
 `run` knows no simulator. The simulator's `progress()` turns the log lines into a common form, `Progress`: the step, the phase, port and frequency, mesh refinement, unknowns, processes, and warnings such as a solve that did not converge.

@@ -273,6 +273,13 @@ def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_int
         raise RunError("The steps of a run plan must be in the folder of one model.")
     if not os.path.isdir(folder):
         raise RunError(f"{folder} does not exist: build the model first.")
+    if all(step.program == "python" for step in steps):
+        # nothing in such a plan can run on a target: a 'python' step always runs here (openEMS, inside Python)
+        if target is None:
+            target = Target("local", "local", "this computer")
+        elif _target(target).type != "local":
+            raise RunError(f"This run plan ('{steps[0].label}') runs on this computer only, not on the target "
+                           f"'{_target(target).name}'. Start it without a target.")
     target = _target(target)
     previous = find(folder)
     if previous is not None and previous.status()["state"] in GOING:
