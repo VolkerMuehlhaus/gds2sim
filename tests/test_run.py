@@ -250,6 +250,8 @@ def test_run_knows_no_simulator_and_the_plans_say_what_a_server_needs(tmp_path):
     from gds2sim import simulators
     from small_model import inputs
     for name in simulators.names():
+        if name == "openems":       # its run command: step 5 of the migration, item 5
+            continue
         simulator = simulators.get(name)
         folder = tmp_path / name
         folder.mkdir()

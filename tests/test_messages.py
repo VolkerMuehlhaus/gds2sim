@@ -114,12 +114,8 @@ def test_no_warning_is_only_printed():
     package = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "gds2sim")
     printed = re.compile(r"""\bprint *\(\s*f?['"]\s*(WARNING|Warning|Note:|NOTE|\[WARNING\])""")
     found = []
-    # the code of gds2openEMS, as it came (step 5): its warnings are collected when openEMS becomes a simulator class
-    not_yet = os.path.join("simulators", "openems")
     for part in ("core", "mesh", "simulators", "scripting"):
         for folder, _, names in os.walk(os.path.join(package, part)):
-            if os.path.relpath(folder, package).startswith(not_yet):
-                continue
             for name in names:
                 if name.endswith(".py"):
                     with open(os.path.join(folder, name), encoding="utf-8") as f:

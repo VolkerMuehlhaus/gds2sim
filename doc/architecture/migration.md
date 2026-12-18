@@ -187,18 +187,23 @@ The MCP server finds the settings that gds2palace reads by looking through the s
    - The repair does change openEMS models: with it, 8 of the 36 example scripts have other polygons and other mesh lines (for example 2172 thousand cells in place of 2173 thousand in `run_line_GSG_complex.py`). openEMS doesn't need valid polygons the way gmsh does, so it stays off there. Whether a simulator wants the repair will be one of its capabilities (item 4).
    - The stackup reader of gds2openEMS, also a hand copy, is gone: `gds2openEMS.util_stackup_reader` is `gds2sim.util_stackup_reader`, which forwards to simstackup, as for gds2palace.
 3. Done: the mesh lines are in `mesh/grid/meshlines.py` (was `util_meshlines.py`), unchanged. The module needs only numpy, and gets the grid of CSXCAD from its caller. The rest stays in `simulators/openems`.
-4. Write the settings description and the capabilities, and the simulator class. Today `simulators/openems` is the package of gds2openEMS as it came: it loads the Python modules of openEMS when it is imported, and it is not in the list of simulators.
-5. Add the run command that solves all ports.
+4. Done: the settings description, the capabilities and the simulator class.
+   - openEMS is in the list of simulators, and its settings are in `core/settings.py`, with the names and defaults of gds2openEMS. Their names are read in any capitals, as gds2openEMS does.
+   - The class `OpenEMS` reads and checks a model without openEMS installed, and builds it with `setupSimulation()` of gds2openEMS: one model file for each port. Loading the list of simulators doesn't load the Python modules of openEMS.
+   - For this, the code of gds2openEMS got three changes. Warnings and notes are printed with `tell()`, so that programs get them. A model that can't be built raises `ModelError`. The functions that scripts call are marked (`_for_scripts`), and end the script with the message as before.
+   - The ports of the other simulators work too: the class makes port objects of gds2openEMS from them.
+   - Not yet: the results of field dumps, and `installed()` for another Python environment.
+5. Add the run command that solves all ports, with the run plan and the progress of a run.
 6. Done: the stand-in for the name gds2openEMS, `compat/gds2openEMS`. A module that moves gets an entry in its table `OLD_NAMES`.
 
-Until item 4 is done, three checks leave the folder `simulators/openems` out: that every setting is described (this one also leaves out `mesh/grid`), that warnings are messages, and that no part of the library imports Qt (the window of `convert2settings`, which moves to setupSim). The tests say where.
+One check still leaves a file of `simulators/openems` out: that no part of the library imports Qt. The file is the window of `convert2settings`, which moves to setupSim (step 6).
 
 How the state of today was checked, with gds2openEMS 0.10.0 and gds2sim side by side:
 
 - The 169 tests of gds2openEMS pass on top of gds2sim.
 - All example scripts of gds2openEMS that use the package (`workflow` and `more_examples`, 34 scripts) were run up to the model files, without viewer and solver: the same 62 model files and 34 port lists, byte for byte, and the same printed lines.
 
-Both were repeated after item 2 and after item 3, with the same result.
+Both were repeated after items 2, 3 and 4, with the same result. After item 4, a model built by the class was also compared with the one of the script functions: the same files, except for the colours that CSXCAD gives the materials at random.
 
 **Done when:** the openEMS examples give the same model files as with gds2openEMS.
 

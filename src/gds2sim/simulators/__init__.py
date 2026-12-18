@@ -28,8 +28,9 @@ from .base import Simulator, Capabilities, Built, Step, Result, Progress
 from .palace import Palace
 from .elmer_em import ElmerEM
 from .elmer_thermal import ElmerThermal
+from .openems import OpenEMS
 
-SIMULATORS = (Palace(), ElmerEM(), ElmerThermal())
+SIMULATORS = (Palace(), ElmerEM(), ElmerThermal(), OpenEMS())
 
 __all__ = ["SIMULATORS", "get", "names", "Simulator", "Capabilities", "Built", "Step", "Result", "Progress"]
 

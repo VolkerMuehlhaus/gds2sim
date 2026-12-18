@@ -1,4 +1,6 @@
 """A small model for the tests: a TopMetal2 line over a Metal1 plane."""
+import os
+
 from gds2sim import util_stackup_reader as stackup_reader
 from gds2sim.scripting import util_simulation_setup as simulation_setup
 from gds2sim.core import utilities
@@ -33,6 +35,32 @@ def inputs(tmp_path, thermal=False, **settings):
     sim_path = utilities.create_sim_path(str(tmp_path), "line", dirname="palace_model")
     return dict({**given, **settings}, materials_list=materials, dielectrics_list=dielectrics, metals_list=metals,
                 allpolygons=polygons, sim_path=sim_path, model_basename="line")
+
+
+def openems_inputs(tmp_path, ports=None, **settings):
+    """The same line as settings for openEMS, with a stackup for openEMS and a via port at each end. ports: the
+    module with the port classes. Default: the ports that the other simulators use."""
+    from gds2sim.core import ports as core_ports
+    from gds2sim.simulators.openems.util_gds_reader import all_polygons_list as as_drawn
+    stackups = os.path.join(os.path.dirname(utilities.__file__), os.pardir, "simulators", "openems", "stackups")
+    materials, dielectrics, metals = stackup_reader.read_substrate(os.path.join(stackups, "SG13G2_FDTD_300um.xml"))
+    polygons = as_drawn()
+    polygons.add_rectangle(0, -10, 200, 10, TM2)
+    polygons.add_rectangle(-20, -40, 220, 40, M1)
+    polygons.add_rectangle(0, -10, 0, 10, 201)
+    polygons.add_rectangle(200, -10, 200, 10, 202)
+    ports = ports or core_ports
+    all_ports = ports.all_simulation_ports()
+    for n in (1, 2):
+        all_ports.add_port(ports.simulation_port(portnumber=n, voltage=1, port_Z0=50, source_layernum=200 + n,
+                                                 from_layername="Metal1", to_layername="TopMetal2",
+                                                 direction="z" if n == 1 else "-z"))
+    sim_path = os.path.join(str(tmp_path), "output", "line_data")
+    os.makedirs(sim_path, exist_ok=True)
+    given = dict(unit=1e-6, margin=50, refined_cellsize=2, cells_per_wavelength=20, fstart=0, fstop=50e9,
+                 Boundaries=["PEC"] * 6, energy_limit=-40)
+    return dict({**given, **settings}, materials_list=materials, dielectrics_list=dielectrics, metals_list=metals,
+                allpolygons=polygons, simulation_ports=all_ports, sim_path=sim_path, model_basename="line")
 
 
 def create(tmp_path, creator="create_palace", **settings):

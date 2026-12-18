@@ -96,15 +96,16 @@ gds2sim/
     elmer_files.py  the file formats of Elmer, for both Elmer simulators
     elmer_progress.py   the lines of Elmer's log, for both
     elmer_results.py    result files of Elmer, for both
-    openems/        the code of gds2openEMS, without its two readers. Step 5 makes a simulator of it
+    openems/        the simulator, and the code of gds2openEMS that it builds its models with
   mesh/
-    grid/           mesh lines of a rectangular grid, for openEMS (meshlines.py)
     gmsh/
       build.py      geometry, groups, mesh sizes, mesh
       model.py      the data that the steps pass on: Model, Geometry, Groups, MeshRequest
       repair.py     mesh repair
       port_walls.py port walls and their calibration standards
-    grid/           mesh lines for FDTD (step 5)
+    grid/
+      meshlines.py  mesh lines of a rectangular grid, for openEMS
+      model.py      the data of a model on a grid: Model
   run/
     plan.py         Step: one step of a run plan
     targets.py      where a plan can run: this computer, WSL, a server
@@ -193,7 +194,7 @@ The new format 2.0 names the simulator and holds the list of analyses. Three rul
 
 ## 6. Settings
 
-Each setting is described once. For Palace and Elmer this is done, in `core/settings.py`:
+Each setting is described once, in `core/settings.py`, for all four simulators:
 
 ```python
 Setting("amr_tol", "float", default=1e-2, minimum=0, exclusive=True,
@@ -375,11 +376,19 @@ openEMS is different from the other three in almost every step. That makes it th
 | End of a run | all frequencies solved | energy decayed, or results converged |
 | S-parameters | from the solver's tables | calculated from voltages and currents over time |
 
-**Building.** `build()` writes one model file for each port. With openEMS 0.37 and newer, gds2openEMS already writes a complete file that the openEMS program can run.
+**Built so far** (step 5 of the [migration plan](migration.md)): the simulator class `OpenEMS` with `installed()`, `read()`, `check()`, `preview()`, `build()` and `results()`, and the description of its settings. The run plan and the progress of a run are the next item.
+
+**One code for scripts and programs.** The class builds a model with the functions of gds2openEMS, `setupSimulation()` and the ones below it. Model scripts call the same functions. So both give the same model file, and a fix from gds2openEMS reaches both. Where a model can't be built, these functions raise `ModelError`: a script ends with the message as before, and a program gets the error.
+
+**Reading.** `read()` checks the settings against their description and fills in the defaults. It needs no openEMS. The ports can be the ones of gds2openEMS or the ones that the other simulators use: `build()` makes its own port objects from them.
+
+**Building.** `build()` writes one model file for each port that is excited, `sub-1/<name>.xml` and so on, and `port_information.json`. With openEMS 0.37 and newer it is a complete file that the openEMS program can run. Nothing is simulated.
+
+**Layout.** openEMS models are built from the polygons as drawn, without the repair for gmsh (`repair_polygons` of the class, `repair_for_gmsh` of `read_layout()`).
 
 **Running.** The run plan is one Python command. It runs the ports one after another, watches for convergence (resonance estimation), and writes the Touchstone file. It is a separate process, so setupSim can show its log and stop it, like Palace.
 
-**Installation.** The Python modules of openEMS are not on PyPI. They are often installed in another Python environment than setupSim. So `installed()` must be able to look in a Python environment that the user chose in the preferences.
+**Installation.** The Python modules of openEMS are not on PyPI. They are often installed in another Python environment than setupSim. So `installed()` must be able to look in a Python environment that the user chose in the preferences. Today it looks in its own environment only.
 
 **Old scripts.** Many openEMS scripts create the openEMS object themselves and pass it to `setupSimulation()` and `runSimulation()`. The stand-in keeps these functions.
 

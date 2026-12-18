@@ -26,7 +26,10 @@ import socket
 import inspect
 import locale
 import contextlib
+import functools
 
+from ...core import messages
+from ...core.messages import ModelError
 from . import util_utilities as utilities
 from . import util_resonance_estimation as _resonance_estimation   # name differs from the runSimulation() option
 from ...mesh.grid import meshlines as util_meshlines
@@ -59,6 +62,33 @@ except ImportError as e:
 
 # global variable for port metadata information
 all_port_information_struct = {}
+
+# In gds2sim, a model that can't be built raises ModelError (core/messages.py). A model script still ends with the
+# message: the functions that scripts call are marked with _for_scripts. The simulator class (__init__.py) calls the
+# same functions inside "with raising():" and gets the error itself.
+_raising = 0
+
+
+def _for_scripts (function):
+    @functools.wraps(function)
+    def called_by_a_script (*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except ModelError as error:
+            if _raising:
+                raise
+            messages.stop(error)
+    return called_by_a_script
+
+
+@contextlib.contextmanager
+def raising ():
+    global _raising
+    _raising += 1
+    try:
+        yield
+    finally:
+        _raising -= 1
 
 
 class simulation_port:
@@ -417,7 +447,7 @@ def _apply_fill_factor_correction (allpolygons, materials_list, metals_list, fil
         return True
     allpolygons.via_fill_factors_computed = True
     if not allpolygons.via_originals:
-        print("Note: settings['fill_factor_correction'] is set, but no via array merging was done (merge_polygon_size=0), all via fill factors are 1.0.")
+        messages.tell("Note: settings['fill_factor_correction'] is set, but no via array merging was done (merge_polygon_size=0), all via fill factors are 1.0.")
         return True
     allpolygons.compute_via_fill_factors()
 
@@ -478,11 +508,10 @@ def csx_priorities (dielectrics_list, metals_list=None):
     sheet_value = max(metal_values.values())
     if (min(dielectric_values.values()) < 0 or max(dielectric_values.values()) >= min(metal_values.values())
             or sheet_value >= CSX_PRIORITY_PEC_BOTTOM):
-        print('ERROR: too many different Priority values in the stackup for openEMS: dielectrics need CSXCAD '
-              f'priorities {min(dielectric_values.values())}..{max(dielectric_values.values())}, metals '
-              f'{min(metal_values.values())}..{sheet_value}; they must fit into 0..{CSX_PRIORITY_PEC_BOTTOM - 1} '
-              'with the dielectrics below the metals.')
-        exit(1)
+        raise ModelError('too many different Priority values in the stackup for openEMS: dielectrics need CSXCAD '
+                         f'priorities {min(dielectric_values.values())}..{max(dielectric_values.values())}, metals '
+                         f'{min(metal_values.values())}..{sheet_value}; they must fit into 0..{CSX_PRIORITY_PEC_BOTTOM - 1} '
+                         'with the dielectrics below the metals.')
 
     by_name = {d.name: dielectric_values[(priority(d), 0)] for d in dielectrics_list.dielectrics}
     for m in metals:
@@ -502,10 +531,11 @@ def _warn_equal_priority_overlaps (boxes):
     for i, (name_a, priority_a, a) in enumerate(boxes):
         for name_b, priority_b, b in boxes[i + 1:]:
             if priority_a == priority_b and all(min(a[k + 3], b[k + 3]) - max(a[k], b[k]) > tolerance for k in range(3)):
-                print(f'WARNING: Dielectrics "{name_a}" and "{name_b}" overlap and have the same Priority '
-                      f'({priority_a}): which one fills the overlap is not defined. Give one of them a higher Priority.')
+                messages.tell(f'WARNING: Dielectrics "{name_a}" and "{name_b}" overlap and have the same Priority '
+                              f'({priority_a}): which one fills the overlap is not defined. Give one of them a higher Priority.')
 
 
+@_for_scripts
 def addGeometry_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_list, dielectrics_list, metals_list, allpolygons, fill_factor_correction=False):
 # Add polygons   
 
@@ -592,7 +622,7 @@ def addGeometry_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials
                             CSX_material = CSX.AddConductingSheet(metal.name + '_' + material.name, conductivity=sigma, thickness=thickness)
                             CSX_materials_list.update({material.name: CSX_material})
                         else:
-                            print('WARNING: Invalid material assigned to layer ', metal.name)
+                            messages.tell('WARNING: Invalid material assigned to layer ', metal.name, layer=metal.name)
                             print(str(material))
                             print('=====> MATERIAL IS REPLACED BY PEC (PERFECT CONDUCTOR) <=====')
                             CSX_material = CSX.AddMetal('PEC_' + material.name)
@@ -623,10 +653,8 @@ def get_margins (margin):
             margin_ymin = margin[2]
             margin_ymax = margin[3]
         else:
-            print('Error: expected margin to be a single value or a list of 4 values:')
-            print('[margin_xmin, margin_xmax, margin_ymin, margin_ymax]')
-            print('but instead we have this: ', str(margin))    
-            exit(1)
+            raise ModelError('expected margin to be a single value or a list of 4 values [margin_xmin, margin_xmax, '
+                             f'margin_ymin, margin_ymax], but instead we have this: {margin}', setting='margin')
     else:
         # all the same
         margin_xmin = margin_xmax = margin_ymin = margin_ymax = margin
@@ -716,6 +744,7 @@ def dielectrics_in_layout (dielectrics_list, metals_list, allpolygons):
     return result, lines
 
 
+@_for_scripts
 def addDielectrics_to_CSX (CSX, CSX_materials_list,  materials_list, dielectrics_list, allpolygons, margin, addPEC, metals_list=None):
 # Add dielectric layers (these extend through simulation area and have no polygons in GDSII)
 # metals_list: for the CSXCAD priorities (csx_priorities()), only needed with Priority in the stackup
@@ -730,8 +759,8 @@ def addDielectrics_to_CSX (CSX, CSX_materials_list,  materials_list, dielectrics
         materialname = dielectric.name
         material = materials_list.get_by_name(dielectric.material)
         if material is None:
-            print('ERROR: Material ', materialname, 'for dielectric layer ', dielectric.name, ' is not defined in stackup file. ')
-            exit(1)
+            raise ModelError(f'Material {dielectric.material} for dielectric layer {dielectric.name} is not defined in '
+                             'stackup file.', layer=dielectric.name)
         
         if materialname in CSX_materials_list.keys():
             # create new material per layer, so that we can enable/disable them in appCSXCAD when used more than once
@@ -746,7 +775,7 @@ def addDielectrics_to_CSX (CSX, CSX_materials_list,  materials_list, dielectrics
 
         # now that we have a CSX material, add the dielectric body (substrate, oxide etc)
         if dielectric.gdsboundary is not None and not outline_is_drawn(dielectric, allpolygons):
-            print(f'WARNING: Dielectric "{dielectric.name}": no shapes were read on its Boundary layer '
+            messages.tell(f'WARNING: Dielectric "{dielectric.name}": no shapes were read on its Boundary layer '
                   f'{layer_text(int(dielectric.gdsboundary))}, so it gets the size of the whole model. Draw its outline on '
                   f'that layer and give read_gds() gds_boundary_layers=dielectrics_list.get_boundary_layers().')
         x1, y1, x2, y2 = dielectric_box_xy(dielectric, allpolygons, (margin_xmin, margin_xmax, margin_ymin, margin_ymax))
@@ -791,6 +820,7 @@ def port_element_groups(boxes):
     return sorted(groups.values(), key=lambda members: members[0])
 
 
+@_for_scripts
 def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_list, dielectrics_list, metals_list, allpolygons):
 # Add polygons   
 
@@ -889,8 +919,8 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
                     else:
                         from_metal = metals_list.getbylayername(port.from_layername)
                         if from_metal==None:
-                            print('[ERROR] Invalid layer ' , port.from_layername, ' in port definition, not found in XML stackup file!')
-                            sys.exit(1)                             
+                            raise ModelError(f'Invalid layer {port.from_layername} in the definition of port '
+                                             f'{port.portnumber}, not found in XML stackup file!')
                         zmin_from  = from_metal.zmin
                         zmax_from  = from_metal.zmax
                     
@@ -900,8 +930,8 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
                     else:
                         to_metal   = metals_list.getbylayername(port.to_layername)
                         if to_metal==None:
-                            print('[ERROR] Invalid layer ' , port.to_layername, ' in port definition, not found in XML stackup file!')
-                            sys.exit(1)                             
+                            raise ModelError(f'Invalid layer {port.to_layername} in the definition of port '
+                                             f'{port.portnumber}, not found in XML stackup file!')
                         zmin_to    = to_metal.zmin
                         zmax_to    = to_metal.zmax
                     
@@ -961,6 +991,7 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
 
 
 
+@_for_scripts
 def addMesh_to_CSX (CSX, allpolygons, dielectrics_list, metals_list, refined_cellsize, max_cellsize, margin, air_around, unit, z_mesh_function, xy_mesh_function, primitives_mesh_setup=None, properties_mesh_setup=None, settings=None):
 # Add mesh using default method
     mesh = CSX.GetGrid()
@@ -1004,7 +1035,7 @@ def addFielddumps_to_CSX (FDTD, CSX, all_field_dumps, allpolygons, metals_list):
             # add dump box
             if allpolygons.bounding_box.bounding_boxes.get(field_dump.source_layernum) is None:
                 # get_layer_bounding_box() falls back to the global bounding box for a layer without polygons
-                print(f"WARNING: no polygons on layer {field_dump.source_layernum} for field dump '{field_dump.name}', "
+                messages.tell(f"WARNING: no polygons on layer {field_dump.source_layernum} for field dump '{field_dump.name}', "
                       f"dump box uses the bounding box of the entire layout instead. "
                       f"Add layernumbers.extend(field_dumps.dumplayers) before read_gds().")
             xmin, xmax, ymin, ymax  = allpolygons.get_layer_bounding_box(field_dump.source_layernum)
@@ -1034,14 +1065,14 @@ class CaseInsensitiveSettings (MutableMapping):
         if report not in CaseInsensitiveSettings._reported:
             CaseInsensitiveSettings._reported.add(report)
             if found != key:
-                print(f"Note: settings['{found}'] is used as settings['{key}']")
+                messages.tell(f"Note: settings['{found}'] is used as settings['{key}']")
             for other in others:
                 try:
                     differ = bool(self.settings[other] != self.settings[found])
                 except Exception:
                     differ = self.settings[other] is not self.settings[found]
                 if differ:
-                    print(f"WARNING: settings['{found}'] and settings['{other}'] are both set, with different values. "
+                    messages.tell(f"WARNING: settings['{found}'] and settings['{other}'] are both set, with different values. "
                           f"Using settings['{found}'] = {self.settings[found]!r}")
         return found
 
@@ -1069,7 +1100,7 @@ def _print_once (message):
     # don't change between excitations are only printed the first time
     if message not in _printed_once:
         _printed_once.add(message)
-        print(message)
+        messages.tell(message)
 
 
 def _openEMS_has_gpu_engine ():
@@ -1144,6 +1175,7 @@ def _case_insensitive (settings):
     return None if settings is None else CaseInsensitiveSettings(settings)
 
 
+@_for_scripts
 def setupSimulation (excite_portnumbers=None,
                      simulation_ports=None, 
                      FDTD=None, 
@@ -1200,16 +1232,15 @@ def setupSimulation (excite_portnumbers=None,
             else:
                 max_cellsize       = settings.get('max_cellsize',None)
                 if max_cellsize is None:
-                    print('If fstop, units and cells_per_wavelength are not included in settings, you must specify max_cellsize value')
-                    exit(1)                    
+                    raise ModelError('If fstop, units and cells_per_wavelength are not included in settings, you must '
+                                     'specify max_cellsize value', setting='max_cellsize')
 
         else:
-            print('If positional parameters are not defined in setupSimulation, you must provide valid "settings" dictionary instead')                
-            exit(1)
+            raise ModelError('If positional parameters are not defined in setupSimulation, you must provide valid '
+                             '"settings" dictionary instead')
 
         if FDTD is None:
-            print('FDTD must be passed to setupSimulation as named parameter, i.e. "FDTD=FDTD" in parameters')                
-            exit(1)
+            raise ModelError('FDTD must be passed to setupSimulation as named parameter, i.e. "FDTD=FDTD" in parameters')
 
 
     CSX = ContinuousStructure()
@@ -1320,7 +1351,7 @@ def _write_model_xml (FDTD, CSX, filename, excitation_path, run_options):
             print(f'openEMS command line: cd "{excitation_path}" && {command}')
             return
         # incomplete setup (no excitation): openEMS reports the missing part
-        print(f'[WARNING] openEMS could not write the complete model to {filename}, writing the geometry only')
+        messages.tell(f'[WARNING] openEMS could not write the complete model to {filename}, writing the geometry only')
     else:
         _print_once('[INFO] This openEMS writes the geometry, mesh and ports to the model file, but not the FDTD setup: '
                     'running the model file from the command line needs openEMS v0.37.0 or newer')

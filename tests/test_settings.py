@@ -23,9 +23,6 @@ from small_model import create
 EVERY = [pytest.param(simulator, setting, id=f"{simulator}-{setting.key}")
          for simulator in util_settings.SIMULATORS for setting in util_settings.describe(simulator).values()]
 GIVEN = dict(margin=50, refined_cellsize=5)       # what has no default
-# the code of gds2openEMS (step 5), with its mesh lines in mesh/grid: its settings are described when openEMS becomes
-# a simulator class
-NOT_YET = (os.path.join("simulators", "openems"), os.path.join("mesh", "grid"))
 
 
 def resolve(simulator="palace", **settings):
@@ -42,8 +39,6 @@ def keys_in_code():
     keys = set()
     for path in glob.glob(os.path.join(os.path.dirname(gds2sim.__file__), "**", "*.py"), recursive=True):
         if os.path.basename(path) == "settings.py":
-            continue
-        if os.path.relpath(path, os.path.dirname(gds2sim.__file__)).startswith(tuple(part + os.sep for part in NOT_YET)):
             continue
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
@@ -89,10 +84,12 @@ def test_constants_that_setupem_checks_match_the_description():
 
 
 def test_agents_guide_has_every_setting():
+    """The guide is the one of gds2palace: it has the settings of the simulators with a gmsh mesh. The guide of
+    gds2openEMS is not a part of gds2sim."""
     with open(utilities.get_agents_guide_path(), encoding="utf-8") as f:
         text = f.read()
     names = set(re.findall(r"`(\w+)`", text))
-    missing = [s.key for simulator in util_settings.SIMULATORS for s in util_settings.describe(simulator).values()
+    missing = [s.key for simulator in util_settings.GMSH for s in util_settings.describe(simulator).values()
                if s.read_by == "create_model" and s.key not in names]
     assert not missing
 
@@ -223,12 +220,75 @@ def test_z_thickness_factor_of_old_scripts():
 
 @pytest.mark.parametrize("name, suggestion", [
     ("nogui", "no_gui"), ("Order", "order"), ("elmer_mpi_threads", "ELMER_MPI_THREADS"), ("meshsize", "meshsize_max"),
-    ("refined_cellsze", "refined_cellsize"), ("Boundaries", "boundary"), ("my_value", None), ("numfreq", None),
+    ("refined_cellsze", "refined_cellsize"), ("my_value", None), ("num_freq", "numfreq"),
 ])
 def test_unknown_name_gives_a_warning_with_the_closest_known_name(name, suggestion):
     _, messages = resolve(**{name: 1})
     hint = f" Did you mean settings['{suggestion}']?" if suggestion else ""
     assert messages == [f"WARNING: settings['{name}'] is not a known setting and is ignored.{hint}"]
+
+
+def test_the_name_of_another_simulator_gives_a_note_with_the_own_name():
+    assert resolve(Boundaries=["PEC"] * 6, numfreq=201)[1] == [
+        "Note: not used in Palace models: Boundaries (did you mean boundary?), numfreq"]
+    openems = dict(GIVEN, fstart=0, fstop=1e10, Boundaries=["PEC"] * 6, energy_limit=-40)
+    messages = []
+    util_settings.resolve({**openems, "boundary": ["PEC"] * 6, "order": 3}, messages.append, "openems")
+    assert messages == ["Note: not used in openEMS models: boundary (did you mean Boundaries?), order"]
+
+
+def test_openems_names_in_any_capitals():
+    """gds2openEMS reads numthreads as numThreads. The other simulators don't."""
+    given = dict(GIVEN, fstart=0, fstop=1e10, energy_limit=-40)
+    messages = []
+    values = util_settings.resolve({**given, "boundaries": ["MUR"] * 6, "NUMTHREADS": 4, "Numfreq": 201}, messages.append,
+                                   "openems")
+    assert values["Boundaries"] == ["MUR"] * 6 and values["numThreads"] == 4 and values["numfreq"] == 201
+    assert "boundaries" not in values and "NUMTHREADS" not in values
+    assert messages == ["Note: settings['boundaries'] is used as settings['Boundaries']",
+                        "Note: settings['NUMTHREADS'] is used as settings['numThreads']",
+                        "Note: settings['Numfreq'] is used as settings['numfreq']"]
+    # given in both spellings: the exact one counts
+    messages = []
+    values = util_settings.resolve({**given, "Boundaries": ["PEC"] * 6, "numthreads": 2, "numThreads": 8},
+                                   messages.append, "openems")
+    assert values["numThreads"] == 8 and messages == []
+    assert "not a known setting" in resolve(Order=3)[1][0]
+
+
+def test_a_setting_of_another_simulator_has_the_default_of_the_first_one_that_has_it():
+    """openEMS has other defaults for some settings. They must not reach a model of another simulator."""
+    values = resolve("elmer_thermal")[0]
+    assert values["cells_per_wavelength"] == 10 and "air_around" not in values
+    assert util_settings.describe("openems")["air_around"].default == 0
+    assert util_settings.describe("openems")["cells_per_wavelength"].default is None
+
+
+def test_openems_defaults_in_the_code_of_gds2openems_are_the_ones_of_the_description():
+    """Model scripts call the functions of gds2openEMS, which have their own defaults: settings.get('numfreq', 401).
+    The simulator class fills in the defaults of the description. Both must give the same model."""
+    described = util_settings.describe("openems")
+    package = os.path.dirname(gds2sim.__file__)
+    found = {}
+    for path in (os.path.join(package, "simulators", "openems", "util_simulation_setup.py"),
+                 os.path.join(package, "mesh", "grid", "meshlines.py")):
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get"
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "settings" and len(node.args) == 2
+                    and isinstance(node.args[0], ast.Constant)):
+                try:
+                    found.setdefault(node.args[0].value, set()).add(repr(ast.literal_eval(node.args[1])))
+                except ValueError:      # a function
+                    pass
+    assert {"numfreq", "numThreads", "air_around", "easyMesh", "mesh_resolution", "boundary_distance"} <= set(found)
+    for key, defaults in found.items():
+        if key in util_settings.INPUTS or described[key].required:
+            continue
+        for default in map(ast.literal_eval, defaults):
+            # None in the code: no default at that place. '' and False are both "no"
+            assert default is None or default == described[key].default or not (default or described[key].default), key
 
 
 def test_names_that_scripts_use_give_no_warning():

@@ -1,4 +1,3 @@
-# Utilities for gds2openEMS 
 ########################################################################
 #
 # Copyright 2025 Volker Muehlhaus and IHP PDK Authors
@@ -16,13 +15,211 @@
 # limitations under the License.
 #
 ########################################################################
+"""openEMS: EM in the time domain (FDTD), on a rectangular grid made with CSXCAD.
 
-# the stackup reader of gds2sim, for all simulators; the GDSII reader is the one for all simulators too, see the module
-from ... import util_stackup_reader as stackup_reader
-from . import util_gds_reader as gds_reader
-from . import util_utilities as utilities
-from . import util_simulation_setup as simulation_setup
-from ...mesh.grid import meshlines as util_meshlines
+OpenEMS is the simulator for programs, see ../base.py. This folder also holds the code of gds2openEMS, which model
+scripts use under its old names (compat/gds2openEMS): util_simulation_setup.py with setupSimulation(),
+runSimulation() and runOpenEMS(), and util_utilities.py. The class builds its models with the same functions.
+
+Loading this module doesn't load the Python modules of openEMS: they are loaded when a model is built, or when a
+script asks for one of the names below.
+"""
+
+import importlib
+import importlib.util
+import json
+import math
+import os
+
+from ...core import messages
+from ...core import settings as util_settings
+from ...core.messages import ModelError
+from ...mesh.grid.model import Model
+from ..base import Simulator, Capabilities, Built, touchstone_files
 
 __version__ = "0.10.0"   # version of gds2openEMS
 
+# the short names of gds2openEMS, as "from gds2openEMS import *" gives them: loaded when they are asked for
+_SHORT_NAMES = {"stackup_reader": "...util_stackup_reader",    # the stackup reader for all simulators
+                "gds_reader": ".util_gds_reader",              # the GDSII reader for all simulators, see the module
+                "utilities": ".util_utilities",
+                "simulation_setup": ".util_simulation_setup",
+                "util_meshlines": "...mesh.grid.meshlines"}
+__all__ = list(_SHORT_NAMES)
+
+# what a model needs besides its settings
+_INPUTS = ("materials_list", "dielectrics_list", "metals_list", "allpolygons", "simulation_ports", "sim_path",
+           "model_basename")
+
+
+def __getattr__ (name):
+    if name not in _SHORT_NAMES:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = importlib.import_module(_SHORT_NAMES[name], __name__)
+    globals()[name] = module
+    return module
+
+
+def __dir__ ():
+    return sorted(set(globals()) | set(__all__))
+
+
+class OpenEMS (Simulator):
+    name = "openems"
+    label = "openEMS"
+    physics = "em"
+    modules = ("CSXCAD", "openEMS")     # the Python modules that build a model. They come with openEMS, not from PyPI
+    mesh_request = None                 # no gmsh model: the grid is a part of the model file
+    repair_polygons = False             # the layout is read as drawn, see util_gds_reader.py
+    capabilities = Capabilities(
+        ports=True, multielement_ports=True, port_walls=False, port_selection=True, sheet_resistors="yes",
+        loss_tangent=False, open_boundaries=("MUR", "PML_8"), wall_boundaries=("PEC", "PMC"),
+        field_output="defined in the script")
+
+    def installed (self):
+        return [messages.error(f"The Python module {module} is not installed in this Python environment. It comes "
+                               "with openEMS and builds the model.")
+                for module in self.modules if importlib.util.find_spec(module) is None]
+
+    def read (self, settings, *, in_place=False):
+        """Check the settings of a model. The layout, the stackup and the ports are taken as they are.
+
+        Returns:
+            Model (mesh/grid/model.py). Its messages are the warnings and notes of reading it.
+
+        Raises ModelError. Works without the Python modules of openEMS.
+        """
+        with messages.collect() as found:
+            try:
+                values = util_settings.resolve(settings, report=messages.tell, simulator=self.name)
+            except util_settings.SettingsError as error:
+                raise ModelError(str(error), setting=error.setting) from error
+            for name in _INPUTS:
+                if values.get(name) is None:
+                    raise ModelError(f"settings['{name}'] is missing.", setting=name)
+            # the names are passed on to openEMS, which has more of them than the description lists (PML_12)
+            if not isinstance(values['Boundaries'], (list, tuple)) or len(values['Boundaries']) != 6:
+                raise ModelError(f"settings['Boundaries'] must be 6 values [xmin, xmax, ymin, ymax, zmin, zmax], not "
+                                 f"{values['Boundaries']!r}.", setting='Boundaries')
+            if not values['fstop'] > values['fstart']:
+                raise ModelError(f"settings['fstop'] = {values['fstop']:g} must be above settings['fstart'] = "
+                                 f"{values['fstart']:g}: the excitation pulse covers the range between them.",
+                                 setting='fstop')
+            if values.get('cells_per_wavelength') is not None:
+                # the largest mesh cell from the wavelength in the dielectric, in drawing units, as setupSimulation() does
+                wavelength_air = 3e8 / values['fstop'] / values['unit']
+                max_cellsize = wavelength_air / (math.sqrt(values['materials_list'].eps_max) * values['cells_per_wavelength'])
+            elif values.get('max_cellsize') is not None:
+                max_cellsize = values['max_cellsize']
+            else:
+                raise ModelError("settings['cells_per_wavelength'] is missing: the model needs it, or "
+                                 "settings['max_cellsize'].", setting='cells_per_wavelength')
+        return Model(values, self.name, values['unit'], values['sim_path'], values['model_basename'],
+                     values['materials_list'], values['dielectrics_list'], values['metals_list'], values['allpolygons'],
+                     values['simulation_ports'], max_cellsize, messages=found)
+
+    def check (self, model):
+        found = []
+        ports = model.simulation_ports.ports
+        if not ports:
+            found.append(messages.error("The model has no ports.", setting='simulation_ports'))
+        for port in ports:
+            for name in (port.target_layername, port.from_layername, port.to_layername):
+                # GND: the bottom of the simulation box
+                if name is not None and name != 'GND' and model.metals_list.getbylayername(name) is None:
+                    found.append(messages.error(f"Port {port.portnumber}: the layer {name} is not in the stackup.",
+                                                layer=name))
+        lossy = []
+        for dielectric in model.dielectrics_list.dielectrics:
+            material = model.materials_list.get_by_name(dielectric.material)
+            if material is not None and getattr(material, 'tand', 0) and material.name not in lossy:
+                lossy.append(material.name)
+        if lossy:
+            found.append(messages.note("openEMS models have no dielectric loss tangent, only the conductivity of a "
+                                       f"material. The loss tangent is left out for: {', '.join(lossy)}."))
+        return found
+
+    def preview (self, model, excite_ports=None):
+        """Show the model of the first port in the viewer AppCSXCAD, and wait until it is closed."""
+        import subprocess
+        built = self.build(model, self._excitations(model, excite_ports)[:1])
+        from CSXCAD import AppCSXCAD_BIN
+        subprocess.run([AppCSXCAD_BIN, next(iter(built.files.values()))], stderr=subprocess.DEVNULL)
+        return built
+
+    def build (self, model, excite_ports=None, *, mesh=True, viewer=None, standard_builder=None):
+        """Write one model file for each port that is excited, and the list of ports.
+
+        Args:
+            model (Model): from read()
+            excite_ports (list): the ports that are excited, e.g. [[1], [2]] or [1, 2]. Default: all ports with a
+                voltage.
+            mesh: has no effect, the grid is a part of the model file and takes no time
+
+        Returns:
+            Built. files has one entry for each excitation, 'model_1', 'model_2', ...: sub-1/<name>.xml in the folder
+            of the model, which the program openEMS can run (openEMS 0.37.0 and newer). And 'port_information'.
+
+        Raises ModelError. The polygons and the stackup layers of the model get marks (is_via, is_used), as in a model
+        script.
+        """
+        return super().build(model, excite_ports, mesh=mesh, viewer=viewer, standard_builder=standard_builder)
+
+    def _build (self, model, excite_ports, mesh, viewer, standard_builder):
+        errors = [message for message in self.check(model) + self.installed() if message.level == messages.ERROR]
+        if errors:
+            raise ModelError(errors[0].text, errors[0].setting, errors[0].layer)
+        import numpy as np
+        from . import util_simulation_setup as setup
+        from . import util_utilities as utilities
+
+        settings = model.settings
+        excitations = self._excitations(model, excite_ports)
+        setup._printed_once.clear()     # what gds2openEMS prints once per script is a message of every build here
+        ports = self._ports(setup, model.simulation_ports)
+
+        # end of the run, excitation pulse and boundaries, as runOpenEMS() sets them
+        FDTD = setup.openEMS(EndCriteria=np.exp(settings['energy_limit'] / 10 * np.log(10)))
+        FDTD.SetGaussExcite((settings['fstart'] + settings['fstop']) / 2, (settings['fstop'] - settings['fstart']) / 2)
+        FDTD.SetBoundaryCond(settings['Boundaries'])
+        # how the model is run is not in the file: these are only for the command line that is printed with it
+        run_options = {'numThreads': settings['numThreads'], 'verbose': 1}
+        run_options.update(setup._engine_options(settings.get('engine'), settings.get('gpu_device'))[0])
+
+        files = {}
+        with setup.raising():
+            for excitation in excitations:
+                setup.setupSimulation(FDTD=FDTD, settings={**settings, 'simulation_ports': ports,
+                                                           'excite_portnumbers': excitation})
+                folder = utilities.get_excitation_path(model.sim_path, excitation)
+                name = os.path.join(folder, model.model_basename + '.xml')
+                setup._write_model_xml(FDTD, FDTD.GetCSX(), name, folder, run_options)
+                files['model_' + '_'.join(str(number) for number in excitation)] = name
+        files['port_information'] = model.file('port_information.json')
+        with open(files['port_information'], 'w', encoding='utf-8') as f:
+            json.dump({**setup.all_port_information_struct, 'name': model.model_basename}, f, ensure_ascii=False, indent=4)
+        return Built(self.name, model, model.sim_path, model.model_basename, files, excitations)
+
+    def results (self, folder):
+        return touchstone_files(folder)
+
+    # ------------------------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _excitations (model, excite_ports):
+        """[[1], [2]]: the port numbers of each simulation"""
+        if excite_ports is None:
+            excite_ports = model.simulation_ports.all_active_excitations()
+        return [list(numbers) if isinstance(numbers, (list, tuple)) else [numbers] for numbers in excite_ports]
+
+    @staticmethod
+    def _ports (setup, given):
+        """The ports as objects of gds2openEMS, new for each build: building a model puts its CSXCAD ports into them.
+        The ports of the settings can be the ones of gds2openEMS, or the ones that the other simulators use."""
+        ports = setup.all_simulation_ports()
+        for port in given.ports:
+            sign = '-' if getattr(port, 'reversed_direction', False) else ''
+            ports.add_port(setup.simulation_port(port.portnumber, port.voltage, port.port_Z0, port.source_layernum,
+                                                 port.target_layername, port.from_layername, port.to_layername,
+                                                 sign + port.direction))
+        return ports

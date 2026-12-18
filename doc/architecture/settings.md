@@ -4,14 +4,14 @@ Status: design draft, 17 December 2026. Part of the [gds2sim architecture](READM
 
 This document has three parts: how a setting is described, the rules for reading settings, and the full list of settings as they are in gds2palace 0.17.0 and gds2openEMS 0.10.0.
 
-For Palace, Elmer EM and Elmer thermal, sections 1 and 2 describe what is built, in `src/gds2sim/core/settings.py`. This file is the place to look up or change a setting:
+Sections 1 and 2 describe what is built, in `src/gds2sim/core/settings.py`, for all four simulators. This file is the place to look up or change a setting:
 
 ```
-python -m gds2sim.core.settings palace            the list with defaults, limits and meaning (or elmer, elmer_thermal)
+python -m gds2sim.core.settings palace            the list with defaults, limits and meaning (or elmer, elmer_thermal, openems)
 python -m gds2sim.core.settings palace --json     the same as data
 ```
 
-openEMS has no description yet.
+The openEMS settings keep the names and defaults of gds2openEMS. The simulator class fills in the defaults from the description. The functions that openEMS model scripts call, `setupSimulation()` and the others, still have their own defaults in the code, and a test compares the two.
 
 ## 1. Description of a setting
 
@@ -58,9 +58,9 @@ The scope says what a setting is for, and where it is stored.
 ## 2. Rules
 
 1. **Unknown names give a warning.** The warning suggests the closest known name. gds2palace ignores a mistyped name without a message.
-2. **A setting of another simulator gives a note.** Example: "`amr_tol` is not used by Elmer". It is not an error, because a designer may switch between simulators.
+2. **A setting of another simulator gives a note.** Example: "`amr_tol` is not used by Elmer". It is not an error, because a designer may switch between simulators. Where the simulator has its own name for the same thing, the note says so: "`Boundaries` (did you mean `boundary`?)". Such a setting has the default of the first simulator that has it, and the model doesn't read it.
 3. **Old names work forever.** Replaced settings are translated, see the table at the end.
-4. **A name in the wrong case gives a warning too**, and is not used, as in gds2palace. gds2openEMS accepts any case, so its stand-in must translate the names.
+4. **A name in the wrong case gives a warning too**, and is not used, as in gds2palace. gds2openEMS accepts any case, so for openEMS the names are translated to the ones of the description, with a note: `numthreads` is `numThreads`.
 5. **The user's dictionary is never changed.** The library works with a copy.
 6. **Invalid values behave as in gds2palace.** Some stop the model, others are replaced by the default with a warning. The field `on_invalid` records which.
 7. **Every setting the code reads is in the description, and the other way round.** `tests/test_settings.py` checks this.
@@ -182,7 +182,7 @@ Note: Palace and Elmer need `fstart` and `fstop`, or `fpoint`, or `fdump`. openE
 |---|---|---|---|---|---|---|
 | `refined_cellsize` | required | x | x | x | x | Mesh size at conductor edges. Thermal: at heat sources |
 | `refined_cellsize_override` | none | x | x | x | | Other mesh size for single layers. Thermal: also for single heat sources |
-| `cells_per_wavelength` | 10; openEMS: required | x | x | | x | At least 10 |
+| `cells_per_wavelength` | 10; openEMS: none, then `max_cellsize` is needed | x | x | | x | Palace and Elmer: at least 10 |
 | `meshsize_max` | 70 | x | x | x | | Largest mesh cell, additional limit |
 | `max_cellsize` | calculated | | | | x | Largest mesh cell, only if it can't be calculated |
 | `order` | 2 | x | x | | | Order of the FEM basis functions. Elmer: 1 or 2 |

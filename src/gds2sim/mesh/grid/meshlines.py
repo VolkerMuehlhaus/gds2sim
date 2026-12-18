@@ -21,6 +21,8 @@
 import math
 import numpy as np
 
+from ...core.messages import ModelError
+
 
 def get_margins (margin):
     """get margins at xmin,xmax,ymin,ymax from user specified data (single value or list)
@@ -37,10 +39,8 @@ def get_margins (margin):
             margin_ymin = margin[2]
             margin_ymax = margin[3]
         else:
-            print('Error: expected margin to be a single value or a list of 4 values:')
-            print('[margin_xmin, margin_xmax, margin_ymin, margin_ymax]')
-            print('but instead we have this: ', str(margin))    
-            exit(1)
+            raise ModelError('expected margin to be a single value or a list of 4 values [margin_xmin, margin_xmax, '
+                             f'margin_ymin, margin_ymax], but instead we have this: {margin}', setting='margin')
     else:
         # all the same
         margin_xmin = margin_xmax = margin_ymin = margin_ymax = margin
@@ -72,10 +72,8 @@ def get_air_around (antenna_margin):
     if isinstance(antenna_margin, (list, tuple)):
         if len(antenna_margin) == 6:
             return tuple(antenna_margin)
-        print('Error: expected air_around to be a single value or a list of 6 values:')
-        print('[xmin, xmax, ymin, ymax, zmin, zmax]')
-        print('but instead we have this: ', str(antenna_margin))
-        exit(1)
+        raise ModelError('expected air_around to be a single value or a list of 6 values [xmin, xmax, ymin, ymax, '
+                         f'zmin, zmax], but instead we have this: {antenna_margin}', setting='air_around')
     return (antenna_margin,)*6
 
 

@@ -11,7 +11,7 @@ from gds2sim.core.messages import ModelError
 from gds2sim.simulators import elmer_files as util_elmer
 from small_model import TM2, create, inputs
 
-NAMES = ["palace", "elmer", "elmer_thermal"]
+NAMES = ["palace", "elmer", "elmer_thermal"]       # with a gmsh mesh. openEMS: test_openems_simulator.py
 
 
 @pytest.fixture
@@ -37,19 +37,21 @@ def line(tmp_path, name, **settings):
 # ------------------------------------------------------------------------------------------------------- the list
 
 def test_the_list_of_simulators():
-    assert simulators.names() == NAMES == list(util_settings.SIMULATORS)
-    assert [s.label for s in simulators.SIMULATORS] == ["AWS Palace", "Elmer EM", "Elmer thermal"]
-    assert [s.physics for s in simulators.SIMULATORS] == ["em", "em", "thermal"]
-    with pytest.raises(ValueError, match="unknown simulator 'ansys', use one of palace, elmer, elmer_thermal"):
+    assert simulators.names() == NAMES + ["openems"] == list(util_settings.SIMULATORS)
+    assert [s.label for s in simulators.SIMULATORS] == ["AWS Palace", "Elmer EM", "Elmer thermal", "openEMS"]
+    assert [s.physics for s in simulators.SIMULATORS] == ["em", "em", "thermal", "em"]
+    assert [s.mesh_request is not None for s in simulators.SIMULATORS] == [True, True, True, False]
+    with pytest.raises(ValueError, match="unknown simulator 'ansys', use one of palace, elmer, elmer_thermal, openems"):
         simulators.get("ansys")
 
 
 def test_the_simulators_load_without_gmsh():
-    code = "import sys; from gds2sim import simulators; simulators.get('palace').settings; print('gmsh' in sys.modules)"
-    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "False"
+    code = ("import sys; from gds2sim import simulators; [s.settings for s in simulators.SIMULATORS]; "
+            "print(sorted({'gmsh', 'CSXCAD', 'openEMS', 'PySide6'} & sys.modules.keys()))")
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "[]"
 
 
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", NAMES + ["openems"])
 def test_capabilities_agree_with_the_settings(name):
     simulator = simulators.get(name)
     can, settings = simulator.capabilities, simulator.settings
@@ -59,10 +61,12 @@ def test_capabilities_agree_with_the_settings(name):
     assert can.conductor_models == (settings["conductor_model"].choices if "conductor_model" in settings else ())
     assert can.adaptive_mesh_refinement == ("adaptive_mesh_iterations" in settings)
     assert can.adaptive_frequency_sweep == ("adaptive_sweep" in settings)
-    boundaries = settings["boundary"].choices if "boundary" in settings else ()
+    boundary = settings.get("boundary") or settings.get("Boundaries")
+    boundaries = boundary.choices if boundary else ()
     assert can.port_walls == ("PORTWALL" in boundaries)
     assert {*can.open_boundaries, *can.wall_boundaries} == set(boundaries) - {"PORTWALL"}
-    assert simulator.mesh_request.markers == ("ports" if can.ports else "heat sources")
+    if simulator.mesh_request is not None:
+        assert simulator.mesh_request.markers == ("ports" if can.ports else "heat sources")
 
 
 def test_what_is_missing_on_this_computer(monkeypatch):

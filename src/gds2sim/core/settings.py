@@ -37,7 +37,10 @@ import numbers
 
 __version__ = "1.0.0"
 
-SIMULATORS = {"palace": "Palace", "elmer": "Elmer EM", "elmer_thermal": "Elmer thermal"}
+SIMULATORS = {"palace": "Palace", "elmer": "Elmer EM", "elmer_thermal": "Elmer thermal", "openems": "openEMS"}
+
+# gds2openEMS reads the names of its settings without regard to capitals: numthreads is numThreads
+ANY_CAPITALS = ("openems",)
 
 SIDES = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
 
@@ -79,8 +82,11 @@ class Setting:
     read_by: str = "create_model"  # or the function that the script passes it to: "read_gds", "read_substrate"
 
 
-ALL = ("palace", "elmer", "elmer_thermal")
-EM = ("palace", "elmer")
+GMSH = ("palace", "elmer", "elmer_thermal")     # the mesh is made with gmsh
+OPENEMS = ("openems",)
+ALL = GMSH + OPENEMS
+FEM = ("palace", "elmer")                       # EM with finite elements
+EM = FEM + OPENEMS
 ELMER = ("elmer", "elmer_thermal")
 PALACE = ("palace",)
 THERMAL = ("elmer_thermal",)
@@ -89,6 +95,7 @@ LENGTH = dict(unit="drawing units", gui_unit="µm")
 FREQUENCY = dict(unit="Hz", gui_unit="GHz")
 AMR = ("adaptive_mesh_iterations", ">", 0)
 PORT_WALL = ("boundary", "contains", "PORTWALL")
+EASYMESH = ("easyMesh", "==", True)
 
 # (simulators, setting, {simulator: fields that are different there})
 _TABLE = []
@@ -134,18 +141,24 @@ _add(THERMAL, "via_rectangles", "bool", default_text="on for coarse device model
 _group = dict(group="Frequencies")
 _add(EM, "fstart", "float", default_text="no sweep", gui_default=0.0, minimum=0, label="fstart", **FREQUENCY, **_group,
      help="First frequency of the sweep. A model needs fstart and fstop, or fpoint, or fdump. 0 is replaced by a low "
-          "frequency.")
+          "frequency.",
+     differs={"openems": dict(required=True, default_text="", help="Lowest frequency of the excitation pulse and of "
+                              "the results.")})
 _add(EM, "fstop", "float", default_text="no sweep", gui_default=50e9, minimum=0, label="fstop", **FREQUENCY, **_group,
-     help="Last frequency of the sweep.")
-_add(EM, "fstep", "float", default_text="1/100 of the range from fstart to fstop", minimum=0, exclusive=True,
+     help="Last frequency of the sweep.",
+     differs={"openems": dict(required=True, default_text="", help="Highest frequency of the excitation pulse and of "
+                              "the results. The largest mesh cell is calculated for it.")})
+_add(FEM, "fstep", "float", default_text="1/100 of the range from fstart to fstop", minimum=0, exclusive=True,
      label="fstep", **FREQUENCY, **_group, help="Frequency step in the results.",
      differs={"palace": dict(help="Frequency step in the results. With the adaptive sweep, not every step is solved.")})
-_add(EM, "fpoint", "list", default=[], default_text="none", label="fpoint", **FREQUENCY, **_group,
+_add(FEM, "fpoint", "list", default=[], default_text="none", label="fpoint", **FREQUENCY, **_group,
      help="Single frequencies, in addition to the sweep or instead of it.")
-_add(EM, "fdump", "list", default=[], default_text="none", label="fdump", **FREQUENCY, **_group,
+_add(FEM, "fdump", "list", default=[], default_text="none", label="fdump", **FREQUENCY, **_group,
      help="Single frequencies with field output, in addition to the sweep or instead of it.",
      differs={"elmer": dict(help="Single frequencies. If there are any, the fields are written at all solved "
                                  "frequencies.")})
+_add(OPENEMS, "numfreq", "int", default=401, minimum=2, label="Frequency points", **_group,
+     help="Number of frequencies in the results, from fstart to fstop. It doesn't change the simulation time.")
 _add(PALACE, "adaptive_sweep", "bool", default=True, level="expert", label="Adaptive frequency sweep", **_group,
      help="Solves a few frequencies and calculates the others from them.")
 
@@ -159,15 +172,20 @@ _add(ALL, "margin", "float", required=True, gui_default=200, minimum=0, per_side
 _add(EM, "air_around", "float", default_text="same as margin, above and below the largest margin", minimum=0,
      per_side=6, on_invalid="stop", label="Air layer thickness around stackup", **LENGTH, **_group,
      help="Air between the dielectrics and the simulation boundary. With 0, the boundary is right at the stackup, "
-          "e.g. for a ground plane on the backside.")
-_add(EM, "boundary", "text", default=["ABC"] * 6, per_side=6, one_for_all=False,
+          "e.g. for a ground plane on the backside.",
+     differs={"openems": dict(default=0, default_text="")})
+_add(FEM, "boundary", "text", default=["ABC"] * 6, per_side=6, one_for_all=False,
      choices=("ABC", "PML", "PEC", "PMC", "PORTWALL"), on_invalid="stop", label="Boundary conditions", **_group,
      help="ABC: open, PEC: metal wall, PMC: symmetry plane, PORTWALL: ports at this layout edge are calibrated. "
           "PML is the same as ABC.",
      differs={"elmer": dict(choices=("ABC", "PML", "PEC", "PMC"),
                             limit_note="Port walls are for the Palace flow, Elmer doesn't support them yet.",
                             help="ABC: open, PEC: metal wall, PMC: symmetry plane. PML is the same as ABC.")})
-_add(EM, "wall_extension", "dict", default_text="none", level="advanced", label="Wall extension", **LENGTH, **_group,
+_add(OPENEMS, "Boundaries", "text", required=True, per_side=6, one_for_all=False,
+     choices=("PEC", "PMC", "MUR", "PML_8"), label="Boundary conditions", **_group,
+     help="PEC: metal wall, PMC: symmetry plane, MUR: open, PML_8: open with less reflection, and much slower. "
+          "Antennas and other radiating layouts need open boundaries at some distance.")
+_add(FEM, "wall_extension", "dict", default_text="none", level="advanced", label="Wall extension", **LENGTH, **_group,
      help="Continues the metals at a layout edge outward by this length, e.g. {'xmax': 2000}. For the pieces of a "
           "split layout.")
 
@@ -183,7 +201,7 @@ _add(PALACE, "port_wall_extension", "dict", default_text="none", level="advanced
 _add(PALACE, "deembedding_length", "float", default_text="from the size of the port and the wavelength", minimum=0,
      exclusive=True, level="expert", active_if=PORT_WALL, label="Length of the calibration line", **LENGTH, **_group,
      help="Length of the shorter one of the two calibration lines of a port wall.")
-_add(EM, "deembedding", "text", default_text="on", choices=("none",), level="expert", label="De-embedding", **_group,
+_add(FEM, "deembedding", "text", default_text="on", choices=("none",), level="expert", label="De-embedding", **_group,
      help="'none': only the raw S-parameters, no de-embedded file.")
 
 # -------------------------------------------------------------------------------------------------------------- mesh
@@ -193,33 +211,50 @@ _add(ALL, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, 
      label="Mesh refinement at metal edges", **LENGTH, **_group, help="Mesh size at conductor edges.",
      differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size at the heat sources. Choose it "
                                     "from the smallest one, e.g. the emitter fingers of a transistor.")})
-_add(ALL, "refined_cellsize_override", "list", default=[], default_text="none", level="advanced",
+_add(GMSH, "refined_cellsize_override", "list", default=[], default_text="none", level="advanced",
      label="Mesh refinement of single layers", **LENGTH, **_group,
      help="Another mesh size for single layers, e.g. [['Metal3', 10], ['Metal2', 2]].",
      differs={"elmer_thermal": dict(label="Mesh size of single heat sources or layers", help="Another mesh size for "
                                     "single heat sources, or for the edges of a metal layer, e.g. [['source_201', 1], "
                                     "['Metal1', 5]].")})
 _add(EM, "cells_per_wavelength", "float", default=10, minimum=10, on_invalid="default",
-     label="Mesh cells per wavelength", **_group, help="Mesh size away from the conductors, at the highest frequency.")
-_add(ALL, "meshsize_max", "float", default=70, gui_default=100, minimum=0, exclusive=True,
+     label="Mesh cells per wavelength", **_group, help="Mesh size away from the conductors, at the highest frequency.",
+     differs={"openems": dict(default=None, default_text="max_cellsize is used", gui_default=20, minimum=0,
+                              exclusive=True, on_invalid="")})
+_add(GMSH, "meshsize_max", "float", default=70, gui_default=100, minimum=0, exclusive=True,
      label="Mesh cell maximum size absolute", **LENGTH, **_group,
      help="Upper limit of the mesh size, in addition to the cells per wavelength.",
      differs={"elmer_thermal": dict(label="Mesh cell maximum size", help="Upper limit of the mesh size.")})
-_add(EM, "order", "int", default=2, choices=(1, 2, 3), on_invalid="default", label="Mesh basis function", **_group,
+_add(OPENEMS, "max_cellsize", "float", default_text="from cells_per_wavelength at fstop", minimum=0, exclusive=True,
+     level="expert", label="Mesh cell maximum size absolute", **LENGTH, **_group,
+     help="Largest mesh cell. Only used if it can't be calculated from fstop, unit and cells_per_wavelength.")
+_add(OPENEMS, "easyMesh", "bool", default=False, level="advanced", label="Mesh lines from easyMesh", **_group,
+     help="Uses the mesher easyMesh4openEMS, a separate package, in place of gds2sim's own mesh lines.")
+_add(OPENEMS, "mesh_resolution", "text", default="medium", choices=("low", "medium", "high", "very_high"),
+     level="advanced", active_if=EASYMESH, label="easyMesh: mesh resolution", **_group,
+     help="How fine easyMesh makes the mesh.")
+_add(OPENEMS, "boundary_distance", "list", default=[None] * 6, default_text="none", level="expert",
+     active_if=EASYMESH, label="easyMesh: distance to the boundary", **_group,
+     help="For each side of the box: a distance, 'auto' or None. Passed on to easyMesh.")
+_add(OPENEMS, "handle_closely_placed_edges", "bool", default=True, level="expert", active_if=EASYMESH,
+     label="easyMesh: merge close edges", **_group, help="easyMesh merges edges that are close together.")
+_add(OPENEMS, "use_circle_detection", "bool", default=False, level="expert", active_if=EASYMESH,
+     label="easyMesh: circle detection", **_group, help="Passed on to easyMesh.")
+_add(FEM, "order", "int", default=2, choices=(1, 2, 3), on_invalid="default", label="Mesh basis function", **_group,
      help="1: only for a quick check, 2: recommended, 3: most accurate and slowest.",
      differs={"elmer": dict(choices=(1, 2), limit_note="Elmer EM models support FEM order 1 and 2 only.",
                             help="1: only for a quick check, 2: recommended.")})
-_add(EM, "conductor_model", "text", default="surface", choices=("surface", "solve_inside", "solve_inside_skin"),
+_add(FEM, "conductor_model", "text", default="surface", choices=("surface", "solve_inside", "solve_inside_skin"),
      on_invalid="stop", label="Conductor model", **_group,
      help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'solve_inside': "
           "conductors meshed as volumes, for Q and loss while designing. 'solve_inside_skin': with thin layers for the "
           "skin effect, for final Q and loss.")
-_add(ALL, "substrate_refinement", "bool", default=False, level="expert", label="Finer mesh in the substrate", **_group,
+_add(GMSH, "substrate_refinement", "bool", default=False, level="expert", label="Finer mesh in the substrate", **_group,
      help="Finer mesh at the top of the substrate. Rarely needed.")
 _add(THERMAL, "stacked_edge_refinement", "bool", default=True, level="expert", label="Finer mesh at stacked metal edges",
      **_group,
      help="Finer mesh where edges of several metal layers are on one line, e.g. at pads. A number sets the mesh size.")
-_add(ALL, "mesh_random_seed", "int", default_text="gmsh's own (1)", minimum=1, on_invalid="stop", level="expert",
+_add(GMSH, "mesh_random_seed", "int", default_text="gmsh's own (1)", minimum=1, on_invalid="stop", level="expert",
      label="Random seed of the mesher", **_group,
      help="Set it only if the program says so, after a failed mesh.")
 
@@ -250,6 +285,13 @@ _add(PALACE, "solver_maxits", "int", default=400, minimum=1, on_invalid="default
 _add(PALACE, "solver_tol", "float", default=1e-6, minimum=0, maximum=1, exclusive=True, on_invalid="default",
      level="expert", scope="preference", label="Solver tolerance (relative residual)", **_group,
      help="A smaller value such as 1e-8 is more exact and slower.")
+_add(OPENEMS, "energy_limit", "float", required=True, maximum=0, exclusive=True, on_invalid="stop", unit="dB",
+     label="Energy limit", **_group,
+     help="The simulation ends when the energy in the model has decayed to this level, e.g. -40. If it is too high, "
+          "the S-parameters have ripple.")
+_add(OPENEMS, "resonance_estimation", "bool", default=False, label="Stop when the results have converged", **_group,
+     help="Ends the simulation as soon as the S-parameters, calculated ahead from the signals so far, no longer "
+          "change. The energy limit stays as the upper limit.")
 _add(ELMER, "iterative", "bool", default=False, label="Iterative solver", **_group,
      help="On: iterative solver, off: direct solver.",
      differs={"elmer_thermal": dict(default=True, gui_default=False, help="On: iterative solver, off: direct solver. "
@@ -272,26 +314,43 @@ _add(THERMAL, "heat_flux_output", "bool", default=False, label="Heat flux and te
 _add(ELMER, "ELMER_MPI_THREADS", "int", default_text="1", minimum=1, scope="run", label="Multithreading",
      group="Running", help="Number of parallel Elmer processes. The mesh is divided for them when the model is built.",
      differs={"elmer": dict(gui_default=4)})
+_add(OPENEMS, "numThreads", "int", default=0, default_text="automatic", minimum=0, scope="run", label="Threads",
+     group="Running", help="Number of threads of openEMS. 0: openEMS decides.")
+_add(OPENEMS, "engine", "text", default_text="the default of openEMS", scope="run", level="advanced",
+     label="openEMS engine", group="Running",
+     help="'gpu' for the GPU engine, 'cpu' for the new CPU engine. Both need an openEMS that is newer than 0.37.0.")
+_add(OPENEMS, "gpu_device", "int", default_text="the best GPU", minimum=0, scope="run", level="expert",
+     active_if=("engine", "==", "gpu"), label="GPU number", group="Running",
+     help="Which GPU the GPU engine uses.")
 
 # ---------------------------------------------------------------------------------------------------- script control
 
 _group = dict(group="Script control", scope="control")
 _add(ALL, "preview_only", "bool", default=False, label="Preview only", **_group,
-     help="Shows the geometry without mesh, then stops.")
-_add(ALL, "no_preview", "bool", default=False, label="No preview", **_group,
+     help="Shows the geometry without mesh, then stops.",
+     differs={"openems": dict(help="Shows the model in the viewer AppCSXCAD, then stops without simulating.")})
+_add(GMSH, "no_preview", "bool", default=False, label="No preview", **_group,
      help="Doesn't show the geometry before meshing.")
 _add(ALL, "no_gui", "bool", default=False, label="No gmsh window", **_group,
-     help="No gmsh window at all, for runs without a user.")
-_add(ALL, "save_gmsh_unrolled", "bool", default=False, level="expert", label="Save the geometry", **_group,
+     help="No gmsh window at all, for runs without a user.",
+     differs={"openems": dict(label="No viewer window", help="No viewer window, for runs without a user. The "
+                              "simulation starts right away, also with preview_only.")})
+_add(GMSH, "save_gmsh_unrolled", "bool", default=False, level="expert", label="Save the geometry", **_group,
      help="Also saves the geometry without mesh.")
-_add(EM, "config_suffix", "text", default="", default_text="none", level="expert", label="Suffix of the file names",
+_add(OPENEMS, "postprocess_only", "bool", default=False, label="Results only", **_group,
+     help="Reads the results of an earlier simulation, without simulating again.")
+_add(OPENEMS, "force_simulation", "bool", default=False, label="Simulate again", **_group,
+     help="Simulates also if the model has not changed since the last simulation.")
+_add(FEM, "config_suffix", "text", default="", default_text="none", level="expert", label="Suffix of the file names",
      **_group, help="Added to the names of the written files, e.g. '_fine' for config_fine.json.")
 
 
 # Also in the settings dictionary, but not settings: what the script has read or created, the choice of the simulator,
 # and the list of layers, which scripts keep there.
 INPUTS = ("materials_list", "dielectrics_list", "metals_list", "allpolygons", "layernumbers", "simulation_ports",
-          "thermal_objects", "sim_path", "model_basename", "elmer", "elmer_thermal")
+          "thermal_objects", "sim_path", "model_basename", "elmer", "elmer_thermal",
+          # openEMS scripts: the port that is excited, the field dumps, and their own functions for the mesh lines
+          "excite_portnumbers", "field_dumps", "z_mesh_function", "xy_mesh_function")
 
 # Settings of older versions, handled in _translate_replaced()
 REPLACED = ("filled_metals", "skin_layers", "z_thickness_factor")
@@ -300,7 +359,7 @@ REPLACED = ("filled_metals", "skin_layers", "z_thickness_factor")
 # ---------------------------------------------------------------------------------------------------- read the table
 
 def describe(simulator):
-    """{key: Setting} of a simulator: 'palace', 'elmer' (EM) or 'elmer_thermal'."""
+    """{key: Setting} of a simulator: 'palace', 'elmer' (EM), 'elmer_thermal' or 'openems'."""
     if simulator not in SIMULATORS:
         raise ValueError(f"unknown simulator {simulator!r}, use one of {', '.join(SIMULATORS)}")
     return {setting.key: dataclasses.replace(setting, **differs.get(simulator, {}))
@@ -434,7 +493,28 @@ def _report_names(settings, simulator, own, known, report):
         report(f"WARNING: settings['{key}'] is not a known setting and is ignored.{hint}")
     unused = [key for key in settings if key in known and key not in own and not _is_default(key, settings[key])]
     if unused:
+        # the name of another simulator for the same thing, e.g. Boundaries for boundary
+        own_lower = {name.lower(): name for name in own}
+        for index, key in enumerate(unused):
+            close = difflib.get_close_matches(key.lower(), own_lower, n=1, cutoff=0.7)
+            if close:
+                unused[index] = f"{key} (did you mean {own_lower[close[0]]}?)"
         report(f"Note: not used in {SIMULATORS[simulator]} models: {', '.join(unused)}")
+
+
+def _as_spelled_here(settings, names, report):
+    """A copy of the settings with each name as this module spells it: numthreads becomes numThreads. Where a name is
+    given in both spellings, the exact one counts."""
+    spelled = {name.lower(): name for name in names}
+    values = {}
+    for key, value in settings.items():
+        name = spelled.get(key.lower(), key) if isinstance(key, str) else key
+        if name != key:
+            if name in settings:
+                continue
+            report(f"Note: settings['{key}'] is used as settings['{name}']")
+        values[name] = value
+    return values
 
 
 def resolve(settings, report=print, simulator=None):
@@ -443,7 +523,8 @@ def resolve(settings, report=print, simulator=None):
     Args:
         settings (dict): the settings of the model script. Not changed.
         report: called with each warning and note, a line of text
-        simulator (str): name of the simulator. Default: the one that the flags in the settings name, simulator_of()
+        simulator (str): name of the simulator. Default: the one that the flags in the settings name, simulator_of(),
+            which is never openEMS
 
     Returns:
         dict: a copy with checked values, and the default for each setting that is not given. A setting without a
@@ -454,7 +535,14 @@ def resolve(settings, report=print, simulator=None):
     """
     simulator = simulator or simulator_of(settings)
     own = describe(simulator)
-    known = {key: setting for name in SIMULATORS for key, setting in describe(name).items()}
+    # every setting of any simulator. Where simulators differ in one, the first one in SIMULATORS counts: that is
+    # the default of a setting that this simulator doesn't use
+    known = {}
+    for name in SIMULATORS:
+        for key, setting in describe(name).items():
+            known.setdefault(key, setting)
+    if simulator in ANY_CAPITALS:
+        settings = _as_spelled_here(settings, [*known, *INPUTS], report)
     if not settings.get("_calibration_standard"):       # made from a device whose settings were reported already
         _report_names(settings, simulator, own, known, report)
 

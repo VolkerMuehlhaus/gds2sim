@@ -1,0 +1,211 @@
+"""openEMS as a simulator: the same interface as the others, on top of the functions of gds2openEMS.
+
+    python -m pytest tests/test_openems_simulator.py
+
+Reading and checking a model needs no openEMS. The tests that build one are skipped without its Python modules.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+import pytest
+
+from gds2sim import simulators
+from gds2sim.core import ports as core_ports
+from gds2sim.core.messages import ModelError
+from small_model import openems_inputs
+
+openems = simulators.get("openems")
+TESTS = os.path.dirname(os.path.abspath(__file__))
+
+
+@pytest.fixture
+def setup():
+    """The code of gds2openEMS. Skips the test where openEMS is not installed."""
+    pytest.importorskip("CSXCAD")
+    pytest.importorskip("openEMS")
+    from gds2sim.simulators.openems import util_simulation_setup
+    return util_simulation_setup
+
+
+def model_files(folder):
+    """{name: text} of the files of a model. CSXCAD gives each material a random colour, which is left out."""
+    found = {}
+    for base, _, names in os.walk(folder):
+        for name in names:
+            with open(os.path.join(base, name), encoding="utf-8") as f:
+                text = re.sub(r"<(Fill|Edge)Color [^>]*>", "", f.read())
+            found[os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")] = text
+    return found
+
+
+# ---------------------------------------------------------------------------------------- without openEMS installed
+
+def test_reading_and_checking_a_model_loads_no_openems(tmp_path):
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from small_model import openems_inputs; "
+            "from gds2sim import simulators; s = simulators.get('openems'); m = s.read(openems_inputs(sys.argv[2])); "
+            "print(s.check(m), m.max_cellsize > 0, sorted({'CSXCAD', 'openEMS'} & sys.modules.keys()))")
+    done = subprocess.run([sys.executable, "-c", code, TESTS, str(tmp_path)], capture_output=True, text=True)
+    assert done.stdout.strip().splitlines()[-1] == "[] True []", done.stderr
+
+
+def test_what_is_missing_on_this_computer(tmp_path, monkeypatch):
+    import importlib.util
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    missing = openems.installed()
+    assert [m.level for m in missing] == ["error", "error"]
+    assert "The Python module CSXCAD is not installed" in missing[0].text and "openEMS" in missing[1].text
+    with pytest.raises(ModelError, match="The Python module CSXCAD is not installed"):
+        openems.build(openems.read(openems_inputs(tmp_path)))
+
+
+def test_the_layout_is_read_as_drawn():
+    from gds2sim.simulators.openems import util_gds_reader
+    import inspect
+    assert openems.repair_polygons is False
+    assert "repair_for_gmsh" in inspect.getsource(util_gds_reader.read_gds)
+
+
+def test_read_fills_in_the_defaults_and_changes_nothing(tmp_path):
+    settings = openems_inputs(tmp_path, NUMTHREADS=4)
+    given = dict(settings)
+    model = openems.read(settings)
+    assert settings == given
+    assert model.simulator == "openems" and model.sim_path == settings["sim_path"] and model.unit == 1e-6
+    assert model.settings["numThreads"] == 4 and model.settings["numfreq"] == 401 and model.settings["air_around"] == 0
+    assert [str(m) for m in model.messages] == ["Note: settings['NUMTHREADS'] is used as settings['numThreads']"]
+    # 50 GHz, 20 cells per wavelength in the material with the highest permittivity
+    assert model.max_cellsize == pytest.approx(3e8 / 50e9 / 1e-6 / 20 / settings["materials_list"].eps_max ** 0.5)
+    assert openems.check(model) == []
+
+
+@pytest.mark.parametrize("settings, setting, text", [
+    (dict(fstop=None), "fstop", "settings['fstop'] is missing"),
+    (dict(energy_limit=None), "energy_limit", "settings['energy_limit'] is missing"),
+    (dict(Boundaries=None), "Boundaries", "settings['Boundaries'] is missing"),
+    (dict(Boundaries=["PEC"] * 4), "Boundaries", "6 values [xmin, xmax, ymin, ymax, zmin, zmax]"),
+    (dict(fstart=60e9), "fstop", "must be above settings['fstart']"),
+    (dict(cells_per_wavelength=None), "cells_per_wavelength", "or settings['max_cellsize']"),
+    (dict(margin=[1, 2]), "margin", "one value or 4 values"),
+    (dict(air_around=[1, 2]), "air_around", "one value or 6 values"),
+    (dict(energy_limit=3), "energy_limit", "a number below 0"),
+])
+def test_settings_that_stop_a_model(tmp_path, settings, setting, text):
+    with pytest.raises(ModelError) as error:
+        openems.read(openems_inputs(tmp_path, **settings))
+    assert text in str(error.value) and error.value.message.setting == setting
+
+
+def test_a_model_without_layout_stops(tmp_path):
+    settings = openems_inputs(tmp_path)
+    del settings["allpolygons"]
+    with pytest.raises(ModelError, match=r"settings\['allpolygons'\] is missing"):
+        openems.read(settings)
+
+
+def test_max_cellsize_in_place_of_cells_per_wavelength(tmp_path):
+    assert openems.read(openems_inputs(tmp_path, cells_per_wavelength=None, max_cellsize=33)).max_cellsize == 33
+
+
+def test_check_finds_a_port_on_a_layer_that_is_not_in_the_stackup(tmp_path):
+    settings = openems_inputs(tmp_path)
+    settings["simulation_ports"].ports[1].to_layername = "TopMetal9"
+    model = openems.read(settings)
+    found = openems.check(model)
+    assert [(m.level, m.layer) for m in found] == [("error", "TopMetal9")] and "Port 2" in found[0].text
+    with pytest.raises(ModelError, match="Port 2: the layer TopMetal9 is not in the stackup"):
+        openems.build(model)
+    assert not os.listdir(settings["sim_path"]), "nothing is written"
+
+
+def test_check_says_that_the_loss_tangent_is_left_out(tmp_path):
+    settings = openems_inputs(tmp_path)
+    used = {d.material for d in settings["dielectrics_list"].dielectrics}
+    material = next(m for m in settings["materials_list"].materials if m.name in used)
+    material.tand = 0.01
+    found = openems.check(openems.read(settings))
+    assert [m.level for m in found] == ["note"] and material.name in found[0].text
+
+
+# ------------------------------------------------------------------------------------------------- building a model
+
+def as_a_script(setup, settings):
+    """What a model script of gds2openEMS does up to the model files, without the viewer and without running."""
+    import numpy as np
+    from gds2sim.simulators.openems import util_utilities as utilities
+    FDTD = setup.openEMS(EndCriteria=np.exp(settings['energy_limit'] / 10 * np.log(10)))
+    FDTD.SetGaussExcite((settings['fstart'] + settings['fstop']) / 2, (settings['fstop'] - settings['fstart']) / 2)
+    FDTD.SetBoundaryCond(settings['Boundaries'])
+    for excitation in settings['simulation_ports'].all_active_excitations():
+        settings['excite_portnumbers'] = excitation
+        setup.setupSimulation(FDTD=FDTD, settings=settings)
+        folder = utilities.get_excitation_path(settings['sim_path'], excitation)
+        setup._write_model_xml(FDTD, FDTD.GetCSX(), os.path.join(folder, settings['model_basename'] + '.xml'), folder,
+                               {'numThreads': 0, 'verbose': 1})
+    setup.all_port_information_struct['name'] = settings['model_basename']
+    with open(os.path.join(settings['sim_path'], 'port_information.json'), 'w', encoding='utf-8') as f:
+        json.dump(setup.all_port_information_struct, f, ensure_ascii=False, indent=4)
+    return settings['sim_path']
+
+
+@pytest.mark.parametrize("ports", ["of the other simulators", "of gds2openEMS"])
+def test_build_writes_the_files_of_a_model_script(tmp_path, setup, ports):
+    module = core_ports if ports == "of the other simulators" else setup
+    settings = openems_inputs(tmp_path / "simulator", module)
+    model = openems.read(settings)
+    built = openems.build(model)
+    folder = settings["sim_path"]
+    assert built.simulator == "openems" and built.folder == folder and built.basename == "line" and built.model is model
+    assert built.excite_ports == [[1], [2]] and built.standards == []
+    assert built.files == {"model_1": os.path.join(folder, "sub-1", "line.xml"),
+                           "model_2": os.path.join(folder, "sub-2", "line.xml"),
+                           "port_information": os.path.join(folder, "port_information.json")}
+    assert all(port.CSXport is None for port in settings["simulation_ports"].ports), "the ports of the caller stay as given"
+
+    script = as_a_script(setup, openems_inputs(tmp_path / "script", setup))
+    assert model_files(folder) == model_files(script)
+    assert sorted(model_files(folder)) == ["port_information.json", "sub-1/line.xml", "sub-2/line.xml"]
+    assert "<Excitation" in model_files(folder)["sub-1/line.xml"], "the complete model, which the program openEMS runs"
+
+
+def test_build_for_one_port_only(tmp_path, setup):
+    built = openems.build(openems.read(openems_inputs(tmp_path)), [2])
+    assert built.excite_ports == [[2]] and sorted(built.files) == ["model_2", "port_information"]
+    assert not os.path.exists(os.path.join(built.folder, "sub-1"))
+
+
+def test_each_build_has_its_messages(tmp_path, setup, capsys):
+    """gds2openEMS prints some lines once per script. A program that builds twice gets them twice."""
+    for number in (1, 2):
+        model = openems.read(openems_inputs(tmp_path / str(number), fill_factor_correction=True))
+        built = openems.build(model, [1])
+        assert [(m.level, m.setting) for m in model.messages] == []
+        assert [m.level for m in built.messages] == ["note"] and "fill_factor_correction" in built.messages[0].text
+        assert "Mesh cells by axis" in capsys.readouterr().out
+
+
+def test_an_error_of_the_model_ends_a_script_and_is_raised_for_a_program(tmp_path, setup, capsys):
+    settings = openems_inputs(tmp_path, setup, excite_portnumbers=[1])
+    with pytest.raises(SystemExit):
+        setup.setupSimulation(FDTD=None, settings=settings)
+    assert capsys.readouterr().out.strip().splitlines()[-1].startswith("ERROR: FDTD must be passed to setupSimulation")
+    with setup.raising():
+        with pytest.raises(ModelError, match="FDTD must be passed"):
+            setup.setupSimulation(FDTD=None, settings=settings)
+    with pytest.raises(SystemExit):
+        setup.setupSimulation(FDTD=None, settings=settings)
+
+
+def test_preview_builds_the_first_port_and_opens_the_viewer(tmp_path, setup, monkeypatch):
+    started = []
+    monkeypatch.setattr(subprocess, "run", lambda command, **options: started.append(command))
+    built = openems.preview(openems.read(openems_inputs(tmp_path)))
+    assert built.excite_ports == [[1]]
+    assert len(started) == 1 and started[0][1] == built.files["model_1"] and "AppCSXCAD" in started[0][0]
+
+
+def test_results_are_the_touchstone_files(tmp_path):
+    (tmp_path / "line.s2p").write_text("# Hz S RI R 50\n")
+    assert [(r.kind, os.path.basename(r.path)) for r in openems.results(str(tmp_path))] == [("S-parameters", "line.s2p")]
