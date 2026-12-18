@@ -229,6 +229,8 @@ class Simulator:
     physics = "em"             # "em" or "thermal"
     settings = {...}           # the Setting entries
     capabilities = ...         # what it supports, see below
+    model_folder = "palace_model"       # what its model scripts do: the folder of the models ...
+    script_function = "create_palace"   # ... and the function that builds a model
 
     def installed(self):               # what is missing here to build and solve models
     def read(self, settings):          # the checked settings and the prepared layout: a model
@@ -519,6 +521,22 @@ setupSim is one program for EM and thermal. It starts as a copy of setupEM and s
 | Preferences | start values generated from the settings description |
 | Stackup Editor, layout preview, viewers | as today |
 
+### The simulator of the window
+
+The window has one simulator, an object of the library, and the tabs ask it what to show. They don't ask for its name:
+
+| The tab shows | when |
+|---|---|
+| port walls | the simulator can do them (capability) |
+| element order 3 | it is one of its orders (capability) |
+| adaptive mesh refinement | capability |
+| field output as a list of frequencies, or as one switch | the kind of field output (capability) |
+| number of Elmer processes | the simulator has this setting |
+
+The Simulator menu is made from the simulators that setupSim offers. Two things are choices of setupSim and not properties of a simulator: which simulators it offers, and which settings it holds back for one of them. Both are short tables in `simulator_choice.py`, with the reason.
+
+The Create Model tab still has its own code for Palace and for Elmer, until it uses the run plan (step 6, item 4).
+
 ### The generated settings tab
 
 The description gives each setting a group, a level and a label. The tab shows the groups as boxes. Settings with the level "advanced" appear with "Show advanced settings".
@@ -573,7 +591,7 @@ A new simulator is one folder in `simulators` with:
 1. the settings description
 2. the capabilities
 3. `build()`, using `mesh` where it fits
-4. the run plan and the reader for the log
+4. the run plan and the reader for the log, and what its model scripts do (folder, function)
 5. the reader for the results
 6. a small test model with stored results, for "check solver installation"
 7. a page in the user's guide about its limits

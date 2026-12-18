@@ -65,6 +65,7 @@ if __package__ in (None, ""):
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, model_settings_snapshot,
                                settings_differences, is_absolute_path, FILE_KEYS, relative_file_paths,
                                portable_file_paths)
+    import simulator_choice
     from script_writer import (FILL_FACTOR_CORRECTION_SOLVERS, PALACE_LINEAR_SOLVER_SETTINGS, NO_GUI_EXPORT_LINE,
                                READ_DEFAULTS)
 else:
@@ -74,6 +75,7 @@ else:
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, model_settings_snapshot,
                                 settings_differences, is_absolute_path, FILE_KEYS, relative_file_paths,
                                 portable_file_paths)
+    from . import simulator_choice
     from .script_writer import (FILL_FACTOR_CORRECTION_SOLVERS, PALACE_LINEAR_SOLVER_SETTINGS, NO_GUI_EXPORT_LINE,
                                 READ_DEFAULTS)
 
@@ -1203,14 +1205,12 @@ class FileInputTab(QWidget):
         return overrides
 
     def _current_solver(self):
-        """"palace"/"elmer" in setupEM (depending on mode), "elmer_thermal" in setupThermal."""
-        if hasattr(self.MainWindow, "PalaceMode"):
-            return "palace" if self.MainWindow.PalaceMode else "elmer"
-        return "elmer_thermal"
+        """The simulator of the window: "palace"/"elmer" in setupEM, "elmer_thermal" in setupThermal."""
+        return self.MainWindow.simulator.name
 
     def _app_solvers(self):
         """Solvers this application can generate models for."""
-        return ("palace", "elmer") if hasattr(self.MainWindow, "PalaceMode") else ("elmer_thermal",)
+        return simulator_choice.OFFERED[self.MainWindow.PHYSICS]
 
     def show_fill_factor_correction(self):
         """Show the via fill factor correction row only if the installed gds2palace supports
@@ -4719,14 +4719,12 @@ class CreateModelTabBase(QWidget):
                     model_basename = ""
 
         # Strip a stale simulator-name prefix left over from a different solver choice
-        # (e.g. "elmer_..." after switching to Palace mode) - but never strip a prefix
+        # (e.g. "elmer_..." after switching to Palace) - but never strip a prefix
         # that already matches the current choice, otherwise importing an existing
         # model and reusing its filename would silently rename it to a different file
-        # (setupThermal has no PalaceMode attribute at all; it's always Elmer, so only
-        # a "palace_" prefix would ever be considered stale there).
-        palace_mode = getattr(self.MainWindow, 'PalaceMode', False)
-        mismatched_prefix = 'elmer_' if palace_mode else 'palace_'
-        model_basename = model_basename.replace(mismatched_prefix, '')
+        # (setupThermal is always Elmer, so only a "palace_" prefix is stale there).
+        for mismatched_prefix in simulator_choice.stale_name_prefixes(self.MainWindow.simulator):
+            model_basename = model_basename.replace(mismatched_prefix, '')
 
         self.modelname_edit.setText(model_basename)
 
@@ -5115,6 +5113,10 @@ class MainWindowBase(QMainWindow):
     """
 
     TAB_HEADER_COLORS = ["#FFCDD2", "#C8E6C9", "#BBDEFB", "#FFF9C4", "#D1C4E9"]
+    # What the window makes models for, 'em' or 'thermal', and the simulator of gds2sim that it is set up for
+    # (simulator_choice.py). Set by the subclass; the tabs ask the simulator, not the program, what to show.
+    PHYSICS = None
+    simulator = None
     # GDS datatypes read by default (the Preferences can change it); setupThermal adds IHP's Activ.mask (1/20)
     DEFAULT_PURPOSE = "0"
 
@@ -6515,7 +6517,7 @@ class MainWindowBase(QMainWindow):
         in place creates (next to the outputs, so it is found again later)."""
         if self.script_model is None:
             return None
-        folder = "palace_model" if self.script_model.tool == "palace" else "elmer_model"
+        folder = simulator_choice.get(self.script_model.tool).model_folder
         script = self.script_model.path
         return os.path.join(os.path.dirname(os.path.abspath(script)), folder,
                             pathlib.Path(script).stem + "_models.json")

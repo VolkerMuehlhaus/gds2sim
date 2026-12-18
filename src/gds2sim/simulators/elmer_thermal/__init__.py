@@ -28,6 +28,8 @@ from . import results as thermal_results
 class ElmerThermal (Simulator):
     name = "elmer_thermal"
     label = "Elmer thermal"
+    model_folder = "elmer_model"
+    script_function = "create_elmer_thermal"
     physics = "thermal"
     programs = ("ElmerGrid", "ElmerSolver")
     mesh_request = MeshRequest(airbox=False, markers='heat sources', faces_for_viewing=True, fine_mesh='heat sources',

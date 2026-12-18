@@ -1,4 +1,5 @@
 """The simulators: a program uses them through one interface, and the functions of model scripts are short callers."""
+import inspect
 import os
 import subprocess
 import sys
@@ -6,7 +7,7 @@ import sys
 import pytest
 
 from gds2sim import simulators
-from gds2sim.core import messages, settings as util_settings
+from gds2sim.core import messages, settings as util_settings, utilities
 from gds2sim.core.messages import ModelError
 from gds2sim.simulators import elmer_files as util_elmer
 from small_model import TM2, create, inputs
@@ -43,6 +44,25 @@ def test_the_list_of_simulators():
     assert [s.mesh_request is not None for s in simulators.SIMULATORS] == [True, True, True, False]
     with pytest.raises(ValueError, match="unknown simulator 'ansys', use one of palace, elmer, elmer_thermal, openems"):
         simulators.get("ansys")
+
+
+def test_what_the_model_scripts_of_a_simulator_do():
+    """For programs that write or read model scripts (setupSim): the folder of the models, next to the script, and
+    the function that a script calls to build a model."""
+    assert [(s.name, s.model_folder, s.script_function) for s in simulators.SIMULATORS] == [
+        ("palace", "palace_model", "create_palace"), ("elmer", "elmer_model", "create_elmer"),
+        ("elmer_thermal", "elmer_model", "create_elmer_thermal"), ("openems", "output", "setupSimulation")]
+    from gds2sim.scripting import util_simulation_setup as for_scripts
+    for name in NAMES:
+        assert callable(getattr(for_scripts, simulators.get(name).script_function))
+    # a script that names no folder gets the one of Palace
+    folder = inspect.signature(utilities.create_sim_path).parameters["dirname"].default
+    assert folder == simulators.get("palace").model_folder
+    openems = os.path.join(os.path.dirname(simulators.__file__), "openems")
+    with open(os.path.join(openems, "util_utilities.py"), encoding="utf-8") as file:
+        assert "os.path.join(script_path, 'output')" in file.read()
+    with open(os.path.join(openems, "util_simulation_setup.py"), encoding="utf-8") as file:
+        assert "\ndef setupSimulation (" in file.read().replace("\r\n", "\n")
 
 
 def test_the_simulators_load_without_gmsh():

@@ -17,11 +17,11 @@
 ########################################################################
 
 """The gds2palace model script that setupEM and setupThermal write (Code tab, File > Export, Create Model), made
-from the settings, the ports or thermal objects, and the solver mode. No Qt: the GUIs call it after collecting the
+from the settings, the ports or thermal objects, and the simulator. No Qt: the GUIs call it after collecting the
 tabs' values, and a command can call it with the contents of a settings file. Settings the script needs to read the
 stackup and the layout get the File tab's defaults when the file has none (READ_DEFAULTS).
 
-em_script_text(saved_values, simulation_ports, elmer_mode, for_export)   setupEM, Palace or Elmer EM
+em_script_text(saved_values, simulation_ports, simulator, for_export)    setupEM, Palace or Elmer EM
 thermal_script_text(saved_values, thermal_objects, for_export)           setupThermal, Elmer thermal
 
 saved_values holds frequencies in GHz, as the settings file does; the script gets them in Hz.
@@ -30,6 +30,11 @@ saved_values holds frequencies in GHz, as the settings file does; the script get
 import ast
 
 from gds2palace import gds_reader, simulation_setup
+
+try:
+    import simulator_choice
+except ImportError:
+    from . import simulator_choice
 
 # Solvers ("palace", "elmer", "elmer_thermal") for which the installed gds2palace applies
 # settings['fill_factor_correction']; an older gds2palace silently ignores the setting, so
@@ -62,6 +67,27 @@ _GHZ_LISTS = ('fdump', 'fpoint')
 # of one via, so a merged via array conducts like the real one only with the correction.
 READ_DEFAULTS = {"preprocess_gds": True, "variable_overrides": {}, "merge_polygon_size": 2.0,
                  "fill_factor_correction": True}
+
+# The folder that utilities.create_sim_path() gives a model when the script names none.
+_DEFAULT_MODEL_FOLDER = "palace_model"
+
+# How the script of an EM simulator gets its run script, and how an exported script starts the solver:
+#   run_command   the lines that set run_command in an exported script
+#   run_script    the call that writes the run script into the folder of the model, and the name of that file
+#   made          what the script has made when it starts the solver, for a comment
+# The rest of a script follows from the simulator itself: the function that builds the model, the folder, the
+# settings that it has.
+_EM_SCRIPT_PARTS = {
+    "palace": {"run_command": ["# run_command = ['start', 'wsl.exe']  # Windows Subsystem for Linux",
+                               "run_command = ['./run_sim']         # Linux"],
+               "run_script_call": "utilities.create_run_script(settings['sim_path'])",
+               "run_script": "run_sim",
+               "made": "Palace config.json"},
+    "elmer": {"run_command": ["run_command = ['./run_elmer']     # Linux"],
+              "run_script_call": "utilities.create_elmer_run_script(settings['sim_path'],settings)",
+              "run_script": "run_elmer",
+              "made": "Elmer model files"},
+}
 
 
 def _with_read_defaults(saved_values):
@@ -192,30 +218,33 @@ def _read_geometry(lines, layers_from, em):
     lines.append("\n")
 
 
-def em_script_text(saved_values, simulation_ports, elmer_mode, for_export=False, app_name="setupEM",
+def em_script_text(saved_values, simulation_ports, simulator, for_export=False, app_name="setupEM",
                    fill_factor_solvers=None, palace_linear_solver_settings=None):
-    """setupEM's model script, Palace (elmer_mode False) or Elmer EM. for_export: the File > Export form, which also
+    """setupEM's model script for an EM simulator: its name ('palace', 'elmer') or the simulator of gds2sim. As in
+    setupEM, False also stands for Palace and True for Elmer EM. for_export: the File > Export form, which also
     starts the solver; without it, the form setupEM runs itself (Create Model). simulation_ports: gds2palace's
     all_simulation_ports. The two capability arguments default to what the installed gds2palace supports."""
     if fill_factor_solvers is None:
         fill_factor_solvers = FILL_FACTOR_CORRECTION_SOLVERS
     if palace_linear_solver_settings is None:
         palace_linear_solver_settings = PALACE_LINEAR_SOLVER_SETTINGS
+    if isinstance(simulator, bool):
+        simulator = "elmer" if simulator else "palace"
+    if isinstance(simulator, str):
+        simulator = simulator_choice.get(simulator)
+    parts = _EM_SCRIPT_PARTS[simulator.name]
+    fields_at_all_frequencies = simulator_choice.fields_at_all_frequencies(simulator)
     saved_values = _with_read_defaults(saved_values)
-    palace_mode = not elmer_mode
     lines = []
-    _header(lines, app_name, "Model for IHP OpenPDK EM workflow", "elmer_model" if elmer_mode else None)
+    _header(lines, app_name, "Model for IHP OpenPDK EM workflow",
+            simulator.model_folder if simulator.model_folder != _DEFAULT_MODEL_FOLDER else None)
 
     lines.append("\n# ========================= workflow settings ==========================")
     if for_export:
         lines.append("# preview model/mesh only, without running solver?")
         lines.append("start_simulation = False")
         lines.append("\n# Command to start simulation")
-        if palace_mode:
-            lines.append("# run_command = ['start', 'wsl.exe']  # Windows Subsystem for Linux")
-            lines.append("run_command = ['./run_sim']         # Linux")
-        else:
-            lines.append("run_command = ['./run_elmer']     # Linux")
+        lines.extend(parts["run_command"])
 
     lines.append("\n# ===================== input files and settings =======================")
     lines.append("settings={}")
@@ -225,30 +254,31 @@ def em_script_text(saved_values, simulation_ports, elmer_mode, for_export=False,
     # keys that must be set AFTER reading stackup and GDSII, not before
     special_keylist = ['simulation_ports', 'materials_list', 'dielectrics_list', 'metals_list',
                        'layernumbers', 'allpolygons']
-    # keys not written to the script; fdump_enabled is a GUI-only toggle (Elmer mode), never a gds2palace setting
+    # keys not written to the script; fdump_enabled is a GUI-only toggle (Elmer), never a gds2palace setting
     ignore_list = ['model_basename', 'sim_path', 'fdump_enabled']
-    if palace_mode:
+    if not simulator_choice.has_setting(simulator, 'iterative'):
         ignore_list.append('iterative')
-    else:
-        # Elmer mode shows a plain on/off checkbox (fdump_enabled) instead of Palace's per-frequency fdump list, so a
-        # stale Palace-mode list from earlier in the same session must not leak into an Elmer script; the
+    if fields_at_all_frequencies:
+        # Elmer shows a plain on/off checkbox (fdump_enabled) instead of Palace's per-frequency fdump list, so a
+        # stale list from a Palace model earlier in the same session must not leak into an Elmer script; the
         # synthesized settings['fdump'] line below is written instead when the checkbox is on.
         ignore_list.append('fdump')
+    if not simulator_choice.offers(simulator, 'conductor_model'):
         # conductor_model (filled_metals with an older gds2palace) is Palace-only in the GUI: gds2palace's volume
         # conductors also cover Elmer EM, but that path is untested from setupEM so far
         ignore_list.extend(['conductor_model', 'filled_metals'])
-        # an older gds2palace supports the via fill factor correction for Palace only
-        if 'elmer' not in fill_factor_solvers:
-            ignore_list.append('fill_factor_correction')
+    # an older gds2palace supports the via fill factor correction for Palace only
+    if simulator.name != "palace" and simulator.name not in fill_factor_solvers:
+        ignore_list.append('fill_factor_correction')
     if for_export:
         # these only control gmsh within the GUI
         ignore_list.extend(['preview_only', 'no_preview'])
     # Palace linear solver settings: Palace-only, and only for a gds2palace that applies them (an older one
     # hardcodes them and would silently ignore the keys)
-    if elmer_mode or not palace_linear_solver_settings:
+    if not simulator_choice.has_setting(simulator, 'complex_coarse_solve') or not palace_linear_solver_settings:
         ignore_list.extend(['complex_coarse_solve', 'solver_maxits', 'solver_tol'])
     # AMR settings only matter for Palace with at least one AMR iteration
-    if elmer_mode:
+    if not simulator.capabilities.adaptive_mesh_refinement:
         ignore_list.extend(['adaptive_mesh_iterations', 'amr_tol', 'amr_max_dof', 'adaptive_mesh_conformal'])
     elif int(saved_values.get('adaptive_mesh_iterations', 0)) == 0:
         ignore_list.extend(['amr_tol', 'amr_max_dof', 'adaptive_mesh_conformal'])
@@ -275,7 +305,7 @@ def em_script_text(saved_values, simulation_ports, elmer_mode, for_export=False,
             lines.append(f"\n# ---- {group_name} ----")
             lines.extend(_setting_line(saved_values, key) for key in keys)
 
-    if elmer_mode and bool(saved_values.get('fdump_enabled')):
+    if fields_at_all_frequencies and bool(saved_values.get('fdump_enabled')):
         # Elmer has no per-frequency SaveStep like Palace: it dumps fields at every solved frequency once any fdump
         # value is set, so reuse an already-solved frequency (no extra solve: util_elmer.write_elmer_frequencies()
         # dedupes the frequency list). Known limitation: this line's right-hand side references "settings", so
@@ -306,18 +336,11 @@ def em_script_text(saved_values, simulation_ports, elmer_mode, for_export=False,
 
     lines.append("\n# list of ports that are excited (set voltage to zero in port excitation to skip an excitation!)")
     lines.append("excite_ports = simulation_ports.all_active_excitations()")
-    if elmer_mode:
-        lines.append("config_name, data_dir = simulation_setup.create_elmer (excite_ports, settings)")
-        lines.append("\n# for convenience, write run script to model directory")
-        lines.append("utilities.create_elmer_run_script(settings['sim_path'],settings)")
-        if for_export:
-            _start_simulation(lines, "Elmer model files", "run_elmer")
-    else:
-        lines.append("config_name, data_dir = simulation_setup.create_palace (excite_ports, settings)")
-        lines.append("\n# for convenience, write run script to model directory")
-        lines.append("utilities.create_run_script(settings['sim_path'])")
-        if for_export:
-            _start_simulation(lines, "Palace config.json", "run_sim")
+    lines.append(f"config_name, data_dir = simulation_setup.{simulator.script_function} (excite_ports, settings)")
+    lines.append("\n# for convenience, write run script to model directory")
+    lines.append(parts["run_script_call"])
+    if for_export:
+        _start_simulation(lines, parts["made"], parts["run_script"])
     return "\n".join(lines)
 
 
@@ -330,7 +353,8 @@ def thermal_script_text(saved_values, thermal_objects, for_export=False, app_nam
         heat_flux_output_supported = THERMAL_HEAT_FLUX_OUTPUT
     saved_values = _with_read_defaults(saved_values)
     lines = []
-    _header(lines, app_name, "Thermal model for IHP OpenPDK workflow", "elmer_model")
+    _header(lines, app_name, "Thermal model for IHP OpenPDK workflow",
+            simulator_choice.get("elmer_thermal").model_folder)
 
     lines.append("\n# ========================= workflow settings ==========================")
     if for_export:

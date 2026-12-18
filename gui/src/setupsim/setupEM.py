@@ -69,6 +69,7 @@ if __package__ in (None, ""):
     from config_update import LAYOUT_KEYS, layout_differences, port_differences, join_path
     from cli_common import add_version_argument, start_file_errors
     from script_writer import em_script_text
+    import simulator_choice
 else:
     from .setup_common import (
         MERGE_POLYGON_SIZE_DEFAULT,
@@ -90,6 +91,7 @@ else:
     from .config_update import LAYOUT_KEYS, layout_differences, port_differences, join_path
     from .cli_common import add_version_argument, start_file_errors
     from .script_writer import em_script_text
+    from . import simulator_choice
 
 
 '''
@@ -325,10 +327,10 @@ class FrequenciesTab(QWidget):
 
         # Elmer has no per-sample SaveStep like Palace - any fdump value turns on
         # field-dump output at every solved frequency (sweep + fpoint together), so a
-        # per-frequency list is misleading there. Elmer mode shows this checkbox instead
-        # of fdump_edit; only one of the two is ever visible, toggled in setPalaceMode()/
-        # setElmerMode(). Both widgets always exist so mode switches are just a visibility
-        # flip, no rebuilding.
+        # per-frequency list is misleading there. A simulator with field output at all
+        # solved frequencies shows this checkbox instead of fdump_edit; only one of the
+        # two is ever visible, see simulator_changed(). Both widgets always exist so a
+        # change of the simulator is just a visibility flip, no rebuilding.
         self.fdump_enabled_checkbox = QCheckBox("Enable field dump at all frequencies")
         self.fdump_layout.addWidget(self.fdump_enabled_checkbox)
 
@@ -344,10 +346,25 @@ class FrequenciesTab(QWidget):
         self.setLayout(self.main_layout)
 
 
+    def fields_at_all_frequencies(self):
+        """The simulator of the window writes fields at all solved frequencies or not at all: the checkbox. Else at
+        the frequencies of a list: fdump."""
+        return simulator_choice.fields_at_all_frequencies(self.MainWindow.simulator)
+
+    def simulator_changed(self):
+        """Show the field output as the simulator of the window has it."""
+        at_all = self.fields_at_all_frequencies()
+        self.dump_group.setVisible(True)
+        self.dump_group.setTitle("Create field dump data for visualization (Paraview files)" if at_all else
+                                 "Optional list of fixed frequencies creating field dump data for visualization (Paraview files))")
+        self.fdump_label.setVisible(not at_all)
+        self.fdump_edit.setVisible(not at_all)
+        self.fdump_enabled_checkbox.setVisible(at_all)
+
     def save_values(self):
         # fstart/fstop may be left empty only if fpoint or fdump supplies at least
         # one frequency instead (gds2palace treats fstart/fstop as fully optional)
-        fdump_given = (self.fdump_enabled_checkbox.isChecked() if self.MainWindow.ElmerMode
+        fdump_given = (self.fdump_enabled_checkbox.isChecked() if self.fields_at_all_frequencies()
                        else self.fdump_edit.text() != "")
         discrete_freqs_given = (self.fpoint_edit.text() != "" or fdump_given)
 
@@ -404,10 +421,10 @@ class FrequenciesTab(QWidget):
         else:
             saved_values.pop("fpoint",None) # delete key
 
-        if self.MainWindow.ElmerMode:
+        if self.fields_at_all_frequencies():
             saved_values["fdump_enabled"] = self.fdump_enabled_checkbox.isChecked()
-            # don't touch saved_values["fdump"] here - it's Palace-only data (a real
-            # frequency list) and must survive a round-trip through Elmer mode untouched
+            # don't touch saved_values["fdump"] here - it's data of the other kind of field
+            # output (a real frequency list) and must survive a round-trip through this one untouched
             have_sweep = ("fstart" in saved_values and "fstop" in saved_values)
             have_fpoint = bool(saved_values.get("fpoint"))
             if self.fdump_enabled_checkbox.isChecked() and not have_sweep and not have_fpoint:
@@ -432,7 +449,7 @@ class FrequenciesTab(QWidget):
             # fdump no longer holds real per-frequency data in Elmer mode, and collapsing
             # the sweep away here would remove the very fstop value the field-dump
             # checkbox's generated code depends on (see ModelEditorTab.create_model_text)
-            discrete_list2 = [] if self.MainWindow.ElmerMode else saved_values.get("fdump", [])
+            discrete_list2 = [] if self.fields_at_all_frequencies() else saved_values.get("fdump", [])
             if fstart in discrete_list1 or fstart in discrete_list2:
                 saved_values.pop("fstart", None)
                 saved_values.pop("fstop", None)
@@ -447,7 +464,7 @@ class FrequenciesTab(QWidget):
     def load_values(self):
         # if fstart/fstop were intentionally omitted in favor of fpoint/fdump, keep the
         # fields blank on reload instead of repopulating the "0"/"50" sweep defaults
-        fdump_given = saved_values.get("fdump_enabled", False) if self.MainWindow.ElmerMode \
+        fdump_given = saved_values.get("fdump_enabled", False) if self.fields_at_all_frequencies() \
                       else ("fdump" in saved_values)
         discrete_freqs_given = ("fpoint" in saved_values) or fdump_given
         fstart_default = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstart", "0"))
@@ -881,7 +898,7 @@ class PortsTab(QWidget):
         self.refresh_port_wall_rows()
         # a port wall without a result (e.g. after loading a settings file): check it once the tab is drawn
         sides = self.MainWindow.mesh_tab.port_wall_sides() if util_calibration is not None else []
-        if sides and not self.MainWindow.ElmerMode and any(side not in self._port_wall_result for side in sides):
+        if sides and self.MainWindow.simulator.capabilities.port_walls and any(side not in self._port_wall_result for side in sides):
             QTimer.singleShot(0, lambda: self.check_port_walls(quiet=True))
 
     # ---------------------------------------------------------------- port walls
@@ -937,7 +954,7 @@ class PortsTab(QWidget):
         """one row per port wall, with the result of the last check"""
         if util_calibration is None:
             return
-        self.portwall_group.setVisible(not self.MainWindow.ElmerMode)
+        self.portwall_group.setVisible(self.MainWindow.simulator.capabilities.port_walls)
         sides = self.MainWindow.mesh_tab.port_wall_sides()
         for side in list(self._port_wall_result):
             if side not in sides:
@@ -1059,7 +1076,7 @@ class PortsTab(QWidget):
         nothing is read unless a port wall is set. quiet (the tab shows itself): no message boxes, no questions,
         the files as already saved; problems show in the Status column."""
         mw = self.MainWindow
-        if util_calibration is None or mw.ElmerMode:
+        if util_calibration is None or not mw.simulator.capabilities.port_walls:
             return True
         if quiet:
             ask = False
@@ -1664,8 +1681,8 @@ class MeshTab(QWidget):
         # Palace-only: settings['conductor_model'] - 'surface' (surface impedance
         # boundary on all conductor faces), 'solve_inside' (conductors as solid
         # bulk-conductivity volumes) or 'solve_inside_skin' (volumes plus thin skin
-        # layers along their faces). Hidden under Elmer mode (setPalaceMode()/
-        # setElmerMode() below), and excluded from Elmer's generated settings dict in
+        # layers along their faces). Hidden for Elmer (simulator_changed() below,
+        # simulator_choice.NOT_OFFERED), and excluded from Elmer's generated settings dict in
         # create_model_text(), since gds2palace's volume conductors also cover Elmer
         # EM - untested there so not exposed yet. An older gds2palace without
         # conductor_model only gets the first two choices, written as filled_metals.
@@ -1902,7 +1919,7 @@ class MeshTab(QWidget):
         # Palace linear solver: settings['complex_coarse_solve'] (solver_maxits/solver_tol
         # are preferences only). Advanced row, never shown with an older gds2palace that hardcodes these
         # (PALACE_LINEAR_SOLVER_SETTINGS empty), since it would silently ignore them.
-        # The whole group is Palace-only (hidden under Elmer mode, see setElmerMode()).
+        # The whole group is Palace-only (hidden for Elmer with its group, see simulator_changed()).
         self.complex_coarse_layout = QHBoxLayout()
         self.label_complex_coarse = QLabel("Complex coarse solve")
         self.label_complex_coarse.setFixedWidth(label_width)
@@ -2075,7 +2092,7 @@ class MeshTab(QWidget):
                                         self.airaround_edit.text().strip(), self._box_side_overrides,
                                         default_margin_text=self.margins_edit.text().strip(),
                                         margin_editable=self.margins_edit.isEnabled(),
-                                        allow_port_wall=util_calibration is not None and not self.MainWindow.ElmerMode,
+                                        allow_port_wall=util_calibration is not None and self.MainWindow.simulator.capabilities.port_walls,
                                         locked_sides=getattr(self, "_split_locked_sides", None))
         if dialog.exec() == QDialog.Accepted:
             self._box_side_overrides = dialog.get_overrides()
@@ -2173,6 +2190,17 @@ class MeshTab(QWidget):
             self.amr_ram_note,
             order=self.mesh_order_box.currentIndex() + 1)
 
+    def simulator_changed(self):
+        """Show the settings that the simulator of the window has."""
+        simulator = self.MainWindow.simulator
+        self.AMR_group.setVisible(simulator.capabilities.adaptive_mesh_refinement)
+        self.Elmer_group.setVisible(simulator_choice.has_setting(simulator, "ELMER_MPI_THREADS"))
+        conductor_model = simulator_choice.offers(simulator, "conductor_model")
+        self.label_conductor_model.setVisible(conductor_model)
+        self.conductor_model_box.setVisible(conductor_model)
+        # update mesh settings that are not always visible
+        self.on_meshorder_changed(self.mesh_order_box.currentText())
+
     def on_meshorder_changed(self, value):
     # callback when mesh order changed, so that we can show/hide edit fields
         try:
@@ -2184,14 +2212,14 @@ class MeshTab(QWidget):
         except:
             pass
 
-        # order=3 (ultra accurate) is Palace-only: Elmer has no cubic-order solver
+        # order=3 (ultra accurate) is not for every simulator: Elmer has no cubic-order solver
         # templates in util_elmer.write_case_and_solver_files(), so it would silently
-        # fall back to first-order there. Disable that option under Elmer mode, and
-        # fall back to the default order if it was selected when switching into Elmer.
+        # fall back to first-order there. Disable that option where the simulator doesn't
+        # have this order, and fall back to the default order if it was selected before.
         try:
             ultra_accurate_index = 2
             item = self.mesh_order_box.model().item(ultra_accurate_index)
-            if self.MainWindow.ElmerMode:
+            if 3 not in self.MainWindow.simulator.capabilities.fem_orders:
                 item.setEnabled(False)
                 if self.mesh_order_box.currentIndex() == ultra_accurate_index:
                     self.mesh_order_box.setCurrentIndex(1)
@@ -2311,7 +2339,7 @@ class MeshTab(QWidget):
             saved_values ["air_around"] = value
 
         # check value for number of threads
-        if self.MainWindow.ElmerMode:
+        if simulator_choice.has_setting(self.MainWindow.simulator, "ELMER_MPI_THREADS"):
             index = self.threads_box.currentIndex()
             if index==1:
                 n = 2
@@ -3552,7 +3580,7 @@ class ModelEditorTab(QWidget):
         """The model script from the tabs' values into the Code tab (script_writer.py writes it).
         This can look different from an imported Python model script."""
         self.MainWindow.save_all_tabs()
-        self.model_edit.setPlainText(em_script_text(saved_values, simulation_ports, self.MainWindow.ElmerMode,
+        self.model_edit.setPlainText(em_script_text(saved_values, simulation_ports, self.MainWindow.simulator,
                                                     for_export=forExport, app_name=APP_NAME))
 
     def save_values(self):
@@ -3966,6 +3994,9 @@ class MainWindow(MainWindowBase):
     APP_NAME = APP_NAME
     MODEL_KIND = MODEL_KIND_EM
     CONFIG_SUFFIX = CONFIG_SUFFIX
+    PHYSICS = "em"
+    # the simulator that the window is set up for, see simulator_choice.py and set_simulator()
+    simulator = simulator_choice.offered(PHYSICS)[0]
 
     def __init__(self):
         super().__init__()
@@ -3974,17 +4005,7 @@ class MainWindow(MainWindowBase):
         # saved_values global (same dict object) so both stay in sync
         self.saved_values = saved_values
 
-        self.PalaceMode = True
-        self.ElmerMode = False
-
-        Title = PROGRAM_NAME
-
-        if self.PalaceMode:
-            Title = Title + ' Palace'
-        elif self.ElmerMode:
-            Title = Title + ' Elmer'
-
-        self.setWindowTitle(Title)
+        self.setWindowTitle(self.window_title())
         self.setGeometry(100, 100, 750, 700)
 
         # --- Menu Bar ---
@@ -4045,16 +4066,14 @@ class MainWindow(MainWindowBase):
         self.simulator_menu = menu_bar.addMenu("&Simulator")
         simulator_group = QActionGroup(self)
 
-        self.optionPalace = QAction("Palace FEM", self, checkable=True)
-        self.optionElmer  = QAction("Elmer FEM", self, checkable=True)
-
-        self.optionPalace.triggered.connect(lambda: self.setPalaceMode())
-        self.optionElmer.triggered.connect(lambda: self.setElmerMode())
-
-        simulator_group.addAction(self.optionPalace)
-        simulator_group.addAction(self.optionElmer)
-        # Palace is default
-        self.optionPalace.setChecked(True)
+        # one entry for each simulator that setupSim offers for this kind of model
+        self.simulator_actions = {}
+        for simulator in simulator_choice.offered(self.PHYSICS):
+            action = QAction(simulator.label, self, checkable=True)
+            action.triggered.connect(lambda checked=False, name=simulator.name: self.set_simulator(name))
+            simulator_group.addAction(action)
+            self.simulator_actions[simulator.name] = action
+        self.simulator_actions[self.simulator.name].setChecked(True)
         self.simulator_menu.addActions(simulator_group.actions())
         self.simulator_menu.setToolTipsVisible(True)
 
@@ -4065,7 +4084,7 @@ class MainWindow(MainWindowBase):
             "Solve small test models with the selected solver (Palace or Elmer) and compare with stored results. "
             "Without the solver, it says how to install it.")
         self.check_solver_action.triggered.connect(
-            lambda: self.check_solver_installation("Elmer" if self.ElmerMode else "Palace"))
+            lambda: self.check_solver_installation(simulator_choice.SOLVER_CHECKS[self.simulator.name]))
         self.simulator_menu.addAction(self.check_solver_action)
         self._update_in_place_menu()
 
@@ -4076,60 +4095,48 @@ class MainWindow(MainWindowBase):
         # (switching changes more than one line of a script, a new model from its
         # settings can use the other solver)
         super()._update_in_place_menu()
-        if not hasattr(self, "optionElmer"):
+        if not hasattr(self, "simulator_actions"):
             return
-        for action in (self.optionPalace, self.optionElmer):
+        for action in self.simulator_actions.values():
             action.setEnabled(True)
             action.setToolTip("")
         if getattr(self, "script_model", None) is not None:
-            other = self.optionPalace if self.ElmerMode else self.optionElmer
-            other.setEnabled(False)
-            other.setToolTip("The script edited in place is a " + ("Elmer" if self.ElmerMode else "Palace") +
-                             " model. Import it (File > Import from *.py model) to use the other solver.")
+            for name, other in self.simulator_actions.items():
+                if name != self.simulator.name:
+                    other.setEnabled(False)
+                    other.setToolTip(f"The script edited in place is a {self.simulator_short_label()} model. Import "
+                                     "it (File > Import from *.py model) to use the other solver.")
+
+    def simulator_short_label(self):
+        """'Palace', 'Elmer': the simulator in the short form of the window title and of messages."""
+        return simulator_choice.SOLVER_CHECKS.get(self.simulator.name, self.simulator.label)
+
+    def window_title(self):
+        return PROGRAM_NAME + ' ' + self.simulator_short_label()
+
+    def set_simulator(self, name):
+        """Set the window up for a simulator of gds2sim ('palace', 'elmer'): the tabs show what it has."""
+        self.simulator = simulator_choice.get(name)
+        self.simulator_actions[name].setChecked(True)
+        self.setWindowTitle(self.window_title())
+        self.frequencies_tab.simulator_changed()
+        self.mesh_tab.simulator_changed()
+        self.file_tab.show_fill_factor_correction()
+        self.create_model_tab.apply_preference_visibility()
+
+    # The two simulators by name, as setupEM has them. New code asks self.simulator, see simulator_choice.py: these
+    # are for the Create Model tab, which gets the run plan of the library (step 6, item 4), and for code and tests
+    # that come over from setupEM.
+    PalaceMode = property(lambda self: self.simulator.name == "palace")
+    ElmerMode = property(lambda self: self.simulator.name == "elmer")
+    optionPalace = property(lambda self: self.simulator_actions["palace"])
+    optionElmer = property(lambda self: self.simulator_actions["elmer"])
 
     def setPalaceMode(self):
-        self.optionPalace.setChecked(True)
-        self.PalaceMode = True
-        self.ElmerMode  = False
-        self.setWindowTitle(PROGRAM_NAME + ' Palace')
-        self.frequencies_tab.dump_group.setVisible(True)
-        self.frequencies_tab.dump_group.setTitle("Optional list of fixed frequencies creating field dump data for visualization (Paraview files))")
-        self.frequencies_tab.fdump_label.setVisible(True)
-        self.frequencies_tab.fdump_edit.setVisible(True)
-        self.frequencies_tab.fdump_enabled_checkbox.setVisible(False)
-        self.mesh_tab.AMR_group.setVisible(True)
-        self.mesh_tab.Elmer_group.setVisible(False)
-        self.mesh_tab.label_conductor_model.setVisible(True)
-        self.mesh_tab.conductor_model_box.setVisible(True)
-        self.file_tab.show_fill_factor_correction()
-        self.create_model_tab.apply_preference_visibility()
-
-        # update mesh settings that are not always visible
-        self.mesh_tab.on_meshorder_changed(self.mesh_tab.mesh_order_box.currentText())
-
+        self.set_simulator("palace")
 
     def setElmerMode(self):
-        self.optionElmer.setChecked(True)
-        self.PalaceMode = False
-        self.ElmerMode  = True
-        self.setWindowTitle(PROGRAM_NAME + ' Elmer')
-        # Elmer has no per-sample SaveStep like Palace - any fdump value turns on
-        # field-dump output at every solved frequency, so it shows a plain on/off
-        # checkbox here instead of Palace's per-frequency fdump list.
-        self.frequencies_tab.dump_group.setVisible(True)
-        self.frequencies_tab.dump_group.setTitle("Create field dump data for visualization (Paraview files)")
-        self.frequencies_tab.fdump_label.setVisible(False)
-        self.frequencies_tab.fdump_edit.setVisible(False)
-        self.frequencies_tab.fdump_enabled_checkbox.setVisible(True)
-        self.mesh_tab.AMR_group.setVisible(False)
-        self.mesh_tab.Elmer_group.setVisible(True)
-        self.mesh_tab.label_conductor_model.setVisible(False)
-        self.mesh_tab.conductor_model_box.setVisible(False)
-        self.file_tab.show_fill_factor_correction()
-        self.create_model_tab.apply_preference_visibility()
-
-        # update mesh settings that are not always visible
-        self.mesh_tab.on_meshorder_changed(self.mesh_tab.mesh_order_box.currentText())
+        self.set_simulator("elmer")
 
 
     def open_result_viewer(self):
@@ -4178,11 +4185,8 @@ class MainWindow(MainWindowBase):
     def apply_native_config_data(self, data):
         # update ports, they are separate from the other internal data
         self.ports_tab.update_port_from_import(data.get("ports", []))
-        # restore simulator mode (not part of saved_values, see native_config_extra_struct)
-        if data.get("elmer_mode", False):
-            self.setElmerMode()
-        else:
-            self.setPalaceMode()
+        # restore the simulator (not part of saved_values, see native_config_extra_struct)
+        self.set_simulator(simulator_choice.from_config(data, self.PHYSICS).name)
 
     def apply_python_import_data(self, file_path):
         # read port assignments in workflow syntax for gds2palace Python code;
@@ -4218,15 +4222,10 @@ class MainWindow(MainWindowBase):
         #    itself (create_elmer() is only a thin wrapper that sets this same flag)
         with open(file_path) as f:
             text = f.read()
-        elmer_call = re.search(r'create_elmer\s*\(', text)
-        elmer_flag = re.search(r'settings\s*\[\s*[\'"]elmer[\'"]\s*\]\s*=\s*True\b', text, re.IGNORECASE)
-        if elmer_call or elmer_flag:
-            self.setElmerMode()
-        else:
-            self.setPalaceMode()
+        self.set_simulator(simulator_choice.of_script(text, self.PHYSICS).name)
 
     def native_config_extra_struct(self):
-        return {"ports": simulation_ports_to_struct(simulation_ports), "elmer_mode": self.ElmerMode}
+        return {"ports": simulation_ports_to_struct(simulation_ports), **simulator_choice.config_entry(self.simulator)}
 
     # ---------- Preserve mode hooks (see MainWindowBase) ----------
     PRESERVE_TOOLS = ("palace", "elmer")
@@ -4274,7 +4273,7 @@ class MainWindow(MainWindowBase):
         return {"baseline_ports": baseline_objects, "current_ports": current_objects}
 
     def preserve_create_call(self):
-        return "create_elmer" if self.ElmerMode else "create_palace"
+        return self.simulator.script_function
 
     # ---------- Update a script edited in place from a *.simcfg (see MainWindowBase) ----------
     def config_update_supported(self):
@@ -4298,10 +4297,10 @@ class MainWindow(MainWindowBase):
         self.save_all_tabs()
 
     def preserve_extra(self, baseline_values, current_values):
-        # fdump_enabled is Elmer's GUI-only field dump checkbox; in Elmer mode it
-        # decides settings['fdump'] (see create_model_text())
+        # fdump_enabled is the GUI-only field dump checkbox of a simulator with field output at all
+        # solved frequencies (Elmer); there it decides settings['fdump'] (see create_model_text())
         ignore, raw_values = ["fdump_enabled"], {}
-        if self.ElmerMode:
+        if simulator_choice.fields_at_all_frequencies(self.simulator):
             ignore.append("fdump")
             if bool(baseline_values.get("fdump_enabled")) != bool(current_values.get("fdump_enabled")):
                 raw_values["fdump"] = "[settings['fstop']]" if current_values.get("fdump_enabled") else "[]"
@@ -4448,7 +4447,10 @@ def parse_arguments(argv=None):
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
     parser.add_argument("-simcfg",   type=str, default = '', help="*.simcfg file that is loaded prior to reading files")
     # Optional argument --elmer to enable menu with solver choices
-    parser.add_argument("--elmer",   action="store_true", help="Set Elmer as default simulator")
+    parser.add_argument("--elmer",   action="store_true", help="Set Elmer as default simulator, the same as --simulator elmer")
+    parser.add_argument("--simulator", choices=simulator_choice.OFFERED[MainWindow.PHYSICS], default=None,
+                        help="the simulator to start with (default: %s, or the one of the settings file)"
+                             % simulator_choice.OFFERED[MainWindow.PHYSICS][0])
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--continue-with-script", dest="script_choice", action="store_const", const="script",
                         help="with -simcfg: if the settings file is linked to a model script (Create Model wrote "
@@ -4459,6 +4461,10 @@ def parse_arguments(argv=None):
                              "script")
     add_version_argument(parser)
     args = parser.parse_args(argv)
+    if args.elmer:
+        if args.simulator not in (None, "elmer"):
+            parser.error("--elmer and --simulator %s don't go together" % args.simulator)
+        args.simulator = "elmer"
     if args.script_choice and not args.simcfg.lower().endswith(".simcfg"):
         parser.error("--continue-with-script and --start-from-config need a -simcfg settings file")
     errors = start_file_errors(APP_NAME, args.simcfg, args.gdsfile, args.xmlfile)
@@ -4471,10 +4477,11 @@ def open_main_window(args):
     """The main window with the files of the command line loaded."""
     win = MainWindow()
     win.show()
+    default_simulator = simulator_choice.OFFERED[win.PHYSICS][0]
 
     if args.simcfg != '':
         # read configuration first, before reading the other files
-        win.setPalaceMode()  # the default; the file's own solver (Palace or Elmer) is set by the load
+        win.set_simulator(default_simulator)  # the file's own simulator is set by the load
         win.load_configuration_from_file(args.simcfg, script_choice=args.script_choice)
 
     if args.xmlfile !=  '':
@@ -4484,12 +4491,12 @@ def open_main_window(args):
     if args.gdsfile !=  '':
         win.file_tab.set_gds_file(args.gdsfile)
 
-    if args.elmer:
-        # start in Elmer mode (instead of default choice Palace)
-        win.setElmerMode()
+    if args.simulator:
+        # start with this simulator (instead of the default choice)
+        win.set_simulator(args.simulator)
     elif args.simcfg == '':
-        win.setPalaceMode()
-    # else: the solver of the loaded file stays (a settings file with "elmer_mode", an Elmer model script)
+        win.set_simulator(default_simulator)
+    # else: the simulator of the loaded file stays (a settings file or model script of an Elmer model)
 
     return win
 

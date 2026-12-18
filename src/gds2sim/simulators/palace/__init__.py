@@ -28,6 +28,8 @@ from . import results as palace_results
 class Palace (Simulator):
     name = "palace"
     label = "AWS Palace"
+    model_folder = "palace_model"
+    script_function = "create_palace"
     physics = "em"
     programs = ("palace",)
     mesh_request = MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges')

@@ -28,6 +28,8 @@ from ..base import Simulator, Capabilities, Step, Result, find, touchstone_files
 class ElmerEM (Simulator):
     name = "elmer"
     label = "Elmer EM"
+    model_folder = "elmer_model"
+    script_function = "create_elmer"
     physics = "em"
     programs = ("ElmerGrid", "ElmerSolver")
     mesh_request = MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges',

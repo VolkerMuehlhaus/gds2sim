@@ -76,6 +76,7 @@ if __package__ in (None, ""):
     from script_model import ScriptModel
     from cli_common import add_version_argument, start_file_errors
     from script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
+    import simulator_choice
 else:
     from .setup_common import (
         MERGE_POLYGON_SIZE_DEFAULT,
@@ -94,6 +95,7 @@ else:
     from .script_model import ScriptModel
     from .cli_common import add_version_argument, start_file_errors
     from .script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
+    from . import simulator_choice
 
 
 '''
@@ -1829,6 +1831,8 @@ class MainWindow(MainWindowBase):
     # sources sit in oxide
     DEFAULT_PURPOSE = "0, 20"
     CONFIG_SUFFIX = CONFIG_SUFFIX
+    PHYSICS = "thermal"
+    simulator = simulator_choice.offered(PHYSICS)[0]
 
     def __init__(self):
         super().__init__()

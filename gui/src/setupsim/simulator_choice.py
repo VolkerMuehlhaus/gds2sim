@@ -1,0 +1,114 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+
+"""The simulator that a window is set up for, and what follows from it.
+
+setupSim doesn't ask "Palace or Elmer?". It asks the simulator of gds2sim what it can do (its capabilities), which
+settings it has (the description of the settings) and what its model scripts look like. So another simulator needs no
+new questions in the tabs. No Qt in here.
+
+What is not a property of the simulator, but a choice of setupSim, is in the tables OFFERED and NOT_OFFERED.
+"""
+
+import functools
+import re
+
+from gds2sim import simulators
+
+# the simulators that setupSim offers, by what is simulated; the first one is the start value
+OFFERED = {"em": ("palace", "elmer"), "thermal": ("elmer_thermal",)}
+
+# settings that a simulator has, but that setupSim doesn't offer for it, with the reason
+NOT_OFFERED = {"elmer": {"conductor_model": "volume conductors in Elmer EM models are not tried from the GUI yet",
+                         "filled_metals": "the old name of conductor_model"}}
+
+# the name of the solver for "Check Solver Installation" (solver_check.py)
+SOLVER_CHECKS = {"palace": "Palace", "elmer": "Elmer", "elmer_thermal": "Elmer"}
+
+
+def get(name):
+    """The simulator of gds2sim with this name: 'palace', 'elmer', 'elmer_thermal'."""
+    return simulators.get(name)
+
+
+def offered(physics):
+    """The simulators that setupSim offers for 'em' or 'thermal' models."""
+    return [get(name) for name in OFFERED[physics]]
+
+
+@functools.lru_cache(maxsize=None)
+def _settings(name):
+    return frozenset(get(name).settings)
+
+
+def has_setting(simulator, key):
+    """Does the simulator read settings[key]?"""
+    return key in _settings(simulator.name)
+
+
+def offers(simulator, key):
+    """Does setupSim show settings[key] for this simulator?"""
+    return has_setting(simulator, key) and key not in NOT_OFFERED.get(simulator.name, {})
+
+
+def fields_at_chosen_frequencies(simulator):
+    """Field output at the frequencies of a list (settings['fdump'])."""
+    return simulator.capabilities.field_output == "at chosen frequencies"
+
+
+def fields_at_all_frequencies(simulator):
+    """Field output is on or off, for all frequencies that are solved: one checkbox instead of a list."""
+    return simulator.capabilities.field_output == "at all solved frequencies"
+
+
+def stale_name_prefixes(simulator):
+    """The start of a model name that belongs to another simulator, e.g. 'elmer_' for Palace: a model name taken
+    over from a model of the other simulator loses it."""
+    own = simulator.name.split("_")[0] + "_"
+    names = [name for group in OFFERED.values() for name in group]
+    return sorted({name.split("_")[0] + "_" for name in names} - {own})
+
+
+# ---------------------------------------------------------------- settings files of format 1.0
+# A settings file of setupEM or of the KLayout plug-in names the simulator of an EM model by one flag.
+
+def from_config(data, physics="em"):
+    """The simulator of a settings file."""
+    if physics == "em":
+        return get("elmer" if data.get("elmer_mode", False) else "palace")
+    return offered(physics)[0]
+
+
+def config_entry(simulator):
+    """What a settings file of an EM model says about its simulator."""
+    return {"elmer_mode": simulator.name == "elmer"}
+
+
+# ---------------------------------------------------------------- model scripts
+
+def of_script(text, physics="em"):
+    """The simulator of a model script: by the function that it calls to build the model, or by the flag that this
+    function sets (settings['elmer'] = True). The first simulator that setupSim offers, if the text has neither."""
+    candidates = offered(physics)
+    for simulator in candidates[1:] + candidates[:1]:
+        call = re.search(re.escape(simulator.script_function) + r"\s*\(", text)
+        flag = re.search(r"settings\s*\[\s*['\"]" + re.escape(simulator.name) + r"['\"]\s*\]\s*=\s*True\b", text,
+                         re.IGNORECASE)
+        if call or flag:
+            return simulator
+    return candidates[0]

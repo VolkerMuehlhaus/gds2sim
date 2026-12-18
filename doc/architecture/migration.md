@@ -49,7 +49,7 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
 | 5 | Bring in openEMS | done | no more copies by hand |
-| 6 | setupSim | started: the copy of setupEM runs | new simulators without GUI work |
+| 6 | setupSim | started: the copy of setupEM runs, and its window asks the simulator | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
 
@@ -248,7 +248,14 @@ To decide before the file goes into `stackups`:
    - setupSim still imports the library by the name gds2palace, which is the stand-in here. The scripts that it writes do the same, so they also run with gds2palace.
    - The tests of setupEM run in `gui/tests`: 468 pass. Four test files don't load, because setupEM 0.26.0 names stackup files that gds2palace 0.17.0 renamed. The new names are in setupEM's pull request 91, and come over with it.
    - Found by these tests: the port class for scripts hid its parameter names, so "Import from model script" of setupEM lost the ports on top of gds2sim. Fixed in gds2sim.
-2. Replace the questions "Palace or Elmer?" by the simulator.
+2. Done, except for the Create Model tab: the questions "Palace or Elmer?" are replaced by the simulator.
+   - The window has one simulator of gds2sim, `window.simulator`, set with `set_simulator(name)`. The Simulator menu is made from the list of simulators that setupSim offers, with their labels.
+   - The tabs ask the simulator, not its name: port walls, the order of the elements, adaptive mesh refinement and the kind of field output are capabilities; the number of Elmer processes is shown when the simulator has that setting. The script writer asks the same way, and takes the folder of the models and the function that builds a model from the simulator (new in the library: `model_folder`, `script_function`).
+   - What is a choice of setupSim, not a property of a simulator, is in two tables in `simulator_choice.py`: which simulators are offered, and which settings are held back (the conductor model for Elmer EM, as in setupEM).
+   - The scripts are the same as before, character by character: the old and the new script writer were compared for 64,800 combinations of settings, simulator, export form and library version.
+   - Kept from setupEM, so that its fixes and tests still merge: `setPalaceMode()`, `setElmerMode()`, `PalaceMode`, `ElmerMode` and the two menu entries by name, each one line on top of `set_simulator()`; the option `--elmer` next to the new `--simulator`; and the flag `elmer_mode` in settings files, until the format 2.0. A test lists where these names may still be used.
+   - Not done here, on purpose: the Create Model tab (which solver to start, where the results are) still asks "Palace or Elmer?". Item 4 replaces that code by the run plan, so it is not rewritten twice. The start lines of an exported script (`run_sim`, `run_elmer`) are a small table per simulator in the script writer; where they belong is decided with item 7.
+   - Seen by the designer: the menu entries are now "AWS Palace" and "Elmer EM" (were "Palace FEM" and "Elmer FEM"), the names that the library has.
 3. Generate the settings tab. Compare it with the tab of setupEM for each simulator.
 4. Use run plan, progress and results of the library in the Create Model tab.
 5. Merge the thermal program. Its settings files open in the same window.

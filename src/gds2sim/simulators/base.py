@@ -149,6 +149,9 @@ class Simulator:
     capabilities = Capabilities()
     mesh_request = None     # what it needs from the gmsh model, see model.MeshRequest
     programs = ()           # the programs that solve a model
+    # what model scripts do by convention, for programs that write or read such scripts
+    model_folder = ""       # the folder of its models, next to the script: 'palace_model'
+    script_function = ""    # the function that a script calls to build a model: 'create_palace'
 
     @property
     def settings (self):

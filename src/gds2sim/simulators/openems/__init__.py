@@ -70,6 +70,8 @@ class OpenEMS (Simulator):
     name = "openems"
     label = "openEMS"
     physics = "em"
+    model_folder = "output"
+    script_function = "setupSimulation"
     modules = ("CSXCAD", "openEMS")     # the Python modules that build a model. They come with openEMS, not from PyPI
     mesh_request = None                 # no gmsh model: the grid is a part of the model file
     repair_polygons = False             # the layout is read as drawn, see util_gds_reader.py
