@@ -289,7 +289,15 @@ To decide before the file goes into `stackups`:
      - In WSL only `run_palace` is needed. The S-parameter files are written by the Python of setupSim, so `combine_snp` need not be installed there.
      - A model folder that an older program built has no run plan: Start Simulation says "Create mesh ... first".
    - Not done here: a choice of the target in the window (a server of the targets file; the library can run there), showing a run that is going on when a model is opened, and the live preview of the S-parameter viewer, which still reads Palace's files itself.
-5. Merge the thermal program. Its settings files open in the same window.
+5. In work: merge the thermal program. Its settings files open in the same window.
+   - Done: **one program.** `setupSim` sets up EM and thermal models. The Simulator menu lists the simulators of both kinds: AWS Palace, Elmer EM, Elmer thermal. A settings file of either kind (`.simcfg`, `.tsimcfg`) and a model script of either kind open from File > Open, from the recent files, by drag and drop and from the command line. The message "Wrong application ... open the file with setupThermal" is gone.
+   - **How.** The window of setupEM and the window of setupThermal are both in the package, unchanged in their tabs. A model is of one kind, so one of them is open. When the designer chooses a simulator of the other kind or opens a file of it, the other window takes the place of the open one, at the same position and size (`one_window.py`). This keeps the two window classes as they are in setupEM, so fixes from there still merge. Thought about and not done: one window object that changes its tabs and its class, because every value that the window keeps for a model would have to be reset by hand.
+   - **What goes over.** Choosing a simulator of the other kind takes layout, stackup, cell and stackup variables along. The purposes go over only when the designer changed them, because thermal models read another start value (0 and 20). Model name, mesh and solver settings are the ones of each kind.
+   - **What is remembered.** Each kind keeps what was entered while the program runs. Coming back shows it again, with ports or heat sources, as long as the layout is the same. A settings file or a script edited in place is opened again. With another layout, the kind starts as a new model of that layout.
+   - **Questions as for Open.** Unsaved changes are offered for saving first, and Cancel keeps the window. A running simulation can go on without the window. While a model is being built, the window stays.
+   - One list of recent files and one stored window size for the program. The Preferences stay apart: they are the start values of each kind of model.
+   - `setupSimThermal` still exists: it starts the same program with the thermal simulator. Check Solver Installation is in the Simulator menu for both kinds; for a thermal model it solves the thermal test model only.
+   - Open: the Mesh tab of thermal models generated from the description of the settings (left from item 3), and the start values in the Preferences window. One settings file for the EM and the thermal model of a layout comes with the project file format 2.0 (item 6).
 6. Add the project file format 2.0.
 7. Add openEMS to the list of simulators.
 

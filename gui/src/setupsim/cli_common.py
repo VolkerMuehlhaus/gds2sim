@@ -73,6 +73,12 @@ def config_file_error(path, app_name):
     return f"{path} is not a {app_name} settings file (no \"application\": \"{app_name}\" in it)"
 
 
+def app_of_start_file(path, app_name):
+    """The application that a settings file given at start is for, by its file name ending: setupSim opens the
+    files of both. app_name for any other file."""
+    return CONFIG_APPS.get(os.path.splitext(path)[1].lower().lstrip("."), app_name)
+
+
 def start_file_errors(app_name, simcfg="", gdsfile="", xmlfile=""):
     """The messages for the files given at start that cannot be opened ('' = not given)."""
     errors = []

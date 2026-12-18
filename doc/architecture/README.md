@@ -584,6 +584,19 @@ Some settings need more than a text field. setupSim has a window for them:
 
 A setting that needs a window which setupSim doesn't have is shown as text, written as in a model script. So a new simulator always works, and can get a nicer window later.
 
+### One program for EM and thermal
+
+The Simulator menu lists the simulators of both kinds of model: AWS Palace and Elmer EM, and Elmer thermal. The tabs follow the kind: Frequencies and Ports for an EM model, Thermal Sources + Boundaries for a thermal model.
+
+Today this is done with two windows, the one of setupEM and the one of setupThermal (`one_window.py`). A model is of one kind, so one of them is open. When the designer chooses a simulator of the other kind, or opens a file of it, the other window takes the place of the open one: same position and size, same layout and stackup. The designer sees one window whose tabs change. The reason is the copy: the two window classes stay as they are in setupEM, so fixes from there still merge.
+
+- **Files of both kinds open everywhere**: `.simcfg` and `.tsimcfg` settings files and model scripts, from the menu, the recent files, by drag and drop and from the command line.
+- **What goes over** when the kind changes: layout, stackup, cell, stackup variables, and purposes that the designer changed.
+- **What is remembered**: each kind keeps its values while the program runs, with ports or heat sources. Coming back shows them again as long as the layout is the same. A settings file or a script edited in place is opened again.
+- **Questions as for Open**: unsaved changes are offered for saving, a running simulation can go on, and a window in which a model is being built stays.
+
+One project file with an EM and a thermal analysis of the same layout comes with the project file format 2.0.
+
 ### Changing the simulator
 
 Layout, stackup, ports and frequencies are shared and stay. Mesh and solver settings belong to the simulator. The same mesh size doesn't give the same accuracy in Palace and openEMS, so copying it would mislead. setupSim remembers the settings of each simulator while the project is open.

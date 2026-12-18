@@ -153,7 +153,8 @@ def test_menu_lists_the_offered_simulators_by_their_label(em):
     window = em()
     texts = [action.text() for action in window.simulator_menu.actions()]
     assert texts[:2] == ["AWS Palace", "Elmer EM"]
-    assert list(window.simulator_actions) == ["palace", "elmer"]
+    # the simulators of both kinds of model; a thermal one opens the thermal window (test_one_window.py)
+    assert list(window.simulator_actions) == ["palace", "elmer", "elmer_thermal"]
     assert window.simulator.name == "palace" and window.simulator_actions["palace"].isChecked()
     assert window.windowTitle() == "setupSim Palace"
 
@@ -206,8 +207,8 @@ def test_simulator_option_of_the_command_line(em, capsys):
         module.parse_arguments(["--elmer", "--simulator", "palace"])
     assert "--elmer and --simulator palace don't go together" in capsys.readouterr().err
     with pytest.raises(SystemExit):
-        module.parse_arguments(["--simulator", "elmer_thermal"])
-    assert "invalid choice" in capsys.readouterr().err
+        module.parse_arguments(["--simulator", "openems"])
+    assert "invalid choice" in capsys.readouterr().err, "not offered yet (step 6, item 7)"
 
 
 def test_code_tab_writes_the_script_of_the_simulator(em):

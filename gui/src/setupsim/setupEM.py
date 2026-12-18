@@ -68,7 +68,8 @@ if __package__ in (None, ""):
     from palace_results import build_results_summary, find_output_dir, find_paraview_files
     from script_model import ScriptModel
     from config_update import LAYOUT_KEYS, layout_differences, port_differences, join_path
-    from cli_common import add_version_argument, start_file_errors
+    from cli_common import add_version_argument, start_file_errors, app_of_start_file
+    import one_window
     from script_writer import em_script_text
     import simulator_choice
     from settings_form import SettingsForm, FormError, preference_values
@@ -91,7 +92,8 @@ else:
     from .palace_results import build_results_summary, find_output_dir, find_paraview_files
     from .script_model import ScriptModel
     from .config_update import LAYOUT_KEYS, layout_differences, port_differences, join_path
-    from .cli_common import add_version_argument, start_file_errors
+    from .cli_common import add_version_argument, start_file_errors, app_of_start_file
+    from . import one_window
     from .script_writer import em_script_text
     from . import simulator_choice
     from .settings_form import SettingsForm, FormError, preference_values
@@ -3135,30 +3137,8 @@ class MainWindow(MainWindowBase):
 
     # ---------- Menu Bar (Simulator menu is EM-specific) ----------
     def create_additional_menus(self, menu_bar):
-        # menu to choose simulator
-        self.simulator_menu = menu_bar.addMenu("&Simulator")
-        simulator_group = QActionGroup(self)
-
-        # one entry for each simulator that setupSim offers for this kind of model
-        self.simulator_actions = {}
-        for simulator in simulator_choice.offered(self.PHYSICS):
-            action = QAction(simulator.label, self, checkable=True)
-            action.triggered.connect(lambda checked=False, name=simulator.name: self.set_simulator(name))
-            simulator_group.addAction(action)
-            self.simulator_actions[simulator.name] = action
-        self.simulator_actions[self.simulator.name].setChecked(True)
-        self.simulator_menu.addActions(simulator_group.actions())
-        self.simulator_menu.setToolTipsVisible(True)
-
-        # solver installation: gds2palace's check_palace / check_elmer, see solver_check.py
-        self.simulator_menu.addSeparator()
-        self.check_solver_action = QAction("Check Solver Installation...", self)
-        self.check_solver_action.setToolTip(
-            "Solve small test models with the selected solver (Palace or Elmer) and compare with stored results. "
-            "Without the solver, it says how to install it.")
-        self.check_solver_action.triggered.connect(
-            lambda: self.check_solver_installation(simulator_choice.SOLVER_CHECKS[self.simulator.name]))
-        self.simulator_menu.addAction(self.check_solver_action)
+        # menu to choose simulator: all simulators of the program, see MainWindowBase.create_simulator_menu()
+        self.create_simulator_menu(menu_bar)
         self._update_in_place_menu()
 
 
@@ -3175,7 +3155,8 @@ class MainWindow(MainWindowBase):
             action.setToolTip("")
         if getattr(self, "script_model", None) is not None:
             for name, other in self.simulator_actions.items():
-                if name != self.simulator.name:
+                # the simulators of the other kind of model stay: they open another window, as Open does
+                if name != self.simulator.name and name in simulator_choice.OFFERED[self.PHYSICS]:
                     other.setEnabled(False)
                     other.setToolTip(f"The script edited in place is a {self.simulator_short_label()} model. Import "
                                      "it (File > Import from *.py model) to use the other solver.")
@@ -3515,13 +3496,15 @@ def parse_python_ports_definitions (file_path):
 def parse_arguments(argv=None):
     """The command line. Read before Qt starts, so that --help, --version and a wrong argument need no display;
     a file that cannot be opened ends here with a message on stderr and exit code 2."""
-    parser = argparse.ArgumentParser(prog="setupSim", description="Set up Palace and Elmer EM models with gds2sim")
+    parser = argparse.ArgumentParser(prog="setupSim", description="Set up EM models (Palace, Elmer) and thermal "
+                                     "models (Elmer) with gds2sim")
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
-    parser.add_argument("-simcfg",   type=str, default = '', help="*.simcfg file that is loaded prior to reading files")
+    parser.add_argument("-simcfg",   type=str, default = '', help="*.simcfg file (EM model) or *.tsimcfg file (thermal "
+                                                                  "model) that is loaded prior to reading files")
     # Optional argument --elmer to enable menu with solver choices
     parser.add_argument("--elmer",   action="store_true", help="Set Elmer as default simulator, the same as --simulator elmer")
-    parser.add_argument("--simulator", choices=simulator_choice.OFFERED[MainWindow.PHYSICS], default=None,
+    parser.add_argument("--simulator", choices=one_window.simulator_names(), default=None,
                         help="the simulator to start with (default: %s, or the one of the settings file)"
                              % simulator_choice.OFFERED[MainWindow.PHYSICS][0])
     choice = parser.add_mutually_exclusive_group()
@@ -3540,7 +3523,8 @@ def parse_arguments(argv=None):
         args.simulator = "elmer"
     if args.script_choice and not args.simcfg.lower().endswith(".simcfg"):
         parser.error("--continue-with-script and --start-from-config need a -simcfg settings file")
-    errors = start_file_errors(APP_NAME, args.simcfg, args.gdsfile, args.xmlfile)
+    # a settings file of the other kind of model is opened by its own window (one_window.py)
+    errors = start_file_errors(app_of_start_file(args.simcfg, APP_NAME), args.simcfg, args.gdsfile, args.xmlfile)
     if errors:
         parser.error("\n".join(errors))
     return args
@@ -3556,6 +3540,7 @@ def open_main_window(args):
         # read configuration first, before reading the other files
         win.set_simulator(default_simulator)  # the file's own simulator is set by the load
         win.load_configuration_from_file(args.simcfg, script_choice=args.script_choice)
+        win = one_window.current(win)       # a file of a thermal model has opened the thermal window in its place
 
     if args.xmlfile !=  '':
         win.file_tab.set_XML_file(args.xmlfile)
@@ -3565,8 +3550,9 @@ def open_main_window(args):
         win.file_tab.set_gds_file(args.gdsfile)
 
     if args.simulator:
-        # start with this simulator (instead of the default choice)
-        win.set_simulator(args.simulator)
+        # start with this simulator (instead of the default choice); one of the other kind of model opens its window
+        win.choose_simulator(args.simulator)
+        win = one_window.current(win)
     elif args.simcfg == '':
         win.set_simulator(default_simulator)
     # else: the simulator of the loaded file stays (a settings file or model script of an Elmer model)

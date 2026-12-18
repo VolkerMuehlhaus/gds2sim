@@ -74,7 +74,8 @@ if __package__ in (None, ""):
         device_results, format_temperature_table, read_thermal_map, write_temperatures_csv, read_minmax_temperature, \
         thermal_map_problem
     from script_model import ScriptModel
-    from cli_common import add_version_argument, start_file_errors
+    from cli_common import add_version_argument, start_file_errors, app_of_start_file
+    import one_window
     from script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
     import simulator_choice
 else:
@@ -93,7 +94,8 @@ else:
         device_results, format_temperature_table, read_thermal_map, write_temperatures_csv, read_minmax_temperature, \
         thermal_map_problem
     from .script_model import ScriptModel
-    from .cli_common import add_version_argument, start_file_errors
+    from .cli_common import add_version_argument, start_file_errors, app_of_start_file
+    from . import one_window
     from .script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
     from . import simulator_choice
 
@@ -1787,7 +1789,7 @@ class MainWindow(MainWindowBase):
         # saved_values global (same dict object) so both stay in sync
         self.saved_values = saved_values
 
-        Title = PROGRAM_NAME + ' for Elmer Thermal'
+        Title = PROGRAM_NAME + ' ' + self.simulator.label      # 'setupSim Elmer thermal', as the EM window
 
         self.setWindowTitle(Title)
         self.setGeometry(100, 100, 750, 700)
@@ -1840,14 +1842,12 @@ class MainWindow(MainWindowBase):
 
     # ---------- Menu actions ----------
 
-    def create_additional_tools_actions(self, tools_menu):
-        # Elmer's thermal smoke test (gds2palace's check_elmer --thermal-only), see solver_check.py
-        tools_menu.addSeparator()
-        self.check_elmer_action = QAction("Check Elmer Installation...", self)
-        self.check_elmer_action.setToolTip("Solve a small thermal model with ElmerGrid and ElmerSolver and compare "
-                                           "with stored results. Without Elmer, it says how to install it.")
-        self.check_elmer_action.triggered.connect(lambda: self.check_solver_installation("Elmer", thermal_only=True))
-        tools_menu.addAction(self.check_elmer_action)
+    def create_additional_menus(self, menu_bar):
+        # the Simulator menu of the program, with the EM simulators too: MainWindowBase.create_simulator_menu().
+        # Its Check Solver Installation is Elmer's thermal smoke test here (gds2palace's check_elmer
+        # --thermal-only, see solver_check.py); setupThermal has it in the Tools menu
+        self.create_simulator_menu(menu_bar)
+        self.check_elmer_action = self.check_solver_action
 
     def show_version(self):
         setupEM_version = self.get_setupEM_version()
@@ -2034,13 +2034,16 @@ def parse_python_thermal_definitions (file_path):
 def parse_arguments(argv=None):
     """The command line. Read before Qt starts, so that --help, --version and a wrong argument need no display;
     a file that cannot be opened ends here with a message on stderr and exit code 2."""
-    parser = argparse.ArgumentParser(prog="setupSimThermal", description="Set up Elmer thermal models with gds2sim")
+    parser = argparse.ArgumentParser(prog="setupSimThermal", description="Set up Elmer thermal models with gds2sim: "
+                                     "setupSim, started with the thermal simulator")
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
-    parser.add_argument("-simcfg",   type=str, default = '', help="*.tsimcfg file that is loaded prior to reading files")
+    parser.add_argument("-simcfg",   type=str, default = '', help="*.tsimcfg file that is loaded prior to reading files "
+                                                                  "(a *.simcfg file opens as an EM model)")
     add_version_argument(parser)
     args = parser.parse_args(argv)
-    errors = start_file_errors(APP_NAME, args.simcfg, args.gdsfile, args.xmlfile)
+    # a settings file of the other kind of model is opened by its own window (one_window.py)
+    errors = start_file_errors(app_of_start_file(args.simcfg, APP_NAME), args.simcfg, args.gdsfile, args.xmlfile)
     if errors:
         parser.error("\n".join(errors))
     return args
@@ -2054,6 +2057,7 @@ def open_main_window(args):
     if args.simcfg != '':
         # read configuration first, before reading the other files
         win.load_configuration_from_file(args.simcfg)
+        win = one_window.current(win)       # a file of an EM model has opened the EM window in place of this one
 
     if args.xmlfile !=  '':
         win.file_tab.set_XML_file(args.xmlfile)

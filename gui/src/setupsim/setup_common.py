@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
     QGraphicsView, QGraphicsScene, QGraphicsItem, QGraphicsRectItem, QToolTip, QToolBar,
     )
 from PySide6.QtGui import (
-    QAction, QColor, QTextCharFormat, QFont, QFontMetrics, QSyntaxHighlighter,
+    QAction, QActionGroup, QColor, QTextCharFormat, QFont, QFontMetrics, QSyntaxHighlighter,
     QPainter, QPen, QBrush, QPolygonF, QTextDocument, QShortcut, QKeySequence,
     QPixmap, QIcon,
     )
@@ -120,6 +120,20 @@ GDS2PALACE_CONDUCTOR_MODELS = tuple(getattr(simulation_setup, "CONDUCTOR_MODELS"
 # per-app (organization + self.APP_NAME, i.e. "setupEM" or "setupThermal"), mirroring
 # stackupEditor.py's own "Open Recent" mechanism (same org name, separate app/key there).
 RECENT_FILES_ORG = "muehlhaus.com-setupSim"   # setupEM: "muehlhaus.com"
+# setupSim is one program for EM and thermal models (one_window.py): the lists of recent files and the size and
+# position of the window are stored once, under this name. The Preferences stay apart, by APP_NAME: they are the
+# start values of each kind of model.
+PROGRAM_SETTINGS = "setupSim"
+
+
+def _one_window():
+    """The module one_window, which loads this one: loaded when it is needed."""
+    if __package__ in (None, ""):
+        import one_window
+    else:
+        from . import one_window
+    return one_window
+
 RECENT_SETTINGS_KEY = "recentSettingsFiles"
 RECENT_MODEL_KEY = "recentModelFiles"
 RECENT_EDIT_KEY = "recentEditedScripts"
@@ -5357,7 +5371,7 @@ class MainWindowBase(QMainWindow):
         file_tab = getattr(self, "file_tab", None)
         if tabs_widget is None or file_tab is None or tabs_widget.currentWidget() is not file_tab:
             return None
-        valid_suffixes = {"." + self.CONFIG_SUFFIX.upper(), ".PY"}
+        valid_suffixes = {"." + suffix.upper() for suffix in _one_window().config_suffixes()} | {".PY"}
         for url in event.mimeData().urls():
             path = url.toLocalFile()
             if path and pathlib.Path(path).suffix.upper() in valid_suffixes:
@@ -5493,6 +5507,54 @@ class MainWindowBase(QMainWindow):
         # Hook for app-specific menus inserted between File and Help menus.
         # No-op by default; setupEM overrides this to add the Simulator menu.
         pass
+
+    # ---------- Simulator menu: all simulators of the program, EM and thermal (one_window.py) ----------
+    def create_simulator_menu(self, menu_bar):
+        self.simulator_menu = menu_bar.addMenu("&Simulator")
+        simulator_group = QActionGroup(self)
+        self.simulator_actions = {}
+        for physics in simulator_choice.OFFERED:
+            if self.simulator_actions:
+                self.simulator_menu.addSeparator()
+            for simulator in simulator_choice.offered(physics):
+                action = QAction(simulator.label, self, checkable=True)
+                action.triggered.connect(lambda checked=False, name=simulator.name: self.choose_simulator(name))
+                simulator_group.addAction(action)
+                self.simulator_menu.addAction(action)
+                self.simulator_actions[simulator.name] = action
+        self.simulator_actions[self.simulator.name].setChecked(True)
+        self.simulator_menu.setToolTipsVisible(True)
+
+        # solver installation: gds2palace's check_palace / check_elmer, see solver_check.py
+        self.simulator_menu.addSeparator()
+        self.check_solver_action = QAction("Check Solver Installation...", self)
+        self.check_solver_action.setToolTip(
+            "Solve small test models with the selected solver (Palace or Elmer) and compare with stored results. "
+            "Without the solver, it says how to install it.")
+        self.check_solver_action.triggered.connect(
+            lambda: self.check_solver_installation(simulator_choice.SOLVER_CHECKS[self.simulator.name],
+                                                   thermal_only=self.PHYSICS == "thermal"))
+        self.simulator_menu.addAction(self.check_solver_action)
+
+    def choose_simulator(self, name):
+        """Simulator menu: a simulator of this kind of model changes the tabs, one of the other kind (thermal in an
+        EM window) opens the window of that kind in place of this one."""
+        one_window = _one_window()
+        kind = one_window.kind_of_simulator(name)
+        if kind == self.MODEL_KIND:
+            self.set_simulator(name)
+        elif one_window.change_window(self, kind, simulator=name) is None:
+            self.simulator_actions[self.simulator.name].setChecked(True)    # this window stays
+
+    def set_simulator(self, name):
+        """Set the window up for a simulator of gds2sim. A window with tabs that depend on it extends this."""
+        self.simulator = simulator_choice.get(name)
+        if hasattr(self, "simulator_actions"):
+            self.simulator_actions[name].setChecked(True)
+
+    def open_in_window_of(self, kind, file_path, **open_options):
+        """A file of the other kind of model: the window of that kind takes the place of this one and opens it."""
+        return _one_window().change_window(self, kind, open_path=file_path, ask_unsaved=False, **open_options)
 
     def create_additional_tools_actions(self, tools_menu):
         # Hook for app-specific entries at the end of the Tools menu. No-op by default; setupThermal adds
@@ -5793,19 +5855,23 @@ class MainWindowBase(QMainWindow):
         return ""
 
     def load_configuration_dialog(self):
+        suffixes = " ".join("*." + suffix for suffix in _one_window().config_suffixes(self.CONFIG_SUFFIX))
         file_path, _ = QFileDialog.getOpenFileName(self, "Select Config File", self._open_dialog_folder(),
-                                                   filter=f"*.{self.CONFIG_SUFFIX};;Python model code *.py")
+                                                   filter=f"{suffixes};;Python model code *.py")
         # we can load JSON or Python models, decide which suffix we have
         if file_path:
             self.open_file(file_path)
 
     def _warn_wrong_app_file(self, file_path, owner_app):
         owner_kind = next(kind for kind, app in MODEL_KIND_APPS.items() if app == owner_app)
+        # only for a file whose name says one kind and whose content the other: a file of the other kind opens in
+        # the window of that kind (open_in_window_of)
         QMessageBox.warning(
-            self, "Wrong application",
-            f"'{os.path.basename(file_path)}' is a {owner_app} configuration file, which sets up "
-            f"{MODEL_KIND_DESCRIPTIONS[owner_kind]}. This is {self.APP_NAME}.\n\n"
-            f"Open the file with {owner_app} instead.")
+            self, "Settings file of the other kind",
+            f"'{os.path.basename(file_path)}' has the file name ending of settings for "
+            f"{MODEL_KIND_DESCRIPTIONS[self.MODEL_KIND]} (*.{self.CONFIG_SUFFIX}), but its content is for "
+            f"{MODEL_KIND_DESCRIPTIONS[owner_kind]}.\n\n"
+            "Give it the file name ending of its kind to open it.")
 
     def load_configuration_from_file(self, file_path, in_place=False, ask_unsaved=True, quiet=False,
                                      script_choice=None):
@@ -5842,7 +5908,9 @@ class MainWindowBase(QMainWindow):
                                    (("simcfg", "setupEM"), ("tsimcfg", "setupThermal"))
                                    if app != self.APP_NAME}
             if extension.upper() in other_app_suffixes:
-                self._warn_wrong_app_file(file_path, other_app_suffixes[extension.upper()])
+                owner_app = other_app_suffixes[extension.upper()]
+                self.open_in_window_of(next(kind for kind, app in MODEL_KIND_APPS.items() if app == owner_app),
+                                       file_path, quiet=quiet, script_choice=script_choice)
             elif self.CONFIG_SUFFIX.upper() in extension.upper():
                 # regular data storage
                 data = self.load_user_inputs(file_path)
@@ -5942,19 +6010,9 @@ class MainWindowBase(QMainWindow):
             elif extension.upper() == ".PY":
                 script_kind = detect_model_script_kind(file_path)
                 if script_kind is not None and script_kind != self.MODEL_KIND:
-                    answer = QMessageBox.question(
-                        self, "Import Model",
-                        f"'{os.path.basename(file_path)}' looks like a model script for "
-                        f"{MODEL_KIND_DESCRIPTIONS[script_kind]}, but {self.APP_NAME} sets up "
-                        f"{MODEL_KIND_DESCRIPTIONS[self.MODEL_KIND]}.\n\n"
-                        f"Use {MODEL_KIND_APPS[script_kind]} for this file. Importing it here "
-                        "would only pick up the settings that both share (GDSII file, "
-                        "stackup, frequencies ...) and none of its "
-                        f"{'heat sources/boundaries' if script_kind == MODEL_KIND_THERMAL else 'ports'}.\n\n"
-                        "Import anyway?",
-                        QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-                    if answer != QMessageBox.Yes:
-                        return
+                    # a model script of the other kind: the window of that kind takes it
+                    self.open_in_window_of(script_kind, file_path, in_place=in_place, quiet=quiet)
+                    return
                 leave_current_script()
                 self.config_file = None         # a model from a script: no settings file for Ctrl+S to write
                 self._config_baseline = None
@@ -6697,6 +6755,11 @@ class MainWindowBase(QMainWindow):
                                                        filter="*.py model code")
             if not file_path:
                 return
+        script_kind = _one_window().kind_of_script(file_path)
+        if script_kind is not None and script_kind != self.MODEL_KIND:
+            # a model script of the other kind: the window of that kind edits it
+            _one_window().change_window(self, script_kind, then=lambda window: window.edit_py_model(file_path))
+            return
         problem = self._in_place_problem(file_path)
         if problem:
             answer = QMessageBox.question(
@@ -7266,6 +7329,11 @@ class MainWindowBase(QMainWindow):
         return answer == QMessageBox.Discard
 
     def closeEvent(self, event):
+        if getattr(self, "replaced_by", None) is not None:
+            # the window of the other kind of model took its place (one_window.py), which has asked all questions
+            self._save_window_layout()
+            super().closeEvent(event)
+            return
         tab = getattr(self, "create_model_tab", None)
         if tab is not None and not tab.confirm_close_with_run():
             event.ignore()
@@ -7285,7 +7353,7 @@ class MainWindowBase(QMainWindow):
     def _restore_window_layout(self):
         """the window's size and position and the splitters (by object name) of the last session; on a first start a
         size that fits the screen instead of a small fixed one"""
-        settings = QSettings(RECENT_FILES_ORG, self.APP_NAME)
+        settings = QSettings(RECENT_FILES_ORG, PROGRAM_SETTINGS)
         geometry = settings.value("window_geometry") if self._keeps_window_layout() else None
         if geometry is None or not self.restoreGeometry(geometry):
             screen = self.screen() or QApplication.primaryScreen()
@@ -7308,14 +7376,14 @@ class MainWindowBase(QMainWindow):
         if not self._keeps_window_layout():
             return
         from PySide6.QtWidgets import QSplitter
-        settings = QSettings(RECENT_FILES_ORG, self.APP_NAME)
+        settings = QSettings(RECENT_FILES_ORG, PROGRAM_SETTINGS)
         settings.setValue("window_geometry", self.saveGeometry())
         for splitter in self.findChildren(QSplitter):
             if splitter.objectName():
                 settings.setValue(f"splitter/{splitter.objectName()}", splitter.saveState())
 
     def _recent_files(self, key):
-        files = QSettings(RECENT_FILES_ORG, self.APP_NAME).value(key, [])
+        files = QSettings(RECENT_FILES_ORG, PROGRAM_SETTINGS).value(key, [])
         # QSettings collapses a saved one-item list back to a bare string on read -
         # a well-known quirk of the native (registry/plist) backends
         if isinstance(files, str):
@@ -7326,17 +7394,17 @@ class MainWindowBase(QMainWindow):
         filename = os.path.abspath(filename)
         files = [f for f in self._recent_files(key) if os.path.normcase(f) != os.path.normcase(filename)]
         files.insert(0, filename)
-        QSettings(RECENT_FILES_ORG, self.APP_NAME).setValue(key, files[:MAX_RECENT_FILES])
+        QSettings(RECENT_FILES_ORG, PROGRAM_SETTINGS).setValue(key, files[:MAX_RECENT_FILES])
         self._populate_recent_menus()
 
     def _remove_recent_file(self, key, filename):
         filename = os.path.abspath(filename)
         files = [f for f in self._recent_files(key) if os.path.normcase(f) != os.path.normcase(filename)]
-        QSettings(RECENT_FILES_ORG, self.APP_NAME).setValue(key, files)
+        QSettings(RECENT_FILES_ORG, PROGRAM_SETTINGS).setValue(key, files)
         self._populate_recent_menus()
 
     def _clear_recent_files(self):
-        settings = QSettings(RECENT_FILES_ORG, self.APP_NAME)
+        settings = QSettings(RECENT_FILES_ORG, PROGRAM_SETTINGS)
         for key, _heading in self.RECENT_SECTIONS:
             settings.setValue(key, [])
         self._populate_recent_menus()
