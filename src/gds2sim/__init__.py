@@ -1,4 +1,4 @@
-# Utilities for gds2palace 
+# gds2sim: one library for all simulators
 ########################################################################
 #
 # Copyright 2025 Volker Muehlhaus and IHP PDK Authors
@@ -17,39 +17,16 @@
 #
 ########################################################################
 
-import importlib
-
 __version__ = "0.1.0.dev0"   # version of gds2sim. The code is from gds2palace, see tools/update_from_gds2palace.py
 
-# The modules are loaded on first use (PEP 562 module __getattr__), not when the package is imported. Only
-# util_simulation_setup needs gmsh, and gmsh's library needs X11 and OpenGL libraries from the host even without a
-# window. So the result and check tools (python -m gds2palace.scripts.check_system_libs, check_palace,
-# palace_summary, combine_extend_snp) and stackup_reader start on a machine without them, and check_system_libs can
-# name what is missing. Model scripts are unchanged: "from gds2palace import *" loads every module in __all__, so a
-# missing gmsh library still stops the script at that line, as before.
-_ALIASES = {
-    "stackup_reader": "util_stackup_reader",
-    "gds_reader": "util_gds_reader",
-    "utilities": "util_utilities",
-    "simulation_setup": "util_simulation_setup",
-    "calibration": "util_calibration",
-}
-_MODULES = ("util_calibration", "util_elmer", "util_gds_reader", "util_simulation_setup", "util_stackup_reader",
-            "util_utilities")
-
-# the names that "from gds2palace import *" gave before the lazy loading, in the order that loads gmsh last
-__all__ = ["stackup_reader", "gds_reader", "utilities", "calibration", "simulation_setup", *_MODULES]
-
-
-def __getattr__(name):
-    module_name = _ALIASES.get(name, name if name in _MODULES else None)
-    if module_name is None:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module = importlib.import_module(f"{__name__}.{module_name}")
-    globals()[name] = module
-    return module
-
-
-def __dir__():
-    return sorted(set(globals()) | set(__all__))
-
+# Importing the package loads nothing else. Its parts are imported where they are needed:
+#
+#   gds2sim.core          layout, ports, heat sources, settings description, messages
+#   gds2sim.mesh.gmsh     a 3D model in gmsh
+#   gds2sim.simulators    the simulators, with one interface
+#
+# Only building a model needs gmsh, and gmsh's library needs X11 and OpenGL libraries from the host even without a
+# window. So the result and check tools (python -m gds2sim.scripts.check_system_libs, check_palace, palace_summary,
+# combine_extend_snp) start on a machine without them, and check_system_libs can name what is missing.
+#
+# The module names of gds2palace (util_gds_reader, simulation_setup, ...) are in the stand-in, compat/gds2palace.

@@ -17,9 +17,9 @@
 ########################################################################
 """Elmer as EM solver: finite elements on a gmsh mesh, converted by ElmerGrid."""
 
-from .. import messages
-from .. import util_elmer
-from ..model import MeshRequest, ELMERGRID_HIGHEST_GROUP
+from ..core import messages
+from . import elmer_files as util_elmer
+from ..mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
 from .base import Simulator, Capabilities, Step, Result, find, touchstone_files
 
 

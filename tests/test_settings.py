@@ -14,7 +14,9 @@ import sys
 import pytest
 
 import gds2sim
-from gds2sim import gds_reader, simulation_setup, stackup_reader, util_settings, utilities
+from gds2sim import util_simulation_setup as simulation_setup, util_stackup_reader as stackup_reader
+from gds2sim.core import settings as util_settings, utilities
+from gds2sim.core.layout import gds_reader
 from small_model import create
 
 EVERY = [pytest.param(simulator, setting, id=f"{simulator}-{setting.key}")
@@ -35,7 +37,7 @@ def keys_in_code():
     """Every name that the package reads from a dictionary called settings."""
     keys = set()
     for path in glob.glob(os.path.join(os.path.dirname(gds2sim.__file__), "**", "*.py"), recursive=True):
-        if os.path.basename(path) == "util_settings.py":
+        if os.path.basename(path) == "settings.py":
             continue
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
@@ -277,6 +279,6 @@ def test_create_model_stops_with_the_reason(tmp_path, capsys):
 
 def test_the_description_loads_without_gmsh():
     code = ("import sys; sys.modules['gmsh'] = None\n"
-            "from gds2sim import util_settings; print(len(util_settings.as_data('palace')))")
+            "from gds2sim.core import settings as util_settings; print(len(util_settings.as_data('palace')))")
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr

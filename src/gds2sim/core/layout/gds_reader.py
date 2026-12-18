@@ -26,7 +26,7 @@ import numpy as np
 import os
 from shapely import STRtree, unary_union
 
-from .util_stackup_reader import layer_text, split_layer_id, stops_on_error
+from ...util_stackup_reader import layer_text, split_layer_id, stops_on_error
 from shapely.geometry import LineString, box
 from shapely.geometry import Polygon as ShapelyPolygon
 from shapely.ops import split

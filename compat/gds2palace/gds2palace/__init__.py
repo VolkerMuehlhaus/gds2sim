@@ -1,7 +1,8 @@
 """The old name gds2palace for gds2sim: existing model scripts and programs run with gds2sim, unchanged.
 
-Every module is the one of gds2sim, not a copy: gds2palace.util_gds_reader is gds2sim.util_gds_reader. This holds for
-"from gds2palace import *", "import gds2palace.util_..." and "python -m gds2palace.scripts.check_palace".
+Every module is the one of gds2sim, not a copy: gds2palace.util_gds_reader is gds2sim.core.layout.gds_reader. This
+holds for "from gds2palace import *", "import gds2palace.util_..." and "python -m gds2palace.scripts.check_palace".
+OLD_NAMES has the names that gds2palace had for the modules of gds2sim.
 """
 
 import importlib
@@ -13,10 +14,35 @@ import sys
 import gds2sim
 
 __version__ = "0.17.0+gds2sim"      # the gds2palace version that this stands for
-__all__ = gds2sim.__all__
+
+# name in gds2palace: module of gds2sim
+OLD_NAMES = {
+    "util_stackup_reader": "util_stackup_reader",
+    "util_gds_reader": "core.layout.gds_reader",
+    "util_utilities": "core.utilities",
+    "util_calibration": "mesh.gmsh.port_walls",
+    "util_simulation_setup": "util_simulation_setup",
+    "util_elmer": "simulators.elmer_files",
+    "util_mesh_repair": "mesh.gmsh.repair",
+    "util_thermal_map": "core.thermal.map",
+    "util_thermal_devices": "core.thermal.devices",
+}
+_SHORT_NAMES = {"stackup_reader": "util_stackup_reader", "gds_reader": "util_gds_reader", "utilities": "util_utilities",
+                "calibration": "util_calibration", "simulation_setup": "util_simulation_setup"}
+OLD_NAMES.update({short: OLD_NAMES[name] for short, name in _SHORT_NAMES.items()})
+
+# the names that "from gds2palace import *" gives, in the order that loads gmsh last
+__all__ = ["stackup_reader", "gds_reader", "utilities", "calibration", "simulation_setup", "util_calibration", "util_elmer",
+           "util_gds_reader", "util_simulation_setup", "util_stackup_reader", "util_utilities"]
 __path__ = gds2sim.__path__         # programs that look at the files of gds2palace find those of gds2sim
 __file__ = gds2sim.__file__
 __spec__.submodule_search_locations = list(gds2sim.__path__)
+
+
+def _real_name(name):
+    """gds2palace.x.y: the name of the same module in gds2sim"""
+    first, _, rest = name[len("gds2palace."):].partition(".")
+    return "gds2sim." + OLD_NAMES.get(first, first) + ("." + rest if rest else "")
 
 
 class _SameModule(importlib.abc.MetaPathFinder, importlib.abc.Loader):
@@ -25,7 +51,10 @@ class _SameModule(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     def find_spec(self, name, path=None, target=None):
         if not name.startswith("gds2palace."):
             return None
-        real = importlib.util.find_spec("gds2sim" + name[len("gds2palace"):])
+        try:
+            real = importlib.util.find_spec(_real_name(name))
+        except ModuleNotFoundError:     # a module in a folder that doesn't exist
+            real = None
         if real is None:
             return None
         spec = importlib.machinery.ModuleSpec(name, self, origin=real.origin, loader_state=real,
@@ -52,8 +81,12 @@ sys.meta_path.insert(0, _SameModule())
 
 
 def __getattr__(name):
+    if name in OLD_NAMES:
+        module = importlib.import_module("gds2sim." + OLD_NAMES[name])
+        globals()[name] = module
+        return module
     return getattr(gds2sim, name)
 
 
 def __dir__():
-    return dir(gds2sim)
+    return sorted(set(dir(gds2sim)) | set(__all__))

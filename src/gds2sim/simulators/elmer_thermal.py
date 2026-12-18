@@ -17,9 +17,9 @@
 ########################################################################
 """Elmer as thermal solver: temperatures from heat sources and fixed temperatures."""
 
-from .. import util_elmer
-from .. import util_thermal_devices
-from ..model import MeshRequest, ELMERGRID_HIGHEST_GROUP
+from . import elmer_files as util_elmer
+from ..core.thermal import devices as util_thermal_devices
+from ..mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
 from .base import Simulator, Capabilities, Step, Result, find
 
 

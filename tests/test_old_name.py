@@ -18,9 +18,10 @@ from gds2palace import *
 import gds2sim, gds2palace, gds2palace.util_gds_reader
 from gds2palace import util_thermal_map
 from gds2palace.util_stackup_reader import PEC_MATERIAL_NAME
-assert simulation_setup is gds2sim.simulation_setup
-assert gds2palace.util_gds_reader is gds2sim.util_gds_reader is gds_reader
-assert util_thermal_map.__name__ == util_thermal_map.__spec__.name == "gds2sim.util_thermal_map"
+import gds2sim.util_simulation_setup, gds2sim.core.layout.gds_reader
+assert simulation_setup is util_simulation_setup is gds2sim.util_simulation_setup
+assert gds2palace.util_gds_reader is gds2sim.core.layout.gds_reader is gds_reader
+assert util_thermal_map.__name__ == util_thermal_map.__spec__.name == "gds2sim.core.thermal.map"
 assert gds2palace.__version__.endswith("+gds2sim")
 assert os.path.isfile(utilities.get_stackup_path("SG13G2_FEM_300um.xml"))
 assert utilities.get_scripts_dir() and utilities.get_agents_guide_path()
@@ -47,10 +48,11 @@ def test_a_name_that_does_not_exist_gives_the_usual_error():
     assert "no_such_module" in out
 
 
-@pytest.mark.parametrize("name", ["gds2palace", "gds2sim"])
-@pytest.mark.parametrize("module", ["scripts.combine_extend_snp", "scripts.check_palace", "util_thermal_devices"])
-def test_command_line_tools(name, module):
-    assert "usage" in python("-m", f"{name}.{module}", "--help").lower()
+@pytest.mark.parametrize("module", ["gds2palace.scripts.combine_extend_snp", "gds2sim.scripts.combine_extend_snp",
+                                    "gds2palace.scripts.check_palace", "gds2palace.util_thermal_devices",
+                                    "gds2sim.core.thermal.devices"])
+def test_command_line_tools(module):
+    assert "usage" in python("-m", module, "--help").lower()
 
 
 def test_smoke_tests_find_their_models():

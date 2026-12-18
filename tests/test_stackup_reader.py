@@ -4,7 +4,8 @@ import os
 import pytest
 import simstackup
 
-from gds2sim import stackup_reader, utilities
+from gds2sim import util_stackup_reader as stackup_reader
+from gds2sim.core import utilities
 
 PATH = utilities.get_stackup_path("SG13G2_FEM_300um.xml")
 
@@ -49,7 +50,7 @@ def test_a_warning_is_printed_each_time(capsys, tmp_path):
 
 def test_circular_derived_layers_stop_the_layout_reader(capsys):
     import xml.etree.ElementTree as ET
-    from gds2sim import util_gds_reader
+    from gds2sim.core.layout import gds_reader as util_gds_reader
     derived = stackup_reader.derived_layers_list()
     for name, number, operand in (("A", 1, 2), ("B", 2, 1)):
         derived.append(stackup_reader.derived_layer(ET.fromstring(

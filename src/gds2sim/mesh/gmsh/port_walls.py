@@ -50,7 +50,7 @@ from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Polygon
 from shapely.geometry import box as shapely_box
 
-from .util_stackup_reader import PEC_MATERIAL_NAME
+from ...util_stackup_reader import PEC_MATERIAL_NAME
 
 __version__ = "1.3.2"
 
@@ -1088,8 +1088,8 @@ def standard_records(result, model_basename, margin=None, air=None, boundary=Non
 def standard_model(group, factor, metals_list):
     """polygons and ports of one standard: the profile extruded along x from 0 to factor x L, the lines cut by their gaps
     at both ends; ports 1..N at x = 0 in the group's order, N+1..2N at the far end"""
-    from .util_gds_reader import all_polygons_list
-    from .util_simulation_setup import all_simulation_ports, simulation_port
+    from ...core.layout.gds_reader import all_polygons_list
+    from ...util_simulation_setup import all_simulation_ports, simulation_port
     L = factor * group['L']
     polygons = all_polygons_list()
     signal = {}

@@ -21,11 +21,11 @@
 Each setting is described once, in _TABLE below. create_model() gets its settings through resolve(), so a default or
 a limit that is changed here is changed in the model. Other programs read the same description:
 
-    from gds2sim import util_settings
+    from gds2sim.core import settings as util_settings
     util_settings.describe("palace")["order"].default       # 2
     util_settings.as_data("elmer_thermal")                  # plain dictionaries, for JSON
 
-    python -m gds2sim.util_settings palace               # the list as text (--json: as data)
+    python -m gds2sim.core.settings palace               # the list as text (--json: as data)
 
 A new setting: add it to _TABLE and read it in create_model() as settings['name'] (tests/test_settings.py compares
 the two). This module doesn't need gmsh.
@@ -494,7 +494,7 @@ def as_text(simulator):
 def main(argv=None):
     import argparse
     import json
-    parser = argparse.ArgumentParser(prog="python -m gds2sim.util_settings", description="List the settings of a model.")
+    parser = argparse.ArgumentParser(prog="python -m gds2sim.core.settings", description="List the settings of a model.")
     parser.add_argument("simulator", nargs="?", default="palace", choices=list(SIMULATORS))
     parser.add_argument("--json", action="store_true", help="as data, with all fields")
     args = parser.parse_args(argv)

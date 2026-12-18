@@ -19,7 +19,6 @@
 # -*- coding: utf-8 -*-
 
 import os, tempfile, platform, sys, importlib
-from . import util_elmer 
 
 __version__ = "1.5.0"
 
@@ -93,7 +92,7 @@ def get_stackup_dir ():
         string: path of that folder, or None if it is not found
     """
 
-    here = os.path.dirname(os.path.abspath(__file__))
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder of the package
     candidates = [os.path.join(here, 'stackups'),                                 # pip installed package
                   os.path.join(here, '..', '..', 'XML_stackup', 'latest', 'IHP')]  # git clone or editable install
     for candidate in candidates:
@@ -128,7 +127,7 @@ def get_scripts_dir ():
         string: path of that folder, or None if it is not found
     """
 
-    here = os.path.dirname(os.path.abspath(__file__))
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder of the package
     candidates = [os.path.join(here, 'scripts'),               # pip installed package
                   os.path.join(here, '..', '..', 'scripts')]  # git clone or editable install
     for candidate in candidates:
@@ -148,7 +147,7 @@ def get_testdata_dir (name='palace_smoke'):
         string: path of that folder, or None if it is not found
     """
 
-    here = os.path.dirname(os.path.abspath(__file__))
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder of the package
     candidate = os.path.join(here, 'testdata', name)
     if os.path.isfile(os.path.join(candidate, 'config.json')) or os.path.isfile(os.path.join(candidate, 'expected.json')):
         return os.path.normpath(candidate)
@@ -162,7 +161,7 @@ def get_agents_guide_path ():
         string: path of AGENTS.md, or None if it is not found
     """
 
-    here = os.path.dirname(os.path.abspath(__file__))
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder of the package
     candidates = [os.path.join(here, 'guide', 'AGENTS.md'),        # pip installed package
                   os.path.join(here, '..', '..', 'AGENTS.md')]     # git clone or editable install
     for candidate in candidates:
@@ -206,7 +205,7 @@ def create_run_script (destination_path):
     Args:
         destination_path (string): target path for run script file
     """
-    from . import util_calibration
+    from ..mesh.gmsh import port_walls as util_calibration
     txt = '#!/bin/bash\n'
     for line in util_calibration.run_script_lines(destination_path):
         txt = txt + line + '\n'
@@ -238,6 +237,7 @@ def create_elmer_run_script (destination_path, settings):
         settings (dict): dictionary of model settings, we need to check multithreading setting here
     """
 
+    from ..simulators import elmer_files as util_elmer
     ELMER_MPI_THREADS = util_elmer.get_ELMER_MPI_THREADS(settings)
 
     if platform.system() == "Windows":

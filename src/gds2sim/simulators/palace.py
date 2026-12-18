@@ -20,7 +20,7 @@
 import json
 import os
 
-from ..model import MeshRequest
+from ..mesh.gmsh.model import MeshRequest
 from .base import Simulator, Capabilities, Step, Result, find, touchstone_files
 
 

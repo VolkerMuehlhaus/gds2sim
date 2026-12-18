@@ -5,8 +5,10 @@ import sys
 
 import pytest
 
-from gds2sim import messages, simulators, util_elmer, util_settings
-from gds2sim.messages import ModelError
+from gds2sim import simulators
+from gds2sim.core import messages, settings as util_settings
+from gds2sim.core.messages import ModelError
+from gds2sim.simulators import elmer_files as util_elmer
 from small_model import TM2, create, inputs
 
 NAMES = ["palace", "elmer", "elmer_thermal"]
@@ -51,6 +53,7 @@ def test_no_simulator_imports_another_simulator():
     import ast
     folder = os.path.dirname(simulators.__file__)
     files = [name[:-3] for name in os.listdir(folder) if name.endswith(".py") and name not in ("__init__.py", "base.py")]
+    files.remove("elmer_files")     # the file formats of Elmer, for both Elmer simulators
     assert sorted(files) == ["elmer_em", "elmer_thermal", "palace"]
     for name in files:
         with open(os.path.join(folder, name + ".py"), encoding="utf-8") as f:
@@ -170,7 +173,7 @@ def test_model_scripts_print_the_error_and_stop(tmp_path, capsys):
 
 
 def test_a_thermal_setup_error_is_a_model_error_and_the_value_error_it_was(tmp_path):
-    from gds2sim import simulation_setup
+    from gds2sim import util_simulation_setup as simulation_setup
     error = simulation_setup._thermal_setup_error("no such layer")
     assert isinstance(error, ModelError) and isinstance(error, ValueError)
     assert error.message.text == "no such layer" and "THERMAL MODEL ERROR: no such layer" in str(error)
@@ -181,7 +184,7 @@ def sheet_layer(settings):
 
 
 def test_what_elmer_cannot_do_is_found_before_the_geometry_is_built(tmp_path, monkeypatch):
-    from gds2sim import simulation_setup
+    from gds2sim import util_simulation_setup as simulation_setup
     settings = line(tmp_path, "elmer")
     sheet = sheet_layer(settings)
     settings["allpolygons"].add_rectangle(30, 20, 60, 30, sheet.layernum)
@@ -204,7 +207,7 @@ def test_what_elmer_cannot_do_is_found_before_the_geometry_is_built(tmp_path, mo
 
 
 def test_a_via_port_drawn_as_a_tube_has_four_elements(tmp_path):
-    from gds2sim import simulation_setup
+    from gds2sim import util_simulation_setup as simulation_setup
     settings = line(tmp_path, "palace")
     assert simulation_setup.port_elements(settings["allpolygons"], settings["simulation_ports"]) == {1: 1, 2: 1}
     settings["allpolygons"].add_rectangle(-10, 20, 0, 30, 201)
@@ -244,8 +247,9 @@ def test_results_are_found_by_their_files(tmp_path):
 
 def test_a_model_with_port_walls_is_built_with_its_calibration_standards(tmp_path):
     """Two lines between ground lines, cut at the layout edge xmin, which is a port wall."""
-    from gds2sim import simulation_setup, stackup_reader, utilities
-    from gds2sim.util_gds_reader import all_polygons_list
+    from gds2sim import util_simulation_setup as simulation_setup, util_stackup_reader as stackup_reader
+    from gds2sim.core import utilities
+    from gds2sim.core.layout.gds_reader import all_polygons_list
     materials, dielectrics, metals = stackup_reader.read_substrate(utilities.get_stackup_path("SG13G2_FEM_200um.xml"))
     polygons = all_polygons_list()
     for number, (y0, y1) in enumerate([(-15, -5), (5, 15)], start=1):

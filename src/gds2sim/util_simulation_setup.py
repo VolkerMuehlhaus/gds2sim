@@ -65,14 +65,14 @@ import numpy as np
 import json
 import types
 
-from . import util_elmer
-from . import util_calibration
-from . import util_thermal_devices
-from . import util_gds_reader
-from . import util_mesh_repair
-from . import util_settings
-from .messages import ModelError, stop
-from .model import Frequencies, Model, Geometry, Group, Groups
+from .simulators import elmer_files as util_elmer
+from .mesh.gmsh import port_walls as util_calibration
+from .core.thermal import devices as util_thermal_devices
+from .core.layout import gds_reader as util_gds_reader
+from .mesh.gmsh import repair as util_mesh_repair
+from .core import settings as util_settings
+from .core.messages import ModelError, stop
+from .mesh.gmsh.model import Frequencies, Model, Geometry, Group, Groups
 from .util_stackup_reader import PEC_MATERIAL_NAME, layer_text, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the

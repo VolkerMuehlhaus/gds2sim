@@ -43,7 +43,8 @@ import os
 
 import numpy as np
 
-from . import util_thermal_map
+# by its full name: with "python -m gds2palace.util_thermal_devices", "." is the stand-in gds2palace
+from gds2sim.core.thermal import map as util_thermal_map
 
 DATA_FORMAT = 1
 MODELS = ("halfspace_footprint",)
@@ -144,7 +145,7 @@ def device_rise(rise_footprint, t_footprint, power, r_corr_ref, table, t_ref, sh
 
 def data_dir():
     """The folder of the device data files in this package."""
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "thermal_data")
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "thermal_data")
 
 
 def read_device_data(technology, folder=None):
@@ -575,7 +576,7 @@ def device_blocks(plan, allpolygons, metals_list, data_folder=None):
         return allpolygons, []
     from shapely.geometry import box
     from shapely.ops import unary_union
-    from .util_gds_reader import gds_polygon, polygon_shape, polygons_from_shape
+    from gds2sim.core.layout.gds_reader import gds_polygon, polygon_shape, polygons_from_shape
 
     def rectangle(layernum, x1, y1, x2, y2, fill_factor):
         block = gds_polygon(layernum)
@@ -705,7 +706,7 @@ def write_sources_record(sim_path, plan, thermal_objects, stackup=None, gds=None
     """Write thermal_sources.json into the run folder sim_path: what the results command needs."""
     temps = [obj.temp for obj in thermal_objects.objects if obj.type == "constanttemp"]
     thermal_map = plan["map"] or {}
-    from . import __version__
+    from gds2sim import __version__
     record = {
         "format": SOURCES_FORMAT,
         "gds2palace": __version__,

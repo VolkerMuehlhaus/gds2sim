@@ -39,9 +39,9 @@ import importlib.util
 import os
 import shutil
 
-from .. import messages
-from .. import util_settings
-from ..messages import ModelError
+from ..core import messages
+from ..core import settings as util_settings
+from ..core.messages import ModelError
 
 
 @dataclasses.dataclass(frozen=True)
@@ -198,7 +198,7 @@ class Simulator:
         Raises ModelError. gmsh then stays as it was at the error; the next build starts a new gmsh model.
         """
         from .. import util_simulation_setup as setup
-        from .. import util_calibration
+        from ..mesh.gmsh import port_walls as util_calibration
 
         errors = [message for message in self.check(model) if message.level == messages.ERROR]
         if errors:

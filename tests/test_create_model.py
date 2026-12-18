@@ -5,7 +5,8 @@ import inspect
 
 import pytest
 
-from gds2sim import model, simulation_setup as setup
+from gds2sim import util_simulation_setup as setup
+from gds2sim.mesh.gmsh import model
 from small_model import create
 
 

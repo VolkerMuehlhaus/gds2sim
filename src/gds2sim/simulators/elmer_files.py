@@ -22,7 +22,7 @@ import shutil
 import subprocess
 import platform
 
-from .messages import ModelError
+from ..core.messages import ModelError
 
 def write_elmer_frequencies (elmer_freq_file, 
                              fstart, 
