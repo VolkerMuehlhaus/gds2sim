@@ -265,6 +265,8 @@ class gds_polygon:
     self.pts   = np.array([])
     self.layernum = layernum
     self.is_port = False
+    # a mark that scripts of gds2openEMS can set (add_rectangle, add_polygon); no model reads it
+    self.is_via = False
     # fraction of this polygon's area that is real via metal, < 1 after via array merging
     self.fill_factor = 1.0
     self.CSXpoly = None
@@ -405,7 +407,7 @@ class all_polygons_list:
     # add polygon to list
     self.polygons.append (poly)
 
-  def add_rectangle (self, x1,y1,x2,y2, layernum, is_port=False):
+  def add_rectangle (self, x1,y1,x2,y2, layernum, is_port=False, is_via=False):
     """This function adds a rectangle, it can be called in code created manually. Not used in GDSII import.
 
     Args:
@@ -415,6 +417,7 @@ class all_polygons_list:
         y2 (float): point 2 y
         layernum (int): layer number assigned to this rectangle
         is_port (bool, optional): Treat as port polygon. Defaults to False.
+        is_via (bool, optional): Treat as via polygon. Defaults to False.
     """
     # append simple rectangle to list, this can also be done later, after reading GDSII file
     poly = gds_polygon(layernum)
@@ -423,13 +426,14 @@ class all_polygons_list:
     poly.add_vertex(x2,y2)
     poly.add_vertex(x2,y1)
     poly.is_port = is_port
+    poly.is_via = is_via
     self.append(poly)
 
     # need to update min and max here, for gds data that is done after reading file
     self.bounding_box.update (layernum, min(x1,x2), max(x1,x2),min(y1,y2),max(y1,y2))
 
 
-  def add_polygon (self, xy, layernum, is_port=False):
+  def add_polygon (self, xy, layernum, is_port=False, is_via=False):
     """This function adds a polygon, it can be called in code created manually. Not used in GDSII import.
     Polygon data structure must be [[x1,y1],[x2,y2],...[xn,yn]]
 
@@ -437,6 +441,7 @@ class all_polygons_list:
         xy (list of [x,y]): polygon points
         layernum (int): layer number assigned to this polygon
         is_port (bool, optional): Treat as port polygon. Defaults to False.
+        is_via (bool, optional): Treat as via polygon. Defaults to False.
     """
     # append polygon array to list, this can also be done later, after reading GDSII file
     # polygon data structure must be [[x1,y1],[x2,y2],...[xn,yn]]
@@ -459,6 +464,7 @@ class all_polygons_list:
       ymax = max(ymax, y)      
     # need to update min and max here, for gds data that is done after reading file
     self.bounding_box.update (layernum, xmin, xmax, ymin, ymax)
+    poly.is_via = is_via
     self.append(poly)        
 
 
@@ -1173,7 +1179,8 @@ def _repair_malformed_polygons (all_polygons, solid_layers=None):
 
 # ----------- read GDSII file, return openEMS polygon list object -----------
 
-def read_layout(filename, layerlist, purposelist=None, metals_list=None, preprocess=False, merge_polygon_size=0, mirror=False, offset_x=0, offset_y=0, gds_boundary_layers=[], layernumber_offset=0, cellname="", derived_layers=None):
+def read_layout(filename, layerlist, purposelist=None, metals_list=None, preprocess=False, merge_polygon_size=0, mirror=False, offset_x=0, offset_y=0, gds_boundary_layers=[], layernumber_offset=0, cellname="", derived_layers=None,
+                repair_for_gmsh=True):
   """
   Read GDSII file and return polygon list object.
 
@@ -1194,6 +1201,9 @@ def read_layout(filename, layerlist, purposelist=None, metals_list=None, preproc
       derived_layers (derived_layers_list, optional): Derived layer definitions (boolean operations on
           other layers) from `util_stackup_reader`. Defaults to None, in which case metals_list.derived_layers
           is used if present (set automatically by read_substrate() when the XML has a DerivedLayers section).
+      repair_for_gmsh (bool, optional): Cut polygons that touch or cross themselves (holes drawn as a "keyhole")
+          into valid pieces, which gmsh needs. Defaults to True. A model of openEMS takes the polygons as drawn:
+          the cuts would add edges, and with them mesh lines.
 
   Returns:
       all_polygons_list: All polygon information data.
@@ -1410,7 +1420,8 @@ def read_layout(filename, layerlist, purposelist=None, metals_list=None, preproc
       solid_layers.update(int(layer) for layer in gds_boundary_layers)
       if derived_layers is not None:
         solid_layers.update(derived_layers.getlayernumbers())
-    _repair_malformed_polygons(all_polygons, solid_layers)
+    if repair_for_gmsh:
+      _repair_malformed_polygons(all_polygons, solid_layers)
 
     # done!
     return all_polygons

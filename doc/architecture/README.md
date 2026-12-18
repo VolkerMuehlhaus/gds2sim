@@ -96,7 +96,7 @@ gds2sim/
     elmer_files.py  the file formats of Elmer, for both Elmer simulators
     elmer_progress.py   the lines of Elmer's log, for both
     elmer_results.py    result files of Elmer, for both
-    openems/        the code of gds2openEMS, as it came. Step 5 makes a simulator of it
+    openems/        the code of gds2openEMS, without its two readers. Step 5 makes a simulator of it
   mesh/
     gmsh/
       build.py      geometry, groups, mesh sizes, mesh

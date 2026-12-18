@@ -30,7 +30,7 @@ import contextlib
 from . import util_utilities as utilities
 from . import util_resonance_estimation as _resonance_estimation   # name differs from the runSimulation() option
 from . import util_meshlines
-from .util_stackup_reader import PEC_MATERIAL_NAME, layer_text
+from ...util_stackup_reader import PEC_MATERIAL_NAME, layer_text
 
 from CSXCAD import ContinuousStructure
 from CSXCAD import AppCSXCAD_BIN

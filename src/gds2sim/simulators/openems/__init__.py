@@ -17,7 +17,8 @@
 #
 ########################################################################
 
-from . import util_stackup_reader as stackup_reader
+# the stackup reader of gds2sim, for all simulators; the GDSII reader is the one for all simulators too, see the module
+from ... import util_stackup_reader as stackup_reader
 from . import util_gds_reader as gds_reader
 from . import util_utilities as utilities
 from . import util_simulation_setup as simulation_setup

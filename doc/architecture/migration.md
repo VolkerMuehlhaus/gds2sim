@@ -182,18 +182,23 @@ The MCP server finds the settings that gds2palace reads by looking through the s
 ### Step 5: bring in openEMS
 
 1. Done: the code of gds2openEMS 0.10.0 is in `simulators/openems`, with its history. `tools/update_from_gds2openems.py` brings over new commits, on the branch `from-gds2openems`. The openEMS stackups are in `simulators/openems/stackups`, apart from the ones for Palace, until there is one file for all (below): the two kinds can't be exchanged, and programs list the folder. Not copied: the Stackup Editor (setupSim gets one, step 6), the tests, the examples and the guide.
-2. Merge the two GDSII readers. The one of gds2palace also repairs polygons for gmsh, and the one of gds2openEMS marks vias. Check whether the repair changes openEMS models. The stackup reader of gds2openEMS is replaced by simstackup.
+2. Done: one GDSII reader and one stackup reader for all simulators.
+   - The GDSII reader of gds2openEMS was a hand copy of the one of gds2palace, with a via mark on polygons (`is_via`, which no model reads) and without the repair of polygons for gmsh. The reader in `core/layout` now has the via mark, and the repair is a parameter of `read_layout()`, `repair_for_gmsh`. `simulators/openems/util_gds_reader.py` is a small module that gives openEMS scripts the same reader with the repair off.
+   - The repair does change openEMS models: with it, 8 of the 36 example scripts have other polygons and other mesh lines (for example 2172 thousand cells in place of 2173 thousand in `run_line_GSG_complex.py`). openEMS doesn't need valid polygons the way gmsh does, so it stays off there. Whether a simulator wants the repair will be one of its capabilities (item 4).
+   - The stackup reader of gds2openEMS, also a hand copy, is gone: `gds2openEMS.util_stackup_reader` is `gds2sim.util_stackup_reader`, which forwards to simstackup, as for gds2palace.
 3. Move the mesh lines to `mesh/grid`, and the rest stays in `simulators/openems`.
 4. Write the settings description and the capabilities, and the simulator class. Today `simulators/openems` is the package of gds2openEMS as it came: it loads the Python modules of openEMS when it is imported, and it is not in the list of simulators.
 5. Add the run command that solves all ports.
 6. Done: the stand-in for the name gds2openEMS, `compat/gds2openEMS`. A module that moves gets an entry in its table `OLD_NAMES`.
 
-Until items 2 to 4 are done, three checks leave the folder `simulators/openems` out: that every setting is described, that warnings are messages, and that no part of the library imports Qt (the window of `convert2settings`, which moves to setupSim). The tests say where.
+Until items 3 and 4 are done, three checks leave the folder `simulators/openems` out: that every setting is described, that warnings are messages, and that no part of the library imports Qt (the window of `convert2settings`, which moves to setupSim). The tests say where.
 
 How the state of today was checked, with gds2openEMS 0.10.0 and gds2sim side by side:
 
 - The 169 tests of gds2openEMS pass on top of gds2sim.
 - All example scripts of gds2openEMS that use the package (`workflow` and `more_examples`, 34 scripts) were run up to the model files, without viewer and solver: the same 62 model files and 34 port lists, byte for byte, and the same printed lines.
+
+Both were repeated after item 2, with the same result.
 
 **Done when:** the openEMS examples give the same model files as with gds2openEMS.
 
@@ -219,7 +224,7 @@ Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_F
 To decide before the file goes into `stackups`:
 
 1. The thermal conductivity of `MIM_equiv`, with its source.
-2. Elmer EM: accept that it can't build a layout with a MIM capacitor from this file, or add sheet resistors for Elmer in gds2palace first.
+2. Elmer EM: decided, sheet resistors for Elmer are added in gds2palace (0.17.1, [pull request 154](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/154)). They come over with the next update from gds2palace; until then gds2sim stops at such a layout.
 3. `LBE` as `dielectric` for openEMS too, with the other mesh.
 4. The name of the file, and whether the files with FEM and FDTD in the name stay next to it.
 

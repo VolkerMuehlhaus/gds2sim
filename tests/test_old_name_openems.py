@@ -4,6 +4,7 @@ Needs the Python modules of openEMS (CSXCAD, openEMS), which are not on PyPI: sk
 a fresh Python.
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -23,8 +24,13 @@ from gds2openEMS import util_simulation_setup as setup
 from gds2openEMS.util_stackup_reader import PEC_MATERIAL_NAME
 from gds2sim.simulators import openems
 assert simulation_setup is setup is gds2openEMS.util_simulation_setup is openems.util_simulation_setup
+# the stackup reader is the one for all simulators: the same module as under the old name gds2palace
+assert gds2openEMS.util_stackup_reader is gds2sim.util_stackup_reader is stackup_reader is openems.stackup_reader
+# the GDSII reader has its own module, with everything of the reader for all simulators
 assert gds2openEMS.util_gds_reader is openems.util_gds_reader is gds_reader
-assert util_meshlines is openems.util_meshlines and stackup_reader is openems.util_stackup_reader
+assert gds_reader.all_polygons_list is gds2sim.core.layout.gds_reader.all_polygons_list
+assert gds_reader._polygons_by_spec is gds2sim.core.layout.gds_reader._polygons_by_spec
+assert util_meshlines is openems.util_meshlines
 assert utilities is openems.util_utilities
 assert setup.__name__ == setup.__spec__.name == "gds2sim.simulators.openems.util_simulation_setup"
 assert gds2openEMS.__version__ == openems.__version__ + "+gds2sim"
@@ -35,6 +41,13 @@ assert not [name for name in os.listdir(os.path.dirname(path)) if "FEM" in name]
 assert not [name for name in os.listdir(os.path.join(os.path.dirname(gds2sim.__file__), "stackups")) if "FDTD" in name]
 print("ok")
 """
+
+
+def gds2openems_names():
+    """OLD_NAMES of the stand-in: the modules of gds2openEMS that are not in simulators/openems any more"""
+    text = open(os.path.join(REPO, "compat", "gds2openEMS", "gds2openEMS", "__init__.py"), encoding="utf-8").read()
+    table = text[text.index("OLD_NAMES = {"):]
+    return dict(re.findall(r'"(\w+)": "([\w.]+)"', table[:table.index("}")]))
 
 
 def python(*args):
@@ -48,9 +61,53 @@ def test_both_names_give_the_same_modules():
     assert python("-c", SAME_MODULES).splitlines()[-1] == "ok"
 
 
+def test_moved_modules_have_their_old_name():
+    names = gds2openems_names()
+    assert set(names) == {"util_stackup_reader"}
+    for old, new in names.items():
+        code = (f"import importlib; old = importlib.import_module('gds2openEMS.{old}')\n"
+                f"assert old is importlib.import_module('gds2sim.{new}'); print('ok')")
+        assert python("-c", code).splitlines()[-1] == "ok"
+
+
+def test_via_mark_of_gds2openems_scripts():
+    """add_rectangle and add_polygon of gds2openEMS take is_via; the reader for all simulators keeps the mark"""
+    from gds2sim.core.layout.gds_reader import all_polygons_list
+    polygons = all_polygons_list()
+    polygons.add_rectangle(0, 0, 1, 1, 19, is_via=True)
+    polygons.add_polygon([[0, 0], [1, 0], [1, 1]], 19, is_via=True)
+    polygons.add_rectangle(0, 0, 1, 1, 8)
+    assert [p.is_via for p in polygons.polygons] == [True, True, False]
+
+
+# two holes on one outline, drawn with bridges ("keyholes") along y = 15: the outline touches itself
+KEYHOLE = [(0, 0), (40, 0), (40, 30), (0, 30), (0, 15), (10, 15), (10, 20), (15, 20), (15, 15), (25, 15), (25, 20),
+           (30, 20), (30, 10), (25, 10), (25, 15), (15, 15), (15, 10), (10, 10), (10, 15), (0, 15)]
+
+
+@pytest.mark.parametrize("reader, pieces", [("gds2sim.core.layout.gds_reader", "several"),
+                                            ("gds2sim.simulators.openems.util_gds_reader", "one")])
+def test_openems_reads_polygons_as_drawn(tmp_path, reader, pieces):
+    """Holes drawn as keyholes: the reader cuts the polygon into valid pieces for gmsh. An openEMS model takes it
+    as drawn: the cuts add edges and mesh lines, and gds2openEMS never made them."""
+    import importlib
+    import gdstk
+    library = gdstk.Library()
+    library.new_cell("top").add(gdstk.Polygon(KEYHOLE, layer=8))
+    name = str(tmp_path / "keyhole.gds")
+    library.write_gds(name)
+    read_gds = importlib.import_module(reader).read_gds
+    polygons = [p for p in read_gds(name, [8], purposelist=[0]).polygons if p.layernum == 8]
+    if pieces == "one":
+        assert len(polygons) == 1 and len(polygons[0].pts_x) == len(KEYHOLE)
+    else:
+        assert len(polygons) > 1
+
+
 @pytest.mark.parametrize("name", sorted(name[:-3] for name in os.listdir(HOME)
                                         if name.endswith(".py") and name != "__init__.py"))
 def test_every_module_has_its_old_name(name):
+    assert name not in gds2openems_names(), f"{name} is in OLD_NAMES of the stand-in, and still in simulators/openems"
     if name == "convert2settings_gui":
         pytest.importorskip("PySide6")
     code = (f"import importlib; old = importlib.import_module('gds2openEMS.{name}')\n"
