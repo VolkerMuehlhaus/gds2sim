@@ -39,9 +39,6 @@ __version__ = "1.0.0"
 
 SIMULATORS = {"palace": "Palace", "elmer": "Elmer EM", "elmer_thermal": "Elmer thermal", "openems": "openEMS"}
 
-# gds2openEMS reads the names of its settings without regard to capitals: numthreads is numThreads
-ANY_CAPITALS = ("openems",)
-
 SIDES = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
 
 
@@ -502,18 +499,32 @@ def _report_names(settings, simulator, own, known, report):
         report(f"Note: not used in {SIMULATORS[simulator]} models: {', '.join(unused)}")
 
 
+def _same(a, b):
+    try:
+        return bool(a == b)
+    except Exception:       # e.g. arrays
+        return a is b
+
+
 def _as_spelled_here(settings, names, report):
-    """A copy of the settings with each name as this module spells it: numthreads becomes numThreads. Where a name is
-    given in both spellings, the exact one counts."""
+    """A copy of the settings with each name as this module spells it. Capitals don't count: No_GUI is no_gui, and
+    numthreads is numThreads. A name that the script gives in several spellings: the exact one counts, else the
+    first one, with a warning if the values differ."""
     spelled = {name.lower(): name for name in names}
-    values = {}
-    for key, value in settings.items():
+    given = {}      # name here: its spellings in the script
+    for key in settings:
         name = spelled.get(key.lower(), key) if isinstance(key, str) else key
-        if name != key:
-            if name in settings:
-                continue
+        given.setdefault(name, []).append(key)
+    values = {}
+    for name, keys in given.items():
+        key = name if name in keys else keys[0]
+        values[name] = settings[key]
+        if key != name:
             report(f"Note: settings['{key}'] is used as settings['{name}']")
-        values[name] = value
+        for other in keys:
+            if other != key and not _same(settings[other], settings[key]):
+                report(f"WARNING: settings['{key}'] and settings['{other}'] are both set, with different values. "
+                       f"Using settings['{key}'] = {settings[key]!r}")
     return values
 
 
@@ -521,7 +532,7 @@ def resolve(settings, report=print, simulator=None):
     """The settings that a model is built with.
 
     Args:
-        settings (dict): the settings of the model script. Not changed.
+        settings (dict): the settings of the model script. Not changed. Capitals in the names don't count.
         report: called with each warning and note, a line of text
         simulator (str): name of the simulator. Default: the one that the flags in the settings name, simulator_of(),
             which is never openEMS
@@ -541,8 +552,7 @@ def resolve(settings, report=print, simulator=None):
     for name in SIMULATORS:
         for key, setting in describe(name).items():
             known.setdefault(key, setting)
-    if simulator in ANY_CAPITALS:
-        settings = _as_spelled_here(settings, [*known, *INPUTS], report)
+    settings = _as_spelled_here(settings, [*known, *INPUTS, *REPLACED], report)
     if not settings.get("_calibration_standard"):       # made from a device whose settings were reported already
         _report_names(settings, simulator, own, known, report)
 

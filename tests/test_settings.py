@@ -219,7 +219,7 @@ def test_z_thickness_factor_of_old_scripts():
 # ------------------------------------------------------------------------------------------------------------- names
 
 @pytest.mark.parametrize("name, suggestion", [
-    ("nogui", "no_gui"), ("Order", "order"), ("elmer_mpi_threads", "ELMER_MPI_THREADS"), ("meshsize", "meshsize_max"),
+    ("nogui", "no_gui"), ("Oder", "order"), ("elmer_threads", "ELMER_MPI_THREADS"), ("meshsize", "meshsize_max"),
     ("refined_cellsze", "refined_cellsize"), ("my_value", None), ("num_freq", "numfreq"),
 ])
 def test_unknown_name_gives_a_warning_with_the_closest_known_name(name, suggestion):
@@ -237,8 +237,8 @@ def test_the_name_of_another_simulator_gives_a_note_with_the_own_name():
     assert messages == ["Note: not used in openEMS models: boundary (did you mean Boundaries?), order"]
 
 
-def test_openems_names_in_any_capitals():
-    """gds2openEMS reads numthreads as numThreads. The other simulators don't."""
+def test_capitals_in_names_do_not_count():
+    """For every simulator: numthreads is numThreads, No_GUI is no_gui."""
     given = dict(GIVEN, fstart=0, fstop=1e10, energy_limit=-40)
     messages = []
     values = util_settings.resolve({**given, "boundaries": ["MUR"] * 6, "NUMTHREADS": 4, "Numfreq": 201}, messages.append,
@@ -248,12 +248,50 @@ def test_openems_names_in_any_capitals():
     assert messages == ["Note: settings['boundaries'] is used as settings['Boundaries']",
                         "Note: settings['NUMTHREADS'] is used as settings['numThreads']",
                         "Note: settings['Numfreq'] is used as settings['numfreq']"]
-    # given in both spellings: the exact one counts
-    messages = []
-    values = util_settings.resolve({**given, "Boundaries": ["PEC"] * 6, "numthreads": 2, "numThreads": 8},
-                                   messages.append, "openems")
-    assert values["numThreads"] == 8 and messages == []
-    assert "not a known setting" in resolve(Order=3)[1][0]
+
+    values, messages = resolve(Order=3, No_GUI=True, elmer_mpi_threads=4, Boundary=["PEC"] * 6)
+    assert values["order"] == 3 and values["no_gui"] is True and values["boundary"] == ["PEC"] * 6
+    assert "Order" not in values and "No_GUI" not in values
+    assert messages == ["Note: settings['Order'] is used as settings['order']",
+                        "Note: settings['No_GUI'] is used as settings['no_gui']",
+                        "Note: settings['elmer_mpi_threads'] is used as settings['ELMER_MPI_THREADS']",
+                        "Note: settings['Boundary'] is used as settings['boundary']",
+                        "Note: not used in Palace models: ELMER_MPI_THREADS"]
+    values, messages = resolve("elmer", Elmer_MPI_Threads=4)
+    assert values["ELMER_MPI_THREADS"] == 4
+
+
+def test_a_required_setting_in_other_capitals_is_found():
+    values = util_settings.resolve(dict(Margin=30, Refined_Cellsize=2), lambda line: None)
+    assert values["margin"] == 30 and values["refined_cellsize"] == 2
+
+
+def test_old_names_in_other_capitals_are_translated():
+    values, messages = resolve(Filled_Metals=True)
+    assert values["conductor_model"] == "solve_inside"
+    assert messages[0] == "Note: settings['Filled_Metals'] is used as settings['filled_metals']"
+
+
+def test_a_name_in_several_spellings():
+    # the exact one counts, wherever it stands
+    for settings in (dict(order=3, Order=1), dict(Order=1, order=3)):
+        values, messages = resolve(**settings)
+        assert values["order"] == 3
+        assert messages == ["WARNING: settings['order'] and settings['Order'] are both set, with different values. "
+                            "Using settings['order'] = 3"]
+    assert resolve(order=3, Order=3) == (resolve(order=3)[0], [])
+    # no exact one: the first
+    values, messages = resolve(Order=1, ORDER=3)
+    assert values["order"] == 1
+    assert messages == ["Note: settings['Order'] is used as settings['order']",
+                        "WARNING: settings['Order'] and settings['ORDER'] are both set, with different values. "
+                        "Using settings['Order'] = 1"]
+
+
+def test_the_dictionary_of_the_script_keeps_its_spelling():
+    settings = {**GIVEN, "Order": 3}
+    util_settings.resolve(settings, lambda line: None)
+    assert "Order" in settings and "order" not in settings
 
 
 def test_a_setting_of_another_simulator_has_the_default_of_the_first_one_that_has_it():

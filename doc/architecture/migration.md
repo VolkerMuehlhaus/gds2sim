@@ -188,7 +188,7 @@ The MCP server finds the settings that gds2palace reads by looking through the s
    - The stackup reader of gds2openEMS, also a hand copy, is gone: `gds2openEMS.util_stackup_reader` is `gds2sim.util_stackup_reader`, which forwards to simstackup, as for gds2palace.
 3. Done: the mesh lines are in `mesh/grid/meshlines.py` (was `util_meshlines.py`), unchanged. The module needs only numpy, and gets the grid of CSXCAD from its caller. The rest stays in `simulators/openems`.
 4. Done: the settings description, the capabilities and the simulator class.
-   - openEMS is in the list of simulators, and its settings are in `core/settings.py`, with the names and defaults of gds2openEMS. Their names are read in any capitals, as gds2openEMS does.
+   - openEMS is in the list of simulators, and its settings are in `core/settings.py`, with the names and defaults of gds2openEMS. Capitals in the name of a setting don't count, as in gds2openEMS, and now for all simulators.
    - The class `OpenEMS` reads and checks a model without openEMS installed, and builds it with `setupSimulation()` of gds2openEMS: one model file for each port. Loading the list of simulators doesn't load the Python modules of openEMS.
    - For this, the code of gds2openEMS got three changes. Warnings and notes are printed with `tell()`, so that programs get them. A model that can't be built raises `ModelError`. The functions that scripts call are marked (`_for_scripts`), and end the script with the message as before.
    - The ports of the other simulators work too: the class makes port objects of gds2openEMS from them.

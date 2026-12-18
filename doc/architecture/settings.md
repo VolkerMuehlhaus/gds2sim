@@ -60,7 +60,7 @@ The scope says what a setting is for, and where it is stored.
 1. **Unknown names give a warning.** The warning suggests the closest known name. gds2palace ignores a mistyped name without a message.
 2. **A setting of another simulator gives a note.** Example: "`amr_tol` is not used by Elmer". It is not an error, because a designer may switch between simulators. Where the simulator has its own name for the same thing, the note says so: "`Boundaries` (did you mean `boundary`?)". Such a setting has the default of the first simulator that has it, and the model doesn't read it.
 3. **Old names work forever.** Replaced settings are translated, see the table at the end.
-4. **A name in the wrong case gives a warning too**, and is not used, as in gds2palace. gds2openEMS accepts any case, so for openEMS the names are translated to the ones of the description, with a note: `numthreads` is `numThreads`.
+4. **Capitals in a name don't count**, for all simulators: `numthreads` is `numThreads`, and `No_GUI` is `no_gui`. A note says which setting is used. gds2openEMS does it this way; gds2palace ignores a name in other capitals without a message. If a script has a name in several spellings, the exact one counts, else the first one, with a warning if the values differ.
 5. **The user's dictionary is never changed.** The library works with a copy.
 6. **Invalid values behave as in gds2palace.** Some stop the model, others are replaced by the default with a warning. The field `on_invalid` records which.
 7. **Every setting the code reads is in the description, and the other way round.** `tests/test_settings.py` checks this.

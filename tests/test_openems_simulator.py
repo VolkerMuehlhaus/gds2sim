@@ -69,7 +69,7 @@ def test_the_layout_is_read_as_drawn():
 
 
 def test_read_fills_in_the_defaults_and_changes_nothing(tmp_path):
-    settings = openems_inputs(tmp_path, NUMTHREADS=4)
+    settings = openems_inputs(tmp_path, NUMTHREADS=4)       # capitals in names don't count
     given = dict(settings)
     model = openems.read(settings)
     assert settings == given
