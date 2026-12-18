@@ -22,6 +22,8 @@ import shutil
 import subprocess
 import platform
 
+from .messages import ModelError
+
 def write_elmer_frequencies (elmer_freq_file, 
                              fstart, 
                              fstop, 
@@ -746,15 +748,14 @@ def convert_mesh_to_elmer (input_mesh, ELMER_MPI_THREADS=1):
 
 
 def run_elmergrid (cmd, what):
-    """Run ElmerGrid and print its output; stop if it fails. Without this check a crashed ElmerGrid (e.g. a
+    """Run ElmerGrid and print its output; raises ModelError if it fails. Without this check a crashed ElmerGrid (e.g. a
     segmentation fault on a large gmsh mesh) went unnoticed until ElmerSolver reported a missing mesh folder."""
     result = subprocess.run(cmd, capture_output=True, text=True)
     print("STDOUT:\n", result.stdout)
     if len(result.stderr)>0:
         print("STDERR:\n", result.stderr)
     if result.returncode != 0:
-        print(f"ERROR: ElmerGrid failed {what} (exit code {result.returncode}), no usable Elmer mesh was written.")
-        exit(1)
+        raise ModelError(f"ElmerGrid failed {what} (exit code {result.returncode}), no usable Elmer mesh was written.")
 
 
 def get_ELMER_MPI_THREADS (settings):

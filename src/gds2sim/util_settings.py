@@ -45,6 +45,10 @@ SIDES = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
 class SettingsError(ValueError):
     """A setting that the model can't be built with. create_model() prints the text and stops."""
 
+    def __init__(self, text, setting=None):
+        super().__init__(text)
+        self.setting = setting      # its key
+
 
 @dataclasses.dataclass(frozen=True)
 class Setting:
@@ -368,7 +372,7 @@ def _checked(setting, value, report):
         if setting.limit_note:
             text += " " + setting.limit_note
         if setting.on_invalid == "stop":
-            raise SettingsError(text)
+            raise SettingsError(text, setting.key)
         report(f"WARNING: {text} The default {setting.default!r} is used.")
         return setting.default
     if setting.per_side and isinstance(value, (list, tuple)):
@@ -383,7 +387,8 @@ def _checked(setting, value, report):
 def _translate_replaced(values, simulator, report):
     """Settings of older versions, in values: translated to today's, or a message."""
     if "skin_layers" in values:
-        raise SettingsError("settings['skin_layers'] was replaced by settings['conductor_model'] = 'solve_inside_skin'")
+        raise SettingsError("settings['skin_layers'] was replaced by settings['conductor_model'] = 'solve_inside_skin'",
+                            "conductor_model")
     if values.pop("z_thickness_factor", 1) != 1:
         report("WARNING: settings['z_thickness_factor'] was removed in gds2palace 0.9.0 and is ignored (full metal "
                "thickness on all faces). Results differ from earlier versions that used it. For accurate conductor "
@@ -396,7 +401,7 @@ def _translate_replaced(values, simulator, report):
         return      # a thermal model always has solid conductors
     if filled not in (True, False):
         raise SettingsError(f"settings['filled_metals'] = {filled!r} is not supported, use settings['conductor_model'] "
-                            "= 'surface', 'solve_inside' or 'solve_inside_skin'")
+                            "= 'surface', 'solve_inside' or 'solve_inside_skin'", "conductor_model")
     model = "solve_inside" if filled else "surface"
     given = values.get("conductor_model")
     if given is None:
@@ -404,7 +409,7 @@ def _translate_replaced(values, simulator, report):
         values["conductor_model"] = model
     elif given != model:
         raise SettingsError(f"settings['filled_metals'] = {filled} contradicts settings['conductor_model'] = "
-                            f"'{given}', remove filled_metals")
+                            f"'{given}', remove filled_metals", "conductor_model")
 
 
 def _is_default(key, value):
@@ -461,7 +466,7 @@ def resolve(settings, report=print):
         if key not in values or (values[key] is None and setting.type != "bool"):
             values.pop(key, None)
             if setting.required and key in own:
-                raise SettingsError(f"settings['{key}'] is missing, it has no default. {setting.help}")
+                raise SettingsError(f"settings['{key}'] is missing, it has no default. {setting.help}", key)
             if setting.default is not None:
                 values[key] = list(setting.default) if isinstance(setting.default, list) else setting.default
         else:

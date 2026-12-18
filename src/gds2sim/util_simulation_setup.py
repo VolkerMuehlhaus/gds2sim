@@ -72,6 +72,7 @@ from . import util_thermal_devices
 from . import util_gds_reader
 from . import util_mesh_repair
 from . import util_settings
+from .messages import ModelError, stop
 from .util_stackup_reader import PEC_MATERIAL_NAME, layer_text, thermal_conductivity_spec
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
@@ -944,9 +945,9 @@ def resolve_dielectric_overlaps (dielectrics_list, tags_created_3D, boxes):
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             if priority[a] == priority[b] and _boxes_overlap(boxes[a], boxes[b]):
-                print(f'ERROR: Dielectrics "{a}" and "{b}" overlap and have the same Priority ({priority[a]}). '
-                      'Give the one that should fill the overlap a higher Priority in the stackup XML file.')
-                exit(51)
+                raise ModelError(f'Dielectrics "{a}" and "{b}" overlap and have the same Priority ({priority[a]}). '
+                                 'Give the one that should fill the overlap a higher Priority in the stackup XML file.',
+                                 layer=a, exit_code=51)
     # highest first: a dielectric is cut by the shapes of all higher ones, which are final by then
     for name in sorted(names, key=lambda n: -priority[n]):
         higher = [n for n in names if priority[n] > priority[name] and _boxes_overlap(boxes[n], boxes[name])]
@@ -1165,10 +1166,9 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
             air_zmin = air_around[4]
             air_zmax = air_around[5]
         else:
-            print('Error: expected air_around to be a single value or a list of 6 values:')
-            print('[air_xmin, air_xmax, air_ymin, air_ymax, air_zmin, air_zmax]')
-            print('but instead we have this: ', str(air_around))    
-            exit(1)
+            raise ModelError('expected air_around to be a single value or a list of 6 values:\n'
+                             '[air_xmin, air_xmax, air_ymin, air_ymax, air_zmin, air_zmax]\n'
+                             f'but instead we have this: {air_around}', setting='air_around')
     else:
         # all the same
         air_xmin = air_xmax = air_ymin = air_ymax = air_zmin = air_zmax = air_around
@@ -1176,8 +1176,7 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
 
     # check if we have at least one dielectric layer in stackup
     if len(dielectrics_list.dielectrics) == 0:
-        print('ERROR: There are no dielectric layers defined in "ELayers > Dielectrics" section of XML stackup file. Aborting now.')
-        exit(1)
+        raise ModelError('There are no dielectric layers defined in "ELayers > Dielectrics" section of XML stackup file.')
 
 
     # dielectrics from stackup
@@ -1285,12 +1284,12 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
                 gmsh.model.setEntityName(dim=3,tag=box_tag, name= 'airbox')
             gmsh.model.occ.synchronize()
         except:
-            print('Error when processing dieelectrics to create surrounding airbox.')
-            print('  One reason can be overlapping dielectrics in XML stackup file, that is not allowed.')    
-            print('  However, it is possible to define inserted dielectric material in the layers section of the XML file,')
-            print('  which must then be drawn on the assigned GDSII layer. One example is localized backside etching, as shown below:')
-            print('  <Layer Name="LBE" Type="dielectric" Zmin="-183.75" Zmax="0" Material="AIR" Layer="157"/>')
-            exit(51)
+            raise ModelError(
+                'Error when processing dieelectrics to create surrounding airbox.\n'
+                '  One reason can be overlapping dielectrics in XML stackup file, that is not allowed.\n'
+                '  However, it is possible to define inserted dielectric material in the layers section of the XML file,\n'
+                '  which must then be drawn on the assigned GDSII layer. One example is localized backside etching, as shown below:\n'
+                '  <Layer Name="LBE" Type="dielectric" Zmin="-183.75" Zmax="0" Material="AIR" Layer="157"/>', exit_code=51)
 
         tags_created_3D['airbox'] = airbox_tags
 
@@ -1389,11 +1388,11 @@ def add_ports (allpolygons, metals_list, simulation_ports, meshseed = 0):
                        to_metal   = metals_list.getbylayername(port.to_layername)
 
                        if to_metal is None:
-                          print('[ERROR] Invalid layer ' , port.to_layername, ' in port definition, not found in XML stackup file!')
-                          sys.exit(1)                             
+                          raise ModelError(f'Invalid layer {port.to_layername} in port definition, not found in XML stackup file!',
+                                           layer=port.to_layername)
                        if from_metal is None:
-                          print('[ERROR] Invalid layer ' , port.from_layername, ' in port definition, not found in XML stackup file!')
-                          sys.exit(1)                             
+                          raise ModelError(f'Invalid layer {port.from_layername} in port definition, not found in XML stackup file!',
+                                           layer=port.from_layername)
 
                        if from_metal.zmin < to_metal.zmin:
                            lower = from_metal
@@ -1481,14 +1480,20 @@ def add_ports (allpolygons, metals_list, simulation_ports, meshseed = 0):
 
 
 
-def _thermal_setup_error (message):
-    """Build a ValueError for a thermal-model XML/stackup configuration problem, with the
-    message wrapped in a "!" banner so the root cause stands out in the log even when
-    buried under gmsh "Info" lines and a multi-frame traceback (each printed as its own
-    line by setupThermal's stderr handler).
+class ThermalModelError (ModelError, ValueError):
+    """A thermal-model XML/stackup configuration problem. For a model script it is the ValueError that it was before
+    ModelError: create_model() doesn't catch it, and its text is the message wrapped in a "!" banner, so the root cause
+    stands out in the log even when buried under gmsh "Info" lines and a multi-frame traceback (each printed as its
+    own line by setupThermal's stderr handler).
     """
-    banner = "!" * 70
-    return ValueError(f"\n{banner}\nTHERMAL MODEL ERROR: {message}\n{banner}")
+    def __init__ (self, message):
+        ModelError.__init__(self, message)
+        banner = "!" * 70
+        self.args = (f"\n{banner}\nTHERMAL MODEL ERROR: {message}\n{banner}",)
+
+
+def _thermal_setup_error (message):
+    return ThermalModelError(message)
 
 
 _DIRECTION_NAMES = ('lateral (x, y)', 'lateral (x, y)', 'vertical (z)')
@@ -1933,8 +1938,7 @@ def _elmer_em_config (groups, metals_list, materials_list, dielectrics_list):
                                      'thickness': metal.thickness})
         elif metal.is_sheet:
             # sheet metal for resistors etc
-            print('Sheet resistors not supported yet for Elmer model output!')
-            exit(1)
+            raise ModelError('Sheet resistors not supported yet for Elmer model output!', layer=metal.name)
         elif metal.is_via:
             # via lateral surface, registered only for mesh refinement/visualization -
             # the via itself is already a domain conductor via physical_groups_3D, so no
@@ -1958,10 +1962,9 @@ def write_elmer_em_model (model, groups, mpi_threads):
     for group in groups.ports:
         portname = group.name
         if '_' in portname:
-            print(f'ERROR: port {port_number_from_group(portname)} has several shapes on its port layer, '
-                  'or its shape is drawn with an area (a tube port): a multielement port. '
-                  'This is supported for Palace only, not for Elmer.')
-            exit(1)
+            raise ModelError(f'port {port_number_from_group(portname)} has several shapes on its port layer, '
+                             'or its shape is drawn with an area (a tube port): a multielement port. '
+                             'This is supported for Palace only, not for Elmer.')
         portnum = int(portname.replace('P',''))
         port = model.simulation_ports.get_port_by_number(portnum)
         Elmer_port_boundary = {}
@@ -2249,15 +2252,16 @@ def read_model (settings):
         settings (dict): simulation settings
 
     Returns:
-        Model. Stops with a message if the model can't be built.
+        Model
+
+    Raises ModelError if the model can't be built.
     """
     # A checked copy of the settings, with the defaults of util_settings.py. Below, settings['key'] is a setting that
     # always has a value, settings.get('key') one without a fixed default. The script's own dictionary isn't changed.
     try:
         settings = util_settings.resolve(settings)
     except util_settings.SettingsError as error:
-        print(f'ERROR: {error}')
-        exit(1)
+        raise ModelError(str(error), setting=error.setting) from error
 
     # solver choice
     simulator = util_settings.simulator_of(settings)
@@ -2279,8 +2283,7 @@ def read_model (settings):
     f_dump_list = settings['fdump']       # extra frequencies in Hz with field dump
 
     if fstart is None and len(f_discrete_list)==0 and len(f_dump_list)==0: 
-        print('No frequencies defined, you must define fstart+fstop or fpoint!')
-        exit(1)
+        raise ModelError('No frequencies defined, you must define fstart+fstop or fpoint!', setting='fstart')
 
     simulation_ports = settings.get('simulation_ports', []) # not required for thermal simulation 
 
@@ -2459,8 +2462,7 @@ def read_model (settings):
                     f"there): the wall shorts it. Make {side} a port wall (boundary 'PORTWALL', the port is then calibrated), "
                     f"or move the wall away from the port (margin and air_around for {side}), or use another boundary there")
         except util_calibration.PortWallError as error:
-            print(f'ERROR: {error}')
-            exit(1)
+            raise ModelError(str(error), setting='boundary') from error
 
     return Model(settings=settings, simulator=simulator, request=MESH_REQUESTS[simulator], unit=unit,
                  sim_path=sim_path, model_basename=model_basename, materials_list=materials_list, dielectrics_list=dielectrics_list,
@@ -3059,10 +3061,11 @@ def define_groups (model, geometry):
                         # an interior face of a thermal model, see above
                         continue
                     else:
-                        print("ERROR in XML stackup definition:")
-                        print(f"   Polygon on conductor layer {key} touches another conductor layer (overlapping surface), this is invalid.")
-                        print("   Make sure different 'conductor' layers never touch directly, use 'via' layer for connecting to metal layers!")
-                        exit(101)
+                        raise ModelError(
+                            f"Polygon on conductor layer {key} touches another conductor layer (overlapping surface), this is invalid.\n"
+                            "   Make sure different 'conductor' layers of the XML stackup never touch directly, use 'via' layer "
+                            "for connecting to metal layers!",
+                            layer=key, exit_code=101)
 
                 if len(new_tags)>0:
                     group_name = f"{key}_{i}"
@@ -3102,9 +3105,8 @@ def define_groups (model, geometry):
                 clt, ct = gmsh.model.occ.getCurveLoops(tag)
                 for curvetag in ct:
                     groups.edges[key].extend(curvetag)     
-            except:
-                print("Exception when adding sheet layer boundaries to groups.edges")        
-                exit(1)
+            except Exception as error:
+                raise ModelError("Exception when adding sheet layer boundaries to groups.edges", layer=key) from error
 
 
 
@@ -3121,9 +3123,9 @@ def define_groups (model, geometry):
                 clt, ct = gmsh.model.occ.getCurveLoops(tag)
                 for curvetag in ct:
                     groups.edges[key].extend(curvetag)     
-            except:
-                print(f"Exception when assigning surface for port {key}, possible overlap of port and metal.\nCheck if port from/to/target layers are correct!")        
-                exit(1)
+            except Exception as error:
+                raise ModelError(f"Exception when assigning surface for port {key}, possible overlap of port and metal.\n"
+                                 "Check if port from/to/target layers are correct!") from error
 
 
     # create physical group for thermal volumes
@@ -3254,8 +3256,8 @@ def find_outer_boundary (model, geometry, hollow_conductor_end_faces, add_group)
             elif bc_type == 'PMC':
                 PMC_boundaries.append(boundary)
             else:
-                print('Error: Boundary condition ', bc_type, ' is not supported. Use ABC, PML, PEC or PMC only.')
-                exit(1)
+                raise ModelError(f'Boundary condition {bc_type} is not supported. Use ABC, PML, PEC or PMC only.',
+                                 setting='boundary')
 
     # An absorbing boundary right at a conductor changes the result, in every conductor model. See
     # "Conductors at the simulation boundary" in the user guide.
@@ -3301,7 +3303,7 @@ def write_port_information (model, geometry):
 
 
 def check_conductor_materials (model, groups):
-    """Stop if a sheet layer has a conductor material, or another layer a resistor material."""
+    """Raises ModelError if a sheet layer has a conductor material, or another layer a resistor material."""
     for group in groups.surfaces:
         metal = model.metals_list.getbylayername(group.layername)
         if metal is None or _is_pec_material(metal.material):
@@ -3311,11 +3313,11 @@ def check_conductor_materials (model, groups):
         if material is None:
             continue
         if material.type == "CONDUCTOR" and metal.is_sheet:
-            print('Invalid material assignment: sheet layer ', metal.name, ' must use a resistor material!')
-            exit(1)
+            raise ModelError(f'Invalid material assignment: sheet layer {metal.name} must use a resistor material!',
+                             layer=metal.name)
         if material.type == "RESISTOR" and not metal.is_sheet:
-            print('Invalid material assignment: resistor material mapping only valid for sheet layers, not for ', metal.name)
-            exit(1)
+            raise ModelError('Invalid material assignment: resistor material mapping only valid for sheet layers, '
+                             f'not for {metal.name}', layer=metal.name)
 
 
 def palace_config (model, groups, data_dir, excite_ports):
@@ -4002,7 +4004,7 @@ def set_mesh_sizes (model, geometry, groups):
 
 
 def stop_on_zero_volume_elements (model, degenerate, seeds_tried, stacked_edges, msh_name):
-    """Say where a mesh has elements without volume and which mesh size to change, and stop.
+    """Raises ModelError that says where a mesh has elements without volume, and which mesh size to change.
 
     Args:
         model (Model)
@@ -4020,35 +4022,35 @@ def stop_on_zero_volume_elements (model, degenerate, seeds_tried, stacked_edges,
     # So stop here and say where, before the mesh is written.
     seeds = ' and '.join(str(seed) for seed in seeds_tried)
     also = f' (also with Mesh.RandomSeed {seeds})' if seeds_tried else ''
-    print(f'ERROR: {len(degenerate)} mesh element(s) with zero volume{also}, at (x, y, z) in drawing units:')
+    lines = [f'{len(degenerate)} mesh element(s) with zero volume{also}, at (x, y, z) in drawing units:']
     for name, center in degenerate[:10]:
-        print(f'   {name or "unnamed volume"}: ({center[0]:.3f}, {center[1]:.3f}, {center[2]:.3f})')
+        lines.append(f'   {name or "unnamed volume"}: ({center[0]:.3f}, {center[1]:.3f}, {center[2]:.3f})')
     if stacked_edges:
         # issue 134: at stacked edges, refined_cellsize and meshsize_max are not the cure, their mesh size is
         size = stacked_edges['size']
         near = sum(1 for _, center in degenerate
                    if distance_to_segments_xy(center, stacked_edges['segments']) <= 2 * size)
         if near:
-            print(f'   {near} of them lie within {2 * size:g} of metal edges that several layers share on one '
+            lines.append(f'   {near} of them lie within {2 * size:g} of metal edges that several layers share on one '
                   f'line, which have a mesh size of {size:g}: lower that first, e.g. '
                   f"settings['stacked_edge_refinement'] = {size / 2:g}.")
     elif at_heat_sources and not settings['stacked_edge_refinement']:
-        print("   settings['stacked_edge_refinement'] is off: metal edges that several layers share on one "
+        lines.append("   settings['stacked_edge_refinement'] is off: metal edges that several layers share on one "
               'line (pads, octagons, seal rings) are not refined. Turn it on if the location is at such edges.')
     refined_label = "Mesh size at heat sources" if at_heat_sources else "Mesh refinement at metal edges"
-    print(f'   Use a finer mesh there: a smaller refined_cellsize ("{refined_label}") or '
+    lines.append(f'   Use a finer mesh there: a smaller refined_cellsize ("{refined_label}") or '
           'meshsize_max ("Mesh cell maximum size").')
     if refined_cellsize_override_dict:
         coarser = ', '.join(f'{name} {value:g}' for name, value in refined_cellsize_override_dict.items()
                             if value > refined_cellsize)
         if coarser:
-            print(f'   This model has a larger mesh size for some layers (refined_cellsize_override: {coarser}). '
+            lines.append(f'   This model has a larger mesh size for some layers (refined_cellsize_override: {coarser}). '
                   'If the location is at one of them, lower that value first.')
     # a mesh file from an earlier build of this model must not be solved in place of this one
     if os.path.exists(msh_name):
         os.remove(msh_name)
-    print('   The solver cannot use a mesh with such elements: no mesh file is written.')
-    exit(1)
+    lines.append('   The solver cannot use a mesh with such elements: no mesh file is written.')
+    raise ModelError('\n'.join(lines), setting='refined_cellsize')
 
 
 def generate_mesh (model, msh_name, stacked_edges, groups):
@@ -4155,11 +4157,11 @@ def generate_mesh (model, msh_name, stacked_edges, groups):
         # mesh lock ("I'm busy!"), so no retry is possible in this process; with another seed from the start,
         # all four meshed.
         tried = seeds_tried[-1] if seeds_tried else first_seed
-        print(f'ERROR: gmsh crashed during 3D meshing with Mesh.RandomSeed {tried} ({error}).\n'
-              f"   This can depend on chance: run the model again with settings['mesh_random_seed'] = {tried + 1}.")
         if os.path.exists(msh_name):
             os.remove(msh_name)
-        exit(1)
+        raise ModelError(f'gmsh crashed during 3D meshing with Mesh.RandomSeed {tried} ({error}).\n'
+                         f"   This can depend on chance: run the model again with settings['mesh_random_seed'] = {tried + 1}.",
+                         setting='mesh_random_seed') from error
     finally:
         gmsh.option.setNumber("General.AbortOnError", abort_on_error)
         gmsh.option.setNumber("Mesh.RandomSeed", random_seed)
@@ -4168,8 +4170,7 @@ def generate_mesh (model, msh_name, stacked_edges, groups):
     # never write an incomplete mesh, e.g. a surface-only mesh that Palace would read as 2D
     unmeshed = volumes_without_mesh()
     if unmeshed:
-        print(f'ERROR: 3D meshing failed, {len(unmeshed)} volume(s) without mesh elements or with elements on nodes outside the mesh.')
-        exit(1)
+        raise ModelError(f'3D meshing failed, {len(unmeshed)} volume(s) without mesh elements or with elements on nodes outside the mesh.')
 
     if degenerate is None:
         degenerate = util_mesh_repair.zero_volume_elements()
@@ -4177,13 +4178,12 @@ def generate_mesh (model, msh_name, stacked_edges, groups):
         stop_on_zero_volume_elements(model, degenerate, seeds_tried, stacked_edges, msh_name)
 
     if highest_group and any(groups.number[dim] > highest_group[dim] for dim in (2, 3)):
-        print(f'ERROR: this model has {groups.number[3]} volume and {groups.number[2]} surface groups. ElmerGrid '
-              f'keeps the names of at most {highest_group[3]} volume and {highest_group[2]} surface groups, and Elmer finds the '
-              'materials and heat sources by these names. Merge via arrays (merge_polygon_size) or model a '
-              'smaller region. No mesh file is written.')
         if os.path.exists(msh_name):
             os.remove(msh_name)
-        exit(1)
+        raise ModelError(f'this model has {groups.number[3]} volume and {groups.number[2]} surface groups. ElmerGrid '
+                         f'keeps the names of at most {highest_group[3]} volume and {highest_group[2]} surface groups, and Elmer finds the '
+                         'materials and heat sources by these names. Merge via arrays (merge_polygon_size) or model a '
+                         'smaller region. No mesh file is written.', setting='merge_polygon_size')
 
     # Save mesh
     gmsh.option.setNumber("Mesh.Binary", 0)
@@ -4241,6 +4241,15 @@ def create_model (excite_ports, settings):
     Returns:
         config_name(string), data_dir (string): create config.json and Palace result dir specified there
     """
+    try:
+        return _create_model(excite_ports, settings)
+    except ThermalModelError:
+        raise
+    except ModelError as error:
+        stop(error)
+
+
+def _create_model (excite_ports, settings):
 
     model = read_model(settings)
     settings, simulator, port_walls, no_gui = model.settings, model.simulator, model.port_walls, model.no_gui
