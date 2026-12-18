@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
-from setupEM.setupEM import amr_ram_estimate_gb, amr_ram_note_text, update_amr_ram_estimate  # noqa: E402
+from setupsim.setupEM import amr_ram_estimate_gb, amr_ram_note_text, update_amr_ram_estimate  # noqa: E402
 
 # (Palace version, order, degrees of freedom, measured peak RAM in GB summed over ranks, model)
 MEASURED = [

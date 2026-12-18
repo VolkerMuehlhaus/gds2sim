@@ -19,8 +19,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox  # noqa: E402
 
-from setupEM import stackup_writer  # noqa: E402
-from setupEM import stackupEditor  # noqa: E402
+from setupsim import stackup_writer  # noqa: E402
+from setupsim import stackupEditor  # noqa: E402
 
 STACKUP = '''<?xml version="1.0" encoding="UTF-8"?>
 <Stackup schemaVersion="{schema}">

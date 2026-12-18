@@ -15,7 +15,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-G2P = os.path.join(HERE, "..", "..", "gds2palace_ihp_sg13g2")
+G2P = os.path.join(HERE, "..", "..", "..", "gds2palace_ihp_sg13g2")
 XML = os.path.join(G2P, "XML_stackup", "legacy", "SG13G2_200um.xml")
 pytestmark = pytest.mark.skipif(not os.path.isfile(XML), reason="needs gds2palace_ihp_sg13g2 next to this repo")
 
@@ -61,7 +61,7 @@ def export(tmp_path):
 
 
 def open_window(monkeypatch, tsimcfg):
-    import setupEM.setupThermal as setupthermal
+    import setupsim.setupThermal as setupthermal
     shown = []
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda parent, title, text, *a: shown.append(text)))
@@ -154,7 +154,7 @@ def test_layer_used_twice_stops_create_model(app, monkeypatch, export):
 def test_elmer_environment(monkeypatch):
     """ElmerSolver runs with hwloc's GL plug-in off (it hangs probing a display that does not accept connections),
     unless HWLOC_COMPONENTS is set already."""
-    import setupEM.setupThermal as setupthermal
+    import setupsim.setupThermal as setupthermal
     monkeypatch.delenv("HWLOC_COMPONENTS", raising=False)
     assert setupthermal.elmer_environment().value("HWLOC_COMPONENTS") == "-gl"
     monkeypatch.setenv("HWLOC_COMPONENTS", "-cuda")
@@ -239,9 +239,9 @@ def test_refined_cellsize_override(app, monkeypatch, export):
 def test_default_purpose(app, monkeypatch):
     """Without a saved preference, setupThermal reads datatypes 0 and 20 (IHP's Activ.mask, the silicon around each
     npn emitter), setupEM only 0."""
-    import setupEM.setup_common as common
-    import setupEM.setupEM as setupem
-    import setupEM.setupThermal as setupthermal
+    import setupsim.setup_common as common
+    import setupsim.setupEM as setupem
+    import setupsim.setupThermal as setupthermal
     monkeypatch.setattr(common, "get_preference", lambda app_name, key, default=None: default)
     for module, expected in ((setupthermal, [0, 20]), (setupem, [0])):
         win = module.MainWindow()

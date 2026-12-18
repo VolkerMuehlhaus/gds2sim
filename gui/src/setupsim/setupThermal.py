@@ -110,7 +110,8 @@ sudo apt install libxcb-cursor0 libxcb-xinerama0 libxcb-xkb1 libxcb-icccm4 libxc
 
 
 CONFIG_SUFFIX = "tsimcfg"  # file suffix for native config file used here
-APP_NAME = "setupThermal" # name of this application
+APP_NAME = "setupThermal" # name of this application in settings files (.tsimcfg) and stored preferences
+PROGRAM_NAME = "setupSim"   # what the user sees
 
 
 saved_values = {} # dictionary of user input in this application
@@ -1836,7 +1837,7 @@ class MainWindow(MainWindowBase):
         # saved_values global (same dict object) so both stay in sync
         self.saved_values = saved_values
 
-        Title = APP_NAME + ' for Elmer Thermal'
+        Title = PROGRAM_NAME + ' for Elmer Thermal'
 
         self.setWindowTitle(Title)
         self.setGeometry(100, 100, 750, 700)
@@ -1901,16 +1902,12 @@ class MainWindow(MainWindowBase):
     def show_version(self):
         setupEM_version = self.get_setupEM_version()
         gds2palace_version = self.get_gds2palace_version()
-        version_info = f"Installed:\nsetupEM {setupEM_version}\ngds2palace {gds2palace_version}"
+        version_info = (f"Installed:\n{PROGRAM_NAME} {setupEM_version} (from setupEM {self.get_included_setupEM_version()})\n"
+                        f"gds2sim, as gds2palace {gds2palace_version}")
+        # no look-up of newer versions on PyPI, see show_version() in setupEM.py
+        version_info += f"\n\n{PROGRAM_NAME} and gds2sim are in development. They are updated from their repository."
 
-        # get latest available version information
-        latest_setupThermal = self.get_latest_version("setupThermal")
-        latest_gds2palace = self.get_latest_version("gds2palace")
-        latest_info = f"Latest version:\nsetupEM {latest_setupThermal}\ngds2palace : {latest_gds2palace}"
-        version_info = version_info + '\n\n' + latest_info
-        upgrade_info = "\n\nYou can update using\n  pip install gds2palace --upgrade\n  pip install setupThermal --upgrade\nafter exiting this program"
-
-        QMessageBox.information(self,"Version information",version_info + upgrade_info)
+        QMessageBox.information(self,"Version information",version_info)
 
 
     # get_latest_version() lives in MainWindowBase (setup_common.py), which
@@ -2087,7 +2084,7 @@ def parse_python_thermal_definitions (file_path):
 def parse_arguments(argv=None):
     """The command line. Read before Qt starts, so that --help, --version and a wrong argument need no display;
     a file that cannot be opened ends here with a message on stderr and exit code 2."""
-    parser = argparse.ArgumentParser(prog=APP_NAME, description="Set up Elmer thermal models with gds2palace")
+    parser = argparse.ArgumentParser(prog="setupSimThermal", description="Set up Elmer thermal models with gds2sim")
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
     parser.add_argument("-simcfg",   type=str, default = '', help="*.tsimcfg file that is loaded prior to reading files")

@@ -16,7 +16,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-G2P = os.path.join(HERE, "..", "..", "gds2palace_ihp_sg13g2")
+G2P = os.path.join(HERE, "..", "..", "..", "gds2palace_ihp_sg13g2")
 GDS = os.path.join(G2P, "workflow", "inductor_500pH_with_ports.gds")
 XML = os.path.join(G2P, "XML_stackup", "legacy", "SG13G2_200um.xml")
 pytestmark = pytest.mark.skipif(not (os.path.isfile(GDS) and os.path.isfile(XML)),
@@ -33,7 +33,7 @@ def win(monkeypatch):
     for name, answer in (("information", QMessageBox.Ok), ("warning", QMessageBox.Ok),
                          ("question", QMessageBox.Yes)):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, answer=answer, **k: answer))
-    from setupEM.setupEM import MainWindow
+    from setupsim.setupEM import MainWindow
     window = MainWindow()
     yield window
     window._script_dirty = False
@@ -76,7 +76,7 @@ def write_script(tmp_path, fill_factor_line):
 
 def test_new_model_has_it_enabled(win):
     assert shown(win) == "enabled"
-    from setupEM import setupEM
+    from setupsim import setupEM
     win.save_all_tabs()
     assert setupEM.saved_values["fill_factor_correction"] is True
 
@@ -101,7 +101,7 @@ def test_a_script_keeps_what_it_runs_with(win, tmp_path, line, expected):
 
 
 def test_script_writer_enables_it_for_a_settings_file_without_it():
-    from setupEM import script_writer
+    from setupsim import script_writer
     assert script_writer.READ_DEFAULTS["fill_factor_correction"] is True
     values = {"GdsFile": "chip_em.gds", "SubstrateFile": "stack.xml", "cellname": "", "purpose": [0],
               "fstart": 0.0, "fstop": 7.0, "fstep": 1.0, "refined_cellsize": 2.0, "margin": 50.0}

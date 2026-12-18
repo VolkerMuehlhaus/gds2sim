@@ -18,11 +18,11 @@ sys.path.insert(0, SRC)
 
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-import setupEM  # noqa: E402
-from setupEM import cli_common, join_pieces  # noqa: E402
+import setupsim  # noqa: E402
+from setupsim import cli_common, join_pieces  # noqa: E402
 
-COMMANDS = {"setupEM": "setupEM", "setupThermal": "setupThermal", "stackupEditor": "stackupEditor",
-            "result_viewer": "resultViewer", "field_viewer": "fieldViewer"}
+COMMANDS = {"setupEM": "setupSim", "setupThermal": "setupSimThermal", "stackupEditor": "setupSimStackupEditor",
+            "result_viewer": "setupSimResultViewer", "field_viewer": "setupSimFieldViewer"}
 
 
 def no_display(*args, **kwargs):
@@ -32,7 +32,7 @@ def no_display(*args, **kwargs):
 @pytest.mark.parametrize("module_name", COMMANDS)
 @pytest.mark.parametrize("option", ["--help", "--version"])
 def test_help_and_version_before_qt(monkeypatch, capsys, module_name, option):
-    module = __import__(f"setupEM.{module_name}", fromlist=["main"])
+    module = __import__(f"setupsim.{module_name}", fromlist=["main"])
     monkeypatch.setattr(module, "QApplication", no_display)
     monkeypatch.setattr(sys, "argv", [module_name, option])
     with pytest.raises(SystemExit) as exit_info:
@@ -40,14 +40,14 @@ def test_help_and_version_before_qt(monkeypatch, capsys, module_name, option):
     assert exit_info.value.code == 0
     out = capsys.readouterr().out
     if option == "--version":
-        assert out.strip() == f"{COMMANDS[module_name]} {setupEM.__version__}"
+        assert out.strip() == f"{COMMANDS[module_name]} {setupsim.__version__}"
     else:
         assert out.startswith(f"usage: {COMMANDS[module_name]}")
 
 
 @pytest.mark.parametrize("module_name", COMMANDS)
 def test_wrong_argument_before_qt(monkeypatch, capsys, module_name):
-    module = __import__(f"setupEM.{module_name}", fromlist=["main"])
+    module = __import__(f"setupsim.{module_name}", fromlist=["main"])
     monkeypatch.setattr(module, "QApplication", no_display)
     monkeypatch.setattr(sys, "argv", [module_name, "--no-such-option"])
     with pytest.raises(SystemExit) as exit_info:
@@ -58,7 +58,7 @@ def test_wrong_argument_before_qt(monkeypatch, capsys, module_name):
 
 def test_field_viewer_screenshot_needs_no_display(monkeypatch, tmp_path):
     """--screenshot renders off-screen: Qt is told so before it starts, unless the caller chose a platform."""
-    from setupEM import field_viewer
+    from setupsim import field_viewer
 
     class Started(Exception):
         pass
@@ -116,7 +116,7 @@ def test_config_file_error(tmp_path):
 @pytest.mark.parametrize("module_name", ["setupEM", "setupThermal"])
 @pytest.mark.parametrize("option", ["-simcfg", "-gdsfile", "-xmlfile"])
 def test_missing_start_file_is_an_error_before_qt(monkeypatch, capsys, tmp_path, module_name, option):
-    module = __import__(f"setupEM.{module_name}", fromlist=["main"])
+    module = __import__(f"setupsim.{module_name}", fromlist=["main"])
     monkeypatch.setattr(module, "QApplication", no_display)
     missing = str(tmp_path / "missing.file")
     monkeypatch.setattr(sys, "argv", [module_name, option, missing])
@@ -134,7 +134,7 @@ def em(monkeypatch):
     app = QApplication.instance() or QApplication([])
     for name in ("information", "warning"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.Ok))
-    from setupEM import setupEM as module
+    from setupsim import setupEM as module
     monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
     monkeypatch.setattr(module.MainWindow, "_add_recent_file", lambda *a: None)
     windows = []
@@ -154,7 +154,7 @@ def em(monkeypatch):
 
 def elmer_config(em, tmp_path, elmer_mode):
     """A settings file as setupEM writes it, of an Elmer or a Palace model."""
-    from setupEM import setupEM as module
+    from setupsim import setupEM as module
     window = em()
     if elmer_mode:
         window.setElmerMode()
@@ -227,9 +227,9 @@ def test_loaded_config_is_reported_in_the_log_not_a_box(monkeypatch, em, tmp_pat
 
 def test_modules_without_qt_do_not_load_it():
     code = ("import sys\n"
-            "import setupEM, setupEM.join_pieces, setupEM.thermal_results, setupEM.palace_results\n"
-            "import setupEM.script_model, setupEM.script_probe, setupEM.config_update, setupEM.piece_set\n"
-            "import setupEM.cli_common, setupEM.run_with_overrides, setupEM.script_writer\n"
+            "import setupsim, setupsim.join_pieces, setupsim.thermal_results, setupsim.palace_results\n"
+            "import setupsim.script_model, setupsim.script_probe, setupsim.config_update, setupsim.piece_set\n"
+            "import setupsim.cli_common, setupsim.run_with_overrides, setupsim.script_writer\n"
             "loaded = sorted(m for m in sys.modules if m.split('.')[0] in ('PySide6', 'shiboken6'))\n"
             "print(loaded)\n"
             "sys.exit(1 if loaded else 0)\n")
@@ -244,7 +244,7 @@ def test_setupEM_as_a_plain_script_opens_a_split_region(tmp_path):
     split = tmp_path / "region.simcfg"
     split.write_text(json.dumps({"application": "setupEM", "saved_values": {"unit": 1e-6}, "ports": [],
                                  "pieces": {"pieces": [{"piece": "p1", "simcfg": "p1.simcfg"}]}}))
-    folder = os.path.abspath(os.path.join(SRC, "setupEM"))
+    folder = os.path.abspath(os.path.join(SRC, "setupsim"))
     code = "\n".join([
         "import os, runpy, sys",
         f"sys.path.insert(0, {folder!r})",
@@ -267,9 +267,9 @@ def test_setupEM_as_a_plain_script_opens_a_split_region(tmp_path):
 
 
 def test_package_main_starts_the_gui_module(monkeypatch):
-    from setupEM import setupEM as module
+    from setupsim import setupEM as module
     monkeypatch.setattr(module, "main", lambda: "started")
-    assert setupEM.main() == "started"
+    assert setupsim.main() == "started"
 
 
 # ---------------------------------------------------------------- join_pieces command line

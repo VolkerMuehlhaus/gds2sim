@@ -114,7 +114,7 @@ GDS2PALACE_CONDUCTOR_MODELS = tuple(getattr(simulation_setup, "CONDUCTOR_MODELS"
 # QSettings scope for the File menu's "Load Recent Config"/"Recent Models" lists -
 # per-app (organization + self.APP_NAME, i.e. "setupEM" or "setupThermal"), mirroring
 # stackupEditor.py's own "Open Recent" mechanism (same org name, separate app/key there).
-RECENT_FILES_ORG = "muehlhaus.com"
+RECENT_FILES_ORG = "muehlhaus.com-setupSim"   # setupEM: "muehlhaus.com"
 RECENT_SETTINGS_KEY = "recentSettingsFiles"
 RECENT_MODEL_KEY = "recentModelFiles"
 RECENT_EDIT_KEY = "recentEditedScripts"
@@ -5415,7 +5415,7 @@ class MainWindowBase(QMainWindow):
     # ---------- Version check (PyPI) ----------
     def get_setupEM_version(self):
         """Live __version__ of the setupEM package (this distribution) - not
-           importlib.metadata.version("setupEM"), which is a static snapshot of
+           importlib.metadata.version("setupsim"), which is a static snapshot of
            the dist-info written at install time. For an editable
            ("pip install -e .") install, that snapshot goes stale the moment
            __version__ is bumped in the source afterward without reinstalling -
@@ -5432,9 +5432,17 @@ class MainWindowBase(QMainWindow):
             return __version__
         except ImportError:
             try:
-                return importlib.metadata.version("setupEM")
+                return importlib.metadata.version("setupsim")
             except importlib.metadata.PackageNotFoundError:
                 return "unknown"
+
+    def get_included_setupEM_version(self):
+        """The version of setupEM that this setupSim includes."""
+        try:
+            from . import SETUPEM_VERSION
+            return SETUPEM_VERSION
+        except ImportError:
+            return "unknown"
 
     def get_gds2palace_version(self):
         """Live gds2palace.__version__ - see get_setupEM_version() for why this

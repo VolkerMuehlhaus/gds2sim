@@ -33,7 +33,7 @@ def results(tmp_path, kinds):
 
 
 def window(monkeypatch, tmp_path, boundary):
-    module = __import__("setupEM.setupEM", fromlist=["MainWindow"])
+    module = __import__("setupsim.setupEM", fromlist=["MainWindow"])
     monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
     module.saved_values.clear()
     win = module.MainWindow()
@@ -44,7 +44,7 @@ def window(monkeypatch, tmp_path, boundary):
 def test_viewer_shows_raw_and_deembedded(monkeypatch, app, tmp_path):
     out = results(tmp_path, ["", "_deembedded", "_dc", "_dc_deembedded"])
     win = window(monkeypatch, tmp_path, ["ABC"] * 6)
-    from setupEM.result_viewer import ResultViewerWindow
+    from setupsim.result_viewer import ResultViewerWindow
     viewer = ResultViewerWindow(win)
     checked = {os.path.basename(p) for p in viewer._checked_paths}
     assert checked == {"amp.s2p", "amp_deembedded.s2p"}, checked

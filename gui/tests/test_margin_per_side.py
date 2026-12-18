@@ -14,8 +14,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox  # noqa: E402
 
-from setupEM.script_model import ScriptModel, patch_script  # noqa: E402
-from setupEM.setup_common import MarginSidesDialog, as_side_values, margin_from_saved, margin_to_saved  # noqa: E402
+from setupsim.script_model import ScriptModel, patch_script  # noqa: E402
+from setupsim.setup_common import MarginSidesDialog, as_side_values, margin_from_saved, margin_to_saved  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +31,7 @@ def warnings_shown(monkeypatch):
 
 
 def open_window(monkeypatch, module_name):
-    module = __import__(f"setupEM.{module_name}", fromlist=["MainWindow"])
+    module = __import__(f"setupsim.{module_name}", fromlist=["MainWindow"])
     monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
     window = module.MainWindow()
     return window, module

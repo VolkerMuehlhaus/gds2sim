@@ -14,9 +14,9 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from setupEM import script_model  # noqa: E402
-from setupEM.script_model import ScriptModel  # noqa: E402
-from setupEM.script_probe import probe_script  # noqa: E402
+from setupsim import script_model  # noqa: E402
+from setupsim.script_model import ScriptModel  # noqa: E402
+from setupsim.script_probe import probe_script  # noqa: E402
 
 if script_model._bundled_stackup("SG13G2_FEM_200um.xml") is None:
     pytest.skip("the installed gds2palace doesn't ship SG13G2_FEM_200um.xml", allow_module_level=True)

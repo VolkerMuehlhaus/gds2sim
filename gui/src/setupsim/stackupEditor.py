@@ -89,7 +89,7 @@ else:
 # QSettings scope for the "Open Recent" file list - shared across setupEM/setupThermal/
 # standalone launches, since they all edit the same kind of stackup XML file and should
 # see each other's recently opened/saved files.
-RECENT_FILES_ORG = "muehlhaus.com"
+RECENT_FILES_ORG = "muehlhaus.com-setupSim"   # setupEM: "muehlhaus.com"
 RECENT_FILES_APP = "StackupEditor"
 RECENT_FILES_KEY = "recentFiles"
 MAX_RECENT_FILES = 10
@@ -4010,7 +4010,7 @@ class _StandaloneMainWindow:
        permittivity/sheet-resistance-based defaults setupEM.py's real MainWindow uses (see
        setup_common.epsilon_to_color()/default_stackup_dielectric_label()/
        default_stackup_metal_label()) - shared there specifically so this stand-in doesn't
-       need its own, weaker copy (or an import from setupEM.py, which itself reaches this
+       need its own, weaker copy (or an import from setupsim.py, which itself reaches this
        module via setup_common.py, risking a circular import).
     """
     APP_NAME = "Stackup Editor"
@@ -4040,7 +4040,7 @@ def main():
        _StandaloneMainWindow).
     """
     # arguments first: --help, --version and a wrong argument need no display
-    parser = argparse.ArgumentParser(prog="stackupEditor", description="Standalone stackup XML editor")
+    parser = argparse.ArgumentParser(prog="setupSimStackupEditor", description="Standalone stackup XML editor")
     parser.add_argument("xmlfile", nargs="?", default=None, help="stackup XML file to open")
     add_version_argument(parser)
     args = parser.parse_args()

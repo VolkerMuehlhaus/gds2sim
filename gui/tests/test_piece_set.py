@@ -24,7 +24,7 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from gds2palace import utilities  # noqa: E402
-from setupEM.piece_set import PieceSet  # noqa: E402
+from setupsim.piece_set import PieceSet  # noqa: E402
 
 STACKUP = utilities.get_stackup_path("SG13G2_FEM_200um.xml")
 FREQ = rf.Frequency(1, 50, 50, "GHz")
@@ -264,7 +264,7 @@ def test_reuse_finds_the_same_piece_under_another_name(tmp_path):
 # ---------- the window ----------
 
 def open_window(monkeypatch):
-    module = __import__("setupEM.setupEM", fromlist=["MainWindow"])
+    module = __import__("setupsim.setupEM", fromlist=["MainWindow"])
     monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
     module.saved_values.clear()
     return module.MainWindow(), module
@@ -341,7 +341,7 @@ def test_start_with_every_piece_unchanged_only_joins(monkeypatch, app, messages,
     joined = os.path.join(str(tmp_path), "palace_model", "whole_data", "output", "whole", "whole_deembedded.s2p")
     assert np.max(abs(rf.Network(joined).s - LINE.line(350e-6, "m").s)) < 1e-8
     # View S-Parameters: the joined result first and shown, whichever piece is selected
-    from setupEM.result_viewer import ResultViewerWindow
+    from setupsim.result_viewer import ResultViewerWindow
     viewer = ResultViewerWindow(window)
     top = viewer.file_list.topLevelItem(0)
     assert top.text(0).startswith("Joined result of whole") and top.child(0).text(0).startswith("🔗 whole_deembedded")

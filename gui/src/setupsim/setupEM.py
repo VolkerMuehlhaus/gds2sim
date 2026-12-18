@@ -106,7 +106,8 @@ sudo apt install libxcb-cursor0 libxcb-xinerama0 libxcb-xkb1 libxcb-icccm4 libxc
 
 
 CONFIG_SUFFIX = "simcfg"  # file suffix for native config file used here
-APP_NAME = "setupEM" # name of this application
+APP_NAME = "setupEM" # name of this application in settings files (.simcfg) and stored preferences
+PROGRAM_NAME = "setupSim"   # what the user sees
 
 
 saved_values = {} # dictionary of user input in this application
@@ -3976,7 +3977,7 @@ class MainWindow(MainWindowBase):
         self.PalaceMode = True
         self.ElmerMode = False
 
-        Title = APP_NAME
+        Title = PROGRAM_NAME
 
         if self.PalaceMode:
             Title = Title + ' Palace'
@@ -4090,7 +4091,7 @@ class MainWindow(MainWindowBase):
         self.optionPalace.setChecked(True)
         self.PalaceMode = True
         self.ElmerMode  = False
-        self.setWindowTitle(APP_NAME + ' Palace')
+        self.setWindowTitle(PROGRAM_NAME + ' Palace')
         self.frequencies_tab.dump_group.setVisible(True)
         self.frequencies_tab.dump_group.setTitle("Optional list of fixed frequencies creating field dump data for visualization (Paraview files))")
         self.frequencies_tab.fdump_label.setVisible(True)
@@ -4111,7 +4112,7 @@ class MainWindow(MainWindowBase):
         self.optionElmer.setChecked(True)
         self.PalaceMode = False
         self.ElmerMode  = True
-        self.setWindowTitle(APP_NAME + ' Elmer')
+        self.setWindowTitle(PROGRAM_NAME + ' Elmer')
         # Elmer has no per-sample SaveStep like Palace - any fdump value turns on
         # field-dump output at every solved frequency, so it shows a plain on/off
         # checkbox here instead of Palace's per-frequency fdump list.
@@ -4160,22 +4161,13 @@ class MainWindow(MainWindowBase):
             snp2le_version = importlib.metadata.version("snp2le")
         except importlib.metadata.PackageNotFoundError:
             snp2le_version = "not installed"
-        version_info = f"Installed:\nsetupEM {setupEM_version}\ngds2palace {gds2palace_version}\nsnp2le {snp2le_version}"
+        version_info = (f"Installed:\n{PROGRAM_NAME} {setupEM_version} (from setupEM {self.get_included_setupEM_version()})\n"
+                        f"gds2sim, as gds2palace {gds2palace_version}\nsnp2le {snp2le_version}")
+        # setupSim and gds2sim are in development and not on PyPI: no look-up of newer versions there. And no advice
+        # to upgrade gds2palace: in this Python environment that name is the stand-in for gds2sim
+        version_info += f"\n\n{PROGRAM_NAME} and gds2sim are in development. They are updated from their repository."
 
-        # get latest available version information
-        latest_setupEM = self.get_latest_version("setupEM")
-        latest_gds2palace = self.get_latest_version("gds2palace")
-        latest_info = f"Latest version:\nsetupEM {latest_setupEM}\ngds2palace : {latest_gds2palace}"
-        upgrade_info = "\n\nYou can update using\n  pip install gds2palace --upgrade\n  pip install setupEM --upgrade"
-        if snp2le_version != "not installed":
-            # only worth checking/offering an upgrade for a package the user actually has
-            latest_snp2le = self.get_latest_version("snp2le")
-            latest_info += f"\nsnp2le {latest_snp2le}"
-            upgrade_info += "\n  pip install snp2le --upgrade"
-        upgrade_info += '\nafter exiting this program\n'    
-        version_info = version_info + '\n\n' + latest_info
-
-        QMessageBox.information(self,"Version information",version_info + upgrade_info)
+        QMessageBox.information(self,"Version information",version_info)
 
 
     # get_latest_version() lives in MainWindowBase (setup_common.py), which
@@ -4451,7 +4443,7 @@ def parse_python_ports_definitions (file_path):
 def parse_arguments(argv=None):
     """The command line. Read before Qt starts, so that --help, --version and a wrong argument need no display;
     a file that cannot be opened ends here with a message on stderr and exit code 2."""
-    parser = argparse.ArgumentParser(prog=APP_NAME, description="Set up Palace and Elmer EM models with gds2palace")
+    parser = argparse.ArgumentParser(prog="setupSim", description="Set up Palace and Elmer EM models with gds2sim")
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
     parser.add_argument("-simcfg",   type=str, default = '', help="*.simcfg file that is loaded prior to reading files")

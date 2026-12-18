@@ -1643,7 +1643,7 @@ class _StandaloneMainWindow:
 
 def main():
     # arguments first: --help, --version and a wrong argument need no display
-    parser = argparse.ArgumentParser(prog="resultViewer", description="Standalone S-parameter result viewer")
+    parser = argparse.ArgumentParser(prog="setupSimResultViewer", description="Standalone S-parameter result viewer")
     parser.add_argument("target_dir", nargs="?", default=os.getcwd(),
                          help="directory to search recursively for Touchstone (.sNp) "
                               "files (default: current directory)")

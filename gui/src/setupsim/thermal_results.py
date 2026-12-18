@@ -638,14 +638,14 @@ def temperatures_from_tsimcfg(tsimcfg_path):
 
 
 def main(argv=None):
-    """python -m setupEM.thermal_results <model>.tsimcfg: temperature per heat source, also as a CSV file."""
+    """python -m setupsim.thermal_results <model>.tsimcfg: temperature per heat source, also as a CSV file."""
     import argparse
     if __package__ in (None, ""):
         from cli_common import add_version_argument
     else:
         from .cli_common import add_version_argument
     parser = argparse.ArgumentParser(
-        prog="python -m setupEM.thermal_results",
+        prog="python -m setupsim.thermal_results",
         description="Writes the temperature per heat source of the model's Elmer result to <model>_temperatures.csv "
                     "next to the model script, with the instance names of the thermal export. "
                     "Exit code 0 written, 1 not written (the reason on stderr), 2 wrong arguments.")

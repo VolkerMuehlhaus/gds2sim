@@ -6,7 +6,7 @@ from PySide6.QtCore import QRect
 from PySide6.QtGui import QPen
 
 from gds2palace import stackup_reader
-from setupEM import setup_common as engine
+from setupsim import setup_common as engine
 
 HEIGHT = 1290
 PCB = Path(engine.__file__).parents[1] / "examples" / "pcb_lowpass" / "pcb_ro4003.xml"

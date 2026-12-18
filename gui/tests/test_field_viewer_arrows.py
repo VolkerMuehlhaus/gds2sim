@@ -14,8 +14,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from setupEM import field_viewer                                    # noqa: E402
-from setupEM.field_viewer import ARROW_LENGTH_MODES, arrow_lengths  # noqa: E402
+from setupsim import field_viewer                                    # noqa: E402
+from setupsim.field_viewer import ARROW_LENGTH_MODES, arrow_lengths  # noqa: E402
 
 MIN = field_viewer._VECTOR_ARROW_MIN_LENGTH_RATIO
 MAGNITUDES = np.array([0.0, 1e-4, 1e-3, 1e-2, 1e-1, 1.0, 10.0])   # peak 10

@@ -17,7 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from setupEM import thermal_results  # noqa: E402
+from setupsim import thermal_results  # noqa: E402
 
 # a unit cube corner tetrahedron has volume 1/6; scaled by s it has s^3/6
 POINTS = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1],      # tet A (source_205), volume 1/6
@@ -267,7 +267,7 @@ def _setupthermal_window(monkeypatch):
     QApplication.instance() or QApplication([])
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.Ok))
-    import setupEM.setupThermal as setupthermal
+    import setupsim.setupThermal as setupthermal
     return setupthermal, setupthermal.MainWindow()
 
 
@@ -390,7 +390,7 @@ def test_setupthermal_writes_temperatures(tmp_path, monkeypatch):
     QApplication.instance() or QApplication([])
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.Ok))
-    import setupEM.setupThermal as setupthermal
+    import setupsim.setupThermal as setupthermal
     win = setupthermal.MainWindow()
     sim = tmp_path / "model"
     run = sim / "elmer_model" / "cascode_thermal_data"
@@ -457,7 +457,7 @@ def test_field_choice_shows_units():
     """The field viewer's Field choice shows Elmer thermal arrays with their unit, but works with the plain names."""
     from PySide6.QtWidgets import QApplication
     QApplication.instance() or QApplication([])
-    from setupEM import field_viewer
+    from setupsim import field_viewer
     names = ["temperature", "temperature flux", "temperature grad", "GeometryIds"]
     combo = field_viewer._ArrayCombo(lambda: field_viewer._ELMER_THERMAL)
     combo.addItems(names)
@@ -477,7 +477,7 @@ def test_field_viewer_layers_from_mesh(tmp_path):
     from PySide6.QtWidgets import QApplication
     QApplication.instance() or QApplication([])
     import pyvista as pv
-    from setupEM import field_viewer
+    from setupsim import field_viewer
     run = str(tmp_path / "run")
     make_result(run)
     vtu = os.path.join(run, "thermal_results_t0001.vtu")
@@ -515,7 +515,7 @@ def test_layer_menu_joins_bodies_at_one_level(tmp_path):
     """One menu entry per z range: the fill factor parts of a layer under its name, the heat sources counted per
     device type from thermal_sources.json, together with the layer at their level; without device data, a few heat
     sources by name, many counted."""
-    from setupEM import field_viewer
+    from setupsim import field_viewer
     ranges = [("SiO2", 0.0, 10e-6), ("Via1_x1.00", 5e-6, 6e-6), ("Via1_x0.44", 5e-6, 6e-6 * (1 + 1e-9)),
               ("Metal1", 4e-6, 5e-6), ("Activ", 0.0, 1e-6), ("source_203", 0.0, 1e-6), ("source_204", 0.0, 1e-6),
               ("source_205", 0.0, 1e-6), ("source_202", 1e-6, 2e-6)]

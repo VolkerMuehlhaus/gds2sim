@@ -504,7 +504,9 @@ setupSim is one program for EM and thermal. It starts as a copy of setupEM and s
 
 **Why another name.** With the same name, only one of the two programs can be installed in a Python environment. Their commands would overwrite each other, and they would share the stored preferences. And a user who reports a problem could mean either one.
 
-**When.** The copy is made when the work on setupSim begins, not now. Until then, today's setupEM can be started on top of gds2sim to try the library, see [CLAUDE.md](../../CLAUDE.md).
+**Where.** The copy is in the folder `gui/` of this repository, as the package setupsim (step 6 of the [migration plan](migration.md)). It is a package of its own, with its own `pyproject.toml` and tests, and gets the fixes of setupEM by `tools/update_from_setupem.py`. Today's setupEM can still be started on top of gds2sim to try the library, see [CLAUDE.md](../../CLAUDE.md).
+
+**What keeps the name setupEM.** A settings file says which program it is for: `setupEM` in a `.simcfg` file, `setupThermal` in a `.tsimcfg` file. The KLayout plug-in writes such files. setupSim reads and writes them unchanged, until the project file format 2.0.
 
 | Part | In setupSim |
 |---|---|

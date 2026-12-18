@@ -13,7 +13,7 @@ import pyvista as pv
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from setupEM.field_viewer import _outer_surface, _visible_surface   # noqa: E402
+from setupsim.field_viewer import _outer_surface, _visible_surface   # noqa: E402
 
 
 def two_bodies():

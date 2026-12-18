@@ -10,7 +10,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from setupEM.config_update import (layout_differences, model_scripts, newer_configs,  # noqa: E402
+from setupsim.config_update import (layout_differences, model_scripts, newer_configs,  # noqa: E402
                                    port_differences)
 
 
@@ -85,7 +85,7 @@ def test_newer_configs_and_scripts(tmp_path):
 
 # ---------- linked scripts and the settings compared ----------
 
-from setupEM.config_update import (linked_scripts, model_settings_snapshot, settings_differences,  # noqa: E402
+from setupsim.config_update import (linked_scripts, model_settings_snapshot, settings_differences,  # noqa: E402
                                    _same_setting)
 
 
@@ -149,7 +149,7 @@ def test_settings_differences():
 
 
 
-from setupEM.config_update import is_absolute_path, join_path  # noqa: E402
+from setupsim.config_update import is_absolute_path, join_path  # noqa: E402
 
 
 def test_paths_of_the_other_os_are_absolute():
@@ -165,7 +165,7 @@ def test_paths_of_the_other_os_are_absolute():
 
 def test_missing_stackup_falls_back_to_the_bundled_one(tmp_path):
     """A stackup path of another machine: the same-named stackup that ships with gds2palace (if there is one)."""
-    from setupEM.setup_common import resolve_missing_file_paths
+    from setupsim.setup_common import resolve_missing_file_paths
     from gds2palace import utilities
     name = "SG13G2_FEM_200um_passi3D.xml"
     try:

@@ -2,7 +2,7 @@
 from PySide6.QtCore import QRect
 
 from gds2palace import stackup_reader, utilities
-from setupEM import setup_common as engine
+from setupsim import setup_common as engine
 
 
 def preview(name, path=None):

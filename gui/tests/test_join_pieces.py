@@ -8,7 +8,7 @@ import pytest
 import skrf as rf
 from skrf.media import DefinedGammaZ0
 
-from setupEM.join_pieces import JoinError, join, join_all
+from setupsim.join_pieces import JoinError, join, join_all
 
 FREQ = rf.Frequency(1, 50, 50, "GHz")
 LINE = DefinedGammaZ0(FREQ, z0_port=50, z0=62.0, gamma=1j * 2 * np.pi * FREQ.f * 2.0 / 3e8 + 20.0)

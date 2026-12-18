@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from PySide6.QtCore import QProcess  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from setupEM import solver_check  # noqa: E402
+from setupsim import solver_check  # noqa: E402
 
 NEW_GDS2PALACE = solver_check.find_script("check_elmer") is not None
 
@@ -251,14 +251,14 @@ def close_main_window(w):
 
 @pytest.fixture
 def window(monkeypatch, app):
-    w = open_main_window(monkeypatch, "setupEM.setupEM")
+    w = open_main_window(monkeypatch, "setupsim.setupEM")
     yield w
     close_main_window(w)
 
 
 @pytest.fixture
 def thermal_window(monkeypatch, app):
-    w = open_main_window(monkeypatch, "setupEM.setupThermal")
+    w = open_main_window(monkeypatch, "setupsim.setupThermal")
     yield w
     close_main_window(w)
 

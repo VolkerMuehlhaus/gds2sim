@@ -18,8 +18,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from setupEM import stackup_writer  # noqa: E402
-from setupEM import stackupEditor  # noqa: E402
+from setupsim import stackup_writer  # noqa: E402
+from setupsim import stackupEditor  # noqa: E402
 
 STACKUP = '''<?xml version="1.0" encoding="UTF-8"?>
 <Stackup schemaVersion="{schema}">
@@ -111,8 +111,8 @@ def test_purpose_hint_and_port_layer_numbers(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(QMessageBox, "critical", staticmethod(lambda *a, **k: QMessageBox.Ok))
     from gds2palace import stackup_reader
-    from setupEM.setup_common import stackup_gds_layer_numbers
-    from setupEM.setupEM import MainWindow
+    from setupsim.setup_common import stackup_gds_layer_numbers
+    from setupsim.setupEM import MainWindow
     path = tmp_path / "stackup.xml"
     path.write_text(text(), encoding="utf-8")
     _, _, metals = stackup_reader.read_substrate(str(path))

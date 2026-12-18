@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 @pytest.fixture(scope="module")
 def tab():
     QApplication.instance() or QApplication([])
-    from setupEM.setupEM import CreateModelTab
+    from setupsim.setupEM import CreateModelTab
 
     class Label:
         text_ = ""
@@ -129,7 +129,7 @@ PS_ARGS = """\
 def test_memory_counts_every_palace_build(tab, monkeypatch):
     """The Apptainer image runs palace-x86_64.bin, the pip package palace-solver palace-real: both count,
     the run_sim shell and the palace launcher script don't."""
-    from setupEM import setupEM as module
+    from setupsim import setupEM as module
 
     class Result:
         stdout = PS_ARGS
@@ -140,7 +140,7 @@ def test_memory_counts_every_palace_build(tab, monkeypatch):
 
 def test_pkill_runs_without_a_shell_and_names_every_palace_build():
     """No 'bash -c': a shell with the names in its own command line was killed by its own pkill."""
-    from setupEM.setupEM import palace_pkill_commands
+    from setupsim.setupEM import palace_pkill_commands
     kill_palace, kill_run_palace = palace_pkill_commands(wsl=True)
     assert kill_palace == ["wsl.exe", "-e", "pkill", "-f",
                            "palace-x86_64|palace-aarch64|palace-arm64|palace-real"]

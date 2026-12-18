@@ -47,7 +47,7 @@ def close(window, app):
 
 
 def test_ports(app, monkeypatch, tmp_path):
-    import setupEM.setupEM as setupem
+    import setupsim.setupEM as setupem
     win = open_window(setupem, monkeypatch)
     ports = [{"portnumber": n, "source_layernum": 200 + n, "from_layername": "Metal1", "to_layername": "TopMetal2",
               "direction": "Z", "port_Z0": 50.0, "voltage": 1.0, "target_layername": None} for n in range(1, N + 1)]
@@ -77,7 +77,7 @@ def test_ports(app, monkeypatch, tmp_path):
 
 
 def test_thermal_objects(app, monkeypatch, tmp_path):
-    import setupEM.setupThermal as setupthermal
+    import setupsim.setupThermal as setupthermal
     win = open_window(setupthermal, monkeypatch)
     objects = ([{"source_layernum": 200 + n, "target_layername": "Activ", "type": "source", "power": 0.01}
                 for n in range(1, 31)] +

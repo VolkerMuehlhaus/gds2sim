@@ -18,8 +18,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QMessageBox  # noqa: E402
 
-from setupEM import stackup_writer  # noqa: E402
-from setupEM import stackupEditor  # noqa: E402
+from setupsim import stackup_writer  # noqa: E402
+from setupsim import stackupEditor  # noqa: E402
 
 STACKUP = '''<?xml version="1.0" encoding="UTF-8"?>
 <Stackup schemaVersion="{schema}">
@@ -136,7 +136,7 @@ def test_override_table(tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "critical", staticmethod(lambda *a, **k: QMessageBox.Ok))
     path = tmp_path / "stackup.xml"
     path.write_text(text(), encoding="utf-8")
-    from setupEM.setupEM import MainWindow
+    from setupsim.setupEM import MainWindow
     window = MainWindow()
     try:
         tab = window.file_tab

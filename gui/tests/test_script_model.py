@@ -17,8 +17,8 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from setupEM import script_model  # noqa: E402
-from setupEM.script_model import ScriptModel, Refused, patch_script  # noqa: E402
+from setupsim import script_model  # noqa: E402
+from setupsim.script_model import ScriptModel, Refused, patch_script  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
 ALL_FIXTURES = sorted(glob.glob(os.path.join(FIXTURES, "*.py")))
@@ -29,8 +29,8 @@ THERMAL_FIXTURES = [os.path.join(FIXTURES, "elmer_thermal_simplest_typicalvalues
 
 # more real-world scripts, when the sibling repos are checked out next to this one
 SIBLING_SCRIPTS = sorted(
-    glob.glob(os.path.join(HERE, "..", "..", "gds2palace_ihp_sg13g2", "workflow", "*.py")) +
-    glob.glob(os.path.join(HERE, "..", "..", "..", "github", "EMStudio", "examples", "palace", "**", "*.py"),
+    glob.glob(os.path.join(HERE, "..", "..", "..", "gds2palace_ihp_sg13g2", "workflow", "*.py")) +
+    glob.glob(os.path.join(HERE, "..", "..", "..", "..", "github", "EMStudio", "examples", "palace", "**", "*.py"),
               recursive=True))
 
 

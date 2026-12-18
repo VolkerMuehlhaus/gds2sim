@@ -5,7 +5,7 @@ datatype, and "Exclude layers" takes a layer number or layer/datatype.
 """
 import pytest
 
-from setupEM import simplify_gds
+from setupsim import simplify_gds
 
 
 def test_exclude_list_takes_numbers_and_layer_datatype():

@@ -5,7 +5,7 @@ comments in <Layers> that stay with their layer when the layers are sorted, and 
 """
 import xml.etree.ElementTree as ET
 
-from setupEM import stackup_writer
+from setupsim import stackup_writer
 
 READER = "gds2palace"
 

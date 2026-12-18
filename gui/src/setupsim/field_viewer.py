@@ -2990,7 +2990,7 @@ class _StandaloneMainWindow:
 
 def main():
     # arguments first: --help, --version and a wrong argument need no display
-    parser = argparse.ArgumentParser(prog="fieldViewer", description="Standalone 3D field result viewer")
+    parser = argparse.ArgumentParser(prog="setupSimFieldViewer", description="Standalone 3D field result viewer")
     parser.add_argument("file_path", nargs="?",
                          help="path to a .pvd/.pvtu/.vtu field-result file. If omitted, "
                               "use --run-path with --source to resolve one automatically.")

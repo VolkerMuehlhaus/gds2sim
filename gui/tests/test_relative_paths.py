@@ -12,8 +12,8 @@ import shutil
 
 from test_port_walls import STACKUP, app, close_window, gssg_gds, messages, open_window  # noqa: F401  (fixtures)
 
-from setupEM.config_update import portable_file_paths, relative_file_paths
-from setupEM.setup_common import resolve_missing_file_paths
+from setupsim.config_update import portable_file_paths, relative_file_paths
+from setupsim.setup_common import resolve_missing_file_paths
 
 STACKUP_NAME = "SG13G2_FEM_200um.xml"
 

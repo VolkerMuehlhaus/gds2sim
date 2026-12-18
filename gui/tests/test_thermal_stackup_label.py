@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from setupEM.setupThermal import MainWindow  # noqa: E402
+from setupsim.setupThermal import MainWindow  # noqa: E402
 
 
 def material(thermalcond, table=""):
@@ -38,7 +38,7 @@ def test_directional_material_labelled_and_colored_by_direction():
     # ThermalConductivity.xy / .z (gds2palace stackup reader 1.11.0): both values in the label, colored by z
     import xml.etree.ElementTree as ET
     from gds2palace import stackup_reader
-    from setupEM.setupThermal import _thermal_conductivity_for_color
+    from setupsim.setupThermal import _thermal_conductivity_for_color
     mold = stackup_reader.stackup_material(ET.fromstring(
         '<Material Name="Mold" Type="Dielectric" ThermalConductivity="0.9" ThermalConductivity.z="0.3" />'))
     assert MainWindow.stackup_dielectric_label(None, None, mold) == "κ xy=0.9, z=0.3"

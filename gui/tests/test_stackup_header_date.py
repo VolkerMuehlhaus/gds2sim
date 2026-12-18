@@ -9,7 +9,7 @@ import datetime
 import xml.etree.ElementTree as ET
 
 from gds2palace import stackup_reader
-from setupEM import stackup_writer as sw
+from setupsim import stackup_writer as sw
 
 SEP = "=" * 60
 GEN = f"{sw.GENERATOR_COMMENT_PREFIX} setupEM"

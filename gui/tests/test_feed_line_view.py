@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from setupEM import result_viewer as rv  # noqa: E402
+from setupsim import result_viewer as rv  # noqa: E402
 
 FREQ = [1.0, 2.0, 3.0, 4.0, 5.0]
 

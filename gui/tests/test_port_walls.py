@@ -67,7 +67,7 @@ def gssg_gds(path, stub_on_ymax=False):
 
 
 def open_window(monkeypatch, gds=None, ports=(1, 2)):
-    module = __import__("setupEM.setupEM", fromlist=["MainWindow"])
+    module = __import__("setupsim.setupEM", fromlist=["MainWindow"])
     monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
     module.saved_values.clear()             # module-wide: no settings from an earlier test
     window = module.MainWindow()
@@ -172,7 +172,7 @@ def test_model_creation_reads_nothing_without_a_port_wall(monkeypatch, app, tmp_
 
 
 def test_layout_preview_draws_the_box(monkeypatch, app, messages, tmp_path):
-    from setupEM.layout_preview import LayoutPreviewWindow, _ClickableBoxLabel
+    from setupsim.layout_preview import LayoutPreviewWindow, _ClickableBoxLabel
     window, module = open_window(monkeypatch, gssg_gds(tmp_path / "line.gds"))
     window.mesh_tab.set_port_wall("xmin")
     opened = []
@@ -274,7 +274,7 @@ def test_a_via_port_on_a_port_wall_is_used_as_a_gap_port(monkeypatch, app, messa
 
 
 def test_preview_draws_the_shifted_reference_plane(monkeypatch, app, messages, tmp_path):
-    from setupEM.layout_preview import LayoutPreviewWindow
+    from setupsim.layout_preview import LayoutPreviewWindow
     from PySide6.QtWidgets import QGraphicsLineItem
     window, module = open_window(monkeypatch, gssg_gds(tmp_path / "line.gds"))
     window.mesh_tab.set_port_wall("xmin")
@@ -305,7 +305,7 @@ def test_window_size_and_divider_are_kept_between_sessions(monkeypatch, app):
     """in a separate settings store, never the user's"""
     import uuid
     from PySide6.QtCore import QSettings
-    import setupEM.setup_common as common
+    import setupsim.setup_common as common
     org = f"setupEM-test-{uuid.uuid4().hex}"
     monkeypatch.setattr(common, "RECENT_FILES_ORG", org)
     monkeypatch.setattr(common.MainWindowBase, "_keeps_window_layout", lambda self: True)
@@ -332,7 +332,7 @@ def test_window_size_and_divider_are_kept_between_sessions(monkeypatch, app):
 def test_reference_plane_labels_do_not_overlap(monkeypatch, app, messages, tmp_path):
     """A shift as long as the uniform feed puts both lines on one: one label names both. Otherwise each side's two
     labels sit at opposite ends of their lines, and xmax's one text row further in than xmin's."""
-    from setupEM.layout_preview import LayoutPreviewWindow
+    from setupsim.layout_preview import LayoutPreviewWindow
     window, module = open_window(monkeypatch, gssg_gds(tmp_path / "line.gds"))
     window.mesh_tab.set_port_wall("xmin")
     monkeypatch.setattr(window, "open_box_sides_dialog", lambda: None)
@@ -362,7 +362,7 @@ def test_reference_plane_labels_do_not_overlap(monkeypatch, app, messages, tmp_p
 
 
 def test_extension_auto_is_checked_saved_and_shown(monkeypatch, app, messages, tmp_path):
-    from setupEM.layout_preview import LayoutPreviewWindow
+    from setupsim.layout_preview import LayoutPreviewWindow
     lib = gdstk.Library()
     cell = gdstk.Cell("line")
     lib.add(cell)

@@ -13,8 +13,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from setupEM import piece_set  # noqa: E402
-from setupEM.setup_common import (CELLNAME_DEFAULT_LABEL, cellname_default_label,  # noqa: E402
+from setupsim import piece_set  # noqa: E402
+from setupsim.setup_common import (CELLNAME_DEFAULT_LABEL, cellname_default_label,  # noqa: E402
                                   cellname_for_display, cellname_from_display)
 
 

@@ -17,18 +17,18 @@
 ########################################################################
 
 """
-setupEM package
-A Python tool for EM setup using gds2palace.
+setupsim package: setupSim, the GUI for gds2sim models. It started as a copy of setupEM and setupThermal.
 """
 
 
 
 def main():
-    """Start the setupEM GUI. Imported here only when called, so that the modules without Qt (join_pieces,
+    """Start the setupSim GUI. Imported here only when called, so that the modules without Qt (join_pieces,
     thermal_results, script_model, ...) can be imported without loading it."""
     from .setupEM import main as _main
     return _main()
 
 
 __all__ = ["main"]
-__version__ = "0.26.0"
+__version__ = "0.1.0.dev0"
+SETUPEM_VERSION = "0.26.0"    # the version of setupEM that is included

@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from setupEM.layout_preview import format_power  # noqa: E402
+from setupsim.layout_preview import format_power  # noqa: E402
 
 
 def test_power_with_prefix():

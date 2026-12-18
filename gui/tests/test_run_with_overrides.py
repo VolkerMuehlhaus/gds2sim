@@ -10,7 +10,7 @@ import subprocess
 import sys
 import textwrap
 
-RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "setupEM", "run_with_overrides.py")
+RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "setupsim", "run_with_overrides.py")
 
 FAKE_WORKFLOW = textwrap.dedent("""
     import json, os

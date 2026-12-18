@@ -20,7 +20,7 @@ def app():
 
 
 def open_window(monkeypatch, module_name):
-    module = __import__(f"setupEM.{module_name}", fromlist=["MainWindow"])
+    module = __import__(f"setupsim.{module_name}", fromlist=["MainWindow"])
     monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
     return module.MainWindow()
 

@@ -8,7 +8,7 @@ import sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
-from setupEM.setup_common import is_qt_platform_noise  # noqa: E402
+from setupsim.setup_common import is_qt_platform_noise  # noqa: E402
 
 
 def test_wayland_text_input_messages_are_noise():

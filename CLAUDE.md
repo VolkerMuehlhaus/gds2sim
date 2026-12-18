@@ -28,10 +28,12 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 | `src/gds2sim/core/layout/gds_reader.py` | `read_layout()` raises `ModelError`; `read_gds()` is the same for model scripts and ends the script with the message, the only place in `core` that does. The module must stay one module under the old name `util_gds_reader`: setupEM and the tests of gds2palace replace functions in it. The port classes for scripts, which stop too, are in `scripting/util_simulation_setup.py` |
 | `Simulator.read(settings)` | changes nothing in the settings; at port walls it cuts the port gaps into copies of layout and ports. `create_model()` reads with `in_place=True`, which changes the script's layout as gds2palace did (the tests of gds2palace compare the model with it) |
 | `src/gds2sim/util_stackup_reader.py` | only forwards to the package simstackup (`../simstackup`, own repository, Apache 2.0), and stops a script with a message on a bad file |
+| `gui/` | setupSim: the package setupsim (`gui/src/setupsim`), a copy of setupEM and setupThermal with their history (step 6). Own `pyproject.toml`, tests in `gui/tests`, installed in `d:\venv\gds2sim` with `pip install --no-deps -e gui`. Commands `setupSim`, `setupSimThermal`, `setupSimStackupEditor`, `setupSimResultViewer`, `setupSimFieldViewer`. `APP_NAME` in `setupEM.py` and `setupThermal.py` stays "setupEM" / "setupThermal": it is what a settings file (`.simcfg`, `.tsimcfg`) says it is for, also in files of the KLayout plug-in. What the user sees is `PROGRAM_NAME`. Preferences are stored under `muehlhaus.com-setupSim` (`RECENT_FILES_ORG`), apart from setupEM's. It imports the library as gds2palace (the stand-in) |
 | `compat/gds2palace/` | stand-in for the name gds2palace: the same modules under the old names. The table `OLD_NAMES` in its `__init__.py` says where each old module is now |
 | `compat/gds2openEMS/` | stand-in for the name gds2openEMS, the same way. A module that moves out of `simulators/openems` gets an entry in its `OLD_NAMES` (so far the stackup reader and the mesh lines) |
 | `tools/update_from_gds2palace.py` | brings over new commits of gds2palace |
 | `tools/update_from_gds2openems.py` | the same for gds2openEMS, with the functions of the first one |
+| `tools/update_from_setupem.py` | the same for setupEM, into `gui/` |
 | `tests/` | tests of what is new here |
 | `doc/architecture/` | design: structure, settings, steps |
 
@@ -81,6 +83,22 @@ git merge from-gds2openems
 - `simulators/openems/run.py` does what the run part of `runSimulation()` and the end of `runOpenEMS()` do, for a model that was built by the class: a change there (how openEMS is started, resonance estimation, the files in the folder of a port, how the S-parameters are written) merges into `util_simulation_setup.py` by itself, but must be carried over to `run.py` by hand. `tests/test_openems_run.py` runs openEMS for half a minute.
 - A new setting in gds2openEMS: add it to `core/settings.py` with the default that the code has (two tests in `tests/test_settings.py` say so).
 
+## Fixes from setupEM
+
+The same way, on the branch `from-setupem`:
+
+```bash
+git -C ../setupEM fetch upstream
+/d/venv/gds2sim/Scripts/python.exe tools/update_from_setupem.py
+git merge from-setupem
+```
+
+The repository of setupEM arrives in `gui/`, its package `src/setupEM` in `gui/src/setupsim`. What differs from setupEM, and conflicts when setupEM changes the same line:
+
+- The package name where it is imported or started: `from setupsim import ...`, `python -m setupsim.join_pieces`. A new test of setupEM comes over with `setupEM` in these places: change it, and a path to a sibling repository needs one `..` more (`gui/tests` is one folder deeper).
+- `gui/pyproject.toml`, the version line in `__init__.py` (keep the one of setupsim, and set `SETUPEM_VERSION` there and the setupEM version in `doc/CHANGES.md`), `PROGRAM_NAME`, the command names in the argument parsers, `RECENT_FILES_ORG`, and `show_version()` in `setupEM.py` and `setupThermal.py`: no look-up on PyPI, and never the advice `pip install gds2palace --upgrade`, which would replace the stand-in in this environment.
+- Never rename `APP_NAME` or the `application` value of settings files.
+
 ## Tests
 
 ```bash
@@ -107,6 +125,14 @@ export PYTHONPATH='D:\github-claude\simstackup\src;D:\github-claude\gds2sim\src;
 ```
 
 PYTHONPATH changes only that one shell, the palace environment stays as it is.
+
+```bash
+# setupSim (45 s), without windows on the screen
+cd gui
+QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 /d/venv/gds2sim/Scripts/python.exe -m pytest tests -q -p no:cacheprovider --continue-on-collection-errors
+```
+
+Until setupEM's pull request 91 (stackup names of gds2palace 0.17.0) is merged there and brought over, four test files don't load: `test_piece_set.py`, `test_port_walls.py`, `test_relative_paths.py`, `test_save_current_file.py`. The others pass (468). The tests write preferences to `muehlhaus.com-setupSim` in the registry, not to those of setupEM.
 
 A change that should not change models is compared with the code before it: record the calls to gmsh and the other files of the model, for several settings and simulators. The 3D mesh itself differs from run to run. For openEMS, run the example scripts of gds2openEMS with `preview_only`, without the viewer, in both environments, and compare the model files: they are the same byte for byte, except for folder names in them.
 

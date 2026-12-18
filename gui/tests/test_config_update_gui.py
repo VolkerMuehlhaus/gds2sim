@@ -19,7 +19,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-G2P = os.path.join(HERE, "..", "..", "gds2palace_ihp_sg13g2")
+G2P = os.path.join(HERE, "..", "..", "..", "gds2palace_ihp_sg13g2")
 GDS = os.path.join(G2P, "workflow", "inductor_500pH_with_ports.gds")
 XML = os.path.join(G2P, "XML_stackup", "legacy", "SG13G2_200um.xml")
 pytestmark = pytest.mark.skipif(not (os.path.isfile(GDS) and os.path.isfile(XML)),
@@ -44,7 +44,7 @@ def win(monkeypatch):
     for name, answer in (("information", QMessageBox.Ok), ("warning", QMessageBox.Ok),
                          ("question", QMessageBox.Yes)):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, answer=answer, **k: answer))
-    from setupEM.setupEM import MainWindow
+    from setupsim.setupEM import MainWindow
     window = MainWindow()
     yield window
     window._script_dirty = False
@@ -225,7 +225,7 @@ def test_create_model_links_only_the_same_layout(win, layout):
 
 def test_command_line_choice(win, layout, monkeypatch):
     """--continue-with-script / --start-from-config answer the question, also where setupEM would not ask."""
-    from setupEM import setupEM as module
+    from setupsim import setupEM as module
     folder, write_config = layout
     set_age(folder / "chip_em.py", 100)
     write_snapshot(folder, "chip_em.py", 100)

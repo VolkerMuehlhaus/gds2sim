@@ -16,7 +16,7 @@ A set of kind "stacked" (chiplet_xml_composer's Split at the bumps) has the chip
 above the other, cut at a PEC plane at half bump height. Its links are the tube ports that replace the signal bumps,
 one in each piece at the same place on the cut plane: they are joined directly, there is no port wall.
 
-    python -m setupEM.join_pieces <export>.simcfg
+    python -m setupsim.join_pieces <export>.simcfg
 """
 import json
 import os
@@ -195,14 +195,14 @@ def join_all(set_path):
 
 
 def main(argv=None):
-    """python -m setupEM.join_pieces <export>.simcfg: 0 joined, 1 not joined (the reason on stderr), 2 wrong
+    """python -m setupsim.join_pieces <export>.simcfg: 0 joined, 1 not joined (the reason on stderr), 2 wrong
     arguments."""
     import argparse
     if __package__ in (None, ""):
         from cli_common import add_version_argument
     else:
         from .cli_common import add_version_argument
-    parser = argparse.ArgumentParser(prog="python -m setupEM.join_pieces", description=__doc__,
+    parser = argparse.ArgumentParser(prog="python -m setupsim.join_pieces", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("simcfg", help="<export>.simcfg of a split region (with a pieces section)")
     add_version_argument(parser)

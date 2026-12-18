@@ -65,7 +65,7 @@ def golden_path(name, export):
 def gui_script(monkeypatch, name, export):
     """Load a case into the GUI and return (inputs, text) of its script."""
     application, elmer_mode, values, objects = CASES[name]
-    module = __import__(f"setupEM.{application}", fromlist=["MainWindow"])
+    module = __import__(f"setupsim.{application}", fromlist=["MainWindow"])
     monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
     for kind in ("warning", "information", "question"):
         monkeypatch.setattr(QMessageBox, kind, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
@@ -110,7 +110,7 @@ def test_gui_script_matches_golden(monkeypatch, app, name, export):
 @pytest.mark.parametrize("name,export", PARAMS)
 def test_script_writer_matches_golden(name, export):
     """The Qt-free module gives the same script from the same inputs as the GUI."""
-    from setupEM import script_writer
+    from setupsim import script_writer
     with open(golden_path(name, export), encoding="utf-8") as f:
         golden = json.load(f)
     inputs = golden["inputs"]
@@ -127,7 +127,7 @@ def test_script_writer_matches_golden(name, export):
 
 def test_thermal_heat_flux_output():
     """settings['heat_flux_output'] is written when set, and left out for a gds2palace that doesn't know it."""
-    from setupEM import script_writer
+    from setupsim import script_writer
     with open(golden_path("thermal", False), encoding="utf-8") as f:
         inputs = json.load(f)["inputs"]
     objects = script_writer.thermal_objects_from_struct(inputs["thermal"])
@@ -140,7 +140,7 @@ def test_thermal_heat_flux_output():
 
 def test_setupthermal_keeps_heat_flux_output(monkeypatch, app):
     """The checkbox in setupThermal shows the setting and writes it back."""
-    from setupEM import script_writer
+    from setupsim import script_writer
     if not script_writer.THERMAL_HEAT_FLUX_OUTPUT:
         pytest.skip("the installed gds2palace has no settings['heat_flux_output'] (before 0.13.0)")
     application, elmer_mode, values, objects = CASES["thermal"]
@@ -155,7 +155,7 @@ def test_settings_file_without_read_settings(monkeypatch, app, name):
     script writer sets them as the GUI does after loading that file, and the script sets every setting it reads.
     (The GUI also writes its other tabs' defaults, such as the mesh: the writer leaves those to the caller.)"""
     import re
-    from setupEM import script_writer, setup_common
+    from setupsim import script_writer, setup_common
     monkeypatch.setattr(setup_common, "get_preference", lambda app_name, key, default=None: default)
     application, elmer_mode, values, objects = CASES[name]
     bare = {key: value for key, value in values.items() if key not in script_writer.READ_DEFAULTS}
@@ -173,7 +173,7 @@ def test_settings_file_without_read_settings(monkeypatch, app, name):
 
 
 def test_ports_from_struct_refuses_what_the_ports_tab_refuses():
-    from setupEM import script_writer
+    from setupsim import script_writer
     with pytest.raises(ValueError, match="Port 2 is incomplete"):
         script_writer.ports_from_struct([via(1, 201), dict(via(2, 202), to_layername="")])
     with pytest.raises(ValueError, match="Invalid input for port 1"):

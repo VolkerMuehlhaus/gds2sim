@@ -48,8 +48,8 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | 2 | Split `create_model()` | done | code that can be read and tested in parts |
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
-| 5 | Bring in openEMS | started: the code is in, old scripts run | no more copies by hand |
-| 6 | setupSim | | new simulators without GUI work |
+| 5 | Bring in openEMS | done | no more copies by hand |
+| 6 | setupSim | started: the copy of setupEM runs | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
 
@@ -240,7 +240,14 @@ To decide before the file goes into `stackups`:
 
 ### Step 6: setupSim
 
-1. Copy setupEM and setupThermal with their history to `gui/`, as the package setupsim with the command `setupSim`.
+1. Done: setupEM and setupThermal are in `gui/` with their history, as the package setupsim with the command `setupSim`.
+   - `tools/update_from_setupem.py` brings over new commits of setupEM, on the branch `from-setupem`: the repository of setupEM in the folder `gui/`, its package in `gui/src/setupsim`. The copy is setupEM 0.26.0 (c8184e4, main of 2026-12-14).
+   - Changed for the new name, in as few lines as possible, so that fixes of setupEM still merge: the name of the package where it is imported, the package definition, the window titles, the version window (no look-up on PyPI, no advice to upgrade gds2palace), and the place of the stored preferences and recent files (`muehlhaus.com-setupSim`).
+   - The commands are `setupSim`, `setupSimThermal`, `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`, so that none of them replaces a command of setupEM. The thermal program is still a command of its own, until item 5.
+   - Not changed: the name `setupEM` or `setupThermal` that a settings file (`.simcfg`, `.tsimcfg`) says it is for. The KLayout plug-in writes these files, and setupSim reads them. A new file format comes with item 6. The texts of windows and messages also still say setupEM in many places; they are changed with the parts that are rewritten.
+   - setupSim still imports the library by the name gds2palace, which is the stand-in here. The scripts that it writes do the same, so they also run with gds2palace.
+   - The tests of setupEM run in `gui/tests`: 468 pass. Four test files don't load, because setupEM 0.26.0 names stackup files that gds2palace 0.17.0 renamed. The new names are in setupEM's pull request 91, and come over with it.
+   - Found by these tests: the port class for scripts hid its parameter names, so "Import from model script" of setupEM lost the ports on top of gds2sim. Fixed in gds2sim.
 2. Replace the questions "Palace or Elmer?" by the simulator.
 3. Generate the settings tab. Compare it with the tab of setupEM for each simulator.
 4. Use run plan, progress and results of the library in the Create Model tab.

@@ -22,7 +22,7 @@ SCRIPT = textwrap.dedent("""
     from PySide6.QtCore import QSettings, QTimer
     from PySide6.QtWidgets import QApplication
     QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, sys.argv[1])  # not the user's settings
-    import setupEM.{module} as app_module
+    import setupsim.{module} as app_module
 
     def cancel_preferences():
         QApplication.activeModalWidget().reject()

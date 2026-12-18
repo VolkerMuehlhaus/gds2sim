@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from setupEM.setup_common import NO_GUI_EXPORT_LINE, parse_assignments  # noqa: E402
+from setupsim.setup_common import NO_GUI_EXPORT_LINE, parse_assignments  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +24,7 @@ def app():
 
 @pytest.mark.parametrize("module_name", ["setupEM", "setupThermal"])
 def test_export_has_no_gui_comment(monkeypatch, app, tmp_path, module_name):
-    module = __import__(f"setupEM.{module_name}", fromlist=["MainWindow"])
+    module = __import__(f"setupsim.{module_name}", fromlist=["MainWindow"])
     monkeypatch.setattr(module, "get_preference", lambda app_name, key, default=None: default)
     window = module.MainWindow()
     try:
