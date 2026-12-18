@@ -14,6 +14,7 @@ gds2sim is developed next to them, in this repository only. It will get its own 
 
 - The code is a copy of gds2palace 0.17.0, with its history. Palace and Elmer models work, openEMS is not in yet.
 - New: a [description of all settings](doc/architecture/settings.md), which also checks the settings of a script.
+- New: [one interface for all simulators](doc/architecture/README.md#7-simulators), for programs that build models. Model scripts work as before.
 
 [doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace.
 

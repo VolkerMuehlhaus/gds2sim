@@ -11,6 +11,7 @@ Includes gds2palace up to: **0.17.0**
 - **Description of all settings**, with default, limits, unit and meaning, for Palace, Elmer EM and Elmer thermal. `python -m gds2sim.util_settings palace` prints it, `--json` gives it as data for other programs. See [Settings](architecture/settings.md).
 - **A mistyped setting gives a warning** with the closest known name. Before, it was ignored without a message.
 - **A note for settings that the simulator doesn't use**, for example `amr_tol` in an Elmer model.
+- **One interface for all simulators**, for programs that build models: `gds2sim.simulators`. It gives the settings and limits of each simulator, builds a model, and lists the commands that solve it and the result files. An error is returned as a message with the setting or layer it belongs to, and no longer ends the program. See [Simulators](architecture/README.md#7-simulators).
 
 **Changed**
 
@@ -19,6 +20,8 @@ Includes gds2palace up to: **0.17.0**
 - `create_model()` is split into one function for each step, see [Building a gmsh model](architecture/README.md#8-building-a-gmsh-model). The models are the same.
 - Elmer models no longer print messages about Palace.
 - A wrong material on a sheet or metal layer stops the model before any file is written.
+- An Elmer model with a sheet resistor, or with a port of several shapes, stops before the geometry is built. Before, it stopped after it.
+- Every error message of a model script starts with `ERROR:`. Some had `Error:`, `[ERROR]` or nothing in front.
 - A missing `margin` or `refined_cellsize` stops with a message that names the setting.
 - Thermal models ignore frequencies and other EM settings that are left in a script. Before, a high frequency in `fpoint` or `fdump` made the thermal mesh finer.
 

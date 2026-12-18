@@ -199,19 +199,35 @@ class Simulator:
     name = "palace"            # in project files and scripts
     label = "AWS Palace"       # for the designer
     physics = "em"             # "em" or "thermal"
-    settings = (...)           # the Setting entries
+    settings = {...}           # the Setting entries
     capabilities = ...         # what it supports, see below
 
-    def installed(self):               # can it build and run here? if not: why
+    def installed(self):               # what is missing here to build and solve models
+    def read(self, settings):          # the checked settings and the prepared layout: a model
     def check(self, model):            # messages, before anything is built
     def preview(self, model):          # show the geometry
-    def build(self, model, folder):    # mesh and input files
+    def build(self, model):            # mesh and input files
     def run_plan(self, built):         # the commands that solve it
     def progress(self, line, state):   # one line of the solver's log
     def results(self, folder):         # what there is to look at
 ```
 
 setupSim, the MCP server and the scripts use only these functions. They never ask for the name of the simulator to decide something.
+
+For Palace, Elmer EM and Elmer thermal this is done, in the package `simulators`:
+
+```python
+from gds2sim import simulators
+
+simulator = simulators.get("palace")
+model = simulator.read(settings)         # settings as in a model script, with layout, stackup and ports
+messages = simulator.check(model)
+built = simulator.build(model)           # built.files, built.standards
+steps = simulator.run_plan(built)
+found = simulator.results(built.folder)
+```
+
+`progress()` comes with the code that runs a plan, in step 4 of the [plan](migration.md). The folder of a model is still a setting, `sim_path`.
 
 ### Why one flat class per simulator
 
@@ -251,27 +267,35 @@ The Elmer column comes from [EM model limitations with Elmer](https://github.com
 
 ### Messages
 
-The library doesn't call `exit()`. `check()` and `build()` return messages with a level (error, warning, note), a text for the designer, and the setting or layer they belong to. setupSim can then mark the field in question.
+The library doesn't call `exit()`. A message has a level (error, warning, note), a text for the designer, and the setting or layer it belongs to. setupSim can then mark the field in question.
 
-The old functions, for example `create_palace()`, print these messages and stop on an error, so a script behaves as before.
+- `check()` returns a list of messages.
+- `read()` and `build()` raise `ModelError` with one message, when the model can't be built.
+
+The old functions, for example `create_palace()`, print the message and stop, so a script behaves as before.
+
+Warnings and notes are still printed while a model is built. They become messages when the files move, in step 4.
 
 ## 8. Building a gmsh model
 
-Palace and both Elmer simulators use the same steps. Each one is a function in `util_simulation_setup.py`, and `create_model()` calls them one after another:
+Palace and both Elmer simulators use the same steps. Each one is a function in `util_simulation_setup.py`:
 
-| Step | Function | Result |
-|---|---|---|
-| 1. Read and check settings | `read_model()` | `Model`: checked settings, layout, stackup, ports |
-| 2. Build the 3D geometry | `build_geometry()` | `Geometry`: shapes in gmsh |
-| 3. Define groups | `define_groups()`, `find_outer_boundary()` | `Groups`: named volumes and surfaces |
-| 4. Write port information | `write_port_information()` | `port_information.json` |
-| 5. Write the Palace file | `palace_config()` | `config.json` |
-| 6. Write the Elmer files | `write_elmer_em_model()`, `write_elmer_thermal_model()` | `.sif` files |
-| 7. Set the mesh sizes | `set_mesh_sizes()` | size fields in gmsh |
-| 8. Mesh, repair, save | `generate_mesh()` | `.msh` file |
-| 9. Follow-up | `create_model()` | viewer, ElmerGrid, calibration standards |
+| Step | Function | Result | Called by |
+|---|---|---|---|
+| 1. Read and check settings | `read_model()` | `Model`: checked settings, layout, stackup, ports | `read()` |
+| 2. Build the 3D geometry | `build_geometry()` | `Geometry`: shapes in gmsh | `build_gmsh_model()` |
+| 3. Define groups | `define_groups()`, `find_outer_boundary()` | `Groups`: named volumes and surfaces | `build_gmsh_model()` |
+| 4. Write port information | `write_port_information()` | `port_information.json` | Palace, Elmer EM |
+| 5. Write the Palace file | `palace_config()` | `config.json` | Palace |
+| 6. Write the Elmer files | `write_elmer_em_model()`, `write_elmer_thermal_model()` | `.sif` files | Elmer EM, Elmer thermal |
+| 7. Set the mesh sizes | `set_mesh_sizes()` | size fields in gmsh | `build_gmsh_model()` |
+| 8. Mesh, repair, save | `generate_mesh()` | `.msh` file | `build_gmsh_model()` |
+| 9. Convert the mesh | `convert_mesh_to_elmer()` | Elmer mesh folder | Elmer EM, Elmer thermal |
+| 10. Calibration standards | `calibration_standards()` | a model for each standard | `build()` |
 
-Steps 2, 3, 7 and 8 become the shared part in `mesh/gmsh`. Steps 5 and 6 go to the simulators.
+`build_gmsh_model()` runs steps 2, 3, 7 and 8 in gmsh. Between 3 and 7 it calls the simulator, which writes its input files. `build()` of the base class runs the whole list. A simulator adds only what is its own: its input files, and for Elmer the mesh conversion.
+
+Steps 2, 3, 7 and 8 become the shared part in `mesh/gmsh`. The functions of steps 5 and 6 move to the folders of the simulators.
 
 ### What the simulator asks for
 
@@ -295,8 +319,8 @@ The simulator writes its input files from this list, the stackup and the setting
 
 ### Still connected
 
-- **The viewer.** `create_model()` opens the gmsh window between step 7 and step 8. The shared steps don't open windows.
-- **Port walls.** After the device, `create_model()` calls itself for the calibration standards. In step 3 of the [plan](migration.md), a build returns several models that are solved one after another.
+- **The viewer.** `build()` opens no window. `preview()` shows the geometry. A model script gets its gmsh window from `create_model()`, which passes a function that is called between step 7 and step 8, and after the mesh.
+- **Port walls.** A build returns the model and its calibration standards, and the run plan has a step for each. Reading a model with port walls still changes the layout object of the script: the port gaps are cut into it.
 
 ## 9. openEMS
 
@@ -321,7 +345,7 @@ openEMS is different from the other three in almost every step. That makes it th
 
 setupEM and the MCP server each have their own code to start Palace, follow its log and measure its memory. The MCP server also knows remote servers. Both move to `run`.
 
-A **run plan** is a list of steps. Each step has a command, a folder, the programs it needs, and the files it makes.
+A **run plan** is a list of steps. Each step has a program with its arguments, a folder, and the files it makes. `run_plan()` of the simulators returns it today. A step doesn't say how the program is started, for example in a container or with how many processes: that belongs to the target.
 
 A **target** is where the plan runs: this computer, WSL, or a server over ssh. Targets are defined in a file by the user, as in the MCP server today. A program can only choose from this list.
 
@@ -329,7 +353,7 @@ A **target** is where the plan runs: this computer, WSL, or a server over ssh. T
 
 ## 11. Results
 
-`results()` returns a list of what was found in the folder, with a type for each entry:
+`results()` returns a list of what was found in the folder, with a type for each entry. Today it finds the files by their names; reading them is still done in setupEM.
 
 - S-parameters, raw and de-embedded
 - fields, at which frequencies

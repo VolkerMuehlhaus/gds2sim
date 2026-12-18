@@ -40,7 +40,7 @@ A problem that is in both is fixed in gds2palace first, and comes over this way.
 | 1 | Describe the settings once | done for Palace and Elmer | settings stay in line everywhere |
 | 1b | Stackup package simstackup | done, not on PyPI yet | other groups can use the stackup files |
 | 2 | Split `create_model()` | done | code that can be read and tested in parts |
-| 3 | Simulator classes for Palace and Elmer | | one interface for all programs |
+| 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | | the structure of the architecture document |
 | 5 | Bring in openEMS | | no more copies by hand |
 | 6 | setupSim | | new simulators without GUI work |
@@ -125,12 +125,21 @@ All functions are still in `util_simulation_setup.py`, in the old order and most
 
 ### Step 3: simulator classes
 
-1. Add the `Simulator` class and the list of simulators.
-2. Add Palace, Elmer EM and Elmer thermal with `check()`, `build()`, `run_plan()` and `results()`.
-3. Turn `create_palace()` and the others into short functions that call them.
-4. Replace `exit()` by messages. The old functions print them and stop.
+Done. The interface is in `simulators/base.py`, see [section 7 of the architecture](README.md#7-simulators).
 
-**Done when:** a short test builds one model with each simulator through the interface, and all examples run unchanged.
+1. The `Simulator` class and the list of simulators, in the package `simulators`. It loads without gmsh.
+2. Palace, Elmer EM and Elmer thermal with `read()`, `check()`, `build()`, `run_plan()` and `results()`.
+3. `create_model()` takes the simulator from the settings and builds through it. `create_palace()` and the others call it as before.
+4. The 22 places that ended the program inside `create_model()` raise `ModelError` with a message. `create_model()` prints it and stops, with the same exit code as before.
+
+Checked as in step 2, with 261 small models: 258 have the same calls to gmsh and the same files. The other three are Elmer models with a sheet resistor or a port of several shapes. They now stop before the geometry is built, because `check()` finds this from the layout.
+
+**Left for step 4**, where the files move:
+
+- Warnings and notes are still printed. Only errors are messages.
+- The port classes and the GDSII reader still end the program on an error. Model scripts call them directly, so they need a new name for the version that raises an error.
+- Reading a model with port walls changes the layout that the script has read: the port gaps are cut into it. So a model is read once, and then checked and built.
+- `run_plan()` and `results()` only describe: nothing runs a plan yet, and nothing reads the result files.
 
 ### Step 4: new folders, `run` and `results`
 
@@ -185,7 +194,7 @@ Some programs use names that start with an underscore, for example `_parse_schem
 
 ## 5. Risks
 
-**Two lines of development.** Fixes are made in gds2palace and setupEM and must come over to gds2sim. Until step 2 this is a merge, later more and more work by hand. The longer both exist, the more this costs. A merge after each release of gds2palace keeps it small.
+**Two lines of development.** Fixes are made in gds2palace and setupEM and must come over to gds2sim. Until step 2 this was a merge. Since step 3, the end of `create_model()` is new code here, and its error messages are written differently, so a fix there is carried over by hand. The longer both exist, the more this costs. A merge after each release of gds2palace keeps it small.
 
 **New features in the old packages.** Each one has to be built again in the new structure. Larger features should wait for gds2sim, or be made here first.
 
