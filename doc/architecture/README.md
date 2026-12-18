@@ -90,11 +90,12 @@ gds2sim/
   scripting/        what a model script calls: create_palace(), create_model() ...
   simulators/
     base.py         the interface Simulator
-    palace/         the simulator, and config.py for Palace's config.json
+    palace/         the simulator, config.py for Palace's config.json, results.py for its result files
     elmer_em/       the simulator, and files.py for the Elmer input files
-    elmer_thermal/  the same for thermal models
+    elmer_thermal/  the same for thermal models, and results.py for their result files
     elmer_files.py  the file formats of Elmer, for both Elmer simulators
     elmer_progress.py   the lines of Elmer's log, for both
+    elmer_results.py    result files of Elmer, for both
     openems/        (step 5)
   mesh/
     gmsh/
@@ -109,7 +110,10 @@ gds2sim/
     job.py          start, status, log, stop
     worker.py       the process that goes through the steps
     shell.py        commands through bash, files to a server and back
-  results/          (next part of step 4)
+  results/
+    data.py         Result, and what reading returns: SParameters, Fields, RunSummary, Temperatures ...
+    touchstone.py   reads S-parameter files
+    vtk.py          reads the files for ParaView: steps, names of the values, points
   core/
     layout/         GDSII reader, via merging, derived layers, polygon repair
     ports.py        ports, in-plane and via
@@ -248,6 +252,7 @@ built = simulator.build(model)           # built.files, built.standards
 steps = simulator.run_plan(built)
 job = run.start(steps, "wsl")            # gds2sim.run, see section 10
 found = simulator.results(built.folder)
+data = found[0].read()                   # gds2sim.results, see section 11
 ```
 
 The folder of a model is still a setting, `sim_path`.
@@ -427,14 +432,38 @@ job.stop()
 
 ## 11. Results
 
-`results()` returns a list of what was found in the folder, with a type for each entry. Today it finds the files by their names; reading them is still done in setupEM.
+`results()` of a simulator returns a list of what was found in the folder of a model. Each entry has a kind, the path of the file and a note, for example "de-embedded". `read()` returns the content, in the same form for all simulators:
 
-- S-parameters, raw and de-embedded
-- fields, at which frequencies
-- temperatures, also as a table per device
-- heat flow through the fixed temperatures
+```python
+for result in simulators.get("palace").results(folder):
+    print(result.kind, result.note, result.path)
+    data = result.read()
+```
 
-setupSim opens the matching viewer for the type. The viewers are part of setupSim. Reading and converting the files is done in `results`.
+| Kind | `read()` returns | Content |
+|---|---|---|
+| S-parameters | `SParameters` | frequencies in Hz, the complex matrix for each frequency, the reference impedance. One entry each for the raw file, the de-embedded one and the one with a DC point |
+| fields | `Fields` | the saved states with their frequency, the port that was excited, and if the file has the volume or the boundaries. After mesh refinement, Palace adds a state with its error indicator: it is marked as such |
+| run summary | `RunSummary` | unknowns, mesh elements, time, memory and iterations per solve. With mesh refinement one row per pass, with the largest change of the S-parameters from the pass before. `warnings()` has a text when the solver needed many iterations |
+| temperatures | `Temperatures` | lowest and highest temperature, and where the highest is |
+| temperatures | `Fields` | the file with the temperature of all mesh nodes, for a viewer |
+| device temperatures | `DeviceTemperatures` | one row per heat source, with the device temperature where device data are known |
+| heat flow | `HeatFlow` | the heat that leaves through each fixed temperature, and the input power |
+
+What a file doesn't tell stays `None`. A file that is missing or not finished raises `ResultError`, with a text for the designer. So a program can also read results while a run goes on.
+
+**Where the code is.** `results` has the classes of the table, and the readers for file formats that no simulator owns: Touchstone, and the VTK files for ParaView. The files of one simulator are read in its folder: `simulators/palace/results.py`, `simulators/elmer_thermal/results.py`, and `simulators/elmer_results.py` for both Elmer simulators. `results()` gives each entry its reader.
+
+**Only numpy.** The readers need no scikit-rf, no meshio and no VTK library. A program that wants a scikit-rf network makes it from the path of the entry.
+
+setupSim opens the matching viewer for the kind. The viewers are part of setupSim.
+
+**Not there yet**
+
+- A run summary for Elmer. Elmer writes these numbers into its log only.
+- Converting results is still done by the script `combine_extend_snp.py`, as a step of the run plan: Touchstone files from the solver output, de-embedding, the DC point.
+- The scripts `palace_summary.py` and `thermal_summary.py` keep their own readers. They also run by themselves on a server, and fixes from gds2palace merge into them.
+- Tables and plots as text or picture. They belong to the programs that show results.
 
 `port_information.json` is written by both packages today, and stays the link between a model and its result files.
 

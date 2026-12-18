@@ -16,6 +16,7 @@ gds2sim is developed next to them, in this repository only. It will get its own 
 - New: a [description of all settings](doc/architecture/settings.md), which also checks the settings of a script.
 - New: [one interface for all simulators](doc/architecture/README.md#7-simulators), for programs that build models. Model scripts work as before.
 - New: [running a model](doc/architecture/README.md#10-running) on this computer, in WSL or on a server, from the library.
+- New: [reading the results](doc/architecture/README.md#11-results) from the library: S-parameters, fields, run summary, temperatures, heat flow.
 - The files are in the [folders of the design](doc/architecture/README.md#4-structure). The old module names work through the stand-in.
 
 [doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace.

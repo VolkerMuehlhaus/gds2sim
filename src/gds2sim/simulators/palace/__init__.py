@@ -22,6 +22,7 @@ import os
 
 from ...mesh.gmsh.model import MeshRequest
 from ..base import Simulator, Capabilities, Step, Result, find, touchstone_files
+from . import results as palace_results
 
 
 class Palace (Simulator):
@@ -76,11 +77,12 @@ class Palace (Simulator):
         return steps
 
     def results (self, folder):
-        found = touchstone_files(folder)
+        found = touchstone_files(folder) + palace_results.summaries(folder, find)
         # Palace's own names and folders for field output: its collection files first, then the files of one result
         for pattern in ('*.pvd', '*.pvtu', '*.vtu'):
             fields = find(folder, pattern)
             if fields:
-                found += [Result('fields', path) for path in fields]
+                found += [Result('fields', path, palace_results.field_note(path), palace_results.read_fields)
+                          for path in fields]
                 break
         return found

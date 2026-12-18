@@ -20,6 +20,7 @@
 from ...core import messages
 from .. import elmer_files as util_elmer
 from .. import elmer_progress
+from .. import elmer_results
 from ...mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
 from ..base import Simulator, Capabilities, Step, Result, find, touchstone_files
 
@@ -86,6 +87,6 @@ class ElmerEM (Simulator):
         for pattern in ('fields*.pvd', 'fields*.pvtu', 'fields*.vtu'):
             fields = find(folder, pattern)
             if fields:
-                found += [Result('fields', path) for path in fields]
+                found += [Result('fields', path, reader=elmer_results.read_fields) for path in fields]
                 break
         return found

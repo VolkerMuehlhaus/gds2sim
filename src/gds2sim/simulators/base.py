@@ -43,6 +43,7 @@ from ..core import messages
 from ..core import settings as util_settings
 from ..core.messages import ModelError
 from ..run.job import RUN_LINE, step_of_line
+from ..results import Result    # a part of the interface: results() returns them
 from ..run.plan import Step     # a part of the interface: run_plan() returns steps
 
 
@@ -77,14 +78,6 @@ class Built:
     standards: list = dataclasses.field(default_factory=list)   # the calibration standards of its port walls, each a
     #                                                             Built that is solved before this model
     record: dict = None     # of a calibration standard: its entry in port_information.json
-
-
-@dataclasses.dataclass(frozen=True)
-class Result:
-    """One thing to look at after a run."""
-    kind: str               # 'S-parameters', 'fields', 'temperatures', 'device temperatures' or 'heat flow'
-    path: str
-    note: str = ""          # e.g. 'de-embedded'
 
 
 @dataclasses.dataclass

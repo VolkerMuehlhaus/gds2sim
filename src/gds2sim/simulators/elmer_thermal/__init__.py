@@ -22,6 +22,7 @@ from .. import elmer_progress
 from ...core.thermal import devices as util_thermal_devices
 from ...mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
 from ..base import Simulator, Capabilities, Step, Result, find
+from . import results as thermal_results
 
 
 class ElmerThermal (Simulator):
@@ -60,9 +61,12 @@ class ElmerThermal (Simulator):
         for pattern in ('thermal_results*.pvtu', 'thermal_results*.vtu'):
             fields = find(folder, pattern)
             if fields:
-                found += [Result('temperatures', path) for path in fields]
+                found += [Result('temperatures', path, reader=thermal_results.read_field) for path in fields]
                 break
-        found += [Result('temperatures', path, 'lowest and highest') for path in find(folder, 'thermal_results.dat')]
-        found += [Result('device temperatures', path) for path in find(folder, util_thermal_devices.SOURCES_DAT)]
-        found += [Result('heat flow', path) for path in find(folder, 'thermal_heatflow.dat')]
+        found += [Result('temperatures', path, 'lowest and highest', thermal_results.read_temperatures)
+                  for path in find(folder, thermal_results.RESULTS_DAT)]
+        found += [Result('device temperatures', path, reader=thermal_results.read_device_temperatures)
+                  for path in find(folder, util_thermal_devices.SOURCES_DAT)]
+        found += [Result('heat flow', path, reader=thermal_results.read_heat_flow)
+                  for path in find(folder, thermal_results.HEATFLOW_DAT)]
         return found

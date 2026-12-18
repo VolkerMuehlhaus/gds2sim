@@ -149,7 +149,7 @@ Checked as in step 2, with 261 small models: 258 have the same calls to gmsh and
 2. Done: `util_simulation_setup.py` is split. Ports and heat sources are in `core`, the gmsh model in `mesh/gmsh/build.py`, the files of each solver in the folder of its simulator, and what a model script calls in `scripting`.
 3. Done: the test for the rules about imports, `tests/test_import_rules.py`.
 4. Done: `run` starts a run plan on this computer, in WSL or on a server, follows its log, measures the memory and stops it. `progress()` of the simulators reads the log lines. See [section 10 of the architecture](README.md#10-running), also for what is not there yet. Tried with a small line model: Elmer thermal and Elmer EM on Windows, Palace in WSL and on a server.
-5. Open: reading result files, in `results`.
+5. Done: `results` reads the result files. `results()` of a simulator returns entries with `read()`: S-parameters, fields, run summary, temperatures, device temperatures, heat flow. See [section 11 of the architecture](README.md#11-results), also for what is not there yet. Compared with the code of today on the examples of gds2palace: 845 Touchstone files give the same values as scikit-rf, and 144 Palace runs, 14 of them with mesh refinement, the same numbers as `palace_summary.py`.
 6. Open: what step 3 left, see above.
 
 Where the old modules are now:

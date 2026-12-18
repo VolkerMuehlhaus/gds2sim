@@ -15,6 +15,7 @@ Includes gds2palace up to: **0.17.0**
 
 - **Running a model from the library**: `gds2sim.run` starts the run plan of a model on this computer, in WSL or on a server over ssh, and the run goes on when the program is closed. It gives the log of all steps as one file, measures the memory, can stop the run, and stops it at a memory limit. Targets are listed in `~/.gds2sim/targets.toml`. See [Running](architecture/README.md#10-running). Model scripts and `run_sim` work as before.
 - **Progress of a run in one form for all simulators**: port, frequency, mesh refinement, unknowns, and a warning for each solve that did not converge.
+- **Reading results from the library**: each entry of `results()` has `read()`. It returns S-parameters, the saved field states with their frequencies, the run summary of Palace (unknowns, time, memory, mesh refinement passes), temperatures with the place of the highest one, device temperatures and heat flow, in the same form for all simulators. See [Results](architecture/README.md#11-results). The scripts `palace_summary.py` and `thermal_summary.py` work as before.
 
 **Changed**
 
