@@ -166,17 +166,19 @@ The released packages keep their copies of the reader under GPL-3.
 
 Three terms are used in the whole document.
 
-- A **project** is what the designer works on: layout, stackup, ports, heat sources, and one or more analyses.
-- An **analysis** is one simulation of the project: a simulator, its settings, and a region.
+- A **project** is what the designer works on: one layout with its stackup, and one or more analyses.
+- An **analysis** is one simulation of the project: a name, a simulator, its settings, and its ports or heat sources.
 - A **model** is what a simulator gets: the layout and stackup as read, the ports or heat sources, and the checked settings.
 
 ```
 project
-  layout, stackup, ports, heat sources            shared
+  layout, stackup, cell, stackup variables        once, for all analyses
   analyses
-    "em"        simulator palace          its own settings
-    "thermal"   simulator elmer_thermal   its own settings
+    "em"        simulator palace          its own settings, model name and ports
+    "thermal"   simulator elmer_thermal   its own settings, model name and heat sources
 ```
+
+Ports and heat sources belong to an analysis, not to the project: two EM analyses can have other ports or other port impedances. A new analysis starts as a copy of the open one, so its ports come along.
 
 Most projects have one analysis, and setupSim shows them as setupEM does today. The list is there from the start because a project file format is hard to change later.
 
@@ -186,11 +188,32 @@ A simulator never changes the model or the user's settings. In gds2palace it doe
 
 setupEM's settings file `.simcfg` (format 1.0) has a flat list of values, the ports, and `elmer_mode`. setupThermal has the same with thermal objects, as `.tsimcfg`.
 
-The new format 2.0 names the simulator and holds the list of analyses. Three rules:
+The project file is a file type of its own, `.simproj`, in the new format 2.0. It has the layout once, and the list of analyses with the name of the simulator of each. `gds2sim.core.project` reads and writes it.
 
-- Files in format 1.0, `.simcfg` and `.tsimcfg`, can always be opened. The KLayout plug-in writes them.
-- Keys that gds2sim doesn't know are kept when the file is saved. Other tools store their own data there, for example the pieces of a split region.
-- Paths inside the project folder are stored relative to the file, as today.
+```json
+{
+    "application": "setupSim",
+    "data_format": "2.0",
+    "layout": {"GdsFile": "chip.gds", "SubstrateFile": "SG13G2_FEM_300um.xml", "cellname": "", "variable_overrides": {}},
+    "current": "em",
+    "analyses": [
+        {"name": "em", "simulator": "palace", "settings": {"fstart": 0.0, "fstop": 50.0, "model_basename": "chip"}, "ports": []},
+        {"name": "thermal", "simulator": "elmer_thermal", "settings": {"model_basename": "chip_thermal"}, "thermal": []}
+    ]
+}
+```
+
+The settings, the ports and the heat sources have the names and the form of format 1.0. So an analysis goes into a `.simcfg` or `.tsimcfg` file and comes back from it without a change (`Project.settings_file()`, `Project.take_settings_file()`), and a tool that knows format 1.0 finds the same names here. Only `elmer_mode` is gone: the simulator has its name.
+
+The rules:
+
+- **Format 1.0 stays.** `.simcfg` and `.tsimcfg` files are read and written as before. The KLayout plug-in, setupEM and EMStudio use them. setupSim writes a project file only when the designer asks for it.
+- Keys that gds2sim doesn't know are kept when the file is saved, in the project and in each analysis. Other tools store their own data there.
+- A file or folder inside the project folder is stored relative to the file: the layout, the stackup, and the model folder of each analysis. So a project folder can be moved or copied to another computer. A stackup that the file names relative outside of the folder (`../stackup.xml`, one stackup for several projects) stays relative.
+- A file of a later format 2.x is read, and an analysis for a simulator that this version doesn't know stays in the file. A file of another format (3.0) is refused.
+- A split region is a set of settings files and stays one. It can't be an analysis of a project.
+
+Two analyses with the same model name in the same folder would overwrite the model script of each other. `Project.same_models()` finds them, and setupSim gives a new analysis its own model name.
 
 ## 6. Settings
 
@@ -511,7 +534,7 @@ setupSim is one program for EM and thermal. It starts as a copy of setupEM and s
 
 **Where.** The copy is in the folder `gui/` of this repository, as the package setupsim (step 6 of the [migration plan](migration.md)). It is a package of its own, with its own `pyproject.toml` and tests, and gets the fixes of setupEM by `tools/update_from_setupem.py`. Today's setupEM can still be started on top of gds2sim to try the library, see [CLAUDE.md](../../CLAUDE.md).
 
-**What keeps the name setupEM.** A settings file says which program it is for: `setupEM` in a `.simcfg` file, `setupThermal` in a `.tsimcfg` file. The KLayout plug-in writes such files. setupSim reads and writes them unchanged, until the project file format 2.0.
+**What keeps the name setupEM.** A settings file says which program it is for: `setupEM` in a `.simcfg` file, `setupThermal` in a `.tsimcfg` file. The KLayout plug-in writes such files. setupSim reads and writes them unchanged. The project file (`.simproj`) is a file type of its own and says `setupSim`.
 
 | Part | In setupSim |
 |---|---|
@@ -595,7 +618,19 @@ Today this is done with two windows, the one of setupEM and the one of setupTher
 - **What is remembered**: each kind keeps its values while the program runs, with ports or heat sources. Coming back shows them again as long as the layout is the same. A settings file or a script edited in place is opened again.
 - **Questions as for Open**: unsaved changes are offered for saving, a running simulation can go on, and a window in which a model is being built stays.
 
-One project file with an EM and a thermal analysis of the same layout comes with the project file format 2.0.
+### Project and analyses in the window
+
+A project file (`.simproj`, [format 2.0](#project-file)) holds one layout and several analyses, of both kinds. The tabs show one analysis, as they show a settings file, so no tab knows the project (`gui/src/setupsim/project_file.py`).
+
+- **Written on request.** File > Save Project As writes the model of the window as a project. If the designer worked on the EM and the thermal model of the same layout, both go into it. From then on File > Save writes the project. A model that was opened from a `.simcfg` or `.tsimcfg` file is saved to that file, as before.
+- **The menu Analysis** lists the analyses with their simulators. Choosing one shows it, in the window of its kind. Add Analysis makes a copy of the open one under a new name, with its own model name. Rename and Remove are for the open one.
+- **The layout is the one of all analyses.** Another GDSII file, stackup, cell or stackup variable in one analysis is a change for all.
+- **The Simulator menu** changes the simulator of the open analysis. A simulator of the other kind goes to the first analysis of that kind, or starts a new one for the layout of the project.
+- **A copy in format 1.0**: File > Save Config writes the open analysis as a `.simcfg` or `.tsimcfg` file, for setupEM, the KLayout plug-in or EMStudio, and the window stays with the project. Create Model writes the model script and its settings copy as before.
+- **Opening another file** or File > New closes the project, after the question about unsaved changes.
+- An analysis for a simulator without a window (openEMS, until item 7 of step 6) is listed in grey and stays in the file.
+
+Not done: a model script that is edited in place can't be saved as a project, because its settings are in the script. The model script of a thermal analysis has the same lines as the one of its `.tsimcfg` file, with cell and stackup variables at another place: this script has its settings in the order of the file, and a project has the layout first.
 
 ### Changing the simulator
 

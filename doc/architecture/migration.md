@@ -49,7 +49,7 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
 | 5 | Bring in openEMS | done | no more copies by hand |
-| 6 | setupSim | started: the copy of setupEM runs, its window asks the simulator, the mesh and solver rows are generated, Start Simulation runs the run plan of the library, and it is one program for EM and thermal models | new simulators without GUI work |
+| 6 | setupSim | started: the copy of setupEM runs, its window asks the simulator, the mesh and solver rows are generated, Start Simulation runs the run plan of the library, it is one program for EM and thermal models, and it has the project file with several analyses | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
 
@@ -305,8 +305,13 @@ To decide before the file goes into `stackups`:
      - An empty field for the largest mesh size is accepted and means the default of the library. It was refused.
      - The dielectric oversize keeps its own field and its window for single sides, and the mesh size of single heat sources its window.
    - Held back for thermal models: the number of Elmer processes (`ELMER_MPI_THREADS`). The library has the setting, setupThermal has no field for it, and a thermal model on several processes was not tried from the GUI.
-   - Not done: the start values in the Preferences window (still its own list of fields, for each kind of model). One settings file for the EM and the thermal model of a layout comes with the project file format 2.0 (item 6).
-6. Add the project file format 2.0.
+   - Not done: the start values in the Preferences window (still its own list of fields, for each kind of model). One file for the EM and the thermal model of a layout is the project file (item 6).
+6. Done: the project file, format 2.0. Decided on 18 December 2026: a file type of its own (`.simproj`), one layout with several analyses, and written only when the designer asks for it.
+   - `gds2sim.core.project` reads and writes the file: `Project` (layout, analyses, the one that was open last), `Analysis` (name, simulator, settings, ports or heat sources), `read()`, `write()`. The rules are in the [design](README.md#project-file): unknown keys are kept, paths inside the project folder are relative, later 2.x formats are read.
+   - Format 1.0 stays as it is. An analysis goes into a `.simcfg` or `.tsimcfg` file and back without a change, so nothing changes for the KLayout plug-in, setupEM and EMStudio.
+   - setupSim: File > Save Project As, the menu Analysis (list, Add, Rename, Remove), File > Save for the open project, Save Config as a copy in format 1.0. Project files open from the menu, the recent files (own section), by drag and drop and from the command line. See [Project and analyses in the window](README.md#project-and-analyses-in-the-window). The code is in `gui/src/setupsim/project_file.py`; the windows have a few lines each that ask it.
+   - Tried with a real inductor model: the model script of the EM analysis is the same text as the one of the settings file.
+   - Not done: a link between analyses (the temperature of the thermal analysis for the EM analysis, step 7), a project from a script that is edited in place, and ports that several analyses share.
 7. Add openEMS to the list of simulators.
 
 **Done when:** adding openEMS in the last point needed no change in the code of setupSim. This is the test of the whole design.

@@ -246,7 +246,7 @@ def test_open_dialog_and_drop_take_the_files_of_both_kinds(program, monkeypatch,
     monkeypatch.setattr(QFileDialog, "getOpenFileName",
                         staticmethod(lambda parent, title, folder, filter="": (filters.append(filter), ("", ""))[1]))
     em.load_configuration_dialog()
-    assert filters == ["*.simcfg *.tsimcfg;;Python model code *.py"]
+    assert filters == ["*.simcfg *.tsimcfg *.simproj;;Python model code *.py"]
 
     class Drop:
         def __init__(self, path):
