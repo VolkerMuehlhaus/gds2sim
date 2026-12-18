@@ -119,7 +119,7 @@ class Worker:
     # ---------- small things ----------
 
     def say (self, text):
-        self.log.write(f"[gds2sim] {text}\n".encode("utf-8"))
+        self.log.write(f"{jobs.RUN_LINE} {text}\n".encode("utf-8"))
         self.log.flush()
 
     def save (self):
@@ -353,7 +353,7 @@ class Worker:
             if step["state"] in ("done", "reused", "skipped", "failed", "stopped"):
                 continue
             record["step"] = index
-            self.say(f"Step {index + 1} of {len(steps)}: {step['label']}")
+            self.say(jobs.step_line(index + 1, len(steps), step["label"]))
             if failed and not step["also_after_failure"]:
                 step["state"] = "skipped"
                 self.say("left out, because an earlier step did not finish")

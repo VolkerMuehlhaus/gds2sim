@@ -94,6 +94,7 @@ gds2sim/
     elmer_em/       the simulator, and files.py for the Elmer input files
     elmer_thermal/  the same for thermal models
     elmer_files.py  the file formats of Elmer, for both Elmer simulators
+    elmer_progress.py   the lines of Elmer's log, for both
     openems/        (step 5)
   mesh/
     gmsh/
@@ -102,7 +103,12 @@ gds2sim/
       repair.py     mesh repair
       port_walls.py port walls and their calibration standards
     grid/           mesh lines for FDTD (step 5)
-  run/              (next part of step 4)
+  run/
+    plan.py         Step: one step of a run plan
+    targets.py      where a plan can run: this computer, WSL, a server
+    job.py          start, status, log, stop
+    worker.py       the process that goes through the steps
+    shell.py        commands through bash, files to a server and back
   results/          (next part of step 4)
   core/
     layout/         GDSII reader, via merging, derived layers, polygon repair
@@ -128,7 +134,7 @@ The folders are listed from top to bottom. `scripting` is on top: it is the part
 
 `tests/test_import_rules.py` checks these rules by reading the imports of every file, also those inside functions. What doesn't follow them yet is listed there with the reason. Today that is one file: `core/utilities.py` writes the run scripts into the model folder, and asks the Elmer files and the port walls for names. It moves to `run`.
 
-`simulators/elmer_files.py` is used by both Elmer simulators. It is not a simulator, so the rule allows it.
+`simulators/elmer_files.py` and `elmer_progress.py` are used by both Elmer simulators. They are not simulators, so the rule allows it.
 
 ### The stackup package: simstackup
 
@@ -224,7 +230,7 @@ class Simulator:
     def preview(self, model):          # show the geometry
     def build(self, model):            # mesh and input files
     def run_plan(self, built):         # the commands that solve it
-    def progress(self, line, state):   # one line of the solver's log
+    def progress(self, line, state):   # one line of the log of a run, in a common form
     def results(self, folder):         # what there is to look at
 ```
 
@@ -240,10 +246,11 @@ model = simulator.read(settings)         # settings as in a model script, with l
 messages = simulator.check(model)
 built = simulator.build(model)           # built.files, built.standards
 steps = simulator.run_plan(built)
+job = run.start(steps, "wsl")            # gds2sim.run, see section 10
 found = simulator.results(built.folder)
 ```
 
-`progress()` comes with the code that runs a plan, in step 4 of the [plan](migration.md). The folder of a model is still a setting, `sim_path`.
+The folder of a model is still a setting, `sim_path`.
 
 ### Why one flat class per simulator
 
@@ -359,13 +366,64 @@ openEMS is different from the other three in almost every step. That makes it th
 
 ## 10. Running
 
-setupEM and the MCP server each have their own code to start Palace, follow its log and measure its memory. The MCP server also knows remote servers. Both move to `run`.
+setupEM and the MCP server each have their own code to start Palace, follow its log and measure its memory. The MCP server also knows remote servers. The package `run` has one version of it, for every simulator.
 
-A **run plan** is a list of steps. Each step has a program with its arguments, a folder, and the files it makes. `run_plan()` of the simulators returns it today. A step doesn't say how the program is started, for example in a container or with how many processes: that belongs to the target.
+A **run plan** is a list of steps. Each step has a program with its arguments, a folder, and the files it makes. `run_plan()` of the simulators returns it. A step doesn't say how the program is started, for example in a container or with how many processes: that belongs to the target. A step also says which files the program reads and which results it leaves, so that a server gets a copy and sends the results back.
 
-A **target** is where the plan runs: this computer, WSL, or a server over ssh. Targets are defined in a file by the user, as in the MCP server today. A program can only choose from this list.
+A **target** is where the plan runs:
 
-`run` starts the steps, passes the log on, and stops them on request. It knows no simulator. The simulator's `progress()` turns log lines into a common form: the phase, how much is done, unknowns, memory, and warnings such as "solver did not converge".
+| Type | Where | How a step runs |
+|---|---|---|
+| `local` | this computer | started directly, on Windows too (Elmer) |
+| `wsl` | Linux on this Windows computer | through bash in WSL (Palace) |
+| `ssh` | a server | the files are copied there, the step runs there on its own, the results are copied back |
+
+Targets are defined in a file by the designer, `~/.gds2sim/targets.toml`, as in the MCP server today. A program can only choose from this list. Without the file there is `local`, and on Windows also `wsl`. A target can say how a program is started there:
+
+```toml
+[targets.server]
+type = "ssh"
+host = "simserver"
+remote_dir = "gds2sim_runs"
+
+[targets.server.programs]
+palace = "run_palace {arguments}"
+ElmerSolver = "mpirun -np {processes} ElmerSolver {arguments}"
+```
+
+Without this, Palace is started with the designer's script `run_palace`, as today.
+
+### A run
+
+```python
+from gds2sim import run
+
+job = run.start(simulator.run_plan(built), "wsl", memory_limit_gb=24)
+job.status()             # state, step, memory
+text, position = job.log(position)
+state = simulator.progress(line, state)      # for each new line of the log
+job.stop()
+```
+
+- **A process of its own** goes through the steps, the worker. The run goes on when the program that started it is closed. `run.find(folder)` finds it again.
+- **The record of the run** is a file in the folder of the model, `gds2sim_run.json`: target, steps with their state, memory. Every program reads the same file.
+- **One log** for all steps, `gds2sim_run.log` in the folder of the model, also for a step on a server. Lines of `run` itself start with `[gds2sim]`.
+- **Stop** ends the running step with all its processes. They are found by a name in their environment, because MPI starts each solver process in a session of its own, and other runs on the same computer are not ours.
+- **Memory** of the running step is measured, not read from the log. With a limit, the step is stopped when it uses more.
+- **After a stop or a failure**, the later steps are left out, except those that make results from what is there. Palace has then written the frequencies and mesh refinements that it finished.
+- **A result that is still good** is not solved again: a step can name a key file, and is left out when its result folder has a copy with the same content. The calibration standards of port walls use this, as in `run_sim` today.
+- **`python` steps** are modules of this package, for example the one that writes the S-parameter files. They always run on this computer, after the results are here. A server needs no Python.
+- **An interrupted run**: when the computer is switched off, a step on a server goes on. `resume()` follows it again and then finishes the plan.
+
+`run` knows no simulator. The simulator's `progress()` turns the log lines into a common form, `Progress`: the step, the phase, port and frequency, mesh refinement, unknowns, processes, and warnings such as a solve that did not converge.
+
+### Not there yet
+
+- A server doesn't refuse a second run while one is going on. The MCP server does.
+- The check of a target before a run: free memory, number of cores, the memory that the model will need.
+- Removing the copy on the server. It stays until the designer deletes it.
+- Several runs in a queue, and the pieces of a split region. This is in setupEM today and belongs to setupSim.
+- Model scripts still write `run_sim` into the folder of the model. Both ways solve the same model.
 
 ## 11. Results
 

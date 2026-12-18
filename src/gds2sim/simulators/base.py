@@ -42,6 +42,7 @@ import shutil
 from ..core import messages
 from ..core import settings as util_settings
 from ..core.messages import ModelError
+from ..run.job import RUN_LINE, step_of_line
 from ..run.plan import Step     # a part of the interface: run_plan() returns steps
 
 
@@ -84,6 +85,43 @@ class Result:
     kind: str               # 'S-parameters', 'fields', 'temperatures', 'device temperatures' or 'heat flow'
     path: str
     note: str = ""          # e.g. 'de-embedded'
+
+
+@dataclasses.dataclass
+class Progress:
+    """Where a run is, read from the lines of its log, in the same form for all simulators. What a simulator
+    doesn't tell stays None."""
+    step: str = ""              # the step of the run plan, by its label
+    phase: str = ""             # what the solver does now, for the designer
+    processes: int = None       # MPI processes
+    unknowns: int = None
+    port: tuple = None          # (number, of how many): the excitation that is solved. "of how many" can be None
+    frequency: tuple = None     # (number, of how many): the place in the frequency sweep
+    frequency_hz: float = None
+    refinement: int = None      # adaptive mesh refinement: how often the mesh of this solve was refined
+    warnings: list = dataclasses.field(default_factory=list)    # texts for the designer, e.g. a solve that did not
+    #                                                             converge. They stay for the whole run
+    private: dict = dataclasses.field(default_factory=dict)     # what the simulator keeps between two lines
+
+    def text (self):
+        """One line for a status bar"""
+        parts = [self.step, self.phase]
+        if self.port:
+            parts.append(f"port {self.port[0]}" + (f"/{self.port[1]}" if self.port[1] else ""))
+        if self.frequency:
+            parts.append(f"frequency {self.frequency[0]}/{self.frequency[1]}"
+                         + (f" ({self.frequency_hz / 1e9:g} GHz)" if self.frequency_hz is not None else ""))
+        elif self.frequency_hz is not None:
+            parts.append(f"{self.frequency_hz / 1e9:g} GHz")
+        if self.refinement is not None:
+            parts.append(f"mesh refinement {self.refinement}")
+        if self.unknowns:
+            parts.append(f"{self.unknowns:,} unknowns")
+        if self.processes:
+            parts.append(f"{self.processes} process" + ("es" if self.processes > 1 else ""))
+        if self.warnings:
+            parts.append(f"{len(self.warnings)} warning" + ("s" if len(self.warnings) > 1 else ""))
+        return " · ".join(part for part in parts if part)
 
 
 def find (folder, *patterns):
@@ -228,9 +266,26 @@ class Simulator:
         """
         raise NotImplementedError
 
-    def progress (self, line, state):
-        """One line of the solver's log, in a common form. Comes with the code that runs a plan."""
-        return None
+    def progress (self, line, state=None):
+        """Take one line of the log of a run into its progress.
+
+        Args:
+            line: a line of the log that gds2sim.run writes, or of the solver alone
+            state: the Progress that the lines before gave. None: the first line
+
+        Returns:
+            Progress: the state, changed. A new one when the line starts the next step of the run plan
+        """
+        state = state or Progress()
+        step = step_of_line(line)
+        if step is not None:
+            return Progress(step=step, warnings=state.warnings)
+        if not line.startswith(RUN_LINE):
+            self._progress(line.rstrip("\r\n"), state)
+        return state
+
+    def _progress (self, line, state):
+        """One line of the solver. The simulator reads from it what it knows."""
 
     def results (self, folder):
         """What there is to look at in the folder of a model.

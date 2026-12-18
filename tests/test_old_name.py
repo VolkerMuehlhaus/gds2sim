@@ -70,5 +70,5 @@ def test_the_settings_list_of_the_stand_in_is_up_to_date():
     with open(tool.LIST, encoding="utf-8") as f:
         assert f.read() == tool.text()
     import gds2palace
-    assert os.path.dirname(gds2palace.__file__) == os.path.dirname(tool.LIST)
+    assert os.path.normcase(os.path.dirname(gds2palace.__file__)) == os.path.normcase(os.path.dirname(tool.LIST))
     assert {"margin", "refined_cellsize", "conductor_model", "fstop", "no_gui"} <= set(tool.names())

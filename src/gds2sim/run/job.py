@@ -31,6 +31,7 @@ a step runs on a server.
 import datetime
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -44,8 +45,21 @@ JOB_FILE = "gds2sim_run.json"
 LOG = "gds2sim_run.log"
 STOP = "gds2sim_run.stop"
 GOING = ("waiting", "running")      # the other states of a run: finished, failed, stopped, and interrupted (below)
+RUN_LINE = "[gds2sim]"      # in front of the lines of the log that are not from a program of the plan
+STEP_LINE_RE = re.compile(r"^\[gds2sim\] Step (\d+) of (\d+): (.*?)\s*$")
 STEP_FIELDS = ("label", "program", "arguments", "folder", "makes", "processes", "key", "result_of", "needs", "results", "large",
                "also_after_failure")
+
+
+def step_line (number, count, label):
+    """The line of the log that starts a step"""
+    return f"Step {number} of {count}: {label}"
+
+
+def step_of_line (line):
+    """The label of the step that a line of the log starts, None for other lines"""
+    match = STEP_LINE_RE.match(line)
+    return match[3] if match else None
 
 
 def now ():

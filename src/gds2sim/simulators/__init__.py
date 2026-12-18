@@ -24,14 +24,14 @@
 How a simulator is used: see base.py. A new simulator is a class there and one entry in SIMULATORS here.
 """
 
-from .base import Simulator, Capabilities, Built, Step, Result
+from .base import Simulator, Capabilities, Built, Step, Result, Progress
 from .palace import Palace
 from .elmer_em import ElmerEM
 from .elmer_thermal import ElmerThermal
 
 SIMULATORS = (Palace(), ElmerEM(), ElmerThermal())
 
-__all__ = ["SIMULATORS", "get", "names", "Simulator", "Capabilities", "Built", "Step", "Result"]
+__all__ = ["SIMULATORS", "get", "names", "Simulator", "Capabilities", "Built", "Step", "Result", "Progress"]
 
 
 def names ():

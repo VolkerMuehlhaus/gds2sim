@@ -18,6 +18,7 @@
 """Elmer as thermal solver: temperatures from heat sources and fixed temperatures."""
 
 from .. import elmer_files as util_elmer
+from .. import elmer_progress
 from ...core.thermal import devices as util_thermal_devices
 from ...mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
 from ..base import Simulator, Capabilities, Step, Result, find
@@ -44,6 +45,9 @@ class ElmerThermal (Simulator):
 
     def _after_mesh (self, model, msh_name, state):
         util_elmer.convert_mesh_to_elmer(msh_name, state)
+
+    def _progress (self, line, state):
+        elmer_progress.read_line(line, state, steps_are_frequencies=False)
 
     def run_plan (self, built):
         return [Step("Elmer", "ElmerSolver", ("case.sif",), built.folder,

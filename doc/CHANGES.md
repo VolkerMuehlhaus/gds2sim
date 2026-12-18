@@ -13,6 +13,9 @@ Includes gds2palace up to: **0.17.0**
 - **A note for settings that the simulator doesn't use**, for example `amr_tol` in an Elmer model.
 - **One interface for all simulators**, for programs that build models: `gds2sim.simulators`. It gives the settings and limits of each simulator, builds a model, and lists the commands that solve it and the result files. An error is returned as a message with the setting or layer it belongs to, and no longer ends the program. See [Simulators](architecture/README.md#7-simulators).
 
+- **Running a model from the library**: `gds2sim.run` starts the run plan of a model on this computer, in WSL or on a server over ssh, and the run goes on when the program is closed. It gives the log of all steps as one file, measures the memory, can stop the run, and stops it at a memory limit. Targets are listed in `~/.gds2sim/targets.toml`. See [Running](architecture/README.md#10-running). Model scripts and `run_sim` work as before.
+- **Progress of a run in one form for all simulators**: port, frequency, mesh refinement, unknowns, and a warning for each solve that did not converge.
+
 **Changed**
 
 - The modules are in the package `gds2sim`, in folders: `core`, `mesh`, `simulators` and `scripting`. Scripts that import `gds2palace` work with the stand-in in `compat/gds2palace`, with the module names of gds2palace. The [migration plan](architecture/migration.md#step-4-new-folders-run-and-results) has a table of where each module is now.

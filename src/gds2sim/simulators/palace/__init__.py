@@ -54,6 +54,10 @@ class Palace (Simulator):
             json.dump(config_data, f, ensure_ascii=False, indent=4)
         return files
 
+    def _progress (self, line, state):
+        from .progress import read_line
+        read_line(line, state)
+
     def run_plan (self, built):
         steps = []
         for standard in built.standards:

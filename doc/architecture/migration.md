@@ -148,7 +148,7 @@ Checked as in step 2, with 261 small models: 258 have the same calls to gmsh and
 1. Done: the files are in the folders of [section 4 of the architecture](README.md#4-structure). The stand-in maps the old module names to the new places, with the table `OLD_NAMES`.
 2. Done: `util_simulation_setup.py` is split. Ports and heat sources are in `core`, the gmsh model in `mesh/gmsh/build.py`, the files of each solver in the folder of its simulator, and what a model script calls in `scripting`.
 3. Done: the test for the rules about imports, `tests/test_import_rules.py`.
-4. Open: the code that starts a solver and follows its log, from what setupEM and the MCP server have today, in `run`.
+4. Done: `run` starts a run plan on this computer, in WSL or on a server, follows its log, measures the memory and stops it. `progress()` of the simulators reads the log lines. See [section 10 of the architecture](README.md#10-running), also for what is not there yet. Tried with a small line model: Elmer thermal and Elmer EM on Windows, Palace in WSL and on a server.
 5. Open: reading result files, in `results`.
 6. Open: what step 3 left, see above.
 
