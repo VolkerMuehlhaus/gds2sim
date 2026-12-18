@@ -192,7 +192,7 @@ THERMAL_ARGS = {"heatsource": ("power", "source_layernum", "target_layername"),
                 "constanttemp": ("temp", "source_layernum", "target_layername")}
 THERMAL_ADD_METHOD = {"heatsource": "add_heatsource", "constanttemp": "add_consttemp"}
 
-CREATE_CALLS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_model")
+CREATE_CALLS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_openems", "create_model")
 
 _UNRESOLVED = object()
 
@@ -568,18 +568,24 @@ class ScriptModel:
         return False
 
     @property
+    def sets_up_openems_itself(self):
+        """An openEMS script in the long form: it imports the Python modules of openEMS and sets the simulation up
+        step by step (setupSimulation, runSimulation), in place of one call to create_openems()."""
+        return any(isinstance(n, (ast.Import, ast.ImportFrom)) and
+                   any(a.name.split(".")[0] in ("openEMS", "CSXCAD") for a in n.names) or
+                   isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] in ("openEMS", "CSXCAD")
+                   for n in ast.walk(self.tree))
+
+    @property
     def tool(self):
         """'palace', 'elmer', 'elmer_thermal', 'openems' or None."""
-        if any(isinstance(n, (ast.Import, ast.ImportFrom)) and
-               any(a.name.split(".")[0] in ("openEMS", "CSXCAD") for a in n.names) or
-               isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] in ("openEMS", "CSXCAD")
-               for n in ast.walk(self.tree)):
+        if self.sets_up_openems_itself:
             return "openems"
         if self.create_call is None:
             return None
         name = self._call_name(self.create_call)
-        return {"create_palace": "palace", "create_elmer": "elmer",
-                "create_elmer_thermal": "elmer_thermal"}.get(name)
+        return {"create_palace": "palace", "create_elmer": "elmer", "create_elmer_thermal": "elmer_thermal",
+                "create_openems": "openems"}.get(name)
 
     @staticmethod
     def _call_name(call):

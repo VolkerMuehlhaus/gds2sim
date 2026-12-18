@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGE = os.path.join(HERE, "..", "src", "setupsim")
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402,F401
 
 from setupsim import script_writer, simulator_choice  # noqa: E402
 
@@ -22,15 +22,24 @@ from setupsim import script_writer, simulator_choice  # noqa: E402
 # ---------------------------------------------------------------- simulator_choice.py, no Qt
 
 def test_what_setupsim_offers():
-    assert [s.name for s in simulator_choice.offered("em")] == ["palace", "elmer"]
+    assert [s.name for s in simulator_choice.offered("em")] == ["palace", "elmer", "openems"]
     assert [s.name for s in simulator_choice.offered("thermal")] == ["elmer_thermal"]
-    # every offered simulator has a short name for the window title and the installation check
+    # a simulator whose models gds2palace builds has test models for the installation check, and a short name for
+    # the window title. Another one says what it misses (Simulator.installed()), and has its label as name
     for names in simulator_choice.OFFERED.values():
-        assert set(names) <= set(simulator_choice.SOLVER_CHECKS)
+        for name in names:
+            from_gds2palace = simulator_choice.get(name).script_package == "gds2palace"
+            assert (name in simulator_choice.SOLVER_CHECKS) == from_gds2palace, name
 
 
 def test_settings_of_a_simulator_and_what_is_not_offered():
-    palace, elmer = simulator_choice.offered("em")
+    palace, elmer, openems = simulator_choice.offered("em")
+    # the same thing can have another name in another simulator: the script writer leaves out the other one
+    assert simulator_choice.has_setting(openems, "Boundaries") and not simulator_choice.has_setting(openems, "boundary")
+    assert simulator_choice.of_another_simulator(openems, "boundary") and simulator_choice.of_another_simulator(
+        palace, "Boundaries")
+    assert not simulator_choice.of_another_simulator(openems, "fstart")
+    assert not simulator_choice.of_another_simulator(openems, "model_basename"), "not a setting of any simulator"
     assert simulator_choice.has_setting(elmer, "ELMER_MPI_THREADS") and not simulator_choice.has_setting(
         palace, "ELMER_MPI_THREADS")
     # Elmer EM has conductor_model in the library, setupSim doesn't offer it there
@@ -45,7 +54,10 @@ def test_settings_of_a_simulator_and_what_is_not_offered():
 
 
 def test_field_output_is_a_list_or_a_switch():
-    palace, elmer = simulator_choice.offered("em")
+    palace, elmer, openems = simulator_choice.offered("em")
+    # ... or nothing that the window switches on
+    assert not simulator_choice.fields_at_chosen_frequencies(openems)
+    assert not simulator_choice.fields_at_all_frequencies(openems)
     assert simulator_choice.fields_at_chosen_frequencies(palace) and not simulator_choice.fields_at_all_frequencies(
         palace)
     assert simulator_choice.fields_at_all_frequencies(elmer) and not simulator_choice.fields_at_chosen_frequencies(
@@ -55,7 +67,8 @@ def test_field_output_is_a_list_or_a_switch():
 def test_model_name_loses_the_prefix_of_another_simulator_only():
     prefixes = {name: simulator_choice.stale_name_prefixes(simulator_choice.get(name))
                 for name in ("palace", "elmer", "elmer_thermal")}
-    assert prefixes == {"palace": ["elmer_"], "elmer": ["palace_"], "elmer_thermal": ["palace_"]}
+    assert prefixes == {"palace": ["elmer_", "openems_"], "elmer": ["openems_", "palace_"],
+                        "elmer_thermal": ["openems_", "palace_"]}
 
 
 def test_simulator_of_a_settings_file():
@@ -66,6 +79,12 @@ def test_simulator_of_a_settings_file():
     assert simulator_choice.from_config({"elmer_mode": True}, "thermal").name == "elmer_thermal"
     for simulator in simulator_choice.offered("em"):
         assert simulator_choice.from_config(simulator_choice.config_entry(simulator)) is simulator
+    # Palace and Elmer files stay as setupEM reads and writes them. openEMS is named by a key that setupEM ignores
+    assert simulator_choice.config_entry(simulator_choice.get("palace")) == {"elmer_mode": False}
+    assert simulator_choice.config_entry(simulator_choice.get("elmer")) == {"elmer_mode": True}
+    assert simulator_choice.config_entry(simulator_choice.get("openems")) == {"elmer_mode": False,
+                                                                              "simulator": "openems"}
+    assert simulator_choice.from_config({"simulator": "of next year", "elmer_mode": True}).name == "elmer"
 
 
 @pytest.mark.parametrize("text, name", [
@@ -76,6 +95,11 @@ def test_simulator_of_a_settings_file():
     ('settings[ "ELMER" ] = True', "elmer"),
     ("settings['elmer'] = False", "palace"),
     ("# nothing that names a simulator", "palace"),
+    ("config_name, data_dir = simulation_setup.create_openems (excite_ports, settings)", "openems"),
+    # an openEMS script in the long form, which sets the simulation up itself
+    ("from gds2openEMS import *\nfrom openEMS import openEMS\nsimulation_setup.setupSimulation(FDTD=FDTD)", "openems"),
+    ("import CSXCAD\n", "openems"),
+    ("# from openEMS import openEMS", "palace"),
 ])
 def test_simulator_of_a_model_script(text, name):
     assert simulator_choice.of_script(text).name == name
@@ -120,8 +144,39 @@ def test_script_has_the_settings_of_its_simulator():
         assert line in elmer and line not in palace, line
 
 
-def test_script_writer_knows_every_em_simulator_that_is_offered():
-    assert set(script_writer._EM_SCRIPT_PARTS) == set(simulator_choice.OFFERED["em"])
+def test_script_writer_asks_the_simulator_what_its_scripts_look_like():
+    """No table of simulators in the script writer: package, function, run command and folder come from the
+    simulator of gds2sim."""
+    for simulator in simulator_choice.offered("em"):
+        text = script(simulator, for_export=True)
+        assert f"from {simulator.script_package} import *" in text
+        assert f"simulation_setup.{simulator.script_function} (excite_ports, settings)" in text
+        assert all(line in text for line in simulator.script_start.run_command)
+        assert f"# run after creating mesh and {simulator.script_start.made}" in text
+    assert not hasattr(script_writer, "_EM_SCRIPT_PARTS"), "the table of simulators that the script writer had"
+
+
+def test_script_for_openems():
+    values = dict(VALUES, SubstrateFile="D:/stackups/SG13G2_FDTD_300um.xml", numfreq=201,
+                  Boundaries=["PEC", "PEC", "MUR", "MUR", "PEC", "PML_8"], boundary=["ABC"] * 6, energy_limit=-50,
+                  margin=50, refined_cellsize=1, fill_factor_correction=True)
+    text = script_writer.em_script_text(values, script_writer.ports_from_struct([]), "openems", for_export=True)
+    for line in ("from gds2openEMS import *", "sim_path = utilities.create_sim_path (script_path,model_basename,dirname='output')",
+                 "settings['fstop'] = 10.0e9", "settings['numfreq'] = 201",
+                 "settings['Boundaries'] = ['PEC', 'PEC', 'MUR', 'MUR', 'PEC', 'PML_8']", "settings['energy_limit'] = -50",
+                 "settings['fill_factor_correction'] = True",
+                 "config_name, data_dir = simulation_setup.create_openems (excite_ports, settings)",
+                 "-m gds2sim.simulators.openems.run .", "# settings['no_gui'] = True   # no viewer window"):
+        assert line in text, line
+    # what the model had for Palace or Elmer is not written: openEMS would report it as not used
+    for line in ("settings['boundary']", "settings['fstep']", "settings['fdump']", "settings['order']", "amr_tol",
+                 "conductor_model", "ELMER_MPI_THREADS", "create_run_script", "gmsh"):
+        assert line not in text, line
+    # the settings come under the headings of their groups, none under "Other"
+    assert "# ---- Other ----" not in text
+    assert text.index("# ---- Frequencies ----") < text.index("settings['numfreq']") < text.index("# ---- Mesh ----")
+    assert text.index("# ---- Solver ----") < text.index("settings['energy_limit']")
+    compile(text, "model.py", "exec")
 
 
 # ---------------------------------------------------------------- the window
@@ -152,9 +207,9 @@ def em(monkeypatch):
 def test_menu_lists_the_offered_simulators_by_their_label(em):
     window = em()
     texts = [action.text() for action in window.simulator_menu.actions()]
-    assert texts[:2] == ["AWS Palace", "Elmer EM"]
+    assert texts[:3] == ["AWS Palace", "Elmer EM", "openEMS"]
     # the simulators of both kinds of model; a thermal one opens the thermal window (test_one_window.py)
-    assert list(window.simulator_actions) == ["palace", "elmer", "elmer_thermal"]
+    assert list(window.simulator_actions) == ["palace", "elmer", "openems", "elmer_thermal"]
     assert window.simulator.name == "palace" and window.simulator_actions["palace"].isChecked()
     assert window.windowTitle() == "setupSim Palace"
 
@@ -187,7 +242,8 @@ def test_tabs_show_what_the_simulator_has(em):
 
 def test_file_tab_asks_the_window_for_its_simulator(em):
     window = em()
-    assert window.file_tab._current_solver() == "palace" and window.file_tab._app_solvers() == ("palace", "elmer")
+    assert window.file_tab._current_solver() == "palace"
+    assert window.file_tab._app_solvers() == ("palace", "elmer", "openems")
     window.set_simulator("elmer")
     assert window.file_tab._current_solver() == "elmer"
 
@@ -206,9 +262,10 @@ def test_simulator_option_of_the_command_line(em, capsys):
     with pytest.raises(SystemExit):
         module.parse_arguments(["--elmer", "--simulator", "palace"])
     assert "--elmer and --simulator palace don't go together" in capsys.readouterr().err
+    assert em("--simulator", "openems").simulator.name == "openems"
     with pytest.raises(SystemExit):
-        module.parse_arguments(["--simulator", "openems"])
-    assert "invalid choice" in capsys.readouterr().err, "not offered yet (step 6, item 7)"
+        module.parse_arguments(["--simulator", "another"])
+    assert "invalid choice" in capsys.readouterr().err
 
 
 def test_code_tab_writes_the_script_of_the_simulator(em):

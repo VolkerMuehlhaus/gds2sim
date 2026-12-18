@@ -35,9 +35,10 @@ def get_basename (filename):
     basename = basename.replace('.py','')
     return basename
 
-def create_sim_path (script_path, model_basename):
+def create_sim_path (script_path, model_basename, dirname='output'):
     # set directory for simulation output, create path if it does not exist
-    base_path = os.path.join(script_path, 'output')
+    # dirname is not in gds2openEMS: scripts for Palace and Elmer name the folder of their models this way
+    base_path = os.path.join(script_path, dirname)
 
     # check if we might run into path length issues, leave some margin for nested subdiretories and filenames
     if platform.system() == "Windows" and len(base_path) > 200:

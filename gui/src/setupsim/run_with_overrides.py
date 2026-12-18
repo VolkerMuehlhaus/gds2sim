@@ -46,6 +46,7 @@ import importlib.abc
 import importlib.machinery
 import json
 import os
+import re
 import runpy
 import sys
 
@@ -73,6 +74,8 @@ class _Run:
 # programs that start the solver; a script with start_simulation = True runs
 # one of these (e.g. run_command = ['./run_sim']) after building each model
 _SOLVER_PROGRAMS = ("run_sim", "run_elmer", "run_palace", "elmersolver", "palace")
+# ... or a Python module of gds2sim that runs a solver (python -m gds2sim.simulators.openems.run .)
+_SOLVER_MODULE = re.compile(r"gds2sim\.simulators\.\w+\.run$")
 
 
 def _starts_solver(command):
@@ -85,6 +88,8 @@ def _starts_solver(command):
         if name.endswith((".bat", ".sh", ".exe")):
             name = name.rsplit(".", 1)[0]
         if name.startswith(_SOLVER_PROGRAMS[:4]) or name == "palace":
+            return True
+        if _SOLVER_MODULE.search(word.strip("'\"")):
             return True
     return False
 
@@ -128,14 +133,18 @@ def _plain(value):
     return False
 
 
-def _record_model(run, settings, result):
+def _record_model(run, settings, result, simulator=None):
+    """simulator: the name that the workflow module of the script gives itself (SIMULATOR), for a module that
+    builds the models of one simulator."""
     if run.record is None:
         return
     if settings.get("_calibration_standard"):
         # a port wall's calibration standard: built inside its model's create_palace(), solved by that model's
         # run_sim before the model, so it is part of that model, not a model of its own
         return
-    if settings.get("elmer_thermal"):
+    if simulator:
+        solver = simulator
+    elif settings.get("elmer_thermal"):
         solver = "elmer_thermal"
     elif settings.get("elmer"):
         solver = "elmer"
@@ -197,7 +206,7 @@ def _patch(module, run):
                 print(f"setupEM: model {run.models_started} is built without a gmsh window.")
         result = original(*args, **kwargs)
         if settings is not None:
-            _record_model(run, settings, result)
+            _record_model(run, settings, result, getattr(module, "SIMULATOR", None))
         if run.first_only:
             # a preview is done once the first model is built: the rest of the
             # script would only set up further models (a sweep) or start the

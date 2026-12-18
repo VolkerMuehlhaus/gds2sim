@@ -260,6 +260,10 @@ class FrequenciesTab(QWidget):
         # ---------- SWEEP GROUP ----------
         self.sweep_group = QGroupBox("Adaptive frequency sweep")
         self.sweep_layout = QHBoxLayout()
+        # other frequency settings of the simulator of the window (the number of frequency points of openEMS):
+        # rows made from the description of the settings, see simulator_changed()
+        self.more_layout = QVBoxLayout()
+        self.more_form = None
 
         self.start_layout = QVBoxLayout()
         self.start_layout.addWidget(QLabel("fstart [GHz]"))
@@ -276,13 +280,17 @@ class FrequenciesTab(QWidget):
         self.sweep_layout.addLayout(self.stop_layout)
 
         self.step_layout = QVBoxLayout()
-        self.step_layout.addWidget(QLabel("fstep [GHz], optional"))
+        self.step_label = QLabel("fstep [GHz], optional")
+        self.step_layout.addWidget(self.step_label)
         self.step_edit = QLineEdit("")
         self.step_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
         self.step_layout.addWidget(self.step_edit)
         self.sweep_layout.addLayout(self.step_layout)
 
-        self.sweep_group.setLayout(self.sweep_layout)
+        self.sweep_box_layout = QVBoxLayout()
+        self.sweep_box_layout.addLayout(self.sweep_layout)
+        self.sweep_box_layout.addLayout(self.more_layout)
+        self.sweep_group.setLayout(self.sweep_box_layout)
 
 
         # ---------- DISCRETE GROUP ----------
@@ -336,10 +344,37 @@ class FrequenciesTab(QWidget):
         the frequencies of a list: fdump."""
         return simulator_choice.fields_at_all_frequencies(self.MainWindow.simulator)
 
+    # The frequency settings that have fields of their own in this tab. A simulator that doesn't have one of them
+    # doesn't show its field; any other frequency setting of a simulator gets a generated row.
+    OWN_FIELDS = ("fstart", "fstop", "fstep", "fpoint", "fdump")
+
+    def has(self, key):
+        return simulator_choice.has_setting(self.MainWindow.simulator, key)
+
+    def fields_at_chosen_frequencies(self):
+        return simulator_choice.fields_at_chosen_frequencies(self.MainWindow.simulator)
+
     def simulator_changed(self):
-        """Show the field output as the simulator of the window has it."""
+        """Show the frequencies and the field output as the simulator of the window has them."""
+        simulator = self.MainWindow.simulator
+        entered = self.more_form.raw() if self.more_form is not None else {}
+        if self.more_form is not None:
+            self.more_form.remove()
+        others = tuple({setting.group for setting in simulator.settings.values()} - {"Frequencies"})
+        self.more_form = SettingsForm(simulator, skip_groups=others, taken=self.OWN_FIELDS,
+                                      hosted={"Frequencies": self.more_layout},
+                                      preference=lambda key: get_preference(self.MainWindow.APP_NAME, key, None),
+                                      label_width=160, edit_width=120)
+        self.more_form.set_advanced(True)
+        self.more_form.load(saved_values)
+        self.more_form.set_raw(entered)
+        self.sweep_group.setTitle("Adaptive frequency sweep" if self.has("fstep") else "Frequency range")
+        self.step_label.setVisible(self.has("fstep"))
+        self.step_edit.setVisible(self.has("fstep"))
+        self.discrete_group.setVisible(self.has("fpoint"))
+
         at_all = self.fields_at_all_frequencies()
-        self.dump_group.setVisible(True)
+        self.dump_group.setVisible(at_all or self.fields_at_chosen_frequencies())
         self.dump_group.setTitle("Create field dump data for visualization (Paraview files)" if at_all else
                                  "Optional list of fixed frequencies creating field dump data for visualization (Paraview files))")
         self.fdump_label.setVisible(not at_all)
@@ -350,8 +385,20 @@ class FrequenciesTab(QWidget):
         # fstart/fstop may be left empty only if fpoint or fdump supplies at least
         # one frequency instead (gds2palace treats fstart/fstop as fully optional)
         fdump_given = (self.fdump_enabled_checkbox.isChecked() if self.fields_at_all_frequencies()
-                       else self.fdump_edit.text() != "")
-        discrete_freqs_given = (self.fpoint_edit.text() != "" or fdump_given)
+                       else self.fields_at_chosen_frequencies() and self.fdump_edit.text() != "")
+        discrete_freqs_given = ((self.has("fpoint") and self.fpoint_edit.text() != "") or fdump_given)
+        # a field that the simulator of the window doesn't show keeps what the model had for another simulator
+        try:
+            more = self.more_form.values() if self.more_form is not None else {}
+        except FormError as error:
+            QMessageBox.warning(self, "Error", str(error))
+            error.field.reset()
+            return False
+        for key, value in more.items():
+            if value is None:
+                saved_values.pop(key, None)
+            else:
+                saved_values[key] = value
 
         fstart = None
         if self.start_edit.text() == "":
@@ -387,7 +434,9 @@ class FrequenciesTab(QWidget):
                 return False
             saved_values ["fstop"] = fstop
 
-        if self.step_edit.text() != "":
+        if not self.has("fstep"):
+            pass
+        elif self.step_edit.text() != "":
             try:
                 fstep = float(self.step_edit.text())
                 zerocheck = 1 / fstep # raise an exception if zero
@@ -400,7 +449,9 @@ class FrequenciesTab(QWidget):
             saved_values.pop("fstep",None) # delete key
 
         text = self.fpoint_edit.text()
-        if text != "":
+        if not self.has("fpoint"):
+            pass
+        elif text != "":
             # save as list of comma separated values
             saved_values ["fpoint"] = ast.literal_eval('['+text+']')
         else:
@@ -418,7 +469,7 @@ class FrequenciesTab(QWidget):
                 self.fdump_enabled_checkbox.setChecked(False)
                 saved_values["fdump_enabled"] = False
                 return False
-        else:
+        elif self.fields_at_chosen_frequencies():
             text = self.fdump_edit.text()
             if text != "":
                 saved_values ["fdump"] = ast.literal_eval('['+text+']')
@@ -429,7 +480,7 @@ class FrequenciesTab(QWidget):
         self.MainWindow.create_model_tab._update_viewer_button()
 
         # if fstart == fstop == fdump or fstart == fstop == fstep, then remove fstart, fstop
-        if fstart is not None and fstop is not None and fstart == fstop:
+        if fstart is not None and fstop is not None and fstart == fstop and self.has("fpoint"):
             discrete_list1 = saved_values.get("fpoint", [])
             # fdump no longer holds real per-frequency data in Elmer mode, and collapsing
             # the sweep away here would remove the very fstop value the field-dump
@@ -450,8 +501,10 @@ class FrequenciesTab(QWidget):
         # if fstart/fstop were intentionally omitted in favor of fpoint/fdump, keep the
         # fields blank on reload instead of repopulating the "0"/"50" sweep defaults
         fdump_given = saved_values.get("fdump_enabled", False) if self.fields_at_all_frequencies() \
-                      else ("fdump" in saved_values)
-        discrete_freqs_given = ("fpoint" in saved_values) or fdump_given
+                      else (self.fields_at_chosen_frequencies() and "fdump" in saved_values)
+        discrete_freqs_given = (self.has("fpoint") and "fpoint" in saved_values) or fdump_given
+        if self.more_form is not None:
+            self.more_form.load(saved_values)
         fstart_default = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstart", "0"))
         fstop_default  = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstop", "50"))
         self.start_edit.setText(str(saved_values.get("fstart",fstart_default)))
@@ -1984,11 +2037,23 @@ class MeshTab(QWidget):
         settings that both simulators have are kept, and the ones that only the other simulator has are there again
         when the designer changes back."""
         entered = self.form.raw()
-        self._entered[self.form.simulator.name] = entered
+        before = self.form.simulator
+        self._entered[before.name] = entered
         self.build_form()
-        self.load_form_values()
-        self.form.set_raw(self._entered.get(self.MainWindow.simulator.name, {}))
-        self.form.set_raw(entered)
+        simulator = self.MainWindow.simulator
+        if simulator.mesh_kind == before.mesh_kind:
+            self.load_form_values()
+            self.form.set_raw(self._entered.get(simulator.name, {}))
+            self.form.set_raw(entered)
+        else:
+            # another kind of mesh (tetrahedra, or a grid of boxes): a cell size or a box size that suits the one is
+            # a poor choice for the other, so the rows show their start values. Only what a simulator of this kind
+            # had before in this window stays. (A file that is opened shows its values: load_values() comes later.)
+            same_kind = [name for name in self._entered if simulator_choice.get(name).mesh_kind == simulator.mesh_kind]
+            self.form.load({})
+            for name in same_kind:
+                self.form.set_raw(self._entered[name])
+            self.form.set_raw(self._entered.get(simulator.name, {}))
 
     def save_values(self):
         try:
@@ -2321,8 +2386,10 @@ class CreateModelTab(CreateModelTabBase):
     def _update_viewer_button(self):
         if simulator_choice.fields_at_all_frequencies(self.MainWindow.simulator):
             visible = bool(saved_values.get('fdump_enabled'))
-        else:
+        elif simulator_choice.fields_at_chosen_frequencies(self.MainWindow.simulator):
             visible = bool(saved_values.get('fdump'))
+        else:
+            visible = False     # no field output that the window switches on (openEMS: defined in a script)
         self.viewer_btn.setVisible(visible)
         self._update_viewer_button_label()
 
@@ -2384,8 +2451,8 @@ class CreateModelTab(CreateModelTabBase):
             return
 
         file_paths, not_found = self._field_files()
-        source = simulator_choice.FIELD_VIEWER_SOURCE[self.MainWindow.simulator.name]
-        if not file_paths:
+        source = simulator_choice.FIELD_VIEWER_SOURCE.get(self.MainWindow.simulator.name)
+        if not file_paths or source is None:
             self.log_area.appendPlainText(not_found)
             return
 
@@ -2450,6 +2517,9 @@ class CreateModelTab(CreateModelTabBase):
             self.save_values()
             # clear log
             self.log_area.clear()
+            note = simulator_choice.stackup_note(self.MainWindow.simulator, saved_values.get("SubstrateFile"))
+            if note:
+                self.log_area.appendPlainText(note)
 
             # Python file to write
             pymodel_filename = os.path.abspath(os.path.join(saved_values['sim_path'], saved_values['model_basename']+'.py'))
@@ -3175,6 +3245,7 @@ class MainWindow(MainWindowBase):
         self.setWindowTitle(self.window_title())
         self.frequencies_tab.simulator_changed()
         self.mesh_tab.simulator_changed()
+        self.create_model_tab._update_viewer_button()
         self.file_tab.show_fill_factor_correction()
         self.create_model_tab.apply_preference_visibility()
 
@@ -3282,7 +3353,7 @@ class MainWindow(MainWindowBase):
         return {"ports": simulation_ports_to_struct(simulation_ports), **simulator_choice.config_entry(self.simulator)}
 
     # ---------- Preserve mode hooks (see MainWindowBase) ----------
-    PRESERVE_TOOLS = ("palace", "elmer")
+    PRESERVE_TOOLS = ("palace", "elmer", "openems")
 
     # fields to grey out when the script edited in place computes the setting
     SETTING_WIDGETS = {

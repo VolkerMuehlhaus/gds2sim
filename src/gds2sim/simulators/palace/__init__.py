@@ -21,7 +21,7 @@ import json
 import os
 
 from ...mesh.gmsh.model import MeshRequest
-from ..base import Simulator, Capabilities, Step, Result, find, touchstone_files
+from ..base import Simulator, Capabilities, ScriptStart, Step, Result, find, touchstone_files
 from . import results as palace_results
 
 
@@ -30,6 +30,11 @@ class Palace (Simulator):
     label = "AWS Palace"
     model_folder = "palace_model"
     script_function = "create_palace"
+    script_start = ScriptStart(
+        run_command=("# run_command = ['start', 'wsl.exe']  # Windows Subsystem for Linux",
+                     "run_command = ['./run_sim']         # Linux"),
+        made="Palace config.json", run_script="run_sim",
+        run_script_call="utilities.create_run_script(settings['sim_path'])")
     physics = "em"
     programs = ("palace",)
     mesh_request = MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges')

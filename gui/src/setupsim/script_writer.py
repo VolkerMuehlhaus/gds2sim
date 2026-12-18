@@ -43,6 +43,11 @@ except ImportError:
 FILL_FACTOR_CORRECTION_SOLVERS = getattr(
     simulation_setup, "FILL_FACTOR_CORRECTION_SOLVERS",
     ("palace",) if hasattr(gds_reader.all_polygons_list, "compute_via_fill_factors") else ())
+# ... and a simulator whose models another package builds says so in the description of its settings
+FILL_FACTOR_CORRECTION_SOLVERS = tuple(FILL_FACTOR_CORRECTION_SOLVERS) + tuple(
+    name for names in simulator_choice.OFFERED.values() for name in names
+    if name not in FILL_FACTOR_CORRECTION_SOLVERS and simulator_choice.get(name).script_package != "gds2palace"
+    and simulator_choice.has_setting(simulator_choice.get(name), "fill_factor_correction"))
 # Palace linear solver settings (settings['complex_coarse_solve'/'solver_maxits'/'solver_tol'])
 # the installed gds2palace understands - empty for an older gds2palace, which hardcodes them
 # and would silently ignore these keys, so the Mesh tab hides its linear solver rows then.
@@ -55,6 +60,9 @@ THERMAL_HEAT_FLUX_OUTPUT = bool(getattr(simulation_setup, "THERMAL_HEAT_FLUX_OUT
 # reads no settings from comments). gds2palace 0.10.4 and newer turns it on by itself without a display.
 NO_GUI_EXPORT_LINE = ("# settings['no_gui'] = True   # no gmsh window, for unattended runs "
                       "(on Linux without a display, gds2palace 0.10.4 and newer skips it by itself)")
+
+# ... and for a simulator with a grid mesh, where the window is the viewer of the model
+NO_VIEWER_EXPORT_LINE = "# settings['no_gui'] = True   # no viewer window, for unattended runs"
 
 # keys written in Hz in the script, held in GHz in the settings
 _GHZ_VALUES = ('fstart', 'fstop', 'fstep')
@@ -71,23 +79,16 @@ READ_DEFAULTS = {"preprocess_gds": True, "variable_overrides": {}, "merge_polygo
 # The folder that utilities.create_sim_path() gives a model when the script names none.
 _DEFAULT_MODEL_FOLDER = "palace_model"
 
-# How the script of an EM simulator gets its run script, and how an exported script starts the solver:
-#   run_command   the lines that set run_command in an exported script
-#   run_script    the call that writes the run script into the folder of the model, and the name of that file
-#   made          what the script has made when it starts the solver, for a comment
-# The rest of a script follows from the simulator itself: the function that builds the model, the folder, the
-# settings that it has.
-_EM_SCRIPT_PARTS = {
-    "palace": {"run_command": ["# run_command = ['start', 'wsl.exe']  # Windows Subsystem for Linux",
-                               "run_command = ['./run_sim']         # Linux"],
-               "run_script_call": "utilities.create_run_script(settings['sim_path'])",
-               "run_script": "run_sim",
-               "made": "Palace config.json"},
-    "elmer": {"run_command": ["run_command = ['./run_elmer']     # Linux"],
-              "run_script_call": "utilities.create_elmer_run_script(settings['sim_path'],settings)",
-              "run_script": "run_elmer",
-              "made": "Elmer model files"},
-}
+# What a script looks like follows from the simulator itself: the package that it imports, the function that builds
+# the model, the folder, the settings that it has, and how an exported script starts the solver (script_start of the
+# simulator: the lines that set run_command, the call that writes a run script into the folder of the model, and what
+# the script has made by then). So a new simulator needs no table here.
+
+# The heading in a script for settings that the table of em_script_text() doesn't list, by the group that the
+# description of the settings gives them
+_SCRIPT_GROUP_OF = {"Layout and stackup": "Input files", "Frequencies": "Frequencies", "Mesh": "Mesh",
+                    "Simulation box": "Simulation boundary", "Solver": "Solver", "Running": "Solver",
+                    "Script control": "Script control"}
 
 
 def _with_read_defaults(saved_values):
@@ -165,10 +166,10 @@ def _setting_line(saved_values, key):
     return "settings['" + key + "'] = " + str(value)
 
 
-def _header(lines, app_name, title, dirname):
+def _header(lines, app_name, title, dirname, package="gds2palace"):
     lines.append(f"# {title} created using " + app_name)
     lines.append("import os, sys, subprocess")
-    lines.append("\nfrom gds2palace import *")
+    lines.append(f"\nfrom {package} import *")
     lines.append("\n# get path for this simulation file")
     lines.append("script_path = utilities.get_script_path(__file__)")
     lines.append("# use script filename as model basename")
@@ -232,30 +233,34 @@ def em_script_text(saved_values, simulation_ports, simulator, for_export=False, 
         simulator = "elmer" if simulator else "palace"
     if isinstance(simulator, str):
         simulator = simulator_choice.get(simulator)
-    parts = _EM_SCRIPT_PARTS[simulator.name]
+    parts = simulator.script_start
     fields_at_all_frequencies = simulator_choice.fields_at_all_frequencies(simulator)
     saved_values = _with_read_defaults(saved_values)
     lines = []
     _header(lines, app_name, "Model for IHP OpenPDK EM workflow",
-            simulator.model_folder if simulator.model_folder != _DEFAULT_MODEL_FOLDER else None)
+            simulator.model_folder if simulator.model_folder != _DEFAULT_MODEL_FOLDER else None,
+            simulator.script_package)
 
     lines.append("\n# ========================= workflow settings ==========================")
     if for_export:
         lines.append("# preview model/mesh only, without running solver?")
         lines.append("start_simulation = False")
         lines.append("\n# Command to start simulation")
-        lines.extend(parts["run_command"])
+        lines.extend(parts.run_command)
 
     lines.append("\n# ===================== input files and settings =======================")
     lines.append("settings={}")
     if for_export:
-        lines.append(NO_GUI_EXPORT_LINE)
+        lines.append(NO_GUI_EXPORT_LINE if simulator.mesh_kind == "gmsh" else NO_VIEWER_EXPORT_LINE)
 
     # keys that must be set AFTER reading stackup and GDSII, not before
     special_keylist = ['simulation_ports', 'materials_list', 'dielectrics_list', 'metals_list',
                        'layernumbers', 'allpolygons']
     # keys not written to the script; fdump_enabled is a GUI-only toggle (Elmer), never a gds2palace setting
     ignore_list = ['model_basename', 'sim_path', 'fdump_enabled']
+    # a setting of another simulator that this one doesn't have (the model was of that simulator before): its own
+    # setting for the same thing is written, e.g. Boundaries of openEMS in place of boundary
+    ignore_list.extend(key for key in saved_values if simulator_choice.of_another_simulator(simulator, key))
     if not simulator_choice.has_setting(simulator, 'iterative'):
         ignore_list.append('iterative')
     if fields_at_all_frequencies:
@@ -298,6 +303,13 @@ def em_script_text(saved_values, simulation_ports, simulator, for_export=False, 
         ("Script control", ['preview_only', 'no_preview']),
     ]
     grouped_keys = {key for _, keys in setting_groups for key in keys}
+    # a setting that the table doesn't list goes to the heading of its group in the description of the settings
+    described = simulator.settings
+    for key in saved_values:
+        heading = _SCRIPT_GROUP_OF.get(described[key].group) if key in described and key not in grouped_keys else None
+        if heading:
+            next(keys for name, keys in setting_groups if name == heading).append(key)
+            grouped_keys.add(key)
     setting_groups.append(("Other", [key for key in saved_values if key not in grouped_keys]))
     for group_name, keys in setting_groups:
         keys = [key for key in keys if key in saved_values and key not in special_keylist and key not in ignore_list]
@@ -337,10 +349,11 @@ def em_script_text(saved_values, simulation_ports, simulator, for_export=False, 
     lines.append("\n# list of ports that are excited (set voltage to zero in port excitation to skip an excitation!)")
     lines.append("excite_ports = simulation_ports.all_active_excitations()")
     lines.append(f"config_name, data_dir = simulation_setup.{simulator.script_function} (excite_ports, settings)")
-    lines.append("\n# for convenience, write run script to model directory")
-    lines.append(parts["run_script_call"])
+    if parts.run_script_call:
+        lines.append("\n# for convenience, write run script to model directory")
+        lines.append(parts.run_script_call)
     if for_export:
-        _start_simulation(lines, parts["made"], parts["run_script"])
+        _start_simulation(lines, parts.made, parts.run_script or None)
     return "\n".join(lines)
 
 
@@ -361,7 +374,7 @@ def thermal_script_text(saved_values, thermal_objects, for_export=False, app_nam
         lines.append("# preview model/mesh only, without running solver?")
         lines.append("start_simulation = False")
         lines.append("\n# Command to start simulation")
-        lines.append("run_command = ['ElmerSolver']")
+        lines.extend(simulator_choice.get("elmer_thermal").script_start.run_command)
 
     lines.append("\n# ===================== input files and settings =======================")
     lines.append("settings={}")
@@ -399,5 +412,5 @@ def thermal_script_text(saved_values, thermal_objects, for_export=False, app_nam
     lines.append("\n")
     lines.append("config_name, data_dir = simulation_setup.create_elmer_thermal (settings)")
     if for_export:
-        _start_simulation(lines, "Elmer model files", None)
+        _start_simulation(lines, simulator_choice.get("elmer_thermal").script_start.made, None)
     return "\n".join(lines)

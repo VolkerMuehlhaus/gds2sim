@@ -19,9 +19,10 @@
 """A form for the settings of a simulator, made from their description in gds2sim (core/settings.py).
 
 The description gives each setting a type, a label, a unit, a help text, a group and a level. The form shows the
-groups as boxes, one row per setting: a field for a number or a text, a list for a setting with choices or a switch.
-A setting with a list or a dictionary as value that has no window of its own is a text field, written as in a model
-script. So the settings of a new simulator always get a field.
+groups as boxes, one row per setting: a field for a number or a text, a list for a setting with choices or a switch,
+and one list per box side for a setting with choices that has a value per side. Another setting with a list or a
+dictionary as value that has no window of its own is a text field, written as in a model script. So the settings of
+a new simulator always get a field.
 
 The form knows no setting by name. What a tab adds for single settings (a button, a note) goes behind the field of
 the row: Field.add().
@@ -31,7 +32,7 @@ import ast
 import numbers
 import textwrap
 
-from PySide6.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from gds2sim.core import settings as described
 
@@ -156,6 +157,65 @@ def is_active(setting, values):
 
 # ---------------------------------------------------------------- the form
 
+class SideChoices(QWidget):
+    """One list per box side, for a setting with choices and one value per side: xmin and xmax in the first line,
+    then y and z."""
+
+    def __init__(self, setting, style):
+        super().__init__()
+        self.setting = setting
+        self.boxes = []
+        grid = QGridLayout(self)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(4)
+        labels = setting.choice_labels or [str(choice) for choice in setting.choices]
+        for index, side in enumerate(described.SIDES[:setting.per_side]):
+            box = QComboBox()
+            for value, text in zip(setting.choices, labels):
+                box.addItem(text, value)
+            box.setStyleSheet(style)
+            widest = max(box.fontMetrics().horizontalAdvance(text) for text in labels)
+            box.setFixedWidth(widest + 40)      # room for the arrow and the frame
+            box.setAccessibleName(f"{setting.label or setting.key} {side}")
+            name = QLabel(side)
+            grid.addWidget(name, index // 2, 3 * (index % 2))
+            grid.addWidget(box, index // 2, 3 * (index % 2) + 1)
+            self.boxes.append(box)
+        grid.setColumnMinimumWidth(2, 12)       # between the two sides of an axis
+
+    def on_change(self, function):
+        for box in self.boxes:
+            box.currentIndexChanged.connect(lambda *_: function())
+
+    def values(self):
+        return [box.currentData() for box in self.boxes]
+
+    def set_values(self, values):
+        """Show one value per side, or one for all sides. Returns False for values that the lists don't have."""
+        if isinstance(values, str):
+            if values.strip()[:1] in "[(":
+                try:
+                    values = ast.literal_eval(values)       # the text of a text field
+                except (ValueError, SyntaxError):
+                    return False
+            else:
+                values = [values.strip()] * len(self.boxes)
+        if not isinstance(values, (list, tuple)) or len(values) != len(self.boxes):
+            return False
+        places = [box.findData(value) for box, value in zip(self.boxes, values)]
+        if min(places) < 0:
+            return False
+        for box, place in zip(self.boxes, places):
+            box.setCurrentIndex(place)
+        return True
+
+    def setToolTip(self, text):
+        super().setToolTip(text)
+        for box in self.boxes:
+            box.setToolTip(text)
+
+
 class Field:
     """One setting in a form: a row with its label and its field."""
 
@@ -169,7 +229,9 @@ class Field:
         self.label.setFixedWidth(label_width)
         self.layout.addWidget(self.label)
 
-        if setting.type == "bool" and not is_literal(setting):
+        if setting.choices and setting.per_side:
+            self.widget = SideChoices(setting, COMBO_STYLE_REQUIRED if setting.required else COMBO_STYLE_OPTIONAL)
+        elif setting.type == "bool" and not is_literal(setting):
             self.widget = QComboBox()
             for value, text in ((False, "No"), (True, "Yes")):
                 self.widget.addItem(text, value)
@@ -180,7 +242,9 @@ class Field:
                 self.widget.addItem(text, value)
         else:
             self.widget = QLineEdit()
-        if isinstance(self.widget, QComboBox):
+        if isinstance(self.widget, SideChoices):
+            pass
+        elif isinstance(self.widget, QComboBox):
             self.widget.setStyleSheet(COMBO_STYLE_REQUIRED if setting.required else COMBO_STYLE_OPTIONAL)
             texts = [self.widget.itemText(index) for index in range(self.widget.count())]
             widest = max(self.widget.fontMetrics().horizontalAdvance(text) for text in texts)
@@ -202,17 +266,23 @@ class Field:
 
     def on_change(self, function):
         """Call function() when the designer changes the field."""
-        if isinstance(self.widget, QComboBox):
+        if isinstance(self.widget, SideChoices):
+            self.widget.on_change(function)
+        elif isinstance(self.widget, QComboBox):
             self.widget.currentIndexChanged.connect(lambda *_: function())
         else:
             self.widget.textChanged.connect(lambda *_: function())
 
     def raw(self):
         """What is in the field now, checked or not: for set_raw()."""
+        if isinstance(self.widget, SideChoices):
+            return self.widget.values()
         return self.widget.currentData() if isinstance(self.widget, QComboBox) else self.widget.text()
 
     def set_raw(self, raw):
         """Show what another field of the same setting had. Returns False if this field can't show it."""
+        if isinstance(self.widget, SideChoices):
+            return self.widget.set_values(raw)
         if isinstance(self.widget, QComboBox):
             index = self.widget.findData(raw)
             if index < 0:
@@ -224,6 +294,8 @@ class Field:
 
     def value(self):
         """The value of the field, None for an empty one. Raises FormError if it is not a value of the setting."""
+        if isinstance(self.widget, SideChoices):
+            return self.widget.values()
         if isinstance(self.widget, QComboBox):
             return self.widget.currentData()
         try:
@@ -240,7 +312,7 @@ class Field:
 
     def set_value(self, value):
         """Show a value. One that the field can't show (not one of the choices) gives the start value."""
-        if isinstance(self.widget, QComboBox):
+        if isinstance(self.widget, (QComboBox, SideChoices)):
             if not self.set_raw(value):
                 self.set_raw(start_value(self.setting, self.preference))
         else:

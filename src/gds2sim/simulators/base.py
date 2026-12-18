@@ -66,6 +66,16 @@ class Capabilities:
     field_output: str = ""                  # "at chosen frequencies", "at all solved frequencies" or "always"
 
 
+@dataclasses.dataclass(frozen=True)
+class ScriptStart:
+    """How a model script that runs by itself starts the solver after it has built the model, for programs that
+    write such scripts. The script is in the folder of the model then."""
+    run_command: tuple          # the lines that set run_command in the script
+    made: str                   # what the script has made by then, for a comment
+    run_script: str = ""        # a run script in the folder of the model, which must be made executable on Linux
+    run_script_call: str = ""   # the line that writes this run script into the folder
+
+
 @dataclasses.dataclass
 class Built:
     """A model as build() wrote it."""
@@ -153,6 +163,11 @@ class Simulator:
     # what model scripts do by convention, for programs that write or read such scripts
     model_folder = ""       # the folder of its models, next to the script: 'palace_model'
     script_function = ""    # the function that a script calls to build a model: 'create_palace'
+    script_package = "gds2palace"   # what a script imports: from gds2palace import *
+    script_start = None     # ScriptStart: how a script starts the solver itself
+    # The mesh that a model has. Mesh, solver and box settings are not comparable between two kinds: a program
+    # doesn't take them over when the designer changes to a simulator of the other kind.
+    mesh_kind = "gmsh"      # or "grid"
 
     @property
     def settings (self):

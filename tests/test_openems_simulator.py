@@ -210,6 +210,58 @@ def test_preview_builds_the_first_port_and_opens_the_viewer(tmp_path, setup, mon
     assert len(started) == 1 and started[0][1] == built.files["model_1"] and "AppCSXCAD" in started[0][0]
 
 
+# ------------------------------------------------------------------- the short script form: create_openems()
+
+def test_create_openems_builds_the_model_and_its_run_plan_like_the_class(tmp_path, setup):
+    """A script in the short form ends with create_openems(), as a Palace script ends with create_palace()."""
+    import gds2openEMS
+    from gds2sim import run
+    assert gds2openEMS.simulation_setup.create_openems is setup.create_openems
+    by_class = openems.build(openems.read(openems_inputs(tmp_path / "class")))
+    settings = openems_inputs(tmp_path / "script")
+    run_name, data_dir = setup.create_openems(settings["simulation_ports"].all_active_excitations(), settings)
+    assert data_dir == settings["sim_path"] and run_name == os.path.join(data_dir, "openems_run.json")
+    assert model_files(data_dir) == model_files(by_class.folder)
+    plan = run.read_plan(data_dir)
+    assert [(step.label, step.program) for step in plan] == [("openEMS", "python")]
+    assert tuple(plan[0].arguments[-3:]) == ("-m", "gds2sim.simulators.openems.run", ".")
+
+
+def test_create_openems_for_a_preview_leaves_nothing_to_run(tmp_path, setup, monkeypatch):
+    from gds2sim import run
+    started = []
+    monkeypatch.setattr(subprocess, "run", lambda command, **options: started.append(command))
+    settings = openems_inputs(tmp_path, preview_only=True)
+    _run_name, data_dir = setup.create_openems(None, settings)
+    assert len(started) == 1 and "AppCSXCAD" in started[0][0], "the viewer, with the model of the first port"
+    assert os.path.isfile(os.path.join(data_dir, "sub-1", "line.xml"))
+    assert not os.path.exists(os.path.join(data_dir, "sub-2")) and run.read_plan(data_dir) is None
+
+    # without a user: no window
+    settings = openems_inputs(tmp_path / "quiet", preview_only=True, no_gui=True, no_preview=True)
+    setup.create_openems(None, settings)
+    assert len(started) == 1 and run.read_plan(settings["sim_path"]) is None
+
+
+def test_create_openems_ends_a_script_with_the_message(tmp_path, setup, capsys):
+    settings = openems_inputs(tmp_path, energy_limit=3)
+    with pytest.raises(SystemExit):
+        setup.create_openems(None, settings)
+    assert capsys.readouterr().out.strip().splitlines()[-1].startswith("ERROR: settings['energy_limit']")
+    with setup.raising():
+        with pytest.raises(ModelError, match="energy_limit"):
+            setup.create_openems(None, settings)
+
+
+def test_a_program_that_runs_scripts_replaces_create_model(tmp_path, setup, monkeypatch):
+    """setupSim sets its own values when it runs a script, as it does for create_model() of gds2palace."""
+    seen = []
+    monkeypatch.setattr(setup, "create_model", lambda excite_ports, settings: seen.append((excite_ports, settings)))
+    settings = openems_inputs(tmp_path)
+    setup.create_openems([[1]], settings)
+    assert seen == [([[1]], settings)]
+
+
 def test_results_are_the_touchstone_files(tmp_path):
     (tmp_path / "line.s2p").write_text("# Hz S RI R 50\n")
     assert [(r.kind, os.path.basename(r.path)) for r in openems.results(str(tmp_path))] == [("S-parameters", "line.s2p")]

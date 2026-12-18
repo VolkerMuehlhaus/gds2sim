@@ -26,12 +26,13 @@ What is not a property of the simulator, but a choice of setupSim, is in the tab
 """
 
 import functools
+import os
 import re
 
 from gds2sim import simulators
 
 # the simulators that setupSim offers, by what is simulated; the first one is the start value
-OFFERED = {"em": ("palace", "elmer"), "thermal": ("elmer_thermal",)}
+OFFERED = {"em": ("palace", "elmer", "openems"), "thermal": ("elmer_thermal",)}
 
 # settings that a simulator has, but that setupSim doesn't offer for it, with the reason
 _FOR_PIECES = "set by the program for the pieces of a split region, not by hand"
@@ -44,9 +45,11 @@ NOT_OFFERED = {"palace": {"wall_extension": _FOR_PIECES},
 
 # the name of the solver for "Check Solver Installation" (solver_check.py)
 SOLVER_CHECKS = {"palace": "Palace", "elmer": "Elmer", "elmer_thermal": "Elmer"}
+# openEMS has no entry: its check is Simulator.installed() of gds2sim, which the window asks before it builds a model
 
 
-# what the 3D field viewer calls the files of a simulator (field_viewer.py: array names, units, what to show first)
+# what the 3D field viewer calls the files of a simulator (field_viewer.py: array names, units, what to show first).
+# A simulator without field output from the window has no entry.
 FIELD_VIEWER_SOURCE = {"palace": "palace", "elmer": "elmer_em", "elmer_thermal": "elmer_thermal"}
 
 
@@ -68,6 +71,16 @@ def _settings(name):
 def has_setting(simulator, key):
     """Does the simulator read settings[key]?"""
     return key in _settings(simulator.name)
+
+
+@functools.lru_cache(maxsize=None)
+def _settings_of_all():
+    return frozenset(key for simulator in simulators.SIMULATORS for key in simulator.settings)
+
+
+def of_another_simulator(simulator, key):
+    """Is settings[key] a setting of another simulator, which this one doesn't read?"""
+    return key in _settings_of_all() and not has_setting(simulator, key)
 
 
 def offers(simulator, key):
@@ -111,19 +124,48 @@ def stale_name_prefixes(simulator):
     return sorted({name.split("_")[0] + "_" for name in names} - {own})
 
 
+# ---------------------------------------------------------------- the stackup file
+# The designer chooses the stackup file for each simulator. setupSim never changes it: it only says so when the name
+# of the file is for the other kind of simulator. The word in the file name, by the kind of mesh of the simulator.
+STACKUP_NAME_WORDS = {"gmsh": ("FEM", "Palace and Elmer"), "grid": ("FDTD", "openEMS")}
+
+
+def stackup_note(simulator, path):
+    """A line for the designer if the name of the stackup file says that it is for the other kind of simulator
+    (SG13G2_FEM_300um.xml for an openEMS model), else ""."""
+    name = os.path.basename(str(path or ""))
+    for kind, (word, users) in STACKUP_NAME_WORDS.items():
+        if kind != simulator.mesh_kind and re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", name, re.IGNORECASE):
+            return (f"⚠️ The stackup {name} is named for {users} ({word}), and this is a model for "
+                    f"{simulator.label}. The stackups of the two kinds of simulators describe some layers in "
+                    "different ways, and the wrong one can give wrong results. If this is not what you want, "
+                    "choose the stackup for this simulator on the Input Files tab.\n")
+    return ""
+
+
 # ---------------------------------------------------------------- settings files of format 1.0
 # A settings file of setupEM or of the KLayout plug-in names the simulator of an EM model by one flag.
+
+# Any other simulator is named by "simulator", which setupEM doesn't read: it opens such a file as a Palace model.
+_NAMED_BY_FLAG = ("palace", "elmer")
+
 
 def from_config(data, physics="em"):
     """The simulator of a settings file."""
     if physics == "em":
+        named = data.get("simulator")
+        if named in OFFERED[physics]:
+            return get(named)
         return get("elmer" if data.get("elmer_mode", False) else "palace")
     return offered(physics)[0]
 
 
 def config_entry(simulator):
     """What a settings file of an EM model says about its simulator."""
-    return {"elmer_mode": simulator.name == "elmer"}
+    entry = {"elmer_mode": simulator.name == "elmer"}
+    if simulator.name not in _NAMED_BY_FLAG:
+        entry["simulator"] = simulator.name
+    return entry
 
 
 # ---------------------------------------------------------------- model scripts
@@ -138,4 +180,13 @@ def of_script(text, physics="em"):
                          re.IGNORECASE)
         if call or flag:
             return simulator
+    if physics == "em" and "openems" in OFFERED[physics] and sets_up_openems_itself(text):
+        return get("openems")
     return candidates[0]
+
+
+def sets_up_openems_itself(text):
+    """An openEMS script in the long form: it loads the Python modules of openEMS and sets the simulation up step by
+    step, in place of one call to create_openems(). Such a script is not written or edited by setupSim; its
+    settings can be used for a new model."""
+    return bool(re.search(r"^\s*(?:from|import)\s+(?:openEMS|CSXCAD)\b", text, re.MULTILINE))

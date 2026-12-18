@@ -243,21 +243,21 @@ def test_a_file_that_is_no_project_is_named(program, tmp_path):
 def test_an_analysis_for_a_simulator_without_window_is_kept(program, tmp_path):
     thermal, path = em_and_thermal(program, tmp_path)
     data = content(path)
-    data["analyses"].append(dict(data["analyses"][0], name="fdtd", simulator="openems", notes="from next year"))
+    data["analyses"].append(dict(data["analyses"][0], name="mom", simulator="planar_mom", notes="from next year"))
     data["klayout_em_export"] = {"region": [0, 0, 100, 10]}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f)
     project_file.close()
 
     window = program("-simcfg", path)
-    assert analysis_menu(window)[2] == ("fdtd   (openEMS)", False, False)
+    assert analysis_menu(window)[2] == ("mom   (planar_mom)", False, False)
     window.thermal_tab.update_thermalobjects_from_JSON([SOURCE, dict(SOURCE, source_layernum=201, power=0.2)])
     assert window.save_current_file()
     written = content(path)
     assert written["analyses"][2] == data["analyses"][2] and written["klayout_em_export"] == {"region": [0, 0, 100, 10]}
     assert len(written["analyses"][1]["thermal"]) == 2
-    assert project_file.show(window, "fdtd") is None
-    assert program.boxes[-1][0] == "Analysis" and "for openEMS" in program.boxes[-1][1]
+    assert project_file.show(window, "mom") is None
+    assert program.boxes[-1][0] == "Analysis" and "for planar_mom" in program.boxes[-1][1]
 
 
 # ---------------------------------------------------------------- saving

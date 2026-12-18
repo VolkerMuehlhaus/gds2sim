@@ -36,7 +36,7 @@ from ...core import messages
 from ...core import settings as util_settings
 from ...core.messages import ModelError
 from ...mesh.grid.model import Model
-from ..base import Simulator, Capabilities, Built, Step, touchstone_files
+from ..base import Simulator, Capabilities, Built, ScriptStart, Step, touchstone_files
 from . import run as run_command     # loads no openEMS
 
 __version__ = "0.10.0"   # version of gds2openEMS
@@ -71,7 +71,15 @@ class OpenEMS (Simulator):
     label = "openEMS"
     physics = "em"
     model_folder = "output"
-    script_function = "setupSimulation"
+    # create_openems() builds a model through this class, as create_palace() does for Palace. The scripts of
+    # gds2openEMS call setupSimulation() and runSimulation() themselves, and solve inside the script.
+    script_function = "create_openems"
+    script_package = "gds2openEMS"
+    # the command of the run plan, started in the folder of the model
+    script_start = ScriptStart(
+        run_command=("run_command = f'\"{sys.executable}\" -u -m gds2sim.simulators.openems.run .'",),
+        made="openEMS model files")
+    mesh_kind = "grid"
     modules = ("CSXCAD", "openEMS")     # the Python modules that build a model. They come with openEMS, not from PyPI
     mesh_request = None                 # no gmsh model: the grid is a part of the model file
     repair_polygons = False             # the layout is read as drawn, see util_gds_reader.py

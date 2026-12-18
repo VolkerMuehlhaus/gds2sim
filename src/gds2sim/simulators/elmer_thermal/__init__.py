@@ -21,7 +21,7 @@ from .. import elmer_files as util_elmer
 from .. import elmer_progress
 from ...core.thermal import devices as util_thermal_devices
 from ...mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
-from ..base import Simulator, Capabilities, Step, Result, find
+from ..base import Simulator, Capabilities, ScriptStart, Step, Result, find
 from . import results as thermal_results
 
 
@@ -30,6 +30,7 @@ class ElmerThermal (Simulator):
     label = "Elmer thermal"
     model_folder = "elmer_model"
     script_function = "create_elmer_thermal"
+    script_start = ScriptStart(run_command=("run_command = ['ElmerSolver']",), made="Elmer model files")
     physics = "thermal"
     programs = ("ElmerGrid", "ElmerSolver")
     mesh_request = MeshRequest(airbox=False, markers='heat sources', faces_for_viewing=True, fine_mesh='heat sources',

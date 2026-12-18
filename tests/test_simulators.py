@@ -1,4 +1,5 @@
 """The simulators: a program uses them through one interface, and the functions of model scripts are short callers."""
+import importlib
 import inspect
 import os
 import subprocess
@@ -47,20 +48,30 @@ def test_the_list_of_simulators():
 
 
 def test_what_the_model_scripts_of_a_simulator_do():
-    """For programs that write or read model scripts (setupSim): the folder of the models, next to the script, and
-    the function that a script calls to build a model."""
-    assert [(s.name, s.model_folder, s.script_function) for s in simulators.SIMULATORS] == [
-        ("palace", "palace_model", "create_palace"), ("elmer", "elmer_model", "create_elmer"),
-        ("elmer_thermal", "elmer_model", "create_elmer_thermal"), ("openems", "output", "setupSimulation")]
-    from gds2sim.scripting import util_simulation_setup as for_scripts
-    for name in NAMES:
-        assert callable(getattr(for_scripts, simulators.get(name).script_function))
+    """For programs that write or read model scripts (setupSim): the folder of the models, next to the script, what
+    a script imports, the function that it calls to build a model, and how it starts the solver itself."""
+    assert [(s.name, s.model_folder, s.script_package, s.script_function) for s in simulators.SIMULATORS] == [
+        ("palace", "palace_model", "gds2palace", "create_palace"),
+        ("elmer", "elmer_model", "gds2palace", "create_elmer"),
+        ("elmer_thermal", "elmer_model", "gds2palace", "create_elmer_thermal"),
+        ("openems", "output", "gds2openEMS", "create_openems")]
+    for simulator in simulators.SIMULATORS:
+        # the script function is where "from <package> import *" puts it: simulation_setup
+        for_scripts = importlib.import_module(simulator.script_package).simulation_setup
+        assert callable(getattr(for_scripts, simulator.script_function)), simulator.name
+        assert callable(for_scripts.create_model), "what a program replaces when it runs a script"
+        start = simulator.script_start
+        assert start.made and all("run_command = " in line for line in start.run_command), simulator.name
+        assert bool(start.run_script) == bool(start.run_script_call)
+    assert [s.script_start.run_script for s in simulators.SIMULATORS] == ["run_sim", "run_elmer", "", ""]
+    assert [s.mesh_kind for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "grid"]
     # a script that names no folder gets the one of Palace
     folder = inspect.signature(utilities.create_sim_path).parameters["dirname"].default
     assert folder == simulators.get("palace").model_folder
+    # ... and an openEMS script the one of openEMS (the files are read: loading them needs the modules of openEMS)
     openems = os.path.join(os.path.dirname(simulators.__file__), "openems")
     with open(os.path.join(openems, "util_utilities.py"), encoding="utf-8") as file:
-        assert "os.path.join(script_path, 'output')" in file.read()
+        assert "def create_sim_path (script_path, model_basename, dirname='output'):" in file.read()
     with open(os.path.join(openems, "util_simulation_setup.py"), encoding="utf-8") as file:
         assert "\ndef setupSimulation (" in file.read().replace("\r\n", "\n")
 

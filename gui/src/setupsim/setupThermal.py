@@ -1190,6 +1190,9 @@ class CreateModelTab(CreateModelTabBase):
             self.save_values()
             # clear log
             self.log_area.clear()
+            note = simulator_choice.stackup_note(self.MainWindow.simulator, saved_values.get("SubstrateFile"))
+            if note:
+                self.log_area.appendPlainText(note)
 
             # Python file to write
             pymodel_filename = os.path.abspath(os.path.join(saved_values['sim_path'], saved_values['model_basename']+'.py'))

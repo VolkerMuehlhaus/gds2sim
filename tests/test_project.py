@@ -102,9 +102,40 @@ def test_the_caller_can_name_analysis_and_simulator(tmp_path):
     made = project.from_settings_file(em_file(tmp_path), name="coarse", simulator="openems")
     analysis = made.analysis("coarse")
     assert (analysis.simulator, analysis.physics) == ("openems", "em")
-    assert made.settings_file()["elmer_mode"] is False
+    assert made.settings_file()["elmer_mode"] is False and made.settings_file()["simulator"] == "openems"
+    assert project.old_simulator(made.settings_file()) == "openems"
+    assert project.old_simulator(dict(em_file(tmp_path), simulator="elmer_thermal")) == "palace", "not of its kind"
     with pytest.raises(ModelError, match="for an EM model, not for the simulator 'elmer_thermal'"):
         made.take_settings_file(em_file(tmp_path), "other", simulator="elmer_thermal")
+
+
+def test_an_openems_analysis_keeps_its_own_stackup(tmp_path):
+    """The stackup files of openEMS are of another kind than the ones of Palace and Elmer."""
+    made = two_analyses(tmp_path)
+    fdtd = em_file(tmp_path)
+    fdtd["saved_values"].update(SubstrateFile=str(tmp_path).replace("\\", "/") + "/stack/SG13G2_FDTD.xml",
+                                model_basename="coil_fdtd", cellname="core")
+    fdtd["simulator"] = "openems"               # as setupSim writes it: elmer_mode can't name it
+    analysis = made.take_settings_file(fdtd, "fdtd")
+    assert analysis.simulator == "openems" and analysis.settings["SubstrateFile"].endswith("SG13G2_FDTD.xml")
+    assert made.layout["SubstrateFile"].endswith("stack/SG13G2.xml"), "the stackup of the others stays"
+    assert made.layout["cellname"] == "core", "the rest of the layout is the one of all"
+    back = made.settings_file("fdtd")
+    assert back == fdtd and list(back["saved_values"])[:2] == ["GdsFile", "SubstrateFile"]
+    assert made.settings_file("em")["saved_values"]["SubstrateFile"].endswith("stack/SG13G2.xml")
+    assert "simulator" not in made.settings_file("em"), "files for setupEM stay as they are"
+
+    path = tmp_path / "coil.simproj"
+    project.write(made, path)
+    content = json.loads(path.read_text(encoding="utf-8"))
+    assert content["analyses"][2]["settings"]["SubstrateFile"] == "stack/SG13G2_FDTD.xml"
+    assert "SubstrateFile" not in content["analyses"][0]["settings"]
+    assert project.read(path) == made
+
+    # the analysis goes to a simulator that shares the stackup: its stackup is the one of the project again
+    palace = made.take_settings_file(dict(fdtd, simulator="palace"), "fdtd")
+    assert palace.simulator == "palace" and "SubstrateFile" not in palace.settings
+    assert made.layout["SubstrateFile"].endswith("SG13G2_FDTD.xml")
 
 
 def test_what_can_not_be_an_analysis(tmp_path):

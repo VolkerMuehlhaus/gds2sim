@@ -49,7 +49,7 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
 | 5 | Bring in openEMS | done | no more copies by hand |
-| 6 | setupSim | started: the copy of setupEM runs, its window asks the simulator, the mesh and solver rows are generated, Start Simulation runs the run plan of the library, it is one program for EM and thermal models, and it has the project file with several analyses | new simulators without GUI work |
+| 6 | setupSim | done, except the start values in the Preferences window: the copy of setupEM runs, its window asks the simulator, the mesh and solver rows are generated, Start Simulation runs the run plan of the library, it is one program for EM and thermal models, it has the project file with several analyses, and it offers openEMS | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
 
@@ -312,9 +312,28 @@ To decide before the file goes into `stackups`:
    - setupSim: File > Save Project As, the menu Analysis (list, Add, Rename, Remove), File > Save for the open project, Save Config as a copy in format 1.0. Project files open from the menu, the recent files (own section), by drag and drop and from the command line. See [Project and analyses in the window](README.md#project-and-analyses-in-the-window). The code is in `gui/src/setupsim/project_file.py`; the windows have a few lines each that ask it.
    - Tried with a real inductor model: the model script of the EM analysis is the same text as the one of the settings file.
    - Not done: a link between analyses (the temperature of the thermal analysis for the EM analysis, step 7), a project from a script that is edited in place, and ports that several analyses share.
-7. Add openEMS to the list of simulators.
+7. Done: openEMS is in the list of simulators of setupSim. Decided on 18 December 2026: the designer chooses the stackup for each simulator (setupSim only says when the file name is for the other kind), and the script is a short form like the ones for Palace and Elmer.
+   - New in the library: `create_openems(excite_ports, settings)` for model scripts. It builds the model through the class `OpenEMS` and writes the run plan. `create_sim_path()` of openEMS scripts takes the folder name, as the one of gds2palace.
+   - What a simulator says about its scripts and its mesh moved into the library: `script_package`, `script_start` (the run command of an exported script, the run script), `mesh_kind`. The table of simulators that the script writer had since item 2 is gone.
+   - The start values of the openEMS settings for a new model are in the description of the settings. They are the values that most example scripts of gds2openEMS use.
+   - Settings file: `"simulator": "openems"` in a `.simcfg` file. Project file: an openEMS analysis keeps its own stackup.
+   - Tried with the line example of gds2openEMS (207 thousand cells, two ports), without a window on the screen: Create Mesh built the model files and the run plan, Start Simulation solved both ports in 71 s with the status line of the window, and the S-parameter file was written.
 
 **Done when:** adding openEMS in the last point needed no change in the code of setupSim. This is the test of the whole design.
+
+**The result of this test.** With openEMS only added to the list, the window opened, the Mesh tab had rows for all its settings, and Start Simulation worked, because these parts ask the simulator. It was not enough for a model that a designer can work with. What had to be written, and what each point says about the design:
+
+| What | Why it was needed | Now |
+|---|---|---|
+| Frequencies tab | it had fixed fields for frequency step, single frequencies and field output | fields are shown when the simulator has the setting, other frequency settings get a generated row |
+| Boundary conditions | a setting with one choice per box side was a text field | the form makes one list per side |
+| Script writer | package, run command and headings were a table per simulator; settings of another simulator were written into the script | asks the simulator; leaves out what the simulator doesn't have |
+| Changing the simulator | values were always carried over | carried over only between simulators with the same kind of mesh |
+| Script import and editing in place | lists of script functions and of settings that are read; openEMS scripts were always turned into Palace models | the lists have openEMS and are checked by a test; the settings that are read include every setting with a generated row |
+| Running a script for the window | the solver of a built model was Palace unless a flag said Elmer; the run command of openEMS was not known as a solver start | the script module names its simulator; commands of the form `python -m gds2sim.simulators.<name>.run` are solver starts |
+| View fields, Check Solver Installation, via correction | each assumed Palace or Elmer | ask the capability, `installed()`, and the description of the settings |
+
+The first four are gaps that the next simulator will not meet again. The lists for scripts (`CREATE_FUNCTIONS`, `SCRIPT_PACKAGES`) still need one entry for a new simulator; a test says so. Not generated yet: the window for the box sides knows the boundaries of Palace and Elmer only, and the Preferences window has its own list of fields.
 
 ### Step 7: electro-thermal analysis
 

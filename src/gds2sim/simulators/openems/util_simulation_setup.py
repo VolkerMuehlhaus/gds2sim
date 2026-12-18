@@ -1710,3 +1710,41 @@ def get_hash_from_data_folder (excitation_path):
         hashfile.close()
     return hashvalue
 
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Not in gds2openEMS: a model script in the short form, as the scripts for Palace and Elmer. It reads layout and
+# stackup, sets the ports and ends with create_openems(), which writes the model files and the run plan. The model is
+# solved afterwards, by the run plan (python -m gds2sim.simulators.openems.run <folder of the model>), and not inside
+# the script. setupSim writes such scripts.
+
+# the simulator whose models create_model() of this module builds, for programs that replace create_model()
+SIMULATOR = "openems"
+
+@_for_scripts
+def create_model (excite_ports, settings):
+    """Write the model files of an openEMS model through the simulator class. Programs that run model scripts replace
+    this function, as they replace create_model() of the Palace and Elmer scripts: create_openems() must call it by
+    this global name."""
+    from . import OpenEMS
+    simulator = OpenEMS()
+    model = simulator.read(settings)
+    if model.settings['preview_only'] and not model.settings['no_gui']:
+        built = simulator.preview(model, excite_ports)      # the viewer AppCSXCAD, until it is closed
+    else:
+        built = simulator.build(model, excite_ports, mesh=not model.settings['preview_only'])
+    return built.files['run'], built.folder
+
+
+def create_openems (excite_ports, settings):
+    """Create the model files for openEMS, and the run plan that solves them.
+
+    Args:
+        excite_ports (list): the ports that are excited, e.g. [[1], [2]], or None for all ports with a voltage
+        settings (dict): simulation settings. With settings['preview_only'], the model of the first port is shown in
+            the viewer AppCSXCAD, and nothing is left to run.
+
+    Returns:
+        run_name (string), data_dir (string): the file that says how the model is run, and the folder of the model
+    """
+    return create_model(excite_ports, settings)

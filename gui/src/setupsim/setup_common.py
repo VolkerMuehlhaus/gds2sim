@@ -542,7 +542,7 @@ def detect_model_script_kind(file_path):
     except (OSError, UnicodeDecodeError):
         return None
     thermal = re.search(r'create_elmer_thermal\s*\(|\.(?:heatsource|constanttemp)\s*\(', text)
-    em = re.search(r'create_(?:palace|elmer)\s*\(|\.simulation_port\s*\(', text)
+    em = re.search(r'create_(?:palace|elmer|openems)\s*\(|\.simulation_port\s*\(', text)
     if thermal and not em:
         return MODEL_KIND_THERMAL
     if em and not thermal:
@@ -5551,10 +5551,25 @@ class MainWindowBase(QMainWindow):
         self.check_solver_action.setToolTip(
             "Solve small test models with the selected solver (Palace or Elmer) and compare with stored results. "
             "Without the solver, it says how to install it.")
-        self.check_solver_action.triggered.connect(
-            lambda: self.check_solver_installation(simulator_choice.SOLVER_CHECKS[self.simulator.name],
-                                                   thermal_only=self.PHYSICS == "thermal"))
+        self.check_solver_action.triggered.connect(self.check_selected_solver)
         self.simulator_menu.addAction(self.check_solver_action)
+
+    def check_selected_solver(self):
+        """Simulator > Check Solver Installation, for the simulator of the window. Palace and Elmer solve small test
+        models. Another simulator says what it misses on this computer (Simulator.installed() of gds2sim)."""
+        solver = simulator_choice.SOLVER_CHECKS.get(self.simulator.name)
+        if solver is not None:
+            self.check_solver_installation(solver, thermal_only=self.PHYSICS == "thermal")
+            return
+        found = self.simulator.installed()
+        label = self.simulator.label
+        if found:
+            QMessageBox.warning(self, "Check Solver Installation",
+                                f"{label} on this computer:\n\n" + "\n\n".join(str(message) for message in found))
+        else:
+            QMessageBox.information(self, "Check Solver Installation",
+                                    f"{label}: what setupSim needs to build and run models was found in this "
+                                    "Python environment. No test model was solved.")
 
     def choose_simulator(self, name):
         """Simulator menu: a simulator of this kind of model changes the tabs, one of the other kind (thermal in an
@@ -6100,6 +6115,11 @@ class MainWindowBase(QMainWindow):
                     # a piece of a split region: its stretch of a region port wall without a port, moved with it
                     "wall_extension": "wall_extension",
                 }
+                # ... and every setting that a generated row shows for a simulator of this window (settings_form.py)
+                for simulator in simulator_choice.offered(self.PHYSICS):
+                    for settings in simulator_choice.settings_to_show(simulator).values():
+                        for setting in settings:
+                            import_mapping.setdefault(setting.key, setting.key)
 
                 # remove old settings, so that we don't keep old values that don't exist in loaded file
                 saved_values.clear()
@@ -6288,8 +6308,8 @@ class MainWindowBase(QMainWindow):
                 self.create_model_tab._reset_live_status()
                 log_lines = [status + "."]
                 if is_openems_import:
-                    log_lines.append("It is an openEMS script: setupEM writes a new Palace/Elmer model "
-                                     "from its settings, the openEMS script is not changed.")
+                    log_lines.append("It is an openEMS script that sets up the simulation itself: its settings "
+                                     "are used for a new model, the script is not changed.")
                 if not in_place:
                     output = f"{saved_values['model_basename']}.py"
                     if output == name:
@@ -6754,16 +6774,18 @@ class MainWindowBase(QMainWindow):
             return f"it is not valid Python (line {e.lineno})"
         except (ValueError, OSError, UnicodeDecodeError) as e:
             return f"it can't be read ({e})"
-        if model.tool == "openems":
-            return "it is an openEMS model, setupEM edits gds2palace (Palace / Elmer) models"
+        if model.sets_up_openems_itself:
+            return ("it is an openEMS script that sets up the simulation itself (setupSimulation, runSimulation); "
+                    "a script that ends with create_openems() can be edited")
         if len(model.create_calls) > 1:
             return ("it builds several models (e.g. thermal and EM), editing such a script "
                     "in place is not supported yet")
         if model.tool is None:
-            return "it doesn't call create_palace(), create_elmer() or create_elmer_thermal()"
+            return "it doesn't call create_palace(), create_elmer(), create_elmer_thermal() or create_openems()"
         if model.tool not in self.PRESERVE_TOOLS:
             other = "setupThermal" if model.tool == "elmer_thermal" else "setupEM"
-            label = {"palace": "a Palace", "elmer": "an Elmer", "elmer_thermal": "an Elmer thermal"}[model.tool]
+            label = {"palace": "a Palace", "elmer": "an Elmer", "elmer_thermal": "an Elmer thermal",
+                     "openems": "an openEMS"}[model.tool]
             return f"it is {label} model, open it in {other}"
         return ""
 

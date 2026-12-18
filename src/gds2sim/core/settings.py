@@ -166,7 +166,7 @@ _group = dict(group="Simulation box")
 _add(ALL, "margin", "float", required=True, gui_default=200, minimum=0, per_side=4, on_invalid="stop",
      label="Dielectric stackup: oversize", **LENGTH, **_group,
      help="How far the dielectrics reach beyond the layout. Not added to a dielectric whose outline is drawn.",
-     differs={"elmer_thermal": dict(gui_default=100)})
+     differs={"elmer_thermal": dict(gui_default=100), "openems": dict(gui_default=50)})
 _add(EM, "air_around", "float", default_text="same as margin, above and below the largest margin", minimum=0,
      per_side=6, on_invalid="stop", label="Air layer thickness around stackup", **LENGTH, **_group,
      help="Air between the dielectrics and the simulation boundary. With 0, the boundary is right at the stackup, "
@@ -179,7 +179,7 @@ _add(FEM, "boundary", "text", default=["ABC"] * 6, per_side=6, one_for_all=False
      differs={"elmer": dict(choices=("ABC", "PML", "PEC", "PMC"),
                             limit_note="Port walls are for the Palace flow, Elmer doesn't support them yet.",
                             help="ABC: open, PEC: metal wall, PMC: symmetry plane. PML is the same as ABC.")})
-_add(OPENEMS, "Boundaries", "text", required=True, per_side=6, one_for_all=False,
+_add(OPENEMS, "Boundaries", "text", required=True, gui_default=["PEC"] * 6, per_side=6, one_for_all=False,
      choices=("PEC", "PMC", "MUR", "PML_8"), label="Boundary conditions", **_group,
      help="PEC: metal wall, PMC: symmetry plane, MUR: open, PML_8: open with less reflection, and much slower. "
           "Antennas and other radiating layouts need open boundaries at some distance.")
@@ -216,7 +216,8 @@ _add(ALL, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, 
      label="Mesh refinement at metal edges", **LENGTH, **_group, help="Mesh size at conductor edges.",
      differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size in a box around each heat "
                                     "source. Away from the sources the mesh grows slowly to the maximum size. Choose "
-                                    "it from the smallest heat source, e.g. the emitter fingers of a transistor.")})
+                                    "it from the smallest heat source, e.g. the emitter fingers of a transistor."),
+              "openems": dict(gui_default=1)})
 _add(GMSH, "refined_cellsize_override", "list", default=[], default_text="none", level="advanced",
      label="Mesh refinement of single layers", **LENGTH, **_group,
      help="Another mesh size for single layers, e.g. [['Metal3', 10], ['Metal2', 2]].",
@@ -289,8 +290,8 @@ _add(PALACE, "solver_maxits", "int", default=400, minimum=1, on_invalid="default
 _add(PALACE, "solver_tol", "float", default=1e-6, minimum=0, maximum=1, exclusive=True, on_invalid="default",
      level="expert", scope="preference", label="Solver tolerance (relative residual)", **_group,
      help="A smaller value such as 1e-8 is more exact and slower.")
-_add(OPENEMS, "energy_limit", "float", required=True, maximum=0, exclusive=True, on_invalid="stop", unit="dB",
-     label="Energy limit", **_group,
+_add(OPENEMS, "energy_limit", "float", required=True, gui_default=-40, maximum=0, exclusive=True, on_invalid="stop",
+     unit="dB", gui_unit="dB", label="Energy limit", **_group,
      help="The simulation ends when the energy in the model has decayed to this level, e.g. -40. If it is too high, "
           "the S-parameters have ripple.")
 _add(OPENEMS, "resonance_estimation", "bool", default=False, label="Stop when the results have converged", **_group,
@@ -339,8 +340,10 @@ _group = dict(group="Script control", scope="control")
 _add(ALL, "preview_only", "bool", default=False, label="Preview only", **_group,
      help="Shows the geometry without mesh, then stops.",
      differs={"openems": dict(help="Shows the model in the viewer AppCSXCAD, then stops without simulating.")})
-_add(GMSH, "no_preview", "bool", default=False, label="No preview", **_group,
-     help="Doesn't show the geometry before meshing.")
+_add(ALL, "no_preview", "bool", default=False, label="No preview", **_group,
+     help="Doesn't show the geometry before meshing.",
+     differs={"openems": dict(help="Not used: a model that is built opens no viewer. Programs can set it for every "
+                                   "simulator.")})
 _add(ALL, "no_gui", "bool", default=False, label="No gmsh window", **_group,
      help="No gmsh window at all, for runs without a user.",
      differs={"openems": dict(label="No viewer window", help="No viewer window, for runs without a user. The "

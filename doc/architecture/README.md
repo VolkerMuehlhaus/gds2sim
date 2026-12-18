@@ -180,6 +180,8 @@ project
 
 Ports and heat sources belong to an analysis, not to the project: two EM analyses can have other ports or other port impedances. A new analysis starts as a copy of the open one, so its ports come along.
 
+**The stackup of an openEMS analysis.** Palace and Elmer use one kind of stackup file, openEMS another one, until there is one stackup for all. So the stackup of the project is the one for Palace and Elmer, and an openEMS analysis keeps its own stackup in its settings. The designer chooses both files.
+
 Most projects have one analysis, and setupSim shows them as setupEM does today. The list is there from the start because a project file format is hard to change later.
 
 A simulator never changes the model or the user's settings. In gds2palace it does: for a sweep that starts at 0 Hz, `create_model()` adds two frequencies to the user's own `fpoint` list.
@@ -204,6 +206,8 @@ The project file is a file type of its own, `.simproj`, in the new format 2.0. I
 ```
 
 The settings, the ports and the heat sources have the names and the form of format 1.0. So an analysis goes into a `.simcfg` or `.tsimcfg` file and comes back from it without a change (`Project.settings_file()`, `Project.take_settings_file()`), and a tool that knows format 1.0 finds the same names here. Only `elmer_mode` is gone: the simulator has its name.
+
+A `.simcfg` file can name Palace or Elmer only, by `elmer_mode`. For openEMS, setupSim adds the key `"simulator": "openems"` to the file. Files for Palace and Elmer stay exactly as setupEM writes them. setupEM doesn't read the new key and opens such a file as a Palace model.
 
 The rules:
 
@@ -425,6 +429,8 @@ openEMS is different from the other three in almost every step. That makes it th
 
 **Old scripts.** Many openEMS scripts create the openEMS object themselves and pass it to `setupSimulation()` and `runSimulation()`. The stand-in keeps these functions.
 
+**The short form.** New in gds2sim: a script that reads layout and stackup, sets the ports and ends with `simulation_setup.create_openems(excite_ports, settings)`, like a script for Palace or Elmer. The function builds the model through the class: it writes the model files and the run plan, and solves nothing. With `preview_only` it shows the model in the viewer AppCSXCAD. The model is solved by its run plan, from setupSim or with `python -m gds2sim.simulators.openems.run <folder>`. setupSim writes this form. It needs gds2sim: the package gds2openEMS from PyPI doesn't have the function.
+
 ## 10. Running
 
 setupEM and the MCP server each have their own code to start Palace, follow its log and measure its memory. The MCP server also knows remote servers. The package `run` has one version of it, for every simulator.
@@ -556,8 +562,12 @@ The window has one simulator, an object of the library, and the tabs ask it what
 | port walls | the simulator can do them (capability) |
 | element order 3 | it is one of its orders (capability) |
 | adaptive mesh refinement | capability |
-| field output as a list of frequencies, or as one switch | the kind of field output (capability) |
+| field output as a list of frequencies, as one switch, or not at all | the kind of field output (capability) |
+| frequency step, single frequencies | the simulator has these settings |
 | number of Elmer processes | the simulator has this setting |
+| the window for the box sides | the simulator has the settings `boundary`, `margin` and `air_around` |
+
+Any other setting of a simulator gets a generated row: in the Mesh tab, or in the Frequencies tab for a setting of the group "Frequencies" (the number of frequency points of openEMS).
 
 The Simulator menu is made from the simulators that setupSim offers. Two things are choices of setupSim and not properties of a simulator: which simulators it offers, and which settings it holds back for one of them (the conductor model for Elmer EM; the wall extension, which the split of a region sets for its pieces). Both are short tables in `simulator_choice.py`, with the reason.
 
@@ -588,6 +598,7 @@ What a row takes from the description:
 |---|---|
 | label, with the unit | `label`, `gui_unit` |
 | a text field, a list or a No / Yes list | `type`, `choices`, and `choice_labels` for the texts of the choices |
+| one list for each box side | `per_side` with `choices` (the boundary conditions of openEMS) |
 | tool tip | `help` |
 | yellow field | `required` |
 | start value | the stored preference, else `gui_default`, else `default` |
@@ -628,19 +639,46 @@ A project file (`.simproj`, [format 2.0](#project-file)) holds one layout and se
 - **The Simulator menu** changes the simulator of the open analysis. A simulator of the other kind goes to the first analysis of that kind, or starts a new one for the layout of the project.
 - **A copy in format 1.0**: File > Save Config writes the open analysis as a `.simcfg` or `.tsimcfg` file, for setupEM, the KLayout plug-in or EMStudio, and the window stays with the project. Create Model writes the model script and its settings copy as before.
 - **Opening another file** or File > New closes the project, after the question about unsaved changes.
-- An analysis for a simulator without a window (openEMS, until item 7 of step 6) is listed in grey and stays in the file.
+- An analysis for a simulator that this version doesn't know (a file of a later version) is listed in grey and stays in the file.
+- An openEMS analysis shows its own stackup in the Files tab, the other analyses the one of the project.
 
 Not done: a model script that is edited in place can't be saved as a project, because its settings are in the script. The model script of a thermal analysis has the same lines as the one of its `.tsimcfg` file, with cell and stackup variables at another place: this script has its settings in the order of the file, and a project has the layout first.
 
 ### Changing the simulator
 
-Layout, stackup, ports and frequencies are shared and stay. Mesh and solver settings belong to the simulator. The same mesh size doesn't give the same accuracy in Palace and openEMS, so copying it would mislead. setupSim remembers the settings of each simulator while the project is open.
+Layout, stackup, ports and frequencies are shared and stay. Mesh and solver settings belong to the simulator. The same mesh size doesn't give the same accuracy in Palace and openEMS, so copying it would mislead. setupSim remembers the settings of each simulator while the model is open.
 
-Today, with Palace and Elmer EM: both use the same gmsh mesh, so a setting that both have keeps its value when the designer changes the simulator, as in setupEM. What was entered for settings of only one of them is there again after changing back. The rule for a simulator of another kind, such as openEMS, comes with step 6, item 7.
+The rule follows the kind of mesh, which each simulator names (`mesh_kind`: "gmsh" for tetrahedra, "grid" for the boxes of openEMS):
+
+- **The same kind of mesh** (Palace and Elmer EM): a setting that both have keeps its value, as in setupEM. What was entered for settings of only one of them is there again after changing back.
+- **Another kind of mesh** (to or from openEMS): the mesh, solver and box rows show the start values of the new simulator. What a simulator had before in this model is there again after changing back.
+
+A file that is opened shows its own values, whatever was in the window before.
+
+**The stackup is the designer's choice.** setupSim never changes the stackup file when the simulator changes. It looks at the name of the file only: a name with `FEM` for an openEMS model, or with `FDTD` for a Palace or Elmer model, gives one line in the log of Create Model. The model is built with the file that the designer chose.
+
+### openEMS in the window
+
+openEMS is one of the simulators of the Simulator menu (step 6, item 7).
+
+- **Tabs.** Frequencies: start, stop and the number of frequency points. Mesh: cell size at metal edges, cells per wavelength, energy limit, stop on convergence, threads, and the box with oversize, air and one boundary condition per side. The start values are the values that most example scripts of gds2openEMS use. The correction for the via array cross section is offered as for the other simulators.
+- **Create Model** writes a script in the [short form](#9-openems) and runs it. Preview opens the viewer AppCSXCAD. Create Mesh writes the model files and the run plan.
+- **Start Simulation** runs the plan, as for every simulator: status line with port, energy and cells, memory, stop. The S-parameter file is written into the model folder, and results of an earlier run are asked about before a new one.
+- **Scripts.** A script in the short form is read back and can be edited in place. An openEMS script that sets up the simulation itself (`setupSimulation()`, `runSimulation()`) can't be written back in its form: its settings give a new openEMS model next to it, and the script is not changed.
+- **Check Solver Installation** says what `installed()` of the simulator misses. No test model is solved.
+
+Limits today:
+
+- The Python modules of openEMS must be in the Python environment of setupSim (open question 5).
+- No field output from the window: in openEMS it is defined in a script.
+- Port walls and the split of a region are for Palace only.
+- Only the EM window offers openEMS. The start values in the Preferences window are the ones of Palace and Elmer.
 
 ### Model scripts
 
-setupSim writes a model script and can edit an existing script in place, as setupEM does. The script writer uses the settings description instead of its own lists of names. At first, the scripts look exactly as they do today.
+setupSim writes a model script and can edit an existing script in place, as setupEM does. The scripts for Palace and Elmer look exactly as setupEM writes them.
+
+The simulator says what its scripts look like, so the script writer has no table of simulators: the package that the script imports (`script_package`), the function that builds the model (`script_function`), the folder of the models (`model_folder`), and how an exported script starts the solver (`script_start`). A setting that the model had for another simulator is not written. A setting that the script writer doesn't list comes under the heading of its group in the description.
 
 ## 13. Electro-thermal analysis
 
@@ -676,12 +714,12 @@ A new simulator is one folder in `simulators` with:
 1. the settings description
 2. the capabilities
 3. `build()`, using `mesh` where it fits
-4. the run plan and the reader for the log, and what its model scripts do (folder, function)
+4. the run plan and the reader for the log, and what its model scripts do (package, folder, function, start of the solver) and its kind of mesh
 5. the reader for the results
 6. a small test model with stored results, for "check solver installation"
 7. a page in the user's guide about its limits
 
-It is registered in one list in `simulators/__init__.py`. Nothing in setupSim or the MCP server changes. If something has to change there, the interface has a gap, and the gap is fixed instead.
+It is registered in one list in `simulators/__init__.py`, and setupSim offers it by one entry in its list of offered simulators. Nothing else in setupSim or the MCP server should change. If something has to change there, the interface has a gap, and the gap is fixed instead. What openEMS showed is listed in the [migration plan](migration.md#step-6-setupsim), item 7.
 
 The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a method-of-moments solver would add its own part to `mesh`.
 

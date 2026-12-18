@@ -22,7 +22,7 @@ from .. import elmer_files as util_elmer
 from .. import elmer_progress
 from .. import elmer_results
 from ...mesh.gmsh.model import MeshRequest, ELMERGRID_HIGHEST_GROUP
-from ..base import Simulator, Capabilities, Step, Result, find, touchstone_files
+from ..base import Simulator, Capabilities, ScriptStart, Step, Result, find, touchstone_files
 
 
 class ElmerEM (Simulator):
@@ -30,6 +30,9 @@ class ElmerEM (Simulator):
     label = "Elmer EM"
     model_folder = "elmer_model"
     script_function = "create_elmer"
+    script_start = ScriptStart(
+        run_command=("run_command = ['./run_elmer']     # Linux",), made="Elmer model files", run_script="run_elmer",
+        run_script_call="utilities.create_elmer_run_script(settings['sim_path'],settings)")
     physics = "em"
     programs = ("ElmerGrid", "ElmerSolver")
     mesh_request = MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges',

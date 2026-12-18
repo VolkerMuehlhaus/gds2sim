@@ -29,8 +29,10 @@ GUI uses, and:
   - simulation_port / heatsource / constanttemp record their arguments
   - create_sim_path() creates no folder, create_run_script() writes nothing
   - the first create_palace() / create_elmer() / create_elmer_thermal() /
-    create_model() records the settings and ends the run: no mesh, and the
-    script's own solver start after it never runs
+    create_openems() / create_model() records the settings and ends the run:
+    no mesh, and the script's own solver start after it never runs
+An openEMS script (from gds2openEMS import *) gets the same in the modules of
+that package.
 The script's own code before that call does run (e.g. a script that
 generates its GDSII file writes it).
 
@@ -38,6 +40,7 @@ No Qt in here. Edit in place doesn't use this: it reads the script text
 (script_model.py), since it has to know where each value is written.
 """
 
+import importlib
 import inspect
 import json
 import os
@@ -52,7 +55,10 @@ except ImportError:
 PROBE_TIMEOUT = 60      # seconds
 
 # workflow calls that build the model; the first one ends the run
-CREATE_FUNCTIONS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_model")
+CREATE_FUNCTIONS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_openems", "create_model")
+# the packages that model scripts import the workflow from (from gds2palace import *): the slow steps are replaced
+# in each one that is installed
+SCRIPT_PACKAGES = ("gds2palace", "gds2openEMS")
 
 
 class ProbeResult:
@@ -150,11 +156,33 @@ def _child(script, out_path, gds2palace_parent):
     sys.path[:] = [p for p in sys.path if os.path.abspath(p or ".") != own_folder]
     sys.path.insert(0, gds2palace_parent)
     sys.path.insert(0, os.path.dirname(script))     # as "python script.py" does
-    from gds2palace import gds_reader, stackup_reader, simulation_setup, utilities
 
     calls = {}          # function name -> list of {argument name: value}
     captured = {}
+    try:
+        with open(script, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    for package in SCRIPT_PACKAGES:
+        if package != SCRIPT_PACKAGES[0] and package not in text:
+            continue        # not loaded for a script that doesn't name it
+        try:
+            workflow = importlib.import_module(package)
+            modules = [getattr(workflow, name) for name in ("gds_reader", "stackup_reader", "simulation_setup",
+                                                             "utilities")]
+        except (ImportError, AttributeError):
+            if package == SCRIPT_PACKAGES[0]:
+                raise
+            continue
+        _replace_slow_steps(*modules, calls, captured)
 
+    _run_child(script, out_path, calls, captured)
+
+
+def _replace_slow_steps(gds_reader, stackup_reader, simulation_setup, utilities, calls, captured):
+    """Replace the slow steps in the workflow modules of one package: the model script then only says what it would
+    build."""
     def record(function, signature, args, kwargs):
         try:
             bound = signature.bind(*args, **kwargs)
@@ -176,10 +204,15 @@ def _child(script, out_path, gds2palace_parent):
     def read_substrate(*args, **kwargs):
         record("read_substrate", read_substrate_signature, args, kwargs)
         return real_read_substrate(*args, **kwargs)
-    stackup_reader.read_substrate = read_substrate
+    read_substrate._probe = True
+    if not getattr(real_read_substrate, "_probe", False):      # two packages can have the same stackup reader
+        stackup_reader.read_substrate = read_substrate
 
     # ---- no folders or run scripts
-    def create_sim_path(script_path, model_basename, dirname="palace_model"):
+    folder = inspect.signature(utilities.create_sim_path).parameters.get("dirname")
+    folder = folder.default if folder is not None else "palace_model"
+
+    def create_sim_path(script_path, model_basename, dirname=folder):
         return os.path.join(script_path, dirname, model_basename + "_data")
     utilities.create_sim_path = create_sim_path
     utilities.create_run_script = lambda *args, **kwargs: None
@@ -216,11 +249,13 @@ def _child(script, out_path, gds2palace_parent):
         if hasattr(simulation_setup, name):
             setattr(simulation_setup, name, creating(name))
 
+
+def _run_child(script, out_path, calls, captured):
     import runpy
     error, exited = "", False
     try:
         runpy.run_path(script, run_name="__main__")
-        error = "it doesn't call create_palace(), create_elmer() or create_elmer_thermal()"
+        error = "it doesn't call create_palace(), create_elmer(), create_elmer_thermal() or create_openems()"
     except _ModelCreated:
         pass
     except SystemExit as e:

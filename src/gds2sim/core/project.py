@@ -44,6 +44,9 @@ Three rules:
 - A key that this module doesn't know is kept when the file is written, in the project and in each analysis.
 - A file or folder inside the folder of the project file is written relative to it, so that the folder can be moved
   or copied to another computer. Project has absolute paths.
+- The stackup is the one of the project for the simulators that can share it (Palace, Elmer EM, Elmer thermal). An
+  openEMS model needs a stackup file of its own kind, so an openEMS analysis keeps its stackup in its settings, as
+  "SubstrateFile". This rule goes away when there is one stackup file for all simulators.
 - A file of a later 2.x format is read. A file of another format (3.0) is refused.
 
 Reading raises ModelError. Only Python's standard library is used here.
@@ -66,12 +69,19 @@ SUFFIX = "simproj"
 LAYOUT_KEYS = ("GdsFile", "SubstrateFile", "cellname", "variable_overrides")
 LAYOUT_FILES = ("GdsFile", "SubstrateFile")
 SETTINGS_FOLDERS = ("sim_path",)
+STACKUP = "SubstrateFile"
+# simulators whose stackup files are of another kind than the ones of the project: their analyses keep their own
+OWN_STACKUP = settings_description.OPENEMS
 
 # format 1.0: the program that a settings file says it is for, and the ending of its file name
 OLD_PROGRAMS = {"em": ("setupEM", "simcfg"), "thermal": ("setupThermal", "tsimcfg")}
 # keys of a settings file in format 1.0 that don't go into an analysis: its head, the values (they are split into
 # layout and settings), the simulator, and the links to the model script next to that file
-_OLD_FILE_KEYS = ("application", "data_format", "saved_values", "elmer_mode", "written_with", "model_script")
+_OLD_FILE_KEYS = ("application", "data_format", "saved_values", "elmer_mode", "simulator", "written_with",
+                  "model_script")
+# the simulators that a settings file of setupEM or setupThermal can name: by its kind and by "elmer_mode". setupSim
+# writes the name of any other simulator as "simulator"
+_OLD_SIMULATORS = ("palace", "elmer", "elmer_thermal")
 _SPLIT_REGION_KEYS = ("pieces", "piece_of")
 
 
@@ -195,6 +205,8 @@ class Project:
         data.update(copy.deepcopy(analysis.more))
         if analysis.physics == "em":
             data["elmer_mode"] = analysis.simulator == "elmer"
+        if analysis.simulator not in _OLD_SIMULATORS:
+            data["simulator"] = analysis.simulator
         return data
 
     def take_settings_file(self, data, name=None, simulator=None):
@@ -205,7 +217,7 @@ class Project:
         Args:
             data: the content of a *.simcfg or *.tsimcfg file
             name: the analysis. None: "em" or "thermal", by the kind of file
-            simulator: its simulator, if the caller knows it. None: what the file says ("elmer_mode")
+            simulator: its simulator, if the caller knows it. None: what the file says ("simulator", "elmer_mode")
 
         Returns:
             the analysis
@@ -215,12 +227,12 @@ class Project:
             raise ModelError("These are the settings of a split region, which is a set of settings files. It can't "
                              "be an analysis of a project.")
         if simulator is None:
-            simulator = "elmer_thermal" if physics == "thermal" else "elmer" if data.get("elmer_mode") else "palace"
-        elif physics_of(simulator) != physics:
+            simulator = old_simulator(data)
+        if physics_of(simulator) != physics:
             raise ModelError(f"The settings are for {_kind_text(physics)}, not for the simulator '{simulator}'.")
         values = copy.deepcopy(data.get("saved_values") or {})
         for key in LAYOUT_KEYS:
-            if key in values:
+            if key in values and not (key == STACKUP and simulator in OWN_STACKUP):
                 self.layout[key] = values.pop(key)
         more = {key: copy.deepcopy(value) for key, value in data.items() if key not in _OLD_FILE_KEYS}
         if name is None:
@@ -248,7 +260,7 @@ class Project:
         data["analyses"] = []
         for analysis in self.analyses:
             settings = copy.deepcopy(analysis.settings)
-            for key in SETTINGS_FOLDERS:
+            for key in SETTINGS_FOLDERS + (STACKUP,):
                 if settings.get(key):
                     settings[key] = _path_for_file(settings[key], folder)
             entry = copy.deepcopy(analysis.more)
@@ -269,6 +281,15 @@ def old_physics(data):
         if application == program:
             return physics
     raise ModelError("This is not a settings file of setupEM or setupThermal.")
+
+
+def old_simulator(data):
+    """The simulator of the content of a settings file in format 1.0."""
+    physics = old_physics(data)
+    named = data.get("simulator")
+    if isinstance(named, str) and physics_of(named) == physics:
+        return named
+    return "elmer_thermal" if physics == "thermal" else "elmer" if data.get("elmer_mode") else "palace"
 
 
 def is_project(data):
@@ -305,7 +326,7 @@ def from_data(data, folder=None):
                              "needs a name, a simulator and its settings.")
         settings = copy.deepcopy(entry.get("settings", {}))
         if folder is not None:
-            for key in SETTINGS_FOLDERS:
+            for key in SETTINGS_FOLDERS + (STACKUP,):
                 if settings.get(key) and isinstance(settings[key], str):
                     settings[key] = _path_from_file(settings[key], folder)
         project.add(Analysis(entry["name"], entry["simulator"], settings,
