@@ -26,6 +26,7 @@ Includes gds2openEMS up to: **0.10.0**
 **Changed**
 
 - The modules are in the package `gds2sim`, in folders: `core`, `mesh`, `simulators` and `scripting`. Scripts that import `gds2palace` work with the stand-in in `compat/gds2palace`, with the module names of gds2palace. The [migration plan](architecture/migration.md#step-4-new-folders-run-and-results) has a table of where each module is now.
+- The mesh lines of openEMS models are in `gds2sim.mesh.grid.meshlines`, next to the gmsh meshes. Scripts that import `gds2openEMS.util_meshlines` work as before, and the models are the same.
 - The stackup reader is now the package [simstackup](https://github.com/volkermuehlhaus-claude/simstackup). Model scripts use it as before through `stackup_reader`, and a bad stackup file still stops them with a message.
 - `create_model()` is split into one function for each step, see [Building a gmsh model](architecture/README.md#8-building-a-gmsh-model). The models are the same.
 - Elmer models no longer print messages about Palace.

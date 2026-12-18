@@ -19,6 +19,7 @@ _HOME = "simulators.openems"
 # name in gds2openEMS: module of gds2sim, where it is not gds2sim.simulators.openems.<the same name>
 OLD_NAMES = {
     "util_stackup_reader": "util_stackup_reader",       # the reader for all simulators, which forwards to simstackup
+    "util_meshlines": "mesh.grid.meshlines",
 }
 _SHORT_NAMES = {"stackup_reader": "util_stackup_reader", "gds_reader": "util_gds_reader", "utilities": "util_utilities",
                 "simulation_setup": "util_simulation_setup"}

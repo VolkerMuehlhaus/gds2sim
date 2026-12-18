@@ -30,7 +30,7 @@ assert gds2openEMS.util_stackup_reader is gds2sim.util_stackup_reader is stackup
 assert gds2openEMS.util_gds_reader is openems.util_gds_reader is gds_reader
 assert gds_reader.all_polygons_list is gds2sim.core.layout.gds_reader.all_polygons_list
 assert gds_reader._polygons_by_spec is gds2sim.core.layout.gds_reader._polygons_by_spec
-assert util_meshlines is openems.util_meshlines
+assert util_meshlines is openems.util_meshlines is gds2sim.mesh.grid.meshlines is gds2openEMS.util_meshlines
 assert utilities is openems.util_utilities
 assert setup.__name__ == setup.__spec__.name == "gds2sim.simulators.openems.util_simulation_setup"
 assert gds2openEMS.__version__ == openems.__version__ + "+gds2sim"
@@ -63,7 +63,7 @@ def test_both_names_give_the_same_modules():
 
 def test_moved_modules_have_their_old_name():
     names = gds2openems_names()
-    assert set(names) == {"util_stackup_reader"}
+    assert set(names) == {"util_stackup_reader", "util_meshlines"}
     for old, new in names.items():
         code = (f"import importlib; old = importlib.import_module('gds2openEMS.{old}')\n"
                 f"assert old is importlib.import_module('gds2sim.{new}'); print('ok')")

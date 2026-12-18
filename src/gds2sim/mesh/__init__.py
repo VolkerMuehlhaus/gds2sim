@@ -15,4 +15,4 @@
 # limitations under the License.
 #
 ########################################################################
-"""Meshes: gmsh for the finite element simulators."""
+"""Meshes: gmsh for the finite element simulators, the lines of a rectangular grid for openEMS."""

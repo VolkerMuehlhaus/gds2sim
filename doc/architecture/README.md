@@ -98,6 +98,7 @@ gds2sim/
     elmer_results.py    result files of Elmer, for both
     openems/        the code of gds2openEMS, without its two readers. Step 5 makes a simulator of it
   mesh/
+    grid/           mesh lines of a rectangular grid, for openEMS (meshlines.py)
     gmsh/
       build.py      geometry, groups, mesh sizes, mesh
       model.py      the data that the steps pass on: Model, Geometry, Groups, MeshRequest
