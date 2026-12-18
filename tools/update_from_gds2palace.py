@@ -30,22 +30,27 @@ def git(*args, cwd=REPO, check=True):
     return result.stdout.strip()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--source", default=os.path.join(REPO, "..", "gds2palace_ihp_sg13g2"),
-                        help="clone of gds2palace_ihp_sg13g2 (default: next to this repository)")
+def update(name, branch, default_source, paths, renames, globs=(), description=""):
+    """Put the history of some folders of another repository on a branch here, with new paths.
+
+    name: of the package, for the messages. default_source: its clone, a folder next to this repository.
+    paths, globs: what to take. renames: 'old/:new/' for each of them."""
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--source", default=os.path.join(REPO, "..", default_source),
+                        help=f"clone of {default_source} (default: next to this repository)")
     parser.add_argument("--ref", default="refs/remotes/upstream/main",
                         help="what to take from it (default: main of the original repository, as last fetched)")
     args = parser.parse_args()
     source = os.path.abspath(args.source)
     commit = git("rev-parse", "--verify", args.ref + "^{commit}", cwd=source)
-    before = git("rev-parse", "--verify", "-q", BRANCH, check=False)
+    before = git("rev-parse", "--verify", "-q", branch, check=False)
 
     work = tempfile.mkdtemp(prefix="gds2sim_import_")        # only new commits are written there, see --shared
     git("clone", "-q", "--bare", "--shared", source, work)
     git("update-ref", "refs/heads/import", commit, cwd=work)
-    filtered = [item for path in PATHS for item in ("--path", path)]
-    filtered += [item for rename in RENAMES for item in ("--path-rename", rename)]
+    filtered = [item for path in paths for item in ("--path", path)]
+    filtered += [item for glob in globs for item in ("--path-glob", glob)]
+    filtered += [item for rename in renames for item in ("--path-rename", rename)]
     # --preserve-commit-hashes: commit messages stay as they are, so the result is the same in every run
     result = subprocess.run([sys.executable, "-m", "git_filter_repo", "--force", "--quiet", "--preserve-commit-hashes",
                              "--refs", "refs/heads/import", *filtered],
@@ -53,15 +58,19 @@ def main():
     if result.returncode:
         sys.exit(f"git filter-repo failed (pip install git-filter-repo?)\n{result.stderr.strip()}")
     # without "+": refused if the branch was changed here, or if the conversion gave another history
-    git("fetch", "-q", work, f"refs/heads/import:refs/heads/{BRANCH}")
+    git("fetch", "-q", work, f"refs/heads/import:refs/heads/{branch}")
 
-    after = git("rev-parse", BRANCH)
-    print(f"{BRANCH} is gds2palace {commit[:8]} ({git('log', '-1', '--format=%ad', '--date=short', commit, cwd=source)})")
+    after = git("rev-parse", branch)
+    print(f"{branch} is {name} {commit[:8]} ({git('log', '-1', '--format=%ad', '--date=short', commit, cwd=source)})")
     if before == after:
         print("Nothing new.")
     elif before:
         print(f"New since the last update:\n{git('log', '--no-merges', '--format=  %h %ad %s', '--date=short', f'{before}..{after}')}")
-    print("Next: git merge " + BRANCH)
+    print("Next: git merge " + branch)
+
+
+def main():
+    update("gds2palace", BRANCH, "gds2palace_ihp_sg13g2", PATHS, RENAMES, description=__doc__.splitlines()[0])
 
 
 if __name__ == "__main__":
