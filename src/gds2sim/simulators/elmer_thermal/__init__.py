@@ -47,7 +47,8 @@ class ElmerThermal (Simulator):
 
     def run_plan (self, built):
         return [Step("Elmer", "ElmerSolver", ("case.sif",), built.folder,
-                     processes=built.model.settings.get('ELMER_MPI_THREADS') or 1)]
+                     processes=built.model.settings.get('ELMER_MPI_THREADS') or 1, makes=("thermal_results.dat",),
+                     needs=util_elmer.input_files(built.folder, util_elmer.THERMAL_INPUT_FILES), results=("thermal_*",))]
 
     def results (self, folder):
         found = []

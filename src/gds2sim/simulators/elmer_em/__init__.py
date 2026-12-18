@@ -72,7 +72,9 @@ class ElmerEM (Simulator):
 
     def run_plan (self, built):
         processes = built.model.settings.get('ELMER_MPI_THREADS') or 1
-        return [Step("Elmer", "ElmerSolver", ("case.sif",), built.folder, processes=processes),
+        return [Step("Elmer", "ElmerSolver", ("case.sif",), built.folder, processes=processes, makes=("SMatrix.dat",),
+                     needs=util_elmer.input_files(built.folder, util_elmer.EM_INPUT_FILES), results=("SMatrix.dat*", "mesh/scalar_results*", "mesh/fields*"),
+                     large=("fields*",)),
                 Step("S-parameter files", "python", ("-m", "gds2sim.scripts.combine_extend_snp", "."), built.folder)]
 
     def results (self, folder):

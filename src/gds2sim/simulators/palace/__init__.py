@@ -59,11 +59,16 @@ class Palace (Simulator):
         for standard in built.standards:
             record = standard.record
             steps.append(Step(f"Calibration standard {record['name']}", "palace", (record['config'],), built.folder,
-                              makes=(record['output'] + '/port-S.csv',), key=record['key'], result_of=record['output']))
+                              makes=(record['output'] + '/port-S.csv',), key=record['key'], result_of=record['output'],
+                              needs=(record['config'], record['model'] + '.msh'),
+                              results=(record['output'],), large=('paraview',)))
         config = os.path.basename(built.files['config'])
         output = self.result_folder(built.model)
-        steps.append(Step("Palace", "palace", (config,), built.folder, makes=(output + '/port-S.csv',)))
-        steps.append(Step("S-parameter files", "python", ("-m", "gds2sim.scripts.combine_extend_snp", "."), built.folder))
+        steps.append(Step("Palace", "palace", (config,), built.folder, makes=(output + '/port-S.csv',),
+                          needs=(config, built.basename + '.msh'), results=(output,), large=('paraview',)))
+        # also after a stop: Palace has written the results of the frequencies and mesh refinements that it finished
+        steps.append(Step("S-parameter files", "python", ("-m", "gds2sim.scripts.combine_extend_snp", "."), built.folder,
+                          also_after_failure=True))
         return steps
 
     def results (self, folder):

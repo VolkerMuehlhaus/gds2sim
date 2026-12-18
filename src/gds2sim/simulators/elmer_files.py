@@ -24,6 +24,16 @@ import platform
 
 from ..core.messages import ModelError
 
+# What ElmerSolver reads in the folder of a model: for a run on a server, which gets a copy
+EM_INPUT_FILES = ('case.sif', 'ELMERSOLVER_STARTINFO', 'mesh', 'physics.sif', 'frequencies.dat', 'first-order.sif',
+                  'quadratic-direct.sif', 'quadratic-iterative.sif')
+THERMAL_INPUT_FILES = ('case.sif', 'ELMERSOLVER_STARTINFO', 'mesh')
+
+
+def input_files (folder, names):
+    """Those of the names that the model in a folder has"""
+    return tuple(name for name in names if os.path.exists(os.path.join(folder, name)))
+
 def write_elmer_frequencies (elmer_freq_file, 
                              fstart, 
                              fstop, 

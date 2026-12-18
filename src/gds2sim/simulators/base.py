@@ -42,6 +42,7 @@ import shutil
 from ..core import messages
 from ..core import settings as util_settings
 from ..core.messages import ModelError
+from ..run.plan import Step     # a part of the interface: run_plan() returns steps
 
 
 @dataclasses.dataclass(frozen=True)
@@ -75,21 +76,6 @@ class Built:
     standards: list = dataclasses.field(default_factory=list)   # the calibration standards of its port walls, each a
     #                                                             Built that is solved before this model
     record: dict = None     # of a calibration standard: its entry in port_information.json
-
-
-@dataclasses.dataclass(frozen=True)
-class Step:
-    """One step of a run plan: a program that is started in the folder of the model."""
-    label: str              # for the designer
-    program: str            # 'palace', 'ElmerSolver', or 'python' for a module of this package
-    arguments: tuple
-    folder: str
-    makes: tuple = ()       # files that exist after the step, relative to the folder
-    processes: int = 0      # MPI processes. 0: as many as the computer is set up for. Elmer needs the number that
-    #                         its mesh was divided for
-    key: str = None         # a file that names what the step solves. If the folder in result_of holds a copy of it
-    #                         with the same content (cal.key), the result there is still good and the step is left out
-    result_of: str = None
 
 
 @dataclasses.dataclass(frozen=True)

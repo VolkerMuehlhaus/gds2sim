@@ -1,0 +1,291 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+"""A run: the steps of a run plan on a target, started, followed and stopped.
+
+    job = run.start(simulator.run_plan(built), "wsl")
+    job.status()        # state, step, memory
+    job.log(position)   # the new lines of the log
+    job.stop()
+
+start() writes the record of the run into the folder of the model (gds2sim_run.json) and starts a worker, a process of
+its own that goes through the steps (worker.py). The run goes on when the program that started it ends, and every
+program finds it again by the folder: find(folder). The log of all steps is one file there, gds2sim_run.log, also when
+a step runs on a server.
+"""
+
+import datetime
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+import uuid
+
+from . import shell
+from .targets import RunError, Target, get_target
+
+JOB_FILE = "gds2sim_run.json"
+LOG = "gds2sim_run.log"
+STOP = "gds2sim_run.stop"
+GOING = ("waiting", "running")      # the other states of a run: finished, failed, stopped, and interrupted (below)
+STEP_FIELDS = ("label", "program", "arguments", "folder", "makes", "processes", "key", "result_of", "needs", "results", "large",
+               "also_after_failure")
+
+
+def now ():
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def read_record (folder):
+    with open(os.path.join(folder, JOB_FILE), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def write_record (record):
+    """Replace the record in one move, so that a reader never sees half of it"""
+    path = os.path.join(record["folder"], JOB_FILE)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=1)
+    for attempt in range(20):
+        try:
+            os.replace(path + ".new", path)
+            return
+        except PermissionError:      # Windows: another program reads it just now
+            time.sleep(0.05)
+    os.replace(path + ".new", path)
+
+
+def alive (pid):
+    """Is there a process with this number?"""
+    if not pid:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))    # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return code.value == 259        # STILL_ACTIVE
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def target_of (record):
+    return Target(**record["target"])
+
+
+class Job:
+    """The run of a folder. It holds no state of its own: every call reads the record in the folder."""
+
+    def __init__ (self, folder):
+        self.folder = os.path.abspath(folder)
+
+    def status (self):
+        """The record of the run. 'state' is waiting, running, finished, failed, stopped, or interrupted: the worker
+        is gone before the end (the computer was switched off), and resume() goes on."""
+        record = read_record(self.folder)
+        if record["state"] in GOING and not alive(record.get("worker_pid")) and not self._just_started(record):
+            record["state"] = "interrupted"
+        return record
+
+    @staticmethod
+    def _just_started (record):
+        """the worker hasn't written its number yet"""
+        started = datetime.datetime.fromisoformat(record["submitted"])
+        return record["state"] == "waiting" and not record.get("worker_pid") \
+            and (datetime.datetime.now().astimezone() - started).total_seconds() < 30
+
+    @property
+    def log_path (self):
+        return os.path.join(self.folder, LOG)
+
+    def log (self, position=0):
+        """(text, position): the complete lines of the log from a position on, and where the next call goes on"""
+        try:
+            with open(self.log_path, "rb") as f:
+                f.seek(position)
+                data = f.read()
+        except FileNotFoundError:
+            return "", position
+        end = data.rfind(b"\n") + 1
+        return data[:end].decode("utf-8", "replace"), position + end
+
+    def stop (self, wait=30):
+        """End the run: the running step is ended, with all its processes. Returns the status."""
+        record = self.status()
+        if record["state"] in GOING:
+            open(os.path.join(self.folder, STOP), "w").close()      # the worker looks for it
+            return self.wait(wait)
+        if record["state"] == "interrupted":
+            # no worker: end what may still run, and say so in the record
+            record = read_record(self.folder)
+            self._end_step(record, also_on_server=True)
+            for step in record["steps"]:
+                if step["state"] == "running":
+                    step["state"] = "stopped"
+            record.update(state="stopped", ended=now(), message="Stopped.")
+            write_record(record)
+        return self.status()
+
+    def _end_step (self, record, also_on_server):
+        """End the processes of the step that ran when the worker was lost"""
+        from .worker import kill_tree
+        target = target_of(record)
+        for index, step in enumerate(record["steps"]):
+            if step["state"] != "running":
+                continue
+            if step.get("pid") and alive(step["pid"]) and (step.get("native") or target.type != "ssh"):
+                if not step.get("native"):
+                    where = shell.wsl_path(self.folder) if target.type == "wsl" else self.folder
+                    shell.run_script(target, f"cd {shlex.quote(where)} || exit 0\n"
+                                     + shell.kill_script(record["id"], f"gds2sim_run_{index}.session"))
+                kill_tree(step["pid"])
+            elif also_on_server and target.type == "ssh" and step.get("remote_started"):
+                shell.run_script(target, f"cd {shlex.quote(record['remote_dir'])} || exit 0\n"
+                                 + shell.kill_script(record["id"], f"gds2sim_run_{index}.session"))
+
+    def wait (self, timeout=None, interval=0.3):
+        """Wait until the run is over, at most timeout seconds. Returns the status."""
+        end = None if timeout is None else time.monotonic() + timeout
+        while True:
+            record = self.status()
+            if record["state"] not in GOING or (end is not None and time.monotonic() > end):
+                return record
+            time.sleep(interval)
+
+    def resume (self):
+        """Go on with an interrupted run: a step that runs on a server is followed again, the others start again."""
+        record = self.status()
+        if record["state"] != "interrupted":
+            raise RunError(f"The run in {self.folder} is {record['state']}, not interrupted.")
+        record = read_record(self.folder)
+        self._end_step(record, also_on_server=False)        # a step on this computer starts again
+        for step in record["steps"]:
+            if step["state"] == "running" and not step.get("remote_started"):
+                step["state"] = "waiting"
+        record["worker_pid"] = None
+        record["submitted"] = now()
+        record["state"] = "waiting"
+        write_record(record)
+        _start_worker(self.folder)
+        return self
+
+
+def find (folder):
+    """The run of a folder, or None"""
+    return Job(folder) if os.path.isfile(os.path.join(folder, JOB_FILE)) else None
+
+
+def missing_programs (steps, target=None):
+    """The programs of a plan that are not found on the target: check before start(), for a clear message"""
+    import shutil
+    target = _target(target)
+    programs = sorted({target.program_of(step) for step in steps if step.program != "python"})
+    if not programs:
+        return []
+    if target.bash:
+        found = shell.programs_found(target, programs)
+        return [program for program in programs if not found[program]]
+    return [program for program in programs if not shutil.which(program)]
+
+
+def _target (target):
+    return target if isinstance(target, Target) else get_target(target or "")
+
+
+def _start_worker (folder, detached=True):
+    import gds2sim
+    package_parent = os.path.dirname(os.path.dirname(os.path.abspath(gds2sim.__file__)))
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [package_parent, env.get("PYTHONPATH")]))
+    command = [sys.executable, "-m", "gds2sim.run.worker", folder]
+    options = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "env": env,
+               "cwd": folder}
+    if not detached:
+        return subprocess.Popen(command, **options)
+    if sys.platform != "win32":
+        return subprocess.Popen(command, start_new_session=True, **options)
+    # without a window, and out of the job object of the program that starts it where Windows allows that, so that
+    # the run goes on when that program ends
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+    try:
+        return subprocess.Popen(command, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **options)
+    except OSError:
+        return subprocess.Popen(command, creationflags=flags, **options)
+
+
+def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_interval=10, detached=True):
+    """Start a run plan on a target.
+
+    Args:
+        steps: list of Step, all in the folder of one model: run_plan() of a simulator
+        target: a Target or its name. None: the only one of the targets file, or this computer
+        fields: a server also sends back the large result folders (Step.large)
+        memory_limit_gb: the running step is stopped when its processes use more
+        memory_interval: seconds between two measurements of the memory
+        detached: False ends the run with the program that started it (for tests)
+
+    Returns:
+        Job
+    """
+    steps = list(steps)
+    if not steps:
+        raise RunError("The run plan is empty.")
+    folder = os.path.abspath(steps[0].folder)
+    if any(os.path.abspath(step.folder) != folder for step in steps):
+        raise RunError("The steps of a run plan must be in the folder of one model.")
+    if not os.path.isdir(folder):
+        raise RunError(f"{folder} does not exist: build the model first.")
+    target = _target(target)
+    previous = find(folder)
+    if previous is not None and previous.status()["state"] in GOING:
+        raise RunError(f"A run in {folder} is still going on. Stop it first, or wait.")
+    for step in steps:
+        target.command(step)        # a program that can't run there is an error now, not in the middle
+        if target.type == "ssh" and step.program != "python" and not step.needs:
+            raise RunError(f"Step '{step.label}' doesn't say which files {step.program} reads (needs), so they can't "
+                           "be copied to the server.")
+        for name in step.results:
+            if target.type == "ssh" and not shell.RESULT_NAME_RE.match(name):
+                raise RunError(f"Step '{step.label}': a server can't send back '{name}' (letters, digits and "
+                               "_ . - + = / * only).")
+    if target.type == "wsl":
+        shell.wsl_path(folder)
+    for name in (STOP, LOG):
+        if os.path.exists(os.path.join(folder, name)):
+            os.remove(os.path.join(folder, name))
+    record = {"id": uuid.uuid4().hex[:8], "folder": folder, "target": target.as_dict(), "submitted": now(),
+              "state": "waiting", "step": 0, "fields": bool(fields), "memory_limit_gb": memory_limit_gb,
+              "memory_interval": memory_interval,
+              "worker_pid": None, "message": "",
+              "steps": [dict({name: getattr(step, name) for name in STEP_FIELDS}, state="waiting") for step in steps]}
+    for step in record["steps"]:
+        step["folder"] = folder
+        for name in ("arguments", "makes", "needs", "results", "large"):
+            step[name] = [str(value) for value in step[name]]
+    write_record(record)
+    _start_worker(folder, detached)
+    return Job(folder)
