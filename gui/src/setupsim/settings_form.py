@@ -1,0 +1,351 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+
+"""A form for the settings of a simulator, made from their description in gds2sim (core/settings.py).
+
+The description gives each setting a type, a label, a unit, a help text, a group and a level. The form shows the
+groups as boxes, one row per setting: a field for a number or a text, a list for a setting with choices or a switch.
+A setting with a list or a dictionary as value that has no window of its own is a text field, written as in a model
+script. So the settings of a new simulator always get a field.
+
+The form knows no setting by name. What a tab adds for single settings (a button, a note) goes behind the field of
+the row: Field.add().
+"""
+
+import ast
+import numbers
+import textwrap
+
+from PySide6.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
+
+from gds2sim.core import settings as described
+
+try:
+    import simulator_choice
+    from setup_common import COMBO_STYLE_OPTIONAL, COMBO_STYLE_REQUIRED, EDIT_STYLE_OPTIONAL, EDIT_STYLE_REQUIRED
+except ImportError:
+    from . import simulator_choice
+    from .setup_common import COMBO_STYLE_OPTIONAL, COMBO_STYLE_REQUIRED, EDIT_STYLE_OPTIONAL, EDIT_STYLE_REQUIRED
+
+
+# ---------------------------------------------------------------- values and their text, no Qt
+
+class FormError(ValueError):
+    """A field has no valid value. The text is for the designer."""
+
+    def __init__(self, text, field=None):
+        super().__init__(text)
+        self.field = field
+
+
+def is_literal(setting):
+    """The value is written as in a model script: a list, a dictionary, or one value per box side."""
+    return setting.type in ("list", "dict") or bool(setting.per_side)
+
+
+def to_text(setting, value):
+    """The text of a value in a field. None: no value, an empty field."""
+    if value is None:
+        return ""
+    if is_literal(setting):
+        return repr(value)
+    whole = isinstance(value, numbers.Real) and not isinstance(value, bool) and float(value).is_integer()
+    if setting.type == "int" and whole:
+        return str(int(value))
+    return str(value)
+
+
+def from_text(setting, text):
+    """The value of the text in a field, None for an empty field. Raises ValueError for a text that is no value of
+    this type. The limits of the setting are not checked here."""
+    text = str(text).strip()
+    if text == "":
+        return None
+    if is_literal(setting):
+        try:
+            return ast.literal_eval(text)
+        except (ValueError, SyntaxError):
+            if setting.type == "text":
+                return text        # one word for all sides
+            raise ValueError(text) from None
+    if setting.type == "int":
+        try:
+            return int(text)
+        except ValueError:
+            number = float(text)     # 2e6
+            if not number.is_integer():
+                raise
+            return int(number)
+    if setting.type == "float":
+        return float(text)
+    if setting.type == "bool":
+        if text.lower() in ("1", "true", "yes", "on"):
+            return True
+        if text.lower() in ("0", "false", "no", "off"):
+            return False
+        raise ValueError(text)
+    return text
+
+
+def label_text(setting):
+    """The label of a row: the name of the setting, with the unit of the value."""
+    return f"{setting.label or setting.key} ({setting.gui_unit})" if setting.gui_unit else (setting.label or setting.key)
+
+
+def error_text(setting):
+    text = f"Not a valid value for {setting.label or setting.key}: it must be {described.allowed_text(setting)}."
+    return text + (" " + setting.limit_note if setting.limit_note else "")
+
+
+def start_value(setting, preference=None):
+    """The value of a setting in a new project: the stored preference, else the start value of the description.
+    preference: a function that returns the stored preference of a key, or None."""
+    stored = preference(setting.key) if preference else None
+    if stored is not None and str(stored).strip() != "":
+        try:
+            value = stored if isinstance(stored, bool) else from_text(setting, stored)
+        except ValueError:
+            value = None
+        if value is not None and described.is_allowed(setting, value):
+            return value
+    return setting.default if setting.gui_default is None else setting.gui_default
+
+
+def preference_values(simulator, preference=None):
+    """The settings that are not part of a project, but preferences of the user on this computer (e.g. the limits of
+    Palace's linear solver): {key: value}, from the stored preference or the default."""
+    return {key: start_value(setting, preference) for key, setting in simulator.settings.items()
+            if setting.scope == "preference"}
+
+
+def is_active(setting, values):
+    """Is the setting used, with these values of the other settings? values: {key: value}; a setting that is not in
+    there decides nothing."""
+    if not setting.active_if:
+        return True
+    other, condition, wanted = setting.active_if
+    if other not in values:
+        return True
+    value = values[other]
+    try:
+        if condition == "==":
+            return value == wanted
+        if condition == ">":
+            return value is not None and value > wanted
+        if condition == "contains":
+            return wanted in (value or ())
+    except TypeError:
+        pass
+    return True
+
+
+# ---------------------------------------------------------------- the form
+
+class Field:
+    """One setting in a form: a row with its label and its field."""
+
+    def __init__(self, setting, label_width, edit_width, preference=None):
+        self.setting = setting
+        self.preference = preference
+        self.row = QWidget()
+        self.layout = QHBoxLayout(self.row)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+        self.label = QLabel(label_text(setting))
+        self.label.setFixedWidth(label_width)
+        self.layout.addWidget(self.label)
+
+        if setting.type == "bool" and not is_literal(setting):
+            self.widget = QComboBox()
+            for value, text in ((False, "No"), (True, "Yes")):
+                self.widget.addItem(text, value)
+        elif setting.choices and not is_literal(setting):
+            self.widget = QComboBox()
+            labels = setting.choice_labels or [str(choice) for choice in setting.choices]
+            for value, text in zip(setting.choices, labels):
+                self.widget.addItem(text, value)
+        else:
+            self.widget = QLineEdit()
+        if isinstance(self.widget, QComboBox):
+            self.widget.setStyleSheet(COMBO_STYLE_REQUIRED if setting.required else COMBO_STYLE_OPTIONAL)
+            texts = [self.widget.itemText(index) for index in range(self.widget.count())]
+            widest = max(self.widget.fontMetrics().horizontalAdvance(text) for text in texts)
+            self.widget.setFixedWidth(max(edit_width, widest + 40))     # room for the arrow and the frame
+        else:
+            self.widget.setStyleSheet(EDIT_STYLE_REQUIRED if setting.required else EDIT_STYLE_OPTIONAL)
+            self.widget.setFixedWidth(edit_width)
+        if setting.help:
+            # Qt doesn't wrap a plain tool tip by itself
+            for widget in (self.widget, self.label):
+                widget.setToolTip("\n".join(textwrap.wrap(setting.help, 80)))
+        self.layout.addWidget(self.widget)
+        self.layout.addStretch()
+        self.reset()
+
+    def add(self, widget):
+        """Put a widget behind the field: a button for a window, a unit, a note."""
+        self.layout.insertWidget(self.layout.count() - 1, widget)
+
+    def on_change(self, function):
+        """Call function() when the designer changes the field."""
+        if isinstance(self.widget, QComboBox):
+            self.widget.currentIndexChanged.connect(lambda *_: function())
+        else:
+            self.widget.textChanged.connect(lambda *_: function())
+
+    def raw(self):
+        """What is in the field now, checked or not: for set_raw()."""
+        return self.widget.currentData() if isinstance(self.widget, QComboBox) else self.widget.text()
+
+    def set_raw(self, raw):
+        """Show what another field of the same setting had. Returns False if this field can't show it."""
+        if isinstance(self.widget, QComboBox):
+            index = self.widget.findData(raw)
+            if index < 0:
+                return False
+            self.widget.setCurrentIndex(index)
+        else:
+            self.widget.setText(raw if isinstance(raw, str) else to_text(self.setting, raw))
+        return True
+
+    def value(self):
+        """The value of the field, None for an empty one. Raises FormError if it is not a value of the setting."""
+        if isinstance(self.widget, QComboBox):
+            return self.widget.currentData()
+        try:
+            value = from_text(self.setting, self.widget.text())
+        except ValueError:
+            raise FormError(error_text(self.setting), self) from None
+        if value is None:
+            if self.setting.required:
+                raise FormError(f"{self.setting.label or self.setting.key} needs a value.", self)
+            return None
+        if not described.is_allowed(self.setting, value):
+            raise FormError(error_text(self.setting), self)
+        return value
+
+    def set_value(self, value):
+        """Show a value. One that the field can't show (not one of the choices) gives the start value."""
+        if isinstance(self.widget, QComboBox):
+            if not self.set_raw(value):
+                self.set_raw(start_value(self.setting, self.preference))
+        else:
+            self.widget.setText(to_text(self.setting, value))
+
+    def reset(self):
+        """Show the start value: the stored preference, else the one of the description."""
+        self.set_value(start_value(self.setting, self.preference))
+
+
+class SettingsForm(QWidget):
+    """The settings of a simulator as boxes with rows, see the top of this file.
+
+    skip_groups: groups of settings that have their own tab. taken: settings that have their own fields or window.
+    hosted: {group: layout} for groups whose rows go into a box of the caller instead of a box of their own.
+    preference: a function that returns the stored preference of a key, or None."""
+
+    def __init__(self, simulator, skip_groups=(), taken=(), hosted=None, preference=None, label_width=250,
+                 edit_width=170, parent=None):
+        super().__init__(parent)
+        self.simulator = simulator
+        self.fields = {}
+        self.boxes = {}
+        self._hosted = {}
+        self._advanced = False
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(20)
+        hosted = hosted or {}
+        for group, settings in simulator_choice.settings_to_show(simulator, skip_groups, taken).items():
+            if group in hosted:
+                rows = hosted[group]
+            else:
+                self.boxes[group] = QGroupBox(group)
+                rows = QVBoxLayout(self.boxes[group])
+                layout.addWidget(self.boxes[group])
+            for setting in settings:
+                field = Field(setting, label_width, edit_width, preference)
+                rows.addWidget(field.row)
+                self.fields[setting.key] = field
+                if group in hosted:
+                    self._hosted[setting.key] = field
+        for field in self.fields.values():
+            field.on_change(self.update_active)
+        self.set_advanced(False)
+        self.update_active()
+
+    def remove(self):
+        """Take the form out of its window, also its rows in the boxes of the caller."""
+        for field in self._hosted.values():
+            field.row.setParent(None)
+            field.row.deleteLater()
+        self.setParent(None)
+        self.deleteLater()
+
+    def widget(self, key):
+        """The field of a setting, None if the form doesn't have it."""
+        return self.fields[key].widget if key in self.fields else None
+
+    def labels(self):
+        return [field.label for field in self.fields.values()]
+
+    def has_advanced(self):
+        return any(field.setting.level != "basic" for field in self.fields.values())
+
+    def set_advanced(self, show):
+        """Show or hide the settings that are rarely changed. A box without a row to show is hidden."""
+        self._advanced = bool(show)
+        for field in self.fields.values():
+            field.row.setVisible(self._advanced or field.setting.level == "basic")
+        for group, box in self.boxes.items():
+            box.setVisible(any(not field.row.isHidden() for field in self.fields.values()
+                               if field.setting.group == group))
+
+    def update_active(self):
+        """Grey the rows of settings that are not used with the values of the others (active_if)."""
+        values = {}
+        for key, field in self.fields.items():
+            try:
+                values[key] = field.value()
+            except FormError:
+                pass
+        for field in self.fields.values():
+            field.row.setEnabled(is_active(field.setting, values))
+
+    def values(self):
+        """{key: value} of all fields, None for an empty field. Raises FormError for the first field that has no
+        valid value."""
+        return {key: field.value() for key, field in self.fields.items()}
+
+    def load(self, values):
+        """Show these values. A setting without a value gets its start value."""
+        for key, field in self.fields.items():
+            if values.get(key) is None:
+                field.reset()
+            else:
+                field.set_value(values[key])
+        self.update_active()
+
+    def raw(self):
+        return {key: field.raw() for key, field in self.fields.items()}
+
+    def set_raw(self, raw):
+        """Show what the fields of another form had, for the settings that both have."""
+        for key, field in self.fields.items():
+            if key in raw:
+                field.set_raw(raw[key])
+        self.update_active()

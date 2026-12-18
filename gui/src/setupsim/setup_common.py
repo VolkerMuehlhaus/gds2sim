@@ -6634,6 +6634,16 @@ class MainWindowBase(QMainWindow):
     # show it; set by the subclass. Used to mark settings a script computes.
     SETTING_WIDGETS = {}
 
+    def generated_setting_widgets(self, key):
+        """(tab, [widgets]) of a setting that has no entry in SETTING_WIDGETS, because its row is made from the
+        description of the settings (settings_form.py); (None, []) if no tab shows it."""
+        for index in range(self.tabs_widget.count()) if hasattr(self, "tabs_widget") else ():
+            tab = self.tabs_widget.widget(index)
+            widgets = tab.setting_widgets(key) if hasattr(tab, "setting_widgets") else []
+            if widgets:
+                return tab, widgets
+        return None, []
+
     # names for the "set by the script" info line at the top of a tab
     SETTING_LABELS = {
         "GdsFile": "GDSII file", "SubstrateFile": "Stackup file", "cellname": "Cell",
@@ -6693,17 +6703,22 @@ class MainWindowBase(QMainWindow):
         for key, reason in not_editable.items():
             tab_name, widget_names = self.SETTING_WIDGETS.get(key, (None, []))
             tab = getattr(self, tab_name, None) if tab_name else None
+            widgets = [getattr(tab, widget_name, None) for widget_name in widget_names]
+            if tab is None:
+                # a setting without an entry in the table: a row that was made from the description of the settings
+                tab, widgets = self.generated_setting_widgets(key)
             if tab is None:
                 continue
             per_tab.setdefault(tab, []).append(f"{self.SETTING_LABELS.get(key, key)} ({reason})")
-            for widget_name in widget_names:
-                widget = getattr(tab, widget_name, None)
+            for widget in widgets:
                 if widget is None:
                     continue
                 action = None
                 if isinstance(widget, QLineEdit):
                     action = widget.addAction(self._script_set_icon(), QLineEdit.TrailingPosition)
-                self._greyed_widgets.append((widget, widget.isEnabled(), widget.toolTip(),
+                # the widget's own state: a generated row can be greyed as a whole (a setting that is not used with
+                # the values of the others), which must not be stored as the state of the field
+                self._greyed_widgets.append((widget, not widget.testAttribute(Qt.WA_ForceDisabled), widget.toolTip(),
                                              widget.styleSheet(), action))
                 widget.setEnabled(False)
                 widget.setToolTip(f"Set by the script ({reason}) - change it there")

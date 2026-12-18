@@ -111,6 +111,7 @@ def test_a_setting_is_fully_described(simulator, setting):
         assert setting.default is not None or setting.default_text, "what happens without it?"
     for value in (setting.default, setting.gui_default):
         assert value is None or util_settings.is_allowed(setting, value)
+    assert len(setting.choice_labels) in (0, len(setting.choices)), "a label for each choice"
     if setting.on_invalid == "default":
         assert setting.default is not None
     if setting.active_if:

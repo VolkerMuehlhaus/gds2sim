@@ -49,7 +49,7 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
 | 5 | Bring in openEMS | done | no more copies by hand |
-| 6 | setupSim | started: the copy of setupEM runs, and its window asks the simulator | new simulators without GUI work |
+| 6 | setupSim | started: the copy of setupEM runs, its window asks the simulator, and the mesh and solver rows are generated | new simulators without GUI work |
 | 7 | Electro-thermal analysis | | new feature |
 | 8 | Release | | |
 
@@ -256,7 +256,20 @@ To decide before the file goes into `stackups`:
    - Kept from setupEM, so that its fixes and tests still merge: `setPalaceMode()`, `setElmerMode()`, `PalaceMode`, `ElmerMode` and the two menu entries by name, each one line on top of `set_simulator()`; the option `--elmer` next to the new `--simulator`; and the flag `elmer_mode` in settings files, until the format 2.0. A test lists where these names may still be used.
    - Not done here, on purpose: the Create Model tab (which solver to start, where the results are) still asks "Palace or Elmer?". Item 4 replaces that code by the run plan, so it is not rewritten twice. The start lines of an exported script (`run_sim`, `run_elmer`) are a small table per simulator in the script writer; where they belong is decided with item 7.
    - Seen by the designer: the menu entries are now "AWS Palace" and "Elmer EM" (were "Palace FEM" and "Elmer FEM"), the names that the library has.
-3. Generate the settings tab. Compare it with the tab of setupEM for each simulator.
+3. Done for the EM window: the mesh and solver rows of the Mesh tab are generated. Compared with the tab of setupEM for Palace and Elmer EM.
+   - `settings_form.py` makes a form from the description of the settings: one box per group, one row per setting, with label, unit, tool tip, list of choices and limits from the description. It names no setting. The Mesh tab shows the form for the simulator of the window and makes it again when the simulator changes.
+   - Kept as they are, with their own fields and windows: the box sides (boundary, dielectric oversize and air per side) and the mesh size of single layers. The tab adds two things to generated rows: the button for the mesh size of single layers, and the memory note at the AMR maximum DOF.
+   - New in the description, for the form: the texts of choices (`choice_labels`: "recommended (N=2)", "Surface impedance (fastest)"), the conductor model as the first mesh setting, the AMR maximum DOF as a whole number, and that Elmer EM uses the iterative solver only with order 2.
+   - Compared with setupEM's tab, the old and the new tab were given the same 30 sets of values (Palace and Elmer; start values, old files, values per box side, AMR, order 1 to 3, 1 to 16 processes). 28 scripts are the same character by character. The two others had 5 mesh cells per wavelength, below the limit of 10: the new tab refuses the value and shows the limit, where setupEM wrote it to the script and the library then used 10.
+   - Different from setupEM's tab, on purpose:
+     - "Show advanced settings" is a tick box on top of the tab, for all boxes (was a list in the box of the solver).
+     - The boxes have the group names of the description: "Mesh", "Adaptive mesh refinement", "Solver", "Running" (were "Mesh settings", "Solver & Adaptive Mesh Refinement (AMR)", "Elmer solver settings").
+     - Elmer: "Iterative solver" No / Yes (was "Solver" direct / iterative), and the number of processes is a number (was a list of 1, 2, 4, 8, 16).
+     - Every row has the help text of the description as tool tip. The notes "(min 10)" and "(default is 0, no adaptive mesh refinement)" are gone from the rows.
+     - A value outside the limits of the description is refused with the limit.
+     - Rows that are not used are grey: the AMR settings without AMR iterations, the Elmer solver at order 1.
+     - A settings file gets the mesh and solver settings of its simulator only. setupEM also saved the hidden fields of the other simulator. What was entered for the other simulator is remembered while the project is open.
+   - Not done here: the Mesh tab of the thermal window (it comes with item 5), the start values in the Preferences window (still its own list of fields), and the window for the box sides, which knows the boundaries of Palace and Elmer only. A simulator with other boundary settings gets text fields for them until then (item 7).
 4. Use run plan, progress and results of the library in the Create Model tab.
 5. Merge the thermal program. Its settings files open in the same window.
 6. Add the project file format 2.0.

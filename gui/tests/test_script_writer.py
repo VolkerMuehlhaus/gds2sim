@@ -91,6 +91,19 @@ def gui_script(monkeypatch, name, export):
         window.close()
 
 
+def as_setupsim_saves(inputs):
+    """The golden records are setupEM's. Its Mesh tab saves the fields of both simulators, setupSim's only the
+    settings that the simulator of the model has (step 6, item 3): the script is the same."""
+    if inputs["application"] != "setupEM":
+        return inputs
+    from setupsim import simulator_choice
+    simulator = simulator_choice.get("elmer" if inputs["elmer_mode"] else "palace")
+    of_another = {key for other in simulator_choice.offered("em") for key in other.settings
+                  if not simulator_choice.offers(simulator, key)}
+    return dict(inputs, saved_values={key: value for key, value in inputs["saved_values"].items()
+                                      if key not in of_another})
+
+
 @pytest.mark.parametrize("name,export", PARAMS)
 def test_gui_script_matches_golden(monkeypatch, app, name, export):
     inputs, text = gui_script(monkeypatch, name, export)
@@ -103,7 +116,7 @@ def test_gui_script_matches_golden(monkeypatch, app, name, export):
             pytest.skip(f"golden record written: {os.path.basename(path)}")
     with open(path, encoding="utf-8") as f:
         golden = json.load(f)
-    assert inputs == golden["inputs"]
+    assert inputs == as_setupsim_saves(golden["inputs"])
     assert text == golden["text"]
 
 

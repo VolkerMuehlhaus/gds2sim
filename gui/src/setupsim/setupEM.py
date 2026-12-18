@@ -70,6 +70,7 @@ if __package__ in (None, ""):
     from cli_common import add_version_argument, start_file_errors
     from script_writer import em_script_text
     import simulator_choice
+    from settings_form import SettingsForm, FormError, preference_values
 else:
     from .setup_common import (
         MERGE_POLYGON_SIZE_DEFAULT,
@@ -92,6 +93,7 @@ else:
     from .cli_common import add_version_argument, start_file_errors
     from .script_writer import em_script_text
     from . import simulator_choice
+    from .settings_form import SettingsForm, FormError, preference_values
 
 
 '''
@@ -1666,301 +1668,39 @@ class MeshTab(QWidget):
 
         label_width = 250
         edit_width = 170
+        self._label_width, self._edit_width = label_width, edit_width
 
-        # every row label below is appended here as it's created, then
-        # widened at the end of __init__ to fit the longest one's actual
+        # the row labels of the boundary group below are appended here as they are created; _fit_labels()
+        # widens them and the labels of the generated rows to fit the longest one's actual
         # rendered text - label_width above is only a starting point during
         # construction; a fixed pixel guess doesn't survive different
         # fonts/DPI scaling (labels were truncating on Linux at high DPI)
         self._mesh_labels = []
 
-        # ---------- MESH GROUP ----------
-        self.mesh_group = QGroupBox("Mesh settings")
-        self.mesh_layout = QVBoxLayout()
+        # ---------- THE SETTINGS OF THE SIMULATOR ----------
+        # Mesh, solver and run settings are not written out here: the rows are made from the description of the
+        # settings in gds2sim, for the simulator of the window (settings_form.py, build_form() below). Settings of
+        # the level "advanced" (AMR goal and maximum DOF, the complex coarse solve of Palace, ...) are rarely tuned
+        # away from their defaults - hidden until this is ticked, to keep the common case uncluttered. It is a
+        # display toggle, not a simulation setting: not stored, and the values are saved and loaded either way.
+        self.show_advanced_check = QCheckBox("Show advanced settings")
+        self.show_advanced_check.toggled.connect(lambda on: self.form.set_advanced(on))
+        self.main_layout.addWidget(self.show_advanced_check)
+        self.main_layout.addSpacing(8)
+        self.form_area = QVBoxLayout()
+        self.main_layout.addLayout(self.form_area)
+        self.main_layout.addSpacing(20)
+        self.form = None
+        self._entered = {}      # simulator name: what its fields had when the designer changed to another one
 
-        # Palace-only: settings['conductor_model'] - 'surface' (surface impedance
-        # boundary on all conductor faces), 'solve_inside' (conductors as solid
-        # bulk-conductivity volumes) or 'solve_inside_skin' (volumes plus thin skin
-        # layers along their faces). Hidden for Elmer (simulator_changed() below,
-        # simulator_choice.NOT_OFFERED), and excluded from Elmer's generated settings dict in
-        # create_model_text(), since gds2palace's volume conductors also cover Elmer
-        # EM - untested there so not exposed yet. An older gds2palace without
-        # conductor_model only gets the first two choices, written as filled_metals.
-        self.conductor_model_layout = QHBoxLayout()
-        self.label_conductor_model = QLabel("Conductor model")
-        self.label_conductor_model.setFixedWidth(label_width)
-        self._mesh_labels.append(self.label_conductor_model)
-        self.conductor_model_layout.addWidget(self.label_conductor_model)
-
-        self.conductor_model_box = QComboBox()
-        # wider than the usual edit_width (170) - "Surface impedance (recommended)"/
-        # "Solve inside (volume mesh)" don't fit that without clipping. 254 (not
-        # edit_width) so its right edge lines up with the "Advanced..." button's
-        # right edge on the row below (measured: edit_width 170 + that button's
-        # own ~79px + inter-widget spacing = 254).
-        self.conductor_model_box.setFixedWidth(254)
-        self.conductor_model_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        conductor_model_labels = {"surface": "Surface impedance (fastest)",
-                                  "solve_inside": "Solve inside (volume mesh)",
-                                  "solve_inside_skin": "Solve inside + skin layers"}
-        for model in (GDS2PALACE_CONDUCTOR_MODELS or ("surface", "solve_inside")):
-            self.conductor_model_box.addItem(conductor_model_labels.get(model, model), model)
-        self.conductor_model_box.setCurrentIndex(0)
-        self.conductor_model_box.setToolTip(
-            # Qt tooltips don't auto-wrap plain text - only explicit "\n" breaks
-            # a line, so this is wrapped by hand rather than left as one long line.
-            "Surface impedance: fastest. Good for inductance, coupling, resonances,\n"
-            "match and balance; Q too high (loss too low).\n"
-            "Solve inside: conductors meshed as volumes. For Q and loss while designing.\n"
-            "Solve inside + skin layers: most accurate loss, for final Q numbers. Slowest."
-        )
-        self.conductor_model_layout.addWidget(self.conductor_model_box)
-        self.conductor_model_layout.addStretch()
-        self.mesh_layout.addLayout(self.conductor_model_layout)
-
-        self.refinement_layout = QHBoxLayout()
-        self.label2 = QLabel("Mesh refinement at metal edges (µm)")
-        self.label2.setFixedWidth(label_width)
-        self._mesh_labels.append(self.label2)
-        self.refinement_layout.addWidget(self.label2)
-        self.refinement_edit = QLineEdit("5")
-        self.refinement_edit.setFixedWidth(edit_width)
-        self.refinement_edit.setStyleSheet(EDIT_STYLE_REQUIRED)
-        self.refinement_layout.addWidget(self.refinement_edit)
+        # What this tab adds to single rows of the form, when the simulator has the setting:
+        # - settings['refined_cellsize_override'] (list of [layername, value] pairs) has a window, opened from the
+        #   row of the mesh refinement; the in-memory copy is harvested into saved_values by save_values()
         self.refined_override_btn = QPushButton("Advanced...")
         self.refined_override_btn.clicked.connect(self.open_refined_cellsize_override_dialog)
-        self.refinement_layout.addWidget(self.refined_override_btn)
-        self.refinement_layout.addStretch()
-        self.mesh_layout.addLayout(self.refinement_layout)
-
-        # in-memory copy of settings['refined_cellsize_override'] (list of
-        # [layername, value] pairs), edited via the "Advanced..." dialog;
-        # harvested into saved_values by save_values() like every other field
         self._refined_cellsize_override = []
-
-        self.cells_lambda_layout = QHBoxLayout()
-        self.label4 = QLabel("Mesh cells per wavelength (min 10)")
-        self.label4.setFixedWidth(label_width)
-        self._mesh_labels.append(self.label4)
-        self.cells_lambda_layout.addWidget(self.label4)
-        self.cells_lambda_edit = QLineEdit("10")
-        self.cells_lambda_edit.setFixedWidth(edit_width)
-        self.cells_lambda_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
-        self.cells_lambda_layout.addWidget(self.cells_lambda_edit)
-        self.cells_lambda_layout.addStretch()
-        self.mesh_layout.addLayout(self.cells_lambda_layout)
-
-
-        self.cells_maxsize_layout = QHBoxLayout()
-        self.label6 = QLabel("Mesh cell maximum size absolute (µm)")
-        self.label6.setFixedWidth(label_width)
-        self._mesh_labels.append(self.label6)
-        self.cells_maxsize_layout.addWidget(self.label6)
-        self.cells_maxsize_edit = QLineEdit("100")
-        self.cells_maxsize_edit.setFixedWidth(edit_width)
-        self.cells_maxsize_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
-        self.cells_maxsize_layout.addWidget(self.cells_maxsize_edit)
-        self.cells_maxsize_layout.addStretch()
-        self.mesh_layout.addLayout(self.cells_maxsize_layout)
-
-
-        self.meshorder_layout = QHBoxLayout()
-        self.label1 = QLabel("Mesh basis function")
-        self.label1.setFixedWidth(label_width)
-        self._mesh_labels.append(self.label1)
-        self.meshorder_layout.addWidget(self.label1)
-
-        self.mesh_order_box = QComboBox()
-        self.mesh_order_box.setFixedWidth(edit_width)
-        self.mesh_order_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.mesh_order_box.addItems(["faster, less accurate (N=1)","recommended (N=2)", "slower, most accurate (N=3)"])
-        self.meshorder_layout.addWidget(self.mesh_order_box)
-        self.mesh_order_box.setCurrentIndex(0)
-        self.meshorder_layout.addStretch()
-        self.mesh_layout.addLayout(self.meshorder_layout)
-
-        self.mesh_group.setLayout(self.mesh_layout)
-        self.main_layout.addWidget(self.mesh_group)
-        self.main_layout.addSpacing(20)
-
-        self.mesh_order_box.currentTextChanged.connect(self.on_meshorder_changed)
-        self.mesh_order_box.setCurrentIndex(1)
-
-        # ---------- ELMER SOLVER GROUP ----------
-        self.Elmer_group = QGroupBox("Elmer solver settings")
-        self.Elmer_layout = QVBoxLayout()
-
-        self.solver_layout = QHBoxLayout()
-        self.solverlabel = QLabel("Solver")
-        self.solverlabel.setFixedWidth(label_width)
-        self._mesh_labels.append(self.solverlabel)
-        self.solver_layout.addWidget(self.solverlabel)
-
-        self.solver_box = QComboBox()
-        self.solver_box.setFixedWidth(250)
-        self.solver_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.solver_box.addItems(["direct","iterative"])
-        self.solver_layout.addWidget(self.solver_box)
-        self.solver_box.setCurrentIndex(0)
-        self.solver_layout.addStretch()
-        self.Elmer_layout.addLayout(self.solver_layout)
-
-        # number of Threads input, only for Elmer
-        self.threads_layout = QHBoxLayout()
-        self.labelthreads = QLabel("Multithreading:")
-        self.labelthreads.setFixedWidth(label_width)
-        self._mesh_labels.append(self.labelthreads)
-        self.threads_layout.addWidget(self.labelthreads)
-        self.threads_box = QComboBox()
-        self.threads_box.setFixedWidth(250)
-        self.threads_box.setStyleSheet(COMBO_STYLE_REQUIRED)
-        self.threads_box.addItems(["1 thread running ElmerSolver","2 threads using MPI","4 threads using MPI","8 threads using MPI","16 threads using MPI"])
-        self.threads_layout.addWidget(self.threads_box)
-        self.threads_box.setCurrentIndex(2)
-        self.threads_layout.addStretch()
-        self.Elmer_layout.addLayout(self.threads_layout)
-
-        # disable unless Elmer mode is enabled
-        self.Elmer_group.setVisible(False)
-
-
-        self.Elmer_group.setLayout(self.Elmer_layout)
-        self.main_layout.addWidget(self.Elmer_group)
-
-        # ---------- SOLVER & AMR GROUP ----------
-        self.AMR_group = QGroupBox("Solver && Adaptive Mesh Refinement (AMR)")
-        self.AMR_layout = QVBoxLayout()
-
-        # AMR goal/maximum DOF and the Palace linear solver settings are rarely
-        # tuned away from their defaults - hidden until this is set to "Yes",
-        # to keep the common case (just choosing how many AMR iterations to
-        # run) uncluttered.
-        # Resets to "No" every time this tab is (re)constructed and isn't
-        # persisted - this is a display toggle, not a simulation
-        # setting, and the AMR goal/max DOF values themselves are still
-        # saved/loaded normally regardless of whether they're shown.
-        self.show_advanced_layout = QHBoxLayout()
-        self.label_show_advanced = QLabel("Show advanced configuration")
-        self.label_show_advanced.setFixedWidth(label_width)
-        self._mesh_labels.append(self.label_show_advanced)
-        self.show_advanced_layout.addWidget(self.label_show_advanced)
-        self.show_advanced_box = QComboBox()
-        self.show_advanced_box.setFixedWidth(edit_width)
-        self.show_advanced_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.show_advanced_box.addItems(["No", "Yes"])
-        self.show_advanced_layout.addWidget(self.show_advanced_box)
-        self.show_advanced_layout.addStretch()
-        self.AMR_layout.addLayout(self.show_advanced_layout)
-
-        self.cells_AMRiterations_layout = QHBoxLayout()
-        self.labelAMR1 = QLabel("Adaptive mesh iterations")
-        self.labelAMR1.setFixedWidth(label_width)
-        self._mesh_labels.append(self.labelAMR1)
-        self.cells_AMRiterations_layout.addWidget(self.labelAMR1)
-        self.AMR_iterations_edit = QLineEdit("0")
-        self.AMR_iterations_edit.setFixedWidth(edit_width)
-        self.AMR_iterations_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
-        self.cells_AMRiterations_layout.addWidget(self.AMR_iterations_edit)
-        self.labelAMR2 = QLabel(" (default is 0, no adaptive mesh refinement)")
-        self.cells_AMRiterations_layout.addWidget(self.labelAMR2)
-        self.cells_AMRiterations_layout.addStretch()
-        self.AMR_layout.addLayout(self.cells_AMRiterations_layout)
-
-        self.amr_goal_layout = QHBoxLayout()
-        self.labelAMRgoal1 = QLabel("AMR goal (relative error tolerance)")
-        self.labelAMRgoal1.setFixedWidth(label_width)
-        self._mesh_labels.append(self.labelAMRgoal1)
-        self.amr_goal_layout.addWidget(self.labelAMRgoal1)
-        self.amr_goal_edit = QLineEdit("0.01")
-        self.amr_goal_edit.setFixedWidth(edit_width)
-        self.amr_goal_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
-        self.amr_goal_layout.addWidget(self.amr_goal_edit)
-        self.amr_goal_layout.addStretch()
-        self.AMR_layout.addLayout(self.amr_goal_layout)
-
-        self.amr_maxdof_layout = QHBoxLayout()
-        self.labelAMRmaxdof1 = QLabel("AMR maximum DOF")
-        self.labelAMRmaxdof1.setFixedWidth(label_width)
-        self._mesh_labels.append(self.labelAMRmaxdof1)
-        self.amr_maxdof_layout.addWidget(self.labelAMRmaxdof1)
-        self.amr_maxdof_edit = QLineEdit("2000000")
-        self.amr_maxdof_edit.setFixedWidth(edit_width)
-        self.amr_maxdof_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
-        self.amr_maxdof_layout.addWidget(self.amr_maxdof_edit)
+        # - the memory that Palace needs at the AMR maximum DOF, behind that field
         self.amr_ram_note = QLabel()
-        self.amr_maxdof_layout.addWidget(self.amr_ram_note)
-        self.amr_maxdof_layout.addStretch()
-        self.AMR_layout.addLayout(self.amr_maxdof_layout)
-        self.amr_maxdof_edit.textChanged.connect(self.update_amr_ram_note)
-        self.mesh_order_box.currentIndexChanged.connect(self.update_amr_ram_note)
-        self.update_amr_ram_note()
-
-        # settings['adaptive_mesh_conformal'], advanced row like the AMR goal/max DOF;
-        # the default for new projects comes from Preferences > Palace
-        self.amr_conformal_layout = QHBoxLayout()
-        self.label_amr_conformal = QLabel("Conformal AMR (experimental)")
-        self.label_amr_conformal.setFixedWidth(label_width)
-        self._mesh_labels.append(self.label_amr_conformal)
-        self.amr_conformal_layout.addWidget(self.label_amr_conformal)
-        self.amr_conformal_box = QComboBox()
-        self.amr_conformal_box.setFixedWidth(edit_width)
-        self.amr_conformal_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.amr_conformal_box.addItems(["No", "Yes"])
-        self.amr_conformal_box.setCurrentIndex(
-            1 if get_preference_bool(self.MainWindow.APP_NAME, "adaptive_mesh_conformal", False) else 0)
-        self.amr_conformal_box.setToolTip(
-            "No: Palace's default AMR refinement.\n"
-            "Yes: conformal refinement. May need fewer AMR iterations, but the mesh\n"
-            "grows faster per iteration. Only used with Adaptive mesh iterations > 0.")
-        self.amr_conformal_layout.addWidget(self.amr_conformal_box)
-        self.amr_conformal_layout.addStretch()
-        self.AMR_layout.addLayout(self.amr_conformal_layout)
-
-        # Palace linear solver: settings['complex_coarse_solve'] (solver_maxits/solver_tol
-        # are preferences only). Advanced row, never shown with an older gds2palace that hardcodes these
-        # (PALACE_LINEAR_SOLVER_SETTINGS empty), since it would silently ignore them.
-        # The whole group is Palace-only (hidden for Elmer with its group, see simulator_changed()).
-        self.complex_coarse_layout = QHBoxLayout()
-        self.label_complex_coarse = QLabel("Complex coarse solve")
-        self.label_complex_coarse.setFixedWidth(label_width)
-        self._mesh_labels.append(self.label_complex_coarse)
-        self.complex_coarse_layout.addWidget(self.label_complex_coarse)
-        self.complex_coarse_box = QComboBox()
-        self.complex_coarse_box.setFixedWidth(edit_width)
-        self.complex_coarse_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
-        self.complex_coarse_box.addItems(["Yes (recommended)", "No"])
-        self.complex_coarse_box.setCurrentIndex(
-            0 if get_preference_bool(self.MainWindow.APP_NAME, "complex_coarse_solve", True) else 1)
-        self.complex_coarse_box.setToolTip(
-            "Keep Yes (the default). No saves RAM, but some frequencies may then\n"
-            "not converge and get wrong S-parameters. Choose No only if the model\n"
-            "doesn't fit into memory."
-        )
-        self.complex_coarse_layout.addWidget(self.complex_coarse_box)
-        self.complex_coarse_layout.addStretch()
-        self.AMR_layout.addLayout(self.complex_coarse_layout)
-        # solver_maxits/solver_tol have no widgets here - they come from
-        # Preferences > Palace, see save_values()
-
-
-        def on_show_advanced_changed(value):
-            show = (value == "Yes")
-            for item in [self.labelAMRgoal1, self.amr_goal_edit,
-                         self.labelAMRmaxdof1, self.amr_maxdof_edit, self.amr_ram_note,
-                         self.label_amr_conformal, self.amr_conformal_box]:
-                item.setVisible(show)
-            show_solver = show and bool(PALACE_LINEAR_SOLVER_SETTINGS)
-            for item in [self.label_complex_coarse, self.complex_coarse_box]:
-                item.setVisible(show_solver)
-
-        self.show_advanced_box.currentTextChanged.connect(on_show_advanced_changed)
-        on_show_advanced_changed(self.show_advanced_box.currentText())
-
-        self.AMR_group.setLayout(self.AMR_layout)
-        self.main_layout.addWidget(self.AMR_group)
-
-        self.main_layout.addSpacing(20)
-
 
         # ---------- BOUNDARY GROUP ----------
 
@@ -2023,7 +1763,67 @@ class MeshTab(QWidget):
 
         self.mesh_group.setLayout(self.mesh_layout)
         self.main_layout.addWidget(self.mesh_group)
+        self._box_side_widgets = [self.label6, self.boundary_box, self.boundary_override_btn, self.label7,
+                                  self.margins_edit, self.label8, self.label9, self.airaround_edit, self.label10]
 
+        self.build_form()
+        self.setLayout(self.main_layout)
+
+    # Groups of settings that are not in this tab: they have the Files, Frequencies and Ports tabs, or are set by
+    # the program when it builds a model.
+    GROUPS_ELSEWHERE = ("Layout and stackup", "Frequencies", "Port walls and de-embedding", "Script control")
+    # Settings with fields and a window of their own in this tab, when the simulator has all of them: the boundary,
+    # dielectric oversize and air layer of each box side (the boundary group and its "Advanced..." window)
+    BOX_SIDE_SETTINGS = ("boundary", "margin", "air_around")
+    # The names that the fields have in setupEM, for its code and tests: the field of the setting, None if the
+    # simulator of the window doesn't have it
+    SETUPEM_FIELD_NAMES = {
+        "refined_cellsize": "refinement_edit", "cells_per_wavelength": "cells_lambda_edit",
+        "meshsize_max": "cells_maxsize_edit", "order": "mesh_order_box", "conductor_model": "conductor_model_box",
+        "adaptive_mesh_iterations": "AMR_iterations_edit", "amr_tol": "amr_goal_edit",
+        "amr_max_dof": "amr_maxdof_edit", "adaptive_mesh_conformal": "amr_conformal_box",
+        "complex_coarse_solve": "complex_coarse_box", "iterative": "solver_box", "ELMER_MPI_THREADS": "threads_box"}
+
+    def _preference(self, key):
+        """The stored preference of a setting, None if there is none."""
+        return get_preference(self.MainWindow.APP_NAME, key, None)
+
+    def build_form(self):
+        """Make the rows for the settings of the window's simulator. The values are not set here: load_values()."""
+        simulator = self.MainWindow.simulator
+        for widget in (self.refined_override_btn, self.amr_ram_note):
+            widget.setParent(None)      # they are in a row of the form that goes
+        if self.form is not None:
+            self.form.remove()
+        has = lambda key: simulator_choice.has_setting(simulator, key)
+        self._has_box_sides = all(has(key) for key in self.BOX_SIDE_SETTINGS)
+        self._has_cellsize_override = has("refined_cellsize") and has("refined_cellsize_override")
+        taken = (self.BOX_SIDE_SETTINGS if self._has_box_sides else ()) + \
+                (("refined_cellsize_override",) if self._has_cellsize_override else ())
+        self.form = SettingsForm(simulator, skip_groups=self.GROUPS_ELSEWHERE, taken=taken,
+                                 hosted={"Simulation box": self.mesh_layout}, preference=self._preference,
+                                 label_width=self._label_width, edit_width=self._edit_width)
+        self.form_area.addWidget(self.form)
+        for widget in self._box_side_widgets:
+            widget.setVisible(self._has_box_sides)
+
+        fields = self.form.fields
+        if self._has_cellsize_override:
+            fields["refined_cellsize"].add(self.refined_override_btn)
+        if "amr_max_dof" in fields:
+            fields["amr_max_dof"].add(self.amr_ram_note)
+            for key in ("amr_max_dof", "order"):
+                if key in fields:
+                    fields[key].on_change(self.update_amr_ram_note)
+            self.update_amr_ram_note()
+        for key, name in self.SETUPEM_FIELD_NAMES.items():
+            setattr(self, name, self.form.widget(key))
+
+        self.show_advanced_check.setVisible(self.form.has_advanced())
+        self.form.set_advanced(self.show_advanced_check.isChecked())
+        self._fit_labels()
+
+    def _fit_labels(self):
         # widen every row label to fit the longest one's own rendered text.
         # sizeHint() is no use here - once a label has an explicit
         # setFixedWidth() (already applied above) and sits in a layout, Qt
@@ -2034,12 +1834,15 @@ class MeshTab(QWidget):
         # of any size already imposed on the widget - a fixed pixel guess
         # doesn't survive different fonts/DPI scaling (labels were
         # truncating on Linux at high DPI).
-        widest = max(QFontMetrics(lbl.font()).horizontalAdvance(lbl.text())
-                     for lbl in self._mesh_labels)
-        for lbl in self._mesh_labels:
+        labels = self._mesh_labels + self.form.labels()
+        widest = max(QFontMetrics(lbl.font()).horizontalAdvance(lbl.text()) for lbl in labels)
+        for lbl in labels:
             lbl.setFixedWidth(widest + 10)
 
-        self.setLayout(self.main_layout)
+    def setting_widgets(self, key):
+        """The fields that show a setting which has a generated row, for the main window."""
+        widget = self.form.widget(key)
+        return [] if widget is None else [widget]
 
 
     def _update_refined_override_button_label(self):
@@ -2184,123 +1987,48 @@ class MeshTab(QWidget):
         # the memory stop limit is a preference, so re-read it on every update
         # (MainWindow also calls this after the Preferences dialog closes). The estimate is measured with the
         # complex coarse solve; without it, Palace never needed more, so the setting doesn't change the estimate.
+        fields = self.form.fields
+        if "amr_max_dof" not in fields:
+            return
         update_amr_ram_estimate(
-            self.amr_maxdof_edit.text(),
+            fields["amr_max_dof"].widget.text(),
             get_preference(self.MainWindow.APP_NAME, "palace_max_ram_gb", "100"),
             self.amr_ram_note,
-            order=self.mesh_order_box.currentIndex() + 1)
+            order=fields["order"].raw() if "order" in fields else 2)
 
     def simulator_changed(self):
-        """Show the settings that the simulator of the window has."""
-        simulator = self.MainWindow.simulator
-        self.AMR_group.setVisible(simulator.capabilities.adaptive_mesh_refinement)
-        self.Elmer_group.setVisible(simulator_choice.has_setting(simulator, "ELMER_MPI_THREADS"))
-        conductor_model = simulator_choice.offers(simulator, "conductor_model")
-        self.label_conductor_model.setVisible(conductor_model)
-        self.conductor_model_box.setVisible(conductor_model)
-        # update mesh settings that are not always visible
-        self.on_meshorder_changed(self.mesh_order_box.currentText())
-
-    def on_meshorder_changed(self, value):
-    # callback when mesh order changed, so that we can show/hide edit fields
-        try:
-            self.solver_box.setCurrentIndex(0)
-            if  "faster" in value:
-                self.solver_box.setDisabled(True)
-            else:
-                self.solver_box.setDisabled(False)
-        except:
-            pass
-
-        # order=3 (ultra accurate) is not for every simulator: Elmer has no cubic-order solver
-        # templates in util_elmer.write_case_and_solver_files(), so it would silently
-        # fall back to first-order there. Disable that option where the simulator doesn't
-        # have this order, and fall back to the default order if it was selected before.
-        try:
-            ultra_accurate_index = 2
-            item = self.mesh_order_box.model().item(ultra_accurate_index)
-            if 3 not in self.MainWindow.simulator.capabilities.fem_orders:
-                item.setEnabled(False)
-                if self.mesh_order_box.currentIndex() == ultra_accurate_index:
-                    self.mesh_order_box.setCurrentIndex(1)
-            else:
-                item.setEnabled(True)
-        except:
-            pass
-
+        """Show the settings that the simulator of the window has, with the values that the fields had: the ones of
+        settings that both simulators have are kept, and the ones that only the other simulator has are there again
+        when the designer changes back."""
+        entered = self.form.raw()
+        self._entered[self.form.simulator.name] = entered
+        self.build_form()
+        self.load_form_values()
+        self.form.set_raw(self._entered.get(self.MainWindow.simulator.name, {}))
+        self.form.set_raw(entered)
 
     def save_values(self):
         try:
-            value = float(self.refinement_edit.text())
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for mesh refinement")
-            self.refinement_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "refined_cellsize", "5")))
+            values = self.form.values()
+        except FormError as error:
+            QMessageBox.warning(self, "Error", str(error))
+            error.field.reset()
             return False
-        saved_values ["refined_cellsize"] = float(value)
-        saved_values ["refined_cellsize_override"] = self._refined_cellsize_override
-
-        saved_values ["order"] = self.mesh_order_box.currentIndex()+1
-        conductor_model = self.conductor_model_box.currentData()
-        if GDS2PALACE_CONDUCTOR_MODELS:
-            saved_values ["conductor_model"] = conductor_model
+        for key, value in values.items():
+            if value is None:
+                saved_values.pop(key, None)     # an empty field: the default of the library
+            else:
+                saved_values[key] = value
+        if self._has_cellsize_override:
+            saved_values ["refined_cellsize_override"] = self._refined_cellsize_override
+        if "conductor_model" in values:
             saved_values.pop("filled_metals", None)   # older name, would conflict in gds2palace
-        else:
-            # an older gds2palace only knows filled_metals
-            saved_values ["filled_metals"] = conductor_model == "solve_inside"
-            saved_values.pop("conductor_model", None)
-
-        try:
-            value = float(self.cells_lambda_edit.text())
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for cells/wavelength")
-            self.cells_lambda_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "cells_per_wavelength", "10")))
-            return False
-        saved_values ["cells_per_wavelength"] = float(value)
-
-        try:
-            value = float(self.cells_maxsize_edit.text())
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for max. meshsize")
-            self.cells_maxsize_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "meshsize_max", "100")))
-            return False
-        saved_values ["meshsize_max"] = float(value)
-
-        try:
-            value = int(self.AMR_iterations_edit.text())
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for AMR iterations")
-            self.AMR_iterations_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "adaptive_mesh_iterations", "0")))
-            return False
-        saved_values ["adaptive_mesh_iterations"] = int(value)
-
-        try:
-            value = float(self.amr_goal_edit.text())
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for AMR goal")
-            self.amr_goal_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "amr_tol", "0.01")))
-            return False
-        saved_values ["amr_tol"] = float(value)
-
-        try:
-            value = int(self.amr_maxdof_edit.text())
-        except Exception:
-            QMessageBox.warning(self, "Error", "Not a valid value for AMR maximum DOF")
-            self.amr_maxdof_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "amr_max_dof", "2000000")))
-            return False
-        saved_values ["amr_max_dof"] = int(value)
-        saved_values ["adaptive_mesh_conformal"] = self.amr_conformal_box.currentIndex() == 1
-
-        # Palace linear solver
-        saved_values ["complex_coarse_solve"] = self.complex_coarse_box.currentIndex() == 0
-        # iteration limit and tolerance are user preferences, not project settings
-        # (Preferences > Palace validates them; fall back to gds2palace's defaults
-        # should the stored value still be unusable)
-        saved_values ["solver_maxits"], saved_values ["solver_tol"] = palace_solver_preferences(
-            self.MainWindow.APP_NAME)
-
-
-        # iterative or direct solver for Elmer
-        saved_values["iterative"] = "iterative" in self.solver_box.currentText()
+        # e.g. the iteration limit and tolerance of Palace's linear solver are user preferences, not project
+        # settings (Preferences > Palace validates them; the default of the library is used should the stored
+        # value still be unusable)
+        saved_values.update(preference_values(self.MainWindow.simulator, self._preference))
+        if not self._has_box_sides:
+            return True
 
         # one value per side (xmin, xmax, ymin, ymax, zmin, zmax): the tab
         # default, unless overridden for that side in the "Advanced..." dialog
@@ -2338,55 +2066,26 @@ class MeshTab(QWidget):
         else:
             saved_values ["air_around"] = value
 
-        # check value for number of threads
-        if simulator_choice.has_setting(self.MainWindow.simulator, "ELMER_MPI_THREADS"):
-            index = self.threads_box.currentIndex()
-            if index==1:
-                n = 2
-            elif index==2:
-                n = 4
-            elif index==3:
-                n = 8
-            elif index==4:
-                n = 16
-            else:
-                n = 1
-            saved_values['ELMER_MPI_THREADS'] = n
-
         # all saved
         return True
 
 
-    def load_values(self):
-        app_name = self.MainWindow.APP_NAME
-        self.refinement_edit.setText(str(saved_values.get("refined_cellsize", get_preference(app_name, "refined_cellsize", "5"))))
+    def load_form_values(self):
+        """Show the values of the settings that have a generated row; one without a value gets its start value."""
+        values = dict(saved_values)
+        # older .simcfg files and model scripts have filled_metals (True = 'solve_inside') instead
+        if "conductor_model" not in values and values.get("filled_metals", False):
+            values["conductor_model"] = "solve_inside"
+        self.form.load(values)
         self._refined_cellsize_override = list(saved_values.get("refined_cellsize_override", []))
         self._update_refined_override_button_label()
-        self.cells_lambda_edit.setText(str(saved_values.get("cells_per_wavelength", get_preference(app_name, "cells_per_wavelength", "10"))))
-        self.cells_maxsize_edit.setText(str(saved_values.get("meshsize_max", get_preference(app_name, "meshsize_max", "100"))))
-        self.AMR_iterations_edit.setText(str(saved_values.get("adaptive_mesh_iterations", get_preference(app_name, "adaptive_mesh_iterations", "0"))))
-        self.amr_goal_edit.setText(str(saved_values.get("amr_tol", get_preference(app_name, "amr_tol", "0.01"))))
-        self.amr_maxdof_edit.setText(str(saved_values.get("amr_max_dof", get_preference(app_name, "amr_max_dof", "2000000"))))
-        self.amr_conformal_box.setCurrentIndex(1 if saved_values.get(
-            "adaptive_mesh_conformal", get_preference_bool(app_name, "adaptive_mesh_conformal", False)) else 0)
 
-        self.mesh_order_box.setCurrentIndex(int(saved_values.get("order", 2))-1)
-        # older .simcfg files and model scripts have filled_metals (True = 'solve_inside') instead
-        conductor_model = saved_values.get(
-            "conductor_model", "solve_inside" if saved_values.get("filled_metals", False) else "surface")
-        index = self.conductor_model_box.findData(conductor_model)
-        if index < 0 and conductor_model == "solve_inside_skin":
-            index = self.conductor_model_box.findData("solve_inside")   # older gds2palace: closest choice
-        self.conductor_model_box.setCurrentIndex(max(index, 0))
-        # older .simcfg files predate these keys - fall back to the preference
-        # (complex coarse solve) or gds2palace's defaults
-        self.complex_coarse_box.setCurrentIndex(0 if saved_values.get(
-            "complex_coarse_solve", get_preference_bool(app_name, "complex_coarse_solve", True)) else 1)
-
-        if saved_values.get("iterative", False):
-            self.solver_box.setCurrentIndex(1)
-        else:
-            self.solver_box.setCurrentIndex(0)
+    def load_values(self):
+        app_name = self.MainWindow.APP_NAME
+        self._entered = {}
+        self.load_form_values()
+        if not self._has_box_sides:
+            return
 
         # boundary and air_around are 6-value lists (xmin, xmax, ymin, ymax, zmin,
         # zmax) or a single value. The most common value becomes the tab default,
@@ -2451,19 +2150,6 @@ class MeshTab(QWidget):
             # we have air_around defined as a single value
             self.airaround_edit.setText(str(air).strip("[]() "))
         self._update_boundary_override_button_label()
-
-        # MPI multithreading for Elmer
-        n = saved_values.get('ELMER_MPI_THREADS',4)
-        if n<2:
-            self.threads_box.setCurrentIndex(0)
-        elif n<4:
-            self.threads_box.setCurrentIndex(1)
-        elif n<8:
-            self.threads_box.setCurrentIndex(2)
-        elif n<16:
-            self.threads_box.setCurrentIndex(3)
-        else:
-            self.threads_box.setCurrentIndex(4)
 
 
 

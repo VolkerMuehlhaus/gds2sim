@@ -533,7 +533,7 @@ The window has one simulator, an object of the library, and the tabs ask it what
 | field output as a list of frequencies, or as one switch | the kind of field output (capability) |
 | number of Elmer processes | the simulator has this setting |
 
-The Simulator menu is made from the simulators that setupSim offers. Two things are choices of setupSim and not properties of a simulator: which simulators it offers, and which settings it holds back for one of them. Both are short tables in `simulator_choice.py`, with the reason.
+The Simulator menu is made from the simulators that setupSim offers. Two things are choices of setupSim and not properties of a simulator: which simulators it offers, and which settings it holds back for one of them (the conductor model for Elmer EM; the wall extension, which the split of a region sets for its pieces). Both are short tables in `simulator_choice.py`, with the reason.
 
 The Create Model tab still has its own code for Palace and for Elmer, until it uses the run plan (step 6, item 4).
 
@@ -541,17 +541,36 @@ The Create Model tab still has its own code for Palace and for Elmer, until it u
 
 The description gives each setting a group, a level and a label. The tab shows the groups as boxes. Settings with the level "advanced" appear with "Show advanced settings".
 
+What a row takes from the description:
+
+| In the row | From |
+|---|---|
+| label, with the unit | `label`, `gui_unit` |
+| a text field, a list or a No / Yes list | `type`, `choices`, and `choice_labels` for the texts of the choices |
+| tool tip | `help` |
+| yellow field | `required` |
+| start value | the stored preference, else `gui_default`, else `default` |
+| which values are refused, and the message | `minimum`, `maximum`, `choices`, `limit_note` |
+| greyed when another setting makes it unused | `active_if` |
+| hidden until "Show advanced settings" | `level` |
+
+Not in a form: settings of the level "expert" (they are for model scripts), settings that are preferences of the user (`scope` "preference": the tab takes them from the Preferences), and settings that the program sets itself when it builds a model (`scope` "control").
+
+The form (`settings_form.py`) names no setting. The Mesh tab of the EM window uses it for all settings that have no other tab.
+
 Some settings need more than a text field. setupSim has a window for them:
 
 - box sides: `boundary`, `margin` and `air_around` per side
 - mesh size per layer: `refined_cellsize_override`
 - port walls: `reference_plane_shift`, `port_wall_extension`
 
-A setting that needs a window which setupSim doesn't have is shown as text. So a new simulator always works, and can get a nicer window later.
+A setting that needs a window which setupSim doesn't have is shown as text, written as in a model script. So a new simulator always works, and can get a nicer window later.
 
 ### Changing the simulator
 
 Layout, stackup, ports and frequencies are shared and stay. Mesh and solver settings belong to the simulator. The same mesh size doesn't give the same accuracy in Palace and openEMS, so copying it would mislead. setupSim remembers the settings of each simulator while the project is open.
+
+Today, with Palace and Elmer EM: both use the same gmsh mesh, so a setting that both have keeps its value when the designer changes the simulator, as in setupEM. What was entered for settings of only one of them is there again after changing back. The rule for a simulator of another kind, such as openEMS, comes with step 6, item 7.
 
 ### Model scripts
 

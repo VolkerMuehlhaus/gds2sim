@@ -162,22 +162,26 @@ def shown(widget):
     return not widget.isHidden()
 
 
+def orders(mesh):
+    return [mesh.mesh_order_box.itemData(index) for index in range(mesh.mesh_order_box.count())]
+
+
 def test_tabs_show_what_the_simulator_has(em):
+    """The rows of the Mesh tab are made from the settings of the simulator: more in test_settings_form.py."""
     window = em()
     frequencies, mesh = window.frequencies_tab, window.mesh_tab
-    cubic = mesh.mesh_order_box.model().item(2)
 
     window.simulator_actions["elmer"].trigger()
     assert window.simulator.name == "elmer" and window.windowTitle() == "setupSim Elmer"
     assert shown(frequencies.fdump_enabled_checkbox) and not shown(frequencies.fdump_edit)
-    assert not shown(mesh.AMR_group) and shown(mesh.Elmer_group) and not shown(mesh.conductor_model_box)
-    assert not cubic.isEnabled(), "Elmer has no third order"
+    assert mesh.AMR_iterations_edit is None and mesh.conductor_model_box is None and mesh.threads_box is not None
+    assert orders(mesh) == [1, 2], "Elmer has no third order"
 
     window.simulator_actions["palace"].trigger()
     assert window.simulator.name == "palace"
     assert not shown(frequencies.fdump_enabled_checkbox) and shown(frequencies.fdump_edit)
-    assert shown(mesh.AMR_group) and not shown(mesh.Elmer_group) and shown(mesh.conductor_model_box)
-    assert cubic.isEnabled()
+    assert mesh.AMR_iterations_edit is not None and mesh.conductor_model_box is not None and mesh.threads_box is None
+    assert orders(mesh) == [1, 2, 3]
 
 
 def test_file_tab_asks_the_window_for_its_simulator(em):

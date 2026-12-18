@@ -34,7 +34,10 @@ from gds2sim import simulators
 OFFERED = {"em": ("palace", "elmer"), "thermal": ("elmer_thermal",)}
 
 # settings that a simulator has, but that setupSim doesn't offer for it, with the reason
-NOT_OFFERED = {"elmer": {"conductor_model": "volume conductors in Elmer EM models are not tried from the GUI yet",
+_FOR_PIECES = "set by the program for the pieces of a split region, not by hand"
+NOT_OFFERED = {"palace": {"wall_extension": _FOR_PIECES},
+               "elmer": {"wall_extension": _FOR_PIECES,
+                         "conductor_model": "volume conductors in Elmer EM models are not tried from the GUI yet",
                          "filled_metals": "the old name of conductor_model"}}
 
 # the name of the solver for "Check Solver Installation" (solver_check.py)
@@ -64,6 +67,24 @@ def has_setting(simulator, key):
 def offers(simulator, key):
     """Does setupSim show settings[key] for this simulator?"""
     return has_setting(simulator, key) and key not in NOT_OFFERED.get(simulator.name, {})
+
+
+# What a form of settings shows (settings_form.py). 'expert' settings are for model scripts. Settings of the scope
+# 'preference' come from the Preferences, those of the scope 'control' are set by the program when it runs a model.
+LEVELS_IN_A_FORM = ("basic", "advanced")
+SCOPES_IN_A_FORM = ("model", "run")
+
+
+def settings_to_show(simulator, skip_groups=(), taken=()):
+    """The settings of a simulator for a form, {group: [Setting, ...]}, in the order of their description.
+    skip_groups: the groups that have their own tab. taken: settings that have their own fields or window."""
+    groups = {}
+    for key, setting in simulator.settings.items():
+        if setting.group in skip_groups or key in taken or not offers(simulator, key):
+            continue
+        if setting.level in LEVELS_IN_A_FORM and setting.scope in SCOPES_IN_A_FORM:
+            groups.setdefault(setting.group, []).append(setting)
+    return groups
 
 
 def fields_at_chosen_frequencies(simulator):

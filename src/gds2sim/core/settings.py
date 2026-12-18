@@ -60,6 +60,7 @@ class Setting:
     required: bool = False         # the script must set it
     gui_default: object = None     # setupEM's start value for a new project, if it is not the default
     choices: tuple = ()            # the values that are allowed
+    choice_labels: tuple = ()      # what a program calls the choices, in the same order. Empty: the values themselves
     minimum: object = None
     maximum: object = None
     exclusive: bool = False        # minimum and maximum themselves are not allowed
@@ -204,6 +205,13 @@ _add(FEM, "deembedding", "text", default_text="on", choices=("none",), level="ex
 # -------------------------------------------------------------------------------------------------------------- mesh
 
 _group = dict(group="Mesh")
+# the conductor model comes first: it decides what the mesh has to resolve, and it is the first field in setupEM
+_add(FEM, "conductor_model", "text", default="surface", choices=("surface", "solve_inside", "solve_inside_skin"),
+     choice_labels=("Surface impedance (fastest)", "Solve inside (volume mesh)", "Solve inside + skin layers"),
+     on_invalid="stop", label="Conductor model", **_group,
+     help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'solve_inside': "
+          "conductors meshed as volumes, for Q and loss while designing. 'solve_inside_skin': with thin layers for the "
+          "skin effect, for final Q and loss.")
 _add(ALL, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, exclusive=True,
      label="Mesh refinement at metal edges", **LENGTH, **_group, help="Mesh size at conductor edges.",
      differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size at the heat sources. Choose it "
@@ -237,15 +245,13 @@ _add(OPENEMS, "handle_closely_placed_edges", "bool", default=True, level="expert
      label="easyMesh: merge close edges", **_group, help="easyMesh merges edges that are close together.")
 _add(OPENEMS, "use_circle_detection", "bool", default=False, level="expert", active_if=EASYMESH,
      label="easyMesh: circle detection", **_group, help="Passed on to easyMesh.")
-_add(FEM, "order", "int", default=2, choices=(1, 2, 3), on_invalid="default", label="Mesh basis function", **_group,
+_ORDERS = ("faster, less accurate (N=1)", "recommended (N=2)", "slower, most accurate (N=3)")
+_add(FEM, "order", "int", default=2, choices=(1, 2, 3), choice_labels=_ORDERS, on_invalid="default",
+     label="Mesh basis function", **_group,
      help="1: only for a quick check, 2: recommended, 3: most accurate and slowest.",
-     differs={"elmer": dict(choices=(1, 2), limit_note="Elmer EM models support FEM order 1 and 2 only.",
+     differs={"elmer": dict(choices=(1, 2), choice_labels=_ORDERS[:2],
+                            limit_note="Elmer EM models support FEM order 1 and 2 only.",
                             help="1: only for a quick check, 2: recommended.")})
-_add(FEM, "conductor_model", "text", default="surface", choices=("surface", "solve_inside", "solve_inside_skin"),
-     on_invalid="stop", label="Conductor model", **_group,
-     help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'solve_inside': "
-          "conductors meshed as volumes, for Q and loss while designing. 'solve_inside_skin': with thin layers for the "
-          "skin effect, for final Q and loss.")
 _add(GMSH, "substrate_refinement", "bool", default=False, level="expert", label="Finer mesh in the substrate", **_group,
      help="Finer mesh at the top of the substrate. Rarely needed.")
 _add(THERMAL, "stacked_edge_refinement", "bool", default=True, level="expert", label="Finer mesh at stacked metal edges",
@@ -263,7 +269,7 @@ _add(PALACE, "adaptive_mesh_iterations", "int", default=0, minimum=0, label="Ada
 _add(PALACE, "amr_tol", "float", default=1e-2, minimum=0, exclusive=True, level="advanced", active_if=AMR,
      label="AMR goal (relative error tolerance)", **_group,
      help="Refinement stops at this value of Palace's error estimate. It is not the change of the S-parameters.")
-_add(PALACE, "amr_max_dof", "float", default=2e6, minimum=0, exclusive=True, level="advanced", active_if=AMR,
+_add(PALACE, "amr_max_dof", "int", default=2e6, minimum=0, exclusive=True, level="advanced", active_if=AMR,
      label="AMR maximum DOF", **_group, help="Refinement stops at this number of unknowns. It limits the memory.")
 _add(PALACE, "adaptive_mesh_conformal", "bool", default=False, level="advanced", active_if=AMR,
      label="Conformal AMR (experimental)", **_group,
@@ -291,7 +297,10 @@ _add(OPENEMS, "resonance_estimation", "bool", default=False, label="Stop when th
           "change. The energy limit stays as the upper limit.")
 _add(ELMER, "iterative", "bool", default=False, label="Iterative solver", **_group,
      help="On: iterative solver, off: direct solver.",
-     differs={"elmer_thermal": dict(default=True, gui_default=False, help="On: iterative solver, off: direct solver. "
+     differs={"elmer": dict(active_if=("order", ">", 1),
+                            help="On: iterative solver, off: direct solver. Only with order 2: models of order 1 "
+                                 "always use the same solver."),
+              "elmer_thermal": dict(default=True, gui_default=False, help="On: iterative solver, off: direct solver. "
                                     "Both give the same temperatures.")})
 
 # ----------------------------------------------------------------------------------------------------------- thermal
