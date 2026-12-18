@@ -39,7 +39,15 @@ git merge from-gds2palace
 
 Never commit to `from-gds2palace` by hand. Each release of gds2palace conflicts in the version line of `src/gds2sim/__init__.py`: keep the one of gds2sim. After the merge, set the gds2palace version in `doc/CHANGES.md` and in `compat/gds2palace` (`pyproject.toml` and `__init__.py`), then reinstall the stand-in: `pip install --no-deps -e compat/gds2palace`.
 
-A change inside `create_model()` of gds2palace can conflict, because the text now belongs to several functions, partly with less indentation. `git merge -Xignore-space-change from-gds2palace` avoids part of it. Its end (solver files, viewer, mesh conversion, calibration standards) is now in `build_gmsh_model()` and `simulators/`, and an error is `raise ModelError(text)` in place of `print()` and `exit()`: carry such changes over by hand.
+The files have other names and folders here (table in step 4 of `doc/architecture/migration.md`). The tool still writes them with the gds2palace names, and git follows the moves: a change of `util_gds_reader.py` arrives in `core/layout/gds_reader.py` by itself. Tried on 2026-12-18.
+
+`util_simulation_setup.py` arrives in `mesh/gmsh/build.py`, which has most of its text:
+
+- A change in a function that is still there merges by itself.
+- A change in a part that moved out (ports, heat sources, `palace_config()`, the Elmer writers, `create_palace()` and the other script functions) gives a conflict in `build.py` that shows the whole old part, against nothing. Keep the side of gds2sim there, and carry the change over by hand to the file that has the part now. `git diff main...from-gds2palace -- src/gds2sim/util_simulation_setup.py`, before the merge, shows what changed in gds2palace.
+- A change inside `create_model()` can conflict, because the text now belongs to several functions, partly with less indentation. `git merge -Xignore-space-change from-gds2palace` avoids part of it. Its end (solver files, viewer, mesh conversion, calibration standards) is now in `build_gmsh_model()` and `simulators/`, and an error is `raise ModelError(text)` in place of `print()` and `exit()`: carry such changes over by hand.
+
+A new setting in gds2palace: add it to `core/settings.py`, then run `tools/update_stand_in.py` (the tests say so).
 
 A change of the stackup reader conflicts in `src/gds2sim/util_stackup_reader.py`: keep the file of gds2sim, carry the change over to `../simstackup/src/simstackup/reader.py` by hand, and set `__version__` in the file of gds2sim to the one of gds2palace's reader.
 

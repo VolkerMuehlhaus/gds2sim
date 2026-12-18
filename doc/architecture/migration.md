@@ -31,7 +31,9 @@ gds2palace will get new versions while gds2sim is developed. A tool brings them 
 
 A problem that is in both is fixed in gds2palace first, and comes over this way.
 
-**The limit of this method.** It works well as long as the files look similar. After step 2 below, `create_model()` is split into parts. A fix inside this function can then give a merge conflict and must be carried over by hand. The other files, for example the GDSII reader, can be merged until step 4 moves them.
+**The limit of this method.** It works well as long as the files look similar. Since step 2, `create_model()` is split into parts. A fix inside this function can give a merge conflict and must be carried over by hand.
+
+Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader still arrives by itself, in the new place. `util_simulation_setup.py` is merged into `mesh/gmsh/build.py`, which has most of its text. A fix in a part that moved to another file (ports, heat sources, the files of a solver) gives a conflict there, and is carried over by hand. This was tried with the Elmer preview fix and with made-up changes in each part.
 
 ## 2. Overview
 
