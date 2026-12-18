@@ -24,6 +24,8 @@ simulation_setup: the ports, the heat sources, and the functions that are now in
 of the simulators. setupEM and the MCP server find it by its name and replace create_model() in it.
 """
 
+import functools
+
 from .. import simulators
 from ..core import ports as _ports
 from ..core import settings as util_settings
@@ -48,6 +50,8 @@ __version__ = _build.__version__
 class simulation_port (_ports.simulation_port):
     __doc__ = _ports.simulation_port.__doc__
 
+    # wraps: the function shows the parameter names of a port. setupEM reads them when it imports a model script
+    @functools.wraps(_ports.simulation_port.__init__)
     def __init__ (self, *args, **kwargs):
         try:
             super().__init__(*args, **kwargs)

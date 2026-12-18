@@ -72,3 +72,11 @@ def test_the_settings_list_of_the_stand_in_is_up_to_date():
     import gds2palace
     assert os.path.normcase(os.path.dirname(gds2palace.__file__)) == os.path.normcase(os.path.dirname(tool.LIST))
     assert {"margin", "refined_cellsize", "conductor_model", "fstop", "no_gui"} <= set(tool.names())
+
+
+def test_a_port_of_a_script_shows_its_parameter_names():
+    """setupEM reads the arguments of the ports when it imports a model script, by the names of the parameters"""
+    import inspect
+    from gds2palace import simulation_setup
+    names = list(inspect.signature(simulation_setup.simulation_port.__init__).parameters)
+    assert names[:5] == ["self", "portnumber", "voltage", "port_Z0", "source_layernum"]
