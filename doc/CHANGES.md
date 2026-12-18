@@ -27,4 +27,5 @@ Includes gds2palace up to: **0.17.0**
 
 **Fixes**
 
+- An Elmer preview (`preview_only`) no longer runs ElmerGrid. It emptied the Elmer mesh folder and converted the mesh file of an earlier build again. The same fix is on the way in gds2palace.
 - The `fpoint` list of the script is no longer changed for a sweep that starts at 0 Hz. With port walls, the low frequencies were also solved twice in the calibration standards.

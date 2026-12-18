@@ -127,9 +127,18 @@ def test_preview_shows_the_geometry_and_makes_no_mesh(tmp_path, window):
     assert sorted(built.files) == ["config", "port_information"] and not list(tmp_path.rglob("*.msh"))
 
 
+@pytest.mark.parametrize("name", ["elmer", "elmer_thermal"])
+def test_a_preview_does_not_convert_the_mesh(tmp_path, no_elmergrid, window, name):
+    simulator = simulators.get(name)
+    simulator.build(simulator.read(line(tmp_path, name, preview_only=True)))
+    simulator.preview(simulator.read(line(tmp_path / "2", name, preview_only=False)))
+    assert no_elmergrid == []
+
+
 def test_the_number_of_elmer_processes_is_in_the_plan(tmp_path, no_elmergrid):
     simulator = simulators.get("elmer")
-    built = simulator.build(simulator.read(line(tmp_path, "elmer", ELMER_MPI_THREADS=4)))
+    built = simulator.build(simulator.read(line(tmp_path, "elmer", ELMER_MPI_THREADS=4, preview_only=False,
+                                                refined_cellsize=20)))
     assert simulator.run_plan(built)[0].processes == 4 and no_elmergrid[0][1] == 4
 
 

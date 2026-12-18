@@ -215,7 +215,7 @@ class Simulator:
             lambda geometry, groups: files.update(self._write_input(model, geometry, groups, excite_ports, state)))
         if not preview_only:
             files['mesh'] = msh_name
-        self._after_mesh(model, msh_name, state)
+            self._after_mesh(model, msh_name, state)
         built = Built(self.name, model, model.sim_path, model.model_basename, files, list(excite_ports))
 
         # calibration standards of the port walls, into the same folder: they are solved before the device
@@ -265,7 +265,7 @@ class Simulator:
         raise NotImplementedError
 
     def _after_mesh (self, model, msh_name, state):
-        """After gmsh is closed. msh_name is the mesh file, which is not written for a preview."""
+        """After the mesh file msh_name is written and gmsh is closed. Not called for a preview."""
 
     @staticmethod
     def _find_program (program):
