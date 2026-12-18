@@ -339,6 +339,8 @@ After item 7, on request of the user: the openEMS engine is a list (the default 
 
 The start values in the Preferences window, the last open point of step 6 (decisions of the user, 2026-12-18: stored per simulator; all rows of the Mesh tab; the frequency range stays one for all). The tabs Mesh and Palace are gone. One tab per simulator is made from the description of the settings, and a start value is stored as `<simulator>/<setting>`. What was stored once for all simulators is moved, at the first start, to the simulators with a mesh of tetrahedra. Found on the way: a program started with `--simulator elmer` showed the start values of Palace.
 
+After step 6, on request of the user (2026-12-18): starting a simulation outside setupSim. setupEM wrote two forms of the model script. The one of Create Model had `preview_only` in it and could not start the solver, so a designer who runs the script from the file was stuck, above all with openEMS, which had no run script. Now there is one form, openEMS models have `run_openems`, and all run scripts of EM models know `--combine`.
+
 ### Step 7: electro-thermal analysis
 
 1. Try it with a script first: one line with a temperature gradient, thermal and EM for the same region.

@@ -2845,22 +2845,23 @@ class ModelEditorTab(QWidget):
         self.model_edit.setReadOnly(True)
         self.setLayout(self.main_layout)
 
-    def create_model_text(self, forExport=False):
-        """The model script from the tabs' values into the Code tab (script_writer.py writes it).
+    def create_model_text(self):
+        """The model script from the tabs' values into the Code tab (script_writer.py writes it), the same text
+        for the Code tab, File > Export and Create Model.
         This can look different from an imported Python model script."""
         self.MainWindow.save_all_tabs()
         self.model_edit.setPlainText(em_script_text(saved_values, simulation_ports, self.MainWindow.simulator,
-                                                    for_export=forExport, app_name=APP_NAME))
+                                                    app_name=APP_NAME))
 
     def save_values(self):
         # preserve mode shows the imported script with the changes instead
         if not self.MainWindow.show_preserve_preview(self.model_edit):
-            self.create_model_text(forExport=True)  # show "external" code including run from Python model
+            self.create_model_text()
         return True
 
     def load_values(self):
         if not self.MainWindow.show_preserve_preview(self.model_edit):
-            self.create_model_text(forExport=True)  # show "external" code including run from Python model
+            self.create_model_text()
 
 
 # ---------- PREFERENCES DIALOG ----------

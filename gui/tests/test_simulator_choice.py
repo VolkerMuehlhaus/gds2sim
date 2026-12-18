@@ -132,12 +132,12 @@ def test_script_writer_takes_the_simulator_by_name_or_object_or_the_flag_of_setu
 
 
 def test_script_has_the_settings_of_its_simulator():
-    palace, elmer = script("palace", for_export=True), script("elmer", for_export=True)
+    palace, elmer = script("palace"), script("elmer")
     in_palace_only = ["settings['conductor_model']", "settings['adaptive_mesh_iterations']", "settings['amr_tol']",
                       "settings['solver_tol']", "settings['fdump'] = [5.0e9]", "create_run_script(",
                       "run_command = ['./run_sim']"]
     in_elmer_only = ["settings['iterative']", "settings['fdump'] = [settings['fstop']]", "dirname='elmer_model'",
-                     "create_elmer_run_script(", "run_command = ['./run_elmer']"]
+                     "create_elmer_run_script(", "run_command = [r'.\\run_elmer.bat'] if "]
     for line in in_palace_only:
         assert line in palace and line not in elmer, line
     for line in in_elmer_only:
@@ -148,7 +148,7 @@ def test_script_writer_asks_the_simulator_what_its_scripts_look_like():
     """No table of simulators in the script writer: package, function, run command and folder come from the
     simulator of gds2sim."""
     for simulator in simulator_choice.offered("em"):
-        text = script(simulator, for_export=True)
+        text = script(simulator)
         assert f"from {simulator.script_package} import *" in text
         assert f"simulation_setup.{simulator.script_function} (excite_ports, settings)" in text
         assert all(line in text for line in simulator.script_start.run_command)
@@ -160,7 +160,7 @@ def test_script_for_openems():
     values = dict(VALUES, SubstrateFile="D:/stackups/SG13G2_FDTD_300um.xml", numfreq=201,
                   Boundaries=["PEC", "PEC", "MUR", "MUR", "PEC", "PML_8"], boundary=["ABC"] * 6, energy_limit=-50,
                   margin=50, refined_cellsize=1, fill_factor_correction=True)
-    text = script_writer.em_script_text(values, script_writer.ports_from_struct([]), "openems", for_export=True)
+    text = script_writer.em_script_text(values, script_writer.ports_from_struct([]), "openems")
     for line in ("from gds2openEMS import *", "sim_path = utilities.create_sim_path (script_path,model_basename,dirname='output')",
                  "settings['fstop'] = 10.0e9", "settings['numfreq'] = 201",
                  "settings['Boundaries'] = ['PEC', 'PEC', 'MUR', 'MUR', 'PEC', 'PML_8']", "settings['energy_limit'] = -50",

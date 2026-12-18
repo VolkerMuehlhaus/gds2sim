@@ -30,6 +30,9 @@ def setup():
     return util_simulation_setup
 
 
+RUN_SCRIPT = "run_openems.bat" if os.name == "nt" else "run_openems"
+
+
 def model_files(folder):
     """{name: text} of the files of a model. CSXCAD gives each material a random colour, which is left out."""
     found = {}
@@ -162,12 +165,14 @@ def test_build_writes_the_files_of_a_model_script(tmp_path, setup, ports):
     assert built.files == {"model_1": os.path.join(folder, "sub-1", "line.xml"),
                            "model_2": os.path.join(folder, "sub-2", "line.xml"),
                            "port_information": os.path.join(folder, "port_information.json"),
-                           "run": os.path.join(folder, "openems_run.json")}
+                           "run": os.path.join(folder, "openems_run.json"),
+                           "run_script": os.path.join(folder, RUN_SCRIPT)}
     assert all(port.CSXport is None for port in settings["simulation_ports"].ports), "the ports of the caller stay as given"
 
     script = as_a_script(setup, openems_inputs(tmp_path / "script", setup))
     files = model_files(folder)
     assert files.pop("openems_run.json"), "only the simulator writes it, for its run plan"
+    assert "gds2sim.simulators.openems.run" in files.pop(RUN_SCRIPT)
     assert '"simulator": "openems"' in files.pop("gds2sim_run/plan.json"), "the run plan itself, which every build leaves"
     assert files == model_files(script)
     assert sorted(files) == ["port_information.json", "sub-1/line.xml", "sub-2/line.xml"]
@@ -176,7 +181,7 @@ def test_build_writes_the_files_of_a_model_script(tmp_path, setup, ports):
 
 def test_build_for_one_port_only(tmp_path, setup):
     built = openems.build(openems.read(openems_inputs(tmp_path)), [2])
-    assert built.excite_ports == [[2]] and sorted(built.files) == ["model_2", "port_information", "run"]
+    assert built.excite_ports == [[2]] and sorted(built.files) == ["model_2", "port_information", "run", "run_script"]
     assert not os.path.exists(os.path.join(built.folder, "sub-1"))
 
 
@@ -306,7 +311,7 @@ def test_a_model_with_easymesh_gets_the_standard_mesh(tmp_path, setup, capsys):
     script = as_a_script(setup, openems_inputs(tmp_path / "script", setup, **EASYMESH))
     assert capsys.readouterr().out.count("WARNING: " + EASYMESH_WARNING) == 1
     files = model_files(plain.folder)
-    del files["openems_run.json"], files["gds2sim_run/plan.json"]
+    del files["openems_run.json"], files["gds2sim_run/plan.json"], files[RUN_SCRIPT]
     assert model_files(script) == files
     assert "easyMesh" not in sys.modules
     from gds2sim.mesh.grid import meshlines

@@ -17,7 +17,9 @@
 ########################################################################
 """Solve an openEMS model that the simulator class has built, and write its S-parameters.
 
-    python -m gds2sim.simulators.openems.run [folder of the model] [--force]
+    python -m gds2sim.simulators.openems.run [folder of the model] [--force | --combine]
+
+In the folder of a model, run_openems (Windows: run_openems.bat) starts this command, as run_sim does for Palace.
 
 The run plan of the simulator is this command (run_plan() in __init__.py). It does what runSimulation() and the end of
 a model script do in gds2openEMS, with the same functions: for each port that is excited it loads the model file
@@ -25,15 +27,18 @@ sub-N/<name>.xml and runs openEMS, with the resonance estimation if the model as
 S-parameters from the port signals and writes <name>.sNp.
 
 A port whose results are of the same model file is not simulated again (--force: simulate anyway). A run that is
-stopped leaves no such mark, so the port is simulated again next time.
+stopped leaves no such mark, so the port is simulated again next time. --combine only writes the S-parameters, from
+the results that are there.
 
 openEMS runs inside this process, through its Python modules. Loading this module doesn't load them.
 """
 
+import glob
 import hashlib
 import json
 import os
 import re
+import shlex
 import socket
 import sys
 import time
@@ -108,6 +113,35 @@ def write_run_file (model, excitations, model_files):
     path = model.file(RUN_FILE)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4)
+    return path
+
+
+def write_run_script (folder):
+    """Write run_openems into the folder of a model, on Windows run_openems.bat: what run_sim is for Palace. It starts
+    this command with the Python that built the model, where openEMS is installed. Returns the path."""
+    python = sys.executable
+    command = f"-u -m {__package__}.run ."
+    usage = ["Start the openEMS simulation of this model: all ports one after another, then the S-parameter file.",
+             "    run_openems            a port whose results are of this model is not simulated again",
+             "    run_openems --force    simulate all ports again",
+             "    run_openems --combine  only write the S-parameter file, from the results that are there"]
+    if sys.platform == "win32":
+        if os.path.basename(python).lower() == "pythonw.exe":       # has no output
+            python = os.path.join(os.path.dirname(python), "python.exe")
+        python = python.replace("%", "%%")
+        lines = ["@echo off", *("rem " + line for line in usage), "setlocal", 'cd /d "%~dp0"',
+                 f'set "PYTHON={python}"', 'if not exist "%PYTHON%" set "PYTHON=python"', f'"%PYTHON%" {command} %*']
+        path = os.path.join(folder, "run_openems.bat")
+        # cmd.exe reads the file in the code page of the console
+        with open(path, "w", encoding="oem", errors="replace", newline="\r\n") as f:
+            f.write("\n".join(lines) + "\n")
+    else:
+        lines = ["#!/bin/bash", *("# " + line for line in usage), 'cd "$(dirname "$0")" || exit 1',
+                 f"python={shlex.quote(python)}", '[ -x "$python" ] || python=python3', f'exec "$python" {command} "$@"']
+        path = os.path.join(folder, "run_openems")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+        os.chmod(path, 0o755)
     return path
 
 
@@ -261,8 +295,46 @@ def write_s_parameters (run, folder):
     return name
 
 
-def solve (folder, force=False):
-    """Solve all ports of the model in a folder and write its S-parameters. Returns the exit code."""
+def missing_results (run, folder):
+    """Why the S-parameters can't be calculated from what is in the folders of the ports: a list of texts, empty if
+    they can. The results must be of the model file that is there now. A run that was stopped, and openEMS started by
+    hand, leave no mark of their model: such results are used, with a warning, if they are newer than the model file.
+    """
+    from . import util_simulation_setup as setup
+    from . import util_utilities as utilities
+    problems = []
+    for excitation, model in zip(run["excitations"], run["models"]):
+        port = "port " + ", ".join(str(number) for number in excitation)
+        path = utilities.get_excitation_path(folder, excitation, create=False)
+        model_file = os.path.join(folder, model)
+        signals = glob.glob(os.path.join(glob.escape(path), "*port_[ui]t_*"))
+        if not signals:
+            problems.append(f"{port} has no results")
+            continue
+        mark = setup.get_hash_from_data_folder(path)
+        if mark == model_key(model_file, run["resonance_estimation"]):
+            continue
+        if mark or min(os.path.getmtime(name) for name in signals) < os.path.getmtime(model_file):
+            problems.append(f"the results of {port} are of an earlier version of the model")
+        else:
+            messages.tell(f"WARNING: the run of {port} was not finished, or was not started by this program. Its "
+                          "results are used as they are: check the S-parameters for ripple.")
+    return problems
+
+
+def combine (run, folder):
+    """Only the S-parameters, from results that are there. Returns the exit code."""
+    problems = missing_results(run, folder)
+    if problems:
+        print("[ERROR] No S-parameter file written: " + "; ".join(problems) + ". Start the run without --combine: it "
+              "simulates only the ports that need it.")
+        return 1
+    return 0 if write_s_parameters(run, folder) else 1
+
+
+def solve (folder, force=False, only_combine=False):
+    """Solve all ports of the model in a folder and write its S-parameters, or only the second (only_combine).
+    Returns the exit code."""
     folder = os.path.abspath(folder)
     try:
         with open(os.path.join(folder, RUN_FILE), encoding="utf-8") as f:
@@ -271,6 +343,8 @@ def solve (folder, force=False):
         print(f"[ERROR] {os.path.join(folder, RUN_FILE)} not found: build the model with the openEMS simulator of "
               "gds2sim first.")
         return 2
+    if only_combine:
+        return combine(run, folder)
     for index in range(len(run["excitations"])):
         if not solve_port(run, folder, index, force or run.get("force_simulation")):
             return 1
@@ -282,9 +356,12 @@ def main (argv=None):
     import argparse
     parser = argparse.ArgumentParser(prog="python -m gds2sim.simulators.openems.run", description=__doc__.splitlines()[0])
     parser.add_argument("folder", nargs="?", default=".", help="folder of the model, with " + RUN_FILE)
-    parser.add_argument("--force", action="store_true", help="simulate also the ports whose results are there already")
+    what = parser.add_mutually_exclusive_group()
+    what.add_argument("--force", action="store_true", help="simulate also the ports whose results are there already")
+    what.add_argument("--combine", action="store_true",
+                      help="only write the S-parameter file from the results that are there, without simulating")
     args = parser.parse_args(argv)
-    return solve(args.folder, args.force)
+    return solve(args.folder, args.force, args.combine)
 
 
 if __name__ == "__main__":

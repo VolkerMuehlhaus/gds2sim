@@ -27,7 +27,7 @@ GUI uses, and:
   - read_gds() records its arguments and returns no polygons (no GDSII read)
   - read_substrate() records its arguments and reads the stackup XML
   - simulation_port / heatsource / constanttemp record their arguments
-  - create_sim_path() creates no folder, create_run_script() writes nothing
+  - create_sim_path() creates no folder, the run scripts are not written
   - the first create_palace() / create_elmer() / create_elmer_thermal() /
     create_openems() / create_model() records the settings and ends the run:
     no mesh, and the script's own solver start after it never runs
@@ -215,7 +215,9 @@ def _replace_slow_steps(gds_reader, stackup_reader, simulation_setup, utilities,
     def create_sim_path(script_path, model_basename, dirname=folder):
         return os.path.join(script_path, dirname, model_basename + "_data")
     utilities.create_sim_path = create_sim_path
-    utilities.create_run_script = lambda *args, **kwargs: None
+    for name in ("create_run_script", "create_elmer_run_script"):
+        if hasattr(utilities, name):
+            setattr(utilities, name, lambda *args, **kwargs: None)
 
     # ---- ports and thermal objects remember their arguments
     def recording(cls):

@@ -50,7 +50,7 @@ CASES = {
                  {"source_layernum": 402, "target_layername": "HEAT_RESISTOR", "type": "source", "power": 0.01},
                  {"source_layernum": 250, "target_layername": "BACKSIDEGND", "type": "constanttemp", "temp": 300.0}]),
 }
-PARAMS = [(name, export) for name in CASES for export in (True, False)]
+PARAMS = list(CASES)
 
 
 @pytest.fixture(scope="module")
@@ -58,11 +58,11 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-def golden_path(name, export):
-    return os.path.join(GOLDEN, f"{name}_{'export' if export else 'model'}.json")
+def golden_path(name):
+    return os.path.join(GOLDEN, name + ".json")
 
 
-def gui_script(monkeypatch, name, export):
+def gui_script(monkeypatch, name):
     """Load a case into the GUI and return (inputs, text) of its script."""
     application, elmer_mode, values, objects = CASES[name]
     module = __import__(f"setupsim.{application}", fromlist=["MainWindow"])
@@ -79,9 +79,9 @@ def gui_script(monkeypatch, name, export):
         module.saved_values.update(values)
         window.apply_native_config_data(data)
         window.load_all_tabs()
-        window.modeleditor_tab.create_model_text(forExport=export)
+        window.modeleditor_tab.create_model_text()
         text = window.modeleditor_tab.model_edit.toPlainText()
-        inputs = {"application": application, "elmer_mode": elmer_mode, "for_export": export,
+        inputs = {"application": application, "elmer_mode": elmer_mode,
                   "saved_values": json.loads(json.dumps(module.saved_values)),
                   **window.native_config_extra_struct()}
         return inputs, text
@@ -92,7 +92,8 @@ def gui_script(monkeypatch, name, export):
 
 
 def as_setupsim_saves(inputs):
-    """The golden records are setupEM's. Its Mesh tab saves the fields of both simulators, setupSim's only the
+    """The golden records are setupEM's, of File > Export (setupSim has only this form of the script; the Elmer scripts
+    differ in their run script). Its Mesh tab saves the fields of both simulators, setupSim's only the
     settings that the simulator of the model has (step 6, item 3): the script is the same."""
     if inputs["application"] != "setupEM":
         return inputs
@@ -104,10 +105,10 @@ def as_setupsim_saves(inputs):
                                       if key not in of_another})
 
 
-@pytest.mark.parametrize("name,export", PARAMS)
-def test_gui_script_matches_golden(monkeypatch, app, name, export):
-    inputs, text = gui_script(monkeypatch, name, export)
-    path = golden_path(name, export)
+@pytest.mark.parametrize("name", PARAMS)
+def test_gui_script_matches_golden(monkeypatch, app, name):
+    inputs, text = gui_script(monkeypatch, name)
+    path = golden_path(name)
     if UPDATE or not os.path.exists(path):
         os.makedirs(GOLDEN, exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -120,28 +121,26 @@ def test_gui_script_matches_golden(monkeypatch, app, name, export):
     assert text == golden["text"]
 
 
-@pytest.mark.parametrize("name,export", PARAMS)
-def test_script_writer_matches_golden(name, export):
+@pytest.mark.parametrize("name", PARAMS)
+def test_script_writer_matches_golden(name):
     """The Qt-free module gives the same script from the same inputs as the GUI."""
     from setupsim import script_writer
-    with open(golden_path(name, export), encoding="utf-8") as f:
+    with open(golden_path(name), encoding="utf-8") as f:
         golden = json.load(f)
     inputs = golden["inputs"]
     if inputs["application"] == "setupThermal":
         text = script_writer.thermal_script_text(
-            inputs["saved_values"], script_writer.thermal_objects_from_struct(inputs["thermal"]),
-            for_export=inputs["for_export"])
+            inputs["saved_values"], script_writer.thermal_objects_from_struct(inputs["thermal"]))
     else:
         text = script_writer.em_script_text(
-            inputs["saved_values"], script_writer.ports_from_struct(inputs["ports"]), inputs["elmer_mode"],
-            for_export=inputs["for_export"])
+            inputs["saved_values"], script_writer.ports_from_struct(inputs["ports"]), inputs["elmer_mode"])
     assert text == golden["text"]
 
 
 def test_thermal_heat_flux_output():
     """settings['heat_flux_output'] is written when set, and left out for a gds2palace that doesn't know it."""
     from setupsim import script_writer
-    with open(golden_path("thermal", False), encoding="utf-8") as f:
+    with open(golden_path("thermal"), encoding="utf-8") as f:
         inputs = json.load(f)["inputs"]
     objects = script_writer.thermal_objects_from_struct(inputs["thermal"])
     values = dict(inputs["saved_values"], heat_flux_output=True)
@@ -158,7 +157,7 @@ def test_setupthermal_keeps_heat_flux_output(monkeypatch, app):
         pytest.skip("the installed gds2palace has no settings['heat_flux_output'] (before 0.13.0)")
     application, elmer_mode, values, objects = CASES["thermal"]
     monkeypatch.setitem(CASES, "thermal_flux", (application, elmer_mode, dict(values, heat_flux_output=True), objects))
-    inputs, text = gui_script(monkeypatch, "thermal_flux", False)
+    inputs, text = gui_script(monkeypatch, "thermal_flux")
     assert "settings['heat_flux_output'] = True" in text
 
 
@@ -173,7 +172,7 @@ def test_settings_file_without_read_settings(monkeypatch, app, name):
     application, elmer_mode, values, objects = CASES[name]
     bare = {key: value for key, value in values.items() if key not in script_writer.READ_DEFAULTS}
     monkeypatch.setitem(CASES, name + "_bare", (application, elmer_mode, bare, objects))
-    inputs, gui_text = gui_script(monkeypatch, name + "_bare", False)
+    inputs, gui_text = gui_script(monkeypatch, name + "_bare")
     if application == "setupThermal":
         text = script_writer.thermal_script_text(bare, script_writer.thermal_objects_from_struct(objects))
     else:
@@ -182,7 +181,8 @@ def test_settings_file_without_read_settings(monkeypatch, app, name):
         line = next(line for line in text.splitlines() if line.startswith(f"settings['{key}'] ="))
         assert line in gui_text.splitlines()
     written = set(re.findall(r"^settings\['(\w+)'\]\s*=", text, re.M))
-    assert set(re.findall(r"settings\['(\w+)'\]", text)) <= written
+    code = "\n".join(line for line in text.splitlines() if not line.startswith("#"))
+    assert set(re.findall(r"settings\['(\w+)'\]", code)) <= written
 
 
 def test_ports_from_struct_refuses_what_the_ports_tab_refuses():

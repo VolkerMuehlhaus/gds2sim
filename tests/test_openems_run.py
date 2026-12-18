@@ -111,6 +111,60 @@ def test_force_and_the_setting_force_simulation(tmp_path, monkeypatch):
     assert run_command.main([str(tmp_path)]) == 1 and asked == [0]      # a port that fails ends the run
 
 
+def test_combine_needs_results_of_this_model(tmp_path, setup, monkeypatch, capsys):
+    """--combine simulates nothing, and never mixes the results of two versions of a model"""
+    built = openems.build(openems.read(openems_inputs(tmp_path)))
+    written = []
+    monkeypatch.setattr(run_command, "solve_port", lambda *args: pytest.fail("simulated"))
+    monkeypatch.setattr(run_command, "write_s_parameters", lambda run, folder: written.append(folder) or "line.s2p")
+    command = [built.folder, "--combine"]
+
+    def results (port, model=None):
+        folder = os.path.dirname(built.files[f"model_{port}"])
+        for name in ("port_ut_1", "port_it_1"):
+            with open(os.path.join(folder, name), "w") as f:
+                f.write("0 0")
+        if model:
+            setup.write_hash_to_data_folder(folder, model)
+
+    results(1, run_command.model_key(built.files["model_1"]))
+    assert run_command.main(command) == 1 and not written
+    assert "No S-parameter file written: port 2 has no results. Start the run without --combine" in capsys.readouterr().out
+    results(2, "another model")
+    assert run_command.main(command) == 1 and not written
+    assert "the results of port 2 are of an earlier version of the model" in capsys.readouterr().out
+    results(2, run_command.model_key(built.files["model_2"]))
+    assert run_command.main(command) == 0 and written == [built.folder]
+    assert "WARNING" not in capsys.readouterr().out
+    # no mark: a run that was stopped, or openEMS started by hand
+    os.remove(os.path.join(built.folder, "sub-2", run_command.HASH_FILE))
+    assert run_command.main(command) == 0 and len(written) == 2
+    assert "WARNING: the run of port 2 was not finished" in capsys.readouterr().out
+    later = time.time() + 60
+    os.utime(built.files["model_2"], (later, later))
+    assert run_command.main(command) == 1 and len(written) == 2
+    with pytest.raises(SystemExit):
+        run_command.main([built.folder, "--combine", "--force"])
+
+
+def test_the_run_script_in_the_folder_of_the_model(tmp_path, setup):
+    """run_openems, as run_sim for Palace: not for a preview, works from another folder, passes the options on"""
+    import subprocess
+    folder = tmp_path / "with space & 100% ä"
+    settings = openems_inputs(folder)
+    assert "run_script" not in openems.build(openems.read(settings), mesh=False).files
+    built = openems.build(openems.read(settings))
+    path = built.files["run_script"]
+    assert os.path.basename(path) == ("run_openems.bat" if os.name == "nt" else "run_openems")
+    assert os.path.dirname(path) == built.folder
+    done = subprocess.run([path, "--combine"], capture_output=True, text=True, errors="replace", cwd=str(tmp_path))
+    assert "No S-parameter file written: port 1 has no results; port 2 has no results" in done.stdout, done
+    assert done.returncode == 1
+    if os.name == "nt":
+        with open(path, "rb") as f:
+            assert f.read().count(b"\r\n") == f.seek(0) + len(open(path).readlines())
+
+
 # ------------------------------------------------------------------------------------------------ progress
 
 def test_progress_from_the_lines_of_a_run():
@@ -197,6 +251,19 @@ def test_the_s_parameters_are_what_a_script_calculates_from_the_same_signals(sol
         for j in (1, 2):
             expected = utilities.calculate_Sij(i, j, f, solved.folder, ports)
             assert np.allclose(data.s[:, i - 1, j - 1], expected, rtol=0, atol=1e-6), (i, j)   # the digits of the file
+
+
+def test_the_run_script_writes_the_s_parameters_again(solved):
+    """run_openems --combine: the same file, from the results that are there"""
+    import subprocess
+    with open(solved.file("line.s2p"), "rb") as f:
+        before = f.read()
+    os.remove(solved.file("line.s2p"))
+    done = subprocess.run([solved.built.files["run_script"], "--combine"], capture_output=True, text=True)
+    assert done.returncode == 0 and run_command.WRITTEN_LINE in done.stdout, done
+    assert "Starting FDTD simulation" not in done.stdout and "WARNING" not in done.stdout
+    with open(solved.file("line.s2p"), "rb") as f:
+        assert f.read() == before
 
 
 def test_a_second_run_solves_nothing_again(solved):

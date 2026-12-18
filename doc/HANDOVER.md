@@ -1,6 +1,6 @@
 # Handover: gds2sim and setupSim
 
-State of 2026-12-18, at commit `ae5b438` (`main`, pushed). For whoever continues this work.
+State of 2026-12-18, after the run scripts and the single form of the model script. For whoever continues this work.
 
 Read first, in this order: [README.md](../README.md), [CLAUDE.md](../CLAUDE.md) (rules, folders, how fixes come over, tests), [architecture/README.md](architecture/README.md) (design), [architecture/migration.md](architecture/migration.md) (the steps and what each one found), [CHANGES.md](CHANGES.md) (what differs from gds2palace, gds2openEMS and setupEM). This page only says where the work stands and what is open.
 
@@ -46,6 +46,7 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 | `b6d8c27` | openEMS boundaries as for Palace (one boundary for all six sides, "Advanced..." for single sides); engine as a list; easyMesh removed |
 | `ad9238c` | no Python warning at the start of an openEMS run |
 | `ae5b438` | Preferences: one generated tab of start values per simulator, stored per simulator |
+| the commit of this text | one form of the model script, with `start_simulation`; `run_openems` in the folder of an openEMS model; `--combine` for the run scripts of all EM simulators |
 
 ## How to start and test
 
@@ -62,15 +63,15 @@ cd gui
 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 /d/venv/gds2sim/Scripts/python.exe -m pytest tests -q -p no:cacheprovider --continue-on-collection-errors
 ```
 
-Results at `ae5b438`:
+Results:
 
-| Tests | Result | When |
-|---|---|---|
-| setupSim (`gui/tests`) | 630 passed, 6 skipped, 4 files don't load (see below) | at `ae5b438` |
-| library (`tests`) | 428 passed, 3 skipped | at `ad9238c`; only GUI files changed since |
-| tests of gds2openEMS, run with gds2sim | 169 passed | at `b6d8c27` |
-| tests of gds2palace, run with gds2sim | 434 passed, 33 skipped | at `b6d8c27` |
-| tests of setupEM, run on top of gds2sim | 533 passed, 6 skipped | at `b6d8c27` |
+| Tests | Result |
+|---|---|
+| setupSim (`gui/tests`) | 623 passed, 6 skipped, 4 files don't load (see below) |
+| library (`tests`) | 438 passed, 3 skipped |
+| tests of gds2openEMS, run with gds2sim | 169 passed |
+| tests of gds2palace, run with gds2sim | 434 passed, 33 skipped |
+| tests of setupEM, run on top of gds2sim | 533 passed, 6 skipped |
 
 The commands for the last three are in `CLAUDE.md`. They must be the tests of the version that gds2sim includes. The checkouts of the three old repositories are on topic branches at the moment, so the tests were run from exports of `upstream/main`.
 
@@ -83,6 +84,8 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 - **openEMS must be in setupSim's Python environment** (design open question 5).
 - **No field output for openEMS** from the window. Port walls and the split of a region are for Palace only.
 - **The via array correction starts as "on" for openEMS**, as for the others in the window. Not decided by the user.
+- **A Palace script with `start_simulation = True` starts nothing on Windows**: its run command is for Linux (`./run_sim`), with a line for WSL next to it as a comment, as in setupEM. Start Simulation in setupSim works. Elmer and openEMS scripts start on both.
+- **One port of an openEMS model alone** (`run_openems --ports 2`) was an idea, not built.
 - **`ELMER_MPI_THREADS` is not offered for thermal models.**
 - **simstackup is not on PyPI**, and gds2sim finds it as the sibling folder `../simstackup`.
 

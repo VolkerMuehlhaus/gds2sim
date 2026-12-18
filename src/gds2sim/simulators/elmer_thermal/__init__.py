@@ -30,7 +30,9 @@ class ElmerThermal (Simulator):
     label = "Elmer thermal"
     model_folder = "elmer_model"
     script_function = "create_elmer_thermal"
-    script_start = ScriptStart(run_command=("run_command = ['ElmerSolver']",), made="Elmer model files")
+    script_start = ScriptStart(
+        run_command=util_elmer.RUN_SCRIPT_COMMAND, made="Elmer model files", run_script="run_elmer",
+        run_script_call="utilities.create_elmer_run_script(settings['sim_path'],settings)")
     physics = "thermal"
     programs = ("ElmerGrid", "ElmerSolver")
     mesh_request = MeshRequest(airbox=False, markers='heat sources', faces_for_viewing=True, fine_mesh='heat sources',

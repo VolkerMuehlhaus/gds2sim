@@ -181,12 +181,16 @@ class OpenEMS (Simulator):
         Returns:
             Built. files has one entry for each excitation, 'model_1', 'model_2', ...: sub-1/<name>.xml in the folder
             of the model, which the program openEMS can run (openEMS 0.37.0 and newer). And 'port_information', and
-            'run': how the model is run and what is calculated from it, for the run plan.
+            'run': how the model is run and what is calculated from it, for the run plan. A model that can be solved
+            also gets the script run_openems (Windows: run_openems.bat), which starts the run without this program.
 
         Raises ModelError. The polygons and the stackup layers of the model get marks (is_via, is_used), as in a model
         script.
         """
-        return super().build(model, excite_ports, mesh=mesh, viewer=viewer, standard_builder=standard_builder)
+        built = super().build(model, excite_ports, mesh=mesh, viewer=viewer, standard_builder=standard_builder)
+        if mesh and not model.settings.get('preview_only'):
+            built.files['run_script'] = _run_module().write_run_script(built.folder)
+        return built
 
     def _build (self, model, excite_ports, mesh, viewer, standard_builder):
         errors = [message for message in self.check(model) + self.installed() if message.level == messages.ERROR]

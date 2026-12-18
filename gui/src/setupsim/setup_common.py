@@ -4678,25 +4678,24 @@ class CreateModelTabBase(QWidget):
         MainWindow.backup_before_overwrite = None
 
     def model_launch_args(self, pymodel_filename):
-        """Arguments for the Python process that runs the model script. In
-        edit-in-place mode run_with_overrides.py applies the Preview / Create Mesh
-        flags (instead of writing them into the script) and runs unsaved changes
-        as the script itself."""
+        """Arguments for the Python process that runs the model script.
+        run_with_overrides.py applies the Preview / Create Mesh flags (they are not
+        written into the script), and in edit-in-place mode runs unsaved changes as
+        the script itself. The script may start the solver itself
+        (start_simulation = True); in setupSim, Start Simulation does that."""
         MainWindow = self.MainWindow
+        runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_with_overrides.py")
+        args = [runner, pymodel_filename, "--no-solver"]
+        for key in ("preview_only", "no_preview"):
+            if key in MainWindow.saved_values:
+                args += ["--set", f"{key}={MainWindow.saved_values[key]!r}"]
         runner_flags = []
         if getattr(self, "_piece_runner", None) is not None and self._piece_runner.get("simulate"):
             # Start Simulation of a split region runs unattended: no gmsh window to close after each piece
             runner_flags = ["--set", "no_gui=True"]
         if MainWindow.preserve_mode_applies(pymodel_filename):
-            runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_with_overrides.py")
-            # the script may start the solver itself (start_simulation = True);
-            # in setupEM, Start Simulation does that
-            args = [runner, pymodel_filename, "--no-solver"]
             if getattr(self, "_in_place_source", None) is not None:
                 args += ["--source", self._preview_source_path]
-            for key in ("preview_only", "no_preview"):
-                if key in MainWindow.saved_values:
-                    args += ["--set", f"{key}={MainWindow.saved_values[key]!r}"]
             if MainWindow.saved_values.get("preview_only") is True:
                 # a sweep script would open one preview per model
                 args += ["--first-only"]
@@ -4704,11 +4703,7 @@ class CreateModelTabBase(QWidget):
                 # list the models the script creates, for Start Simulation; a sweep
                 # shows the gmsh window for its first model only
                 args += ["--record", MainWindow.script_models_file(), "--gui-first-only"]
-            return args + runner_flags
-        if runner_flags:
-            runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_with_overrides.py")
-            return [runner, pymodel_filename] + runner_flags
-        return [pymodel_filename]
+        return args + runner_flags
 
     def _reset_live_status(self):
         """Called whenever the loaded model changes (new *.py/*.simcfg loaded,
@@ -7632,7 +7627,7 @@ class MainWindowBase(QMainWindow):
             in_place_code = self.preserve_mode_patch(self.script_model.path)[0]
             start_dir = os.path.dirname(self.script_model.path)
         else:
-            self.modeleditor_tab.create_model_text(forExport=True)
+            self.modeleditor_tab.create_model_text()
             start_dir = ""
 
         file_path, _ = QFileDialog.getSaveFileName(self, "Select Python Model", start_dir, filter="Python model (*.py)")

@@ -29,6 +29,9 @@ EM_INPUT_FILES = ('case.sif', 'ELMERSOLVER_STARTINFO', 'mesh', 'physics.sif', 'f
                   'quadratic-direct.sif', 'quadratic-iterative.sif')
 THERMAL_INPUT_FILES = ('case.sif', 'ELMERSOLVER_STARTINFO', 'mesh')
 
+# The line of a model script that says how the solver is started: the script of create_elmer_run_script()
+RUN_SCRIPT_COMMAND = ("run_command = [r'.\\run_elmer.bat'] if sys.platform.startswith('win') else ['./run_elmer']",)
+
 
 def input_files (folder, names):
     """Those of the names that the model in a folder has"""

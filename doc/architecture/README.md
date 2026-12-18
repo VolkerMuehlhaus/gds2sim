@@ -493,7 +493,7 @@ job.stop()
 - The check of a target before a run: free memory, number of cores, the memory that the model will need.
 - Removing the copy on the server. It stays until the designer deletes it.
 - Several runs in a queue, and the pieces of a split region. This is in setupSim, on top of `run`: it starts the next run when one has ended.
-- Model scripts still write `run_sim` into the folder of the model. Both ways solve the same model.
+- Every model can also be started without setupSim: `run_sim` (Palace), `run_elmer` (Elmer) and `run_openems` (openEMS) are in the folder of the model. Both ways solve the same model. With `--combine`, the run scripts of EM models only write the S-parameter files from the results that are there. The scripts for Palace and Elmer are written by the model script, as in gds2palace; `run_openems` is written by `OpenEMS.build()`, and starts the same command as the run plan.
 
 ## 11. Results
 
@@ -682,7 +682,7 @@ Limits today:
 
 setupSim writes a model script and can edit an existing script in place, as setupEM does. The scripts for Palace and Elmer look exactly as setupEM writes them.
 
-The simulator says what its scripts look like, so the script writer has no table of simulators: the package that the script imports (`script_package`), the function that builds the model (`script_function`), the folder of the models (`model_folder`), and how an exported script starts the solver (`script_start`). A setting that the model had for another simulator is not written. A setting that the script writer doesn't list comes under the heading of its group in the description.
+The simulator says what its scripts look like, so the script writer has no table of simulators: the package that the script imports (`script_package`), the function that builds the model (`script_function`), the folder of the models (`model_folder`), and how the script starts the solver (`script_start`). There is one form of the script, for the Code tab, File > Export and Create Model. It runs by itself, and with `start_simulation = True` it also starts the solver. What Preview and Create Mesh need (`preview_only`, `no_preview`) is not in the file: setupSim passes it on when it starts the script. A setting that the model had for another simulator is not written. A setting that the script writer doesn't list comes under the heading of its group in the description.
 
 ## 13. Electro-thermal analysis
 

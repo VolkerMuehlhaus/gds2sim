@@ -18,7 +18,7 @@
 
 # -*- coding: utf-8 -*-
 
-import os, tempfile, platform, sys, importlib
+import os, shlex, tempfile, platform, sys, importlib
 
 from . import messages
 
@@ -203,15 +203,19 @@ def get_stackup_path (filename=None):
 def create_run_script (destination_path):
     """Create run script that can be used to start Palace simulation and then run postprocessing.
     With port walls, the calibration standards listed in port_information.json are solved first (an earlier result
-    with the same key is reused), then the device.
+    with the same key is reused), then the device. "run_sim --combine" only does the postprocessing, with the results
+    that are there.
     Args:
         destination_path (string): target path for run script file
     """
     from ..mesh.gmsh import port_walls as util_calibration
     txt = '#!/bin/bash\n'
+    txt = txt + '# ./run_sim --combine: no simulation, only the S-parameter files from the results that are there\n'
+    txt = txt + 'if [ "$1" != "--combine" ]; then\n'
     for line in util_calibration.run_script_lines(destination_path):
         txt = txt + line + '\n'
     txt = txt + 'run_palace config.json\n'
+    txt = txt + 'fi\n'
     # the model's own copy of combine_extend_snp.py, from the gds2palace that wrote the model: the combine_snp
     # wrapper runs it when it is there, so the result conversion can't be older than the model (a wrapper from
     # before gds2palace 0.10.0 runs the copy in ~/scripts instead, which may lack e.g. the port wall calibration)
@@ -233,7 +237,9 @@ def create_run_script (destination_path):
 
 
 def create_elmer_run_script (destination_path, settings):
-    """Create run script that can be used to start Elmer simulation and then run postprocessing
+    """Create run script that can be used to start Elmer simulation and then run postprocessing.
+    "run_elmer --combine" only does the postprocessing, with the results that are there. A thermal model has no
+    postprocessing: its script only starts Elmer.
     Args:
         destination_path (string): target path for run script file
         settings (dict): dictionary of model settings, we need to check multithreading setting here
@@ -241,32 +247,48 @@ def create_elmer_run_script (destination_path, settings):
 
     from ..simulators import elmer_files as util_elmer
     ELMER_MPI_THREADS = util_elmer.get_ELMER_MPI_THREADS(settings)
+    s_parameters = not settings.get('elmer_thermal')
+    # without the command combine_snp, the Python that built the model does the same
+    combine_module = 'gds2sim.scripts.combine_extend_snp'
 
     if platform.system() == "Windows":
         # No mpirun on Windows - MS-MPI ships mpiexec instead (different flag: -n, not -np).
         # Plain .bat content, no "#!/bin/bash" shebang line (that's meaningless to cmd.exe
         # and would print a bogus "not recognized" line, though otherwise harmless there).
+        txt = ''
+        if s_parameters:
+            txt = ('@rem run_elmer --combine: no simulation, only the S-parameter files from the results that are there\n'
+                   '@if "%~1"=="--combine" goto combine\n')
         if ELMER_MPI_THREADS == 1:
-            txt = 'ElmerSolver\n'
+            txt = txt + 'ElmerSolver\n'
         else:
-            txt = f'mpiexec -n {ELMER_MPI_THREADS} ElmerSolver case.sif\n'
-        txt = txt + 'combine_snp\n'
+            txt = txt + f'mpiexec -n {ELMER_MPI_THREADS} ElmerSolver case.sif\n'
+        if s_parameters:
+            python = sys.executable.replace('%', '%%')
+            txt = txt + (':combine\n@where combine_snp >nul 2>nul || goto python\ncombine_snp\n@exit /b\n'
+                         f':python\n"{python}" -m {combine_module} .\n')
         cmd_filename = os.path.join(destination_path, 'run_elmer.bat')
-        with open(cmd_filename, "w", newline='\r\n') as f:  # write with Windows EOL
+        # write with Windows EOL, in the code page that cmd.exe reads
+        with open(cmd_filename, "w", newline='\r\n', encoding='oem' if os.name == 'nt' else None, errors='replace') as f:
             f.write(txt)
     else:
+        txt = '#!/bin/bash\n'
+        if s_parameters:
+            txt = txt + '# ./run_elmer --combine: no simulation, only the S-parameter files from the results that are there\n'
+            txt = txt + 'if [ "$1" != "--combine" ]; then\n'
         if ELMER_MPI_THREADS==1:
-            txt = '#!/bin/bash\n'
             txt = txt + 'ElmerSolver\n'
-            txt = txt + 'combine_snp\n'
         else:
-            txt = '#!/bin/bash\n'
             txt = txt + f'mpirun -np {ELMER_MPI_THREADS} ElmerSolver case.sif\n'
-            txt = txt + 'combine_snp\n'
+        if s_parameters:
+            txt = txt + 'fi\n'
+            txt = txt + 'if command -v combine_snp > /dev/null; then\n  combine_snp\n'
+            txt = txt + f'else\n  {shlex.quote(sys.executable)} -m {combine_module} .\nfi\n'
 
         cmd_filename = os.path.join(destination_path, 'run_elmer')
         with open(cmd_filename, "w", newline='\n') as f:  # write with UNIX EOL
             f.write(txt)
+        os.chmod(cmd_filename, 0o755)  # make it executable
 
 
 def check_module_version(module_name, expected_version):

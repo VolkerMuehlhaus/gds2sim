@@ -2,7 +2,6 @@
  "inputs": {
   "application": "setupEM",
   "elmer_mode": false,
-  "for_export": true,
   "saved_values": {
    "GdsFile": "D:/designs/chip.gds",
    "SubstrateFile": "D:/stackups/SG13G2_FEM_200um.xml",

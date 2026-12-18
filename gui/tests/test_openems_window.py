@@ -52,9 +52,9 @@ def box_sides(window):
     return saved["Boundaries"], saved["margin"], saved["air_around"]
 
 
-def script_text(window, export=False):
+def script_text(window):
     window.save_all_tabs()
-    window.modeleditor_tab.create_model_text(forExport=export)
+    window.modeleditor_tab.create_model_text()
     return window.modeleditor_tab.model_edit.toPlainText()
 
 
@@ -329,7 +329,7 @@ def test_the_stackup_is_never_changed_for_the_designer(program, tmp_path):  # no
 
 def test_the_script_is_the_short_form(program, tmp_path):  # noqa: F811
     window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30))
-    text = script_text(window, export=True)
+    text = script_text(window)
     assert "from gds2openEMS import *" in text and "gds2palace" not in text
     assert "config_name, data_dir = simulation_setup.create_openems (excite_ports, settings)" in text
     assert "settings['fstop'] = 30.0e9" in text and "settings['numfreq'] = 401" in text
@@ -343,7 +343,7 @@ def test_the_script_is_the_short_form(program, tmp_path):  # noqa: F811
 def write_script(window, folder, name="line_model.py"):
     path = os.path.join(str(folder), name)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(script_text(window, export=True))
+        f.write(script_text(window))
     return path
 
 
@@ -374,6 +374,29 @@ def test_the_script_of_setupsim_is_read_back_and_edited_in_place(program, tmp_pa
     with open(path, encoding="utf-8") as f:
         text = f.read()
     assert "settings['energy_limit'] = -60" in text and "create_openems (excite_ports, settings)" in text
+
+
+def test_the_buttons_give_the_script_their_switches_when_they_start_it(program, tmp_path, monkeypatch):  # noqa: F811
+    """One text for the Code tab, File > Export and the file of Create Model. What Preview and Create Mesh need comes
+    with the command, so the file can be started outside setupSim, whatever button was used last."""
+    window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30))
+    tab, started = window.create_model_tab, []
+    monkeypatch.setattr(tab.process, "start", lambda python, args: started.append(args))
+    setupEM.saved_values.update(sim_path=str(tmp_path), model_basename="line_model")
+    window.load_all_tabs()
+    texts = []
+    for button, switches in ((tab.preview_model, ["preview_only=True", "no_preview=False"]),
+                             (tab.create_mesh, ["preview_only=False", "no_preview=True"])):
+        button()
+        args = started.pop()
+        assert os.path.basename(args[0]) == "run_with_overrides.py" and os.path.basename(args[1]) == "line_model.py"
+        assert "--no-solver" in args and [args[i + 1] for i, arg in enumerate(args) if arg == "--set"] == switches
+        assert "--first-only" not in args and "--record" not in args     # those are for a script edited in place
+        with open(args[1], encoding="utf-8") as f:
+            texts.append(f.read())
+    assert texts[0] == texts[1] == script_text(window).strip()
+    assert "start_simulation = False" in texts[0] and "if start_simulation:" in texts[0]
+    assert "preview_only" not in texts[0] and "no_preview" not in texts[0]
 
 
 LONG_FORM = """
@@ -437,6 +460,7 @@ def test_the_runner_of_scripts_knows_the_run_command_and_the_simulator(tmp_path)
     assert run_with_overrides._starts_solver(f'"{sys.executable}" -u -m gds2sim.simulators.openems.run .')
     assert run_with_overrides._starts_solver([sys.executable, "-m", "gds2sim.simulators.openems.run", "."])
     assert not run_with_overrides._starts_solver([sys.executable, "-m", "gds2sim.simulators.openems.running"])
+    assert run_with_overrides._starts_solver(["run_openems.bat"]) and run_with_overrides._starts_solver("./run_openems --force")
     assert not run_with_overrides._starts_solver("python plot_results.py")
     # the module of the script says which simulator its create_model() builds for
     from gds2sim.simulators.openems import util_simulation_setup

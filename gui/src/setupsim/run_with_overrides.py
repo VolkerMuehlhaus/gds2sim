@@ -22,8 +22,8 @@
     python run_with_overrides.py model.py --source unsaved.py --set preview_only=True
     python run_with_overrides.py model.py --record models.json --set no_preview=True
 
-Used by setupEM's edit-in-place mode, so Preview / Create Mesh don't have to
-write their control flags into the user's script. The script runs unchanged,
+Used by Preview / Create Mesh, which don't write their control flags into the
+script, neither into a generated one nor into the user's (edit-in-place mode). The script runs unchanged,
 as __main__ with its own __file__ and its own folder first on sys.path,
 exactly like "python model.py". The overrides are applied to the settings dict
 when the script calls the workflow's create_model() (also through
@@ -73,7 +73,7 @@ class _Run:
 
 # programs that start the solver; a script with start_simulation = True runs
 # one of these (e.g. run_command = ['./run_sim']) after building each model
-_SOLVER_PROGRAMS = ("run_sim", "run_elmer", "run_palace", "elmersolver", "palace")
+_SOLVER_PROGRAMS = ("run_sim", "run_elmer", "run_openems", "run_palace", "elmersolver", "palace")
 # ... or a Python module of gds2sim that runs a solver (python -m gds2sim.simulators.openems.run .)
 _SOLVER_MODULE = re.compile(r"gds2sim\.simulators\.\w+\.run$")
 
@@ -87,7 +87,7 @@ def _starts_solver(command):
         name = os.path.basename(word.strip("'\"")).lower()
         if name.endswith((".bat", ".sh", ".exe")):
             name = name.rsplit(".", 1)[0]
-        if name.startswith(_SOLVER_PROGRAMS[:4]) or name == "palace":
+        if name.startswith(_SOLVER_PROGRAMS[:-1]) or name == "palace":
             return True
         if _SOLVER_MODULE.search(word.strip("'\"")):
             return True
