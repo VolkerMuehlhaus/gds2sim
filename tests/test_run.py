@@ -365,6 +365,8 @@ def test_a_run_through_bash(tmp_path, kind):
     text = job.log()[0]
     assert status["state"] == "finished", text
     assert "on Linux" in text and "result 42" in text
+    # in the folder of the model: the record and the log of the run, not the files that started its steps
+    assert sorted(p.name for p in tmp_path.glob("gds2sim_*")) == ["gds2sim_run.json", "gds2sim_run.log"]
     if kind == "ssh":
         assert "1 result files copied back" in text and not (tmp_path / "out" / "fields").exists()
 

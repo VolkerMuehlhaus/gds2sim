@@ -214,6 +214,13 @@ class Worker:
             if self.stop_asked() and not killed:
                 killed = True
                 self.kill_here(process, native, session)
+        if not native:
+            # the script and the session number of the step were for starting, measuring and stopping it
+            for name in (script, session):
+                try:
+                    os.remove(self.path(name))
+                except OSError:
+                    pass
         return process.returncode
 
     def bash_folder (self):
