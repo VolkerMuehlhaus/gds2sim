@@ -216,3 +216,13 @@ def test_a_second_run_solves_nothing_again(solved):
     with open(solved.built.files["model_1"], "a") as f:
         f.write("<!-- changed -->\n")
     assert run_command.model_key(solved.built.files["model_1"]) != open(solved.file("sub-1", "simulation_model.hash")).read()
+
+
+def test_the_run_command_starts_without_a_warning(tmp_path):
+    """python -m must not find run.py loaded by its package before: Python then warns in the log of every run"""
+    import subprocess
+    done = subprocess.run([sys.executable, "-W", "error", "-m", "gds2sim.simulators.openems.run", "--help"],
+                          capture_output=True, text=True, cwd=str(tmp_path))
+    assert done.returncode == 0 and "RuntimeWarning" not in done.stderr, done.stderr
+    code = "import sys, gds2sim.simulators as s; s.get('openems'); print('gds2sim.simulators.openems.run' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "False"

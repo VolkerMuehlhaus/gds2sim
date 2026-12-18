@@ -37,7 +37,16 @@ from ...core import settings as util_settings
 from ...core.messages import ModelError
 from ...mesh.grid.model import Model
 from ..base import Simulator, Capabilities, Built, ScriptStart, Step, touchstone_files
-from . import run as run_command     # loads no openEMS
+
+
+def _run_module():
+    """run.py, the run command of an openEMS model (loads no openEMS). Not loaded with the package: Python starts it
+    with `python -m`, and a module that the package has loaded before is then there twice, with a warning in the
+    log of every run."""
+    from . import run
+    return run
+
+RUN_MODULE = __name__ + ".run"
 
 __version__ = "0.10.0"   # version of gds2openEMS
 
@@ -213,7 +222,7 @@ class OpenEMS (Simulator):
         files['port_information'] = model.file('port_information.json')
         with open(files['port_information'], 'w', encoding='utf-8') as f:
             json.dump({**setup.all_port_information_struct, 'name': model.model_basename}, f, ensure_ascii=False, indent=4)
-        files['run'] = run_command.write_run_file(model, excitations, model_files)
+        files['run'] = _run_module().write_run_file(model, excitations, model_files)
         return Built(self.name, model, model.sim_path, model.model_basename, files, excitations)
 
     def run_plan (self, built):
@@ -224,12 +233,12 @@ class OpenEMS (Simulator):
         results are of the same model file is not solved again.
         """
         numbers = [port.portnumber for port in built.model.simulation_ports.ports]
-        complete = not run_command.ports_without_own_run(built.excite_ports, numbers)
-        return [Step("openEMS", "python", ("-u", "-m", run_command.__name__, "."), built.folder,
+        complete = not _run_module().ports_without_own_run(built.excite_ports, numbers)
+        return [Step("openEMS", "python", ("-u", "-m", RUN_MODULE, "."), built.folder,
                      makes=(f"{built.basename}.s{len(numbers)}p",) if complete else ())]
 
     def _progress (self, line, state):
-        run_command.read_progress(line, state)
+        _run_module().read_progress(line, state)
 
     def results (self, folder):
         return touchstone_files(folder)
