@@ -22,10 +22,10 @@
     job.log(position)   # the new lines of the log
     job.stop()
 
-start() writes the record of the run into the folder of the model (gds2sim_run.json) and starts a worker, a process of
-its own that goes through the steps (worker.py). The run goes on when the program that started it ends, and every
-program finds it again by the folder: find(folder). The log of all steps is one file there, gds2sim_run.log, also when
-a step runs on a server.
+start() writes the record of the run into the folder of the model (gds2sim_run/status.json) and starts a worker, a
+process of its own that goes through the steps (worker.py). The run goes on when the program that started it ends, and
+every program finds it again by the folder of the model: find(folder). The log of all steps is one file there,
+gds2sim_run/log.txt, also when a step runs on a server.
 """
 
 import datetime
@@ -39,11 +39,13 @@ import time
 import uuid
 
 from . import shell
+from .plan import RUN_FOLDER, step_file
 from .targets import RunError, Target, get_target
 
-JOB_FILE = "gds2sim_run.json"
-LOG = "gds2sim_run.log"
-STOP = "gds2sim_run.stop"
+# in the folder of the model
+JOB_FILE = os.path.join(RUN_FOLDER, "status.json")
+LOG = os.path.join(RUN_FOLDER, "log.txt")
+STOP = os.path.join(RUN_FOLDER, "stop")        # there while a stop is asked for
 GOING = ("waiting", "running")      # the other states of a run: finished, failed, stopped, and interrupted (below)
 RUN_LINE = "[gds2sim]"      # in front of the lines of the log that are not from a program of the plan
 STEP_LINE_RE = re.compile(r"^\[gds2sim\] Step (\d+) of (\d+): (.*?)\s*$")
@@ -74,6 +76,7 @@ def read_record (folder):
 def write_record (record):
     """Replace the record in one move, so that a reader never sees half of it"""
     path = os.path.join(record["folder"], JOB_FILE)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".new", "w", encoding="utf-8") as f:
         json.dump(record, f, indent=1)
     for attempt in range(20):
@@ -175,11 +178,11 @@ class Job:
                 if not step.get("native"):
                     where = shell.wsl_path(self.folder) if target.type == "wsl" else self.folder
                     shell.run_script(target, f"cd {shlex.quote(where)} || exit 0\n"
-                                     + shell.kill_script(record["id"], f"gds2sim_run_{index}.session"))
+                                     + shell.kill_script(record["id"], step_file(index, "session")))
                 kill_tree(step["pid"])
             elif also_on_server and target.type == "ssh" and step.get("remote_started"):
                 shell.run_script(target, f"cd {shlex.quote(record['remote_dir'])} || exit 0\n"
-                                 + shell.kill_script(record["id"], f"gds2sim_run_{index}.session"))
+                                 + shell.kill_script(record["id"], step_file(index, "session")))
 
     def wait (self, timeout=None, interval=0.3):
         """Wait until the run is over, at most timeout seconds. Returns the status."""

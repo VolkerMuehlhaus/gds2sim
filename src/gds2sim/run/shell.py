@@ -133,10 +133,11 @@ def memory_gb (lines):
 
 
 def wrapper (run_id, command, session_file, log=None, exit_file=None):
-    """The script that runs one step in its folder. On a server it also keeps the log and the exit code, because
-    nothing waits for it there."""
-    lines = ['#!/bin/bash', '# Written by gds2sim: runs one step of a run plan in this folder.',
-             'cd "$(dirname "$0")" || exit 1']
+    """The script that runs one step in the folder of its model. The script itself is one folder below (the folder
+    of the run), and the names of the other files are relative to the folder of the model. On a server it also keeps
+    the log and the exit code, because nothing waits for it there."""
+    lines = ['#!/bin/bash', '# Written by gds2sim: runs one step of a run plan in the folder of its model.',
+             'cd "$(dirname "$0")/.." || exit 1']
     if log:
         lines += ['umask 077', f'exec > {shlex.quote(log)} 2>&1 < /dev/null']
     lines += [f"ps -o sid= -p $$ 2>/dev/null | tr -d ' ' > {shlex.quote(session_file)}", f'export {RUN_ENV}={run_id}',

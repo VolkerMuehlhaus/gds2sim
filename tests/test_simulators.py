@@ -141,7 +141,7 @@ def test_preview_shows_the_geometry_and_makes_no_mesh(tmp_path, window):
     built = simulator.preview(simulator.read(line(tmp_path, "palace", preview_only=False)))
     assert window == [1]
     assert sorted(built.files) == ["config", "port_information"] and not list(tmp_path.rglob("*.msh"))
-    assert not list(tmp_path.rglob("gds2sim_plan.json")), "a preview can't be solved: no run plan"
+    assert not list(tmp_path.rglob("gds2sim_run")), "a preview can't be solved: no run plan"
 
 
 @pytest.mark.parametrize("name", ["elmer", "elmer_thermal"])
@@ -149,7 +149,7 @@ def test_a_preview_does_not_convert_the_mesh(tmp_path, no_elmergrid, window, nam
     simulator = simulators.get(name)
     simulator.build(simulator.read(line(tmp_path, name, preview_only=True)))
     simulator.preview(simulator.read(line(tmp_path / "2", name, preview_only=False)))
-    assert not list(tmp_path.rglob("gds2sim_plan.json"))
+    assert not list(tmp_path.rglob("gds2sim_run"))
     assert no_elmergrid == []
 
 
@@ -322,7 +322,7 @@ def test_a_model_with_port_walls_is_built_with_its_calibration_standards(tmp_pat
 
     # create_model() of a model script builds the standards through its own name and returns no Built: the plan
     # still has their steps
-    os.remove(os.path.join(folder, "gds2sim_plan.json"))
+    os.remove(os.path.join(folder, "gds2sim_run", "plan.json"))
     by_script = palace.build(again, standard_builder=lambda ports, standard: palace.build(palace.read(standard), ports) and None)
     assert [standard.model for standard in by_script.standards] == [None, None]
     assert palace.run_plan(by_script) == steps and run.read_plan(folder) == steps

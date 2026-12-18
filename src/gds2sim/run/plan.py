@@ -17,17 +17,21 @@
 ########################################################################
 """One step of a run plan. The simulators write the plan, the code in this folder runs it.
 
-A build leaves the plan of its model in the folder of the model (gds2sim_plan.json), so that the model can be run
+A build leaves the plan of its model in the folder of the model (gds2sim_run/plan.json), so that the model can be run
 later, and by another program than the one that built it:
 
     run.start(run.read_plan(folder), "wsl")
+
+All that a run keeps in the folder of a model is in this one folder gds2sim_run, apart from the files of the solver:
+the plan, the record of the run (status.json), its log (log.txt) and, while a step runs, the files that start it.
 """
 
 import dataclasses
 import json
 import os
 
-PLAN_FILE = "gds2sim_plan.json"
+RUN_FOLDER = "gds2sim_run"      # in the folder of a model. With "/" in the names below: also on a server
+PLAN_FILE = RUN_FOLDER + "/plan.json"
 PLAN_FORMAT = 1
 
 
@@ -65,11 +69,19 @@ def write_plan (folder, steps, simulator=""):
     data = {"format": PLAN_FORMAT, "simulator": simulator,
             "steps": [{name: value for name, value in dataclasses.asdict(step).items() if name != "folder"}
                       for step in steps]}
-    path = os.path.join(folder, PLAN_FILE)
+    path = os.path.join(folder, *PLAN_FILE.split("/"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".new", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
     os.replace(path + ".new", path)
     return path
+
+
+def step_file (index, kind):
+    """The name of a file of one step of a run, relative to the folder of the model: its script ('sh') and the
+    session number of its processes ('session'), on a server also its 'log' and its 'exit' code. Numbered as in
+    the log: step 1 is the first."""
+    return f"{RUN_FOLDER}/step_{index + 1}.{kind}"
 
 
 def read_plan (folder):
@@ -80,7 +92,7 @@ def read_plan (folder):
         version that left no plan.
     """
     from .targets import RunError
-    path = os.path.join(folder, PLAN_FILE)
+    path = os.path.join(folder, *PLAN_FILE.split("/"))
     if not os.path.isfile(path):
         return None
     try:

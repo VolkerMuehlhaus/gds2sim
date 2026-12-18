@@ -443,10 +443,11 @@ state = simulator.progress(line, state)      # for each new line of the log
 job.stop()
 ```
 
-- **The plan is in the folder of the model.** A build leaves it there, `gds2sim_plan.json`, and `run.read_plan(folder)` returns it. So a model can be run later, and by another program than the one that built it: setupSim builds a model by running its script in a process of its own and starts the run from the folder. A preview leaves no plan. The folder itself is not in the file: a model that was moved or copied still runs.
+- **One folder for the run.** All that a run keeps in the folder of a model is in its folder `gds2sim_run`, apart from the files of the solver: the plan (`plan.json`), the record of the run (`status.json`), its log (`log.txt`) and, while a step runs through bash, the script that starts it (`step_1.sh`, with `step_1.session`). A run on a server has the same folder there, with the log and the exit code of each step.
+- **The plan is in the folder of the model.** A build leaves it there, `gds2sim_run/plan.json`, and `run.read_plan(folder)` returns it. So a model can be run later, and by another program than the one that built it: setupSim builds a model by running its script in a process of its own and starts the run from the folder. A preview leaves no plan. The folder itself is not in the file: a model that was moved or copied still runs.
 - **A process of its own** goes through the steps, the worker. The run goes on when the program that started it is closed. `run.find(folder)` finds it again.
-- **The record of the run** is a file in the folder of the model, `gds2sim_run.json`: target, steps with their state, memory. Every program reads the same file.
-- **One log** for all steps, `gds2sim_run.log` in the folder of the model, also for a step on a server. Lines of `run` itself start with `[gds2sim]`.
+- **The record of the run** is a file in the folder of the model, `gds2sim_run/status.json`: target, steps with their state, memory. Every program reads the same file.
+- **One log** for all steps, `gds2sim_run/log.txt` in the folder of the model, also for a step on a server. Lines of `run` itself start with `[gds2sim]`.
 - **Stop** ends the running step with all its processes. They are found by a name in their environment, because MPI starts each solver process in a session of its own, and other runs on the same computer are not ours.
 - **Memory** of the running step is measured, not read from the log. With a limit, the step is stopped when it uses more.
 - **After a stop or a failure**, the later steps are left out, except those that make results from what is there. Palace has then written the frequencies and mesh refinements that it finished.

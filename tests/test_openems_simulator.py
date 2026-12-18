@@ -168,7 +168,7 @@ def test_build_writes_the_files_of_a_model_script(tmp_path, setup, ports):
     script = as_a_script(setup, openems_inputs(tmp_path / "script", setup))
     files = model_files(folder)
     assert files.pop("openems_run.json"), "only the simulator writes it, for its run plan"
-    assert '"simulator": "openems"' in files.pop("gds2sim_plan.json"), "the run plan itself, which every build leaves"
+    assert '"simulator": "openems"' in files.pop("gds2sim_run/plan.json"), "the run plan itself, which every build leaves"
     assert files == model_files(script)
     assert sorted(files) == ["port_information.json", "sub-1/line.xml", "sub-2/line.xml"]
     assert "<Excitation" in model_files(folder)["sub-1/line.xml"], "the complete model, which the program openEMS runs"

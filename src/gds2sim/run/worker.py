@@ -36,6 +36,7 @@ import traceback
 
 from . import job as jobs
 from . import shell
+from .plan import step_file
 from .targets import RunError
 
 KEY_COPY, KEY_DATE = "cal.key", "cal.date"      # in the result folder of a step with a key: what was solved, and when
@@ -178,7 +179,7 @@ class Worker:
         from .plan import Step
         native = step["program"] == "python" or not self.target.bash
         as_step = Step(**{name: step[name] for name in jobs.STEP_FIELDS})
-        session = f"gds2sim_run_{index}.session"
+        session = step_file(index, "session")
         if native:
             command = self.target.command(as_step)
             found = shutil.which(command[0])
@@ -187,7 +188,7 @@ class Worker:
                 return 127
             command[0] = found
         else:
-            script = f"gds2sim_run_{index}.sh"
+            script = step_file(index, "sh")
             with open(self.path(script), "w", encoding="utf-8", newline="\n") as f:
                 f.write(shell.wrapper(self.record["id"], self.target.command(as_step), session))
             command = shell.bash_here(self.target, ["-l", script], cwd=self.folder)
@@ -249,7 +250,7 @@ class Worker:
     # ---------- a step on a server ----------
 
     def remote_names (self, index):
-        return {kind: f"gds2sim_run_{index}.{kind}" for kind in ("sh", "log", "exit", "session")}
+        return {kind: step_file(index, kind) for kind in ("sh", "log", "exit", "session")}
 
     def upload (self):
         """Copy what all steps on the server read, and a script for each of them, into a new folder there"""

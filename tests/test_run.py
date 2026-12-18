@@ -104,6 +104,8 @@ def test_the_script_of_a_step_on_a_server():
     assert text.splitlines()[-4:] == ["export GDS2SIM_RUN=ab12", 'export HWLOC_COMPONENTS="${HWLOC_COMPONENTS--gl}"',
                                       "run_palace config.json", "echo $? > s.exit"]
     assert "exec > s.log 2>&1 < /dev/null" in text
+    assert text.splitlines()[2] == 'cd "$(dirname "$0")/.." || exit 1', "the script is in the folder of the run, one below the model"
+    assert [run.plan.step_file(0, kind) for kind in ("sh", "session")] == ["gds2sim_run/step_1.sh", "gds2sim_run/step_1.session"]
     assert shell.sections("hello from .profile\n@@exit\n0\n@@memory\n 1000000\n 500000\n") == {"exit": ["0"],
                                                                                            "memory": [" 1000000", " 500000"]}
     assert shell.memory_gb([" 1000000", " 500000"]) == 1.5 and shell.memory_gb([]) is None
@@ -148,14 +150,14 @@ def test_a_plan_is_kept_in_the_folder_of_its_model(tmp_path):
     moved = tmp_path.parent / (tmp_path.name + "_moved")
     shutil.copytree(tmp_path, moved)
     assert [step.folder for step in run.read_plan(str(moved))] == [str(moved)] * 2
-    assert str(tmp_path).replace("\\", "/") not in open(tmp_path / "gds2sim_plan.json").read().replace("\\", "/")
+    assert str(tmp_path).replace("\\", "/") not in open(tmp_path / "gds2sim_run" / "plan.json").read().replace("\\", "/")
 
     with pytest.raises(ValueError, match="in the folder of its model"):
         run.write_plan(str(moved), steps)
-    (moved / "gds2sim_plan.json").write_text('{"format": 1, "steps": [{"label": "no program"}]}')
+    (moved / "gds2sim_run" / "plan.json").write_text('{"format": 1, "steps": [{"label": "no program"}]}')
     with pytest.raises(RunError, match="can't be read.*Build the model again"):
         run.read_plan(str(moved))
-    (moved / "gds2sim_plan.json").write_text('{"format": 2, "steps": []}')
+    (moved / "gds2sim_run" / "plan.json").write_text('{"format": 2, "steps": []}')
     with pytest.raises(RunError, match="newer version"):
         run.read_plan(str(moved))
 
@@ -365,8 +367,10 @@ def test_a_run_through_bash(tmp_path, kind):
     text = job.log()[0]
     assert status["state"] == "finished", text
     assert "on Linux" in text and "result 42" in text
-    # in the folder of the model: the record and the log of the run, not the files that started its steps
-    assert sorted(p.name for p in tmp_path.glob("gds2sim_*")) == ["gds2sim_run.json", "gds2sim_run.log"]
+    # in the folder of the model: one folder with the record and the log of the run, not the files that started
+    # its steps
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data", "gds2sim_run", "input.txt", "out"]
+    assert sorted(p.name for p in (tmp_path / "gds2sim_run").iterdir()) == ["log.txt", "status.json"]
     if kind == "ssh":
         assert "1 result files copied back" in text and not (tmp_path / "out" / "fields").exists()
 
@@ -387,7 +391,7 @@ def test_stop_and_memory_through_bash(tmp_path, kind):
     status = job.stop(60)
     assert status["state"] == "stopped", job.log()[0]
     where = status.get("remote_dir") or shell.wsl_path(str(tmp_path))
-    left = shell.run_script(target, f"cd {where} && " + shell.memory_script(status["id"], "gds2sim_run_0.session"))
+    left = shell.run_script(target, f"cd {where} && " + shell.memory_script(status["id"], "gds2sim_run/step_1.session"))
     assert shell.memory_gb(shell.sections(left)["memory"]) is None
 
 
