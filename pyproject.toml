@@ -16,8 +16,10 @@ dependencies = [
     "gdstk",
     "gmsh",
     "numpy",
+    "scikit-rf",        # the step of a run that writes the S-parameter files (scripts/combine_extend_snp.py)
     "shapely>=2.0",
     "simstackup",
+    "tomli; python_version < '3.11'",       # the targets file (run/targets.py); newer Pythons have tomllib
 ]
 
 [project.optional-dependencies]

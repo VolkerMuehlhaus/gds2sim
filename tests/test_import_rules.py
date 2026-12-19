@@ -119,3 +119,23 @@ def test_no_part_of_the_library_imports_qt():
 def test_solver_packages_are_loaded_when_they_are_needed(module):
     code = f"import sys, {module}; print(sorted({sorted(NOT_IN_CORE)!r} & sys.modules.keys()))"
     assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "[]"
+
+
+# packages that the library imports and that are not in its requirements, with the reason
+NOT_REQUIRED = {
+    "CSXCAD": "comes with openEMS", "openEMS": "comes with openEMS",
+    "PySide6": "only convert2settings_gui.py, and check_system_libs.py tries it",
+    "matplotlib": "only for the picture of palace_summary.py",
+    "palace_solver": "the solver itself, where it is installed with pip",
+}
+
+
+def test_what_the_library_imports_is_in_its_requirements():
+    import re
+    with open(os.path.join(PACKAGE, os.pardir, os.pardir, "pyproject.toml"), encoding="utf-8") as f:
+        text = re.search(r"^dependencies = \[(.*?)^\]", f.read(), re.DOTALL | re.MULTILINE)[1]
+    required = {re.match(r"[A-Za-z0-9_-]+", name)[0] for name in re.findall(r'^\s*"([^"]+)"', text, re.MULTILINE)}
+    required = {{"scikit-rf": "skrf"}.get(name, name) for name in required}
+    own = {os.path.splitext(os.path.basename(relative))[0] for relative in ALL}      # scripts import each other by name
+    found = {name.split(".")[0] for names in ALL.values() for name in names} - {"gds2sim", ""}
+    assert found - set(sys.stdlib_module_names) - own - required == set(NOT_REQUIRED)
