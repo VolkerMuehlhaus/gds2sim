@@ -4369,6 +4369,7 @@ class CreateModelTabBase(QWidget):
         self.process.errorOccurred.connect(self.on_process_error)
         # Tracks what runs now, so on_finished() can tell a simulation run apart from a mesh-creation run
         self._process_purpose = None
+        self._previewing = False        # "create_mesh" is a preview
 
         # --- the run of a model: gds2sim.run runs it, this follows its log and its state ---
         self.runner = RunFollower(self)
@@ -4500,6 +4501,8 @@ class CreateModelTabBase(QWidget):
         mesh takes no time, the files of the model are created first."""
         if self.refuse_while_simulating("Start Simulation"):
             return
+        if self._process_purpose == "create_mesh" and self.refuse_while_busy():
+            return      # the files of the model are being written
         if getattr(self.MainWindow, "piece_set", None) is not None:
             self._start_pieces(simulate=True)
             return
@@ -4517,10 +4520,7 @@ class CreateModelTabBase(QWidget):
 
     def _create_files_and_start(self):
         """The files of the model from the settings that the window has now, then the simulation (on_finished())."""
-        if self.is_busy():
-            self.log_area.appendPlainText(
-                "⚠️ Close the window of Model Fit first: the model files can't be created while it is open.\n"
-                if self._process_purpose == "model_fit" else "⚠️ A process is still running.\n")
+        if self.refuse_while_busy():
             return
         self._create_mesh_now()
         if self.process.state() == QProcess.NotRunning:
@@ -4918,7 +4918,7 @@ class CreateModelTabBase(QWidget):
 
     def preview_model(self):
         # build the model and show it in the viewer of the simulator, without the final mesh and the solver files
-        if self.refuse_while_simulating("Preview"):
+        if self.refuse_while_simulating("Preview") or self.refuse_while_busy():
             return
         saved_values = self.MainWindow.saved_values
 
@@ -4929,7 +4929,12 @@ class CreateModelTabBase(QWidget):
             if os.path.isfile(XMLfile):
                 saved_values['preview_only'] = True
                 saved_values['no_preview'] = False
+                self._previewing = True
                 self.create_model()
+                if self.process.state() != QProcess.NotRunning:
+                    # it can take a while until the script has something to say
+                    self.log_area.appendPlainText(
+                        f"Preview in progress: building the model, then {self.MainWindow.simulator.viewer} opens ...\n")
                 del saved_values['preview_only']
                 del saved_values['no_preview']
             else:
@@ -4939,7 +4944,7 @@ class CreateModelTabBase(QWidget):
 
     def create_mesh(self):
         if self.refuse_while_simulating("Create Mesh" if self.MainWindow.simulator.mesh_is_a_step
-                                        else "creating the model files"):
+                                        else "creating the model files") or self.refuse_while_busy():
             return
         # a split region: every ticked piece, one after another
         if getattr(self.MainWindow, "piece_set", None) is not None and self._piece_runner is None:
@@ -4959,6 +4964,7 @@ class CreateModelTabBase(QWidget):
                 self._reset_live_status()  # a fresh mesh/config invalidates the last run's status
                 saved_values['preview_only'] = False
                 saved_values['no_preview'] = True
+                self._previewing = False
                 self.create_model()
                 del saved_values['preview_only']
                 del saved_values['no_preview']
@@ -5389,6 +5395,23 @@ class CreateModelTabBase(QWidget):
             return False
         self.log_area.appendPlainText(f"⚠️ A simulation is running: {what} is possible when it has ended, or after "
                                       "Terminate.\n")
+        return True
+
+    def refuse_while_busy(self):
+        """The tab has one process for the preview, the files of the model and Model Fit. True, with a message, while
+        it runs: a second click must not write the script again that the first one is running."""
+        if self.process.state() == QProcess.NotRunning:
+            return False
+        if self._process_purpose == "model_fit":
+            text = "The window of Model Fit is still open. Please close it first."
+        elif self._process_purpose != "create_mesh":
+            text = "A process is still running."
+        elif self._previewing:
+            text = (f"The preview is still in progress. Please wait for {self.MainWindow.simulator.viewer}, and close "
+                    "it before you go on. Terminate ends the preview.")
+        else:
+            text = "The model files are still being created. Please wait, or press Terminate."
+        self.log_area.appendPlainText(f"⚠️ {text}\n")
         return True
 
     def run_warnings_summary(self):

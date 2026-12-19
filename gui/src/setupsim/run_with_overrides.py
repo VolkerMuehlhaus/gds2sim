@@ -271,6 +271,10 @@ def main(argv=None):
                         help="show the viewer (gmsh, AppCSXCAD) only for the first model the script builds")
     args = parser.parse_args(argv)
 
+    if hasattr(sys.stdout, "reconfigure"):
+        # every line at once into the log of the window, not all of them at the end of the script
+        sys.stdout.reconfigure(line_buffering=True)
+
     overrides = {}
     for item in args.set:
         key, sep, value = item.partition("=")

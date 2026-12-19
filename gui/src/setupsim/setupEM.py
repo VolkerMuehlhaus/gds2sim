@@ -2409,6 +2409,8 @@ class CreateModelTab(CreateModelTabBase):
 
     def open_model_fit(self):
         SNP2LE_URL = "https://github.com/iic-jku/snp2le"
+        if self.refuse_while_busy():
+            return
 
         # invalidate_caches(): after a just-completed "pip install snp2le" run (see
         # on_finished() below), the import system's directory-listing cache for

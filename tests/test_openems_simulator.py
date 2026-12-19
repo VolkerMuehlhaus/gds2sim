@@ -207,12 +207,13 @@ def test_an_error_of_the_model_ends_a_script_and_is_raised_for_a_program(tmp_pat
         setup.setupSimulation(FDTD=None, settings=settings)
 
 
-def test_preview_builds_the_first_port_and_opens_the_viewer(tmp_path, setup, monkeypatch):
+def test_preview_builds_the_first_port_and_opens_the_viewer(tmp_path, setup, monkeypatch, capsys):
     started = []
     monkeypatch.setattr(subprocess, "run", lambda command, **options: started.append(command))
     built = openems.preview(openems.read(openems_inputs(tmp_path)))
     assert built.excite_ports == [[1]]
     assert len(started) == 1 and started[0][1] == built.files["model_1"] and "AppCSXCAD" in started[0][0]
+    assert "Starting the viewer AppCSXCAD" in capsys.readouterr().out, "it can take a minute until its window opens"
 
 
 # ------------------------------------------------------------------- the short script form: create_openems()

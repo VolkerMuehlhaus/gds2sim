@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import sys
+import time
 
 import pytest
 
@@ -554,6 +555,47 @@ def small_model(program, tmp_path, monkeypatch):  # noqa: F811
     tab.started = []
     monkeypatch.setattr(tab.runner, "start", lambda plan, target, memory_limit_gb=None: tab.started.append(plan))
     return window
+
+
+def test_the_preview_says_at_once_that_it_is_in_progress(small_model, tmp_path, monkeypatch):
+    """The viewer can take a minute to open. Its first lines come while the script runs, not at its end, and a second
+    click writes and starts nothing."""
+    tab = small_model.create_model_tab
+    script = "import time\nprint('from the script')\ntime.sleep(60)"
+    monkeypatch.setattr(tab, "model_code", lambda path: script)
+    log = tab.log_area.toPlainText
+    tab.preview_model()
+    assert "Preview in progress: building the model, then AppCSXCAD opens" in log()
+    try:
+        end = time.monotonic() + 20
+        while "from the script" not in log() and time.monotonic() < end:
+            QApplication.instance().processEvents()
+        assert "from the script" in log() and tab.is_busy()
+        monkeypatch.setattr(tab, "create_model", lambda: pytest.fail("a second process"))
+        for number, button in enumerate((tab.preview_model, tab.create_mesh, tab.start_simulation,
+                                         tab.open_model_fit), start=1):
+            button()
+            assert log().count("The preview is still in progress. Please wait for AppCSXCAD") == number
+    finally:
+        tab.terminate_run()
+        built_here(tab)
+    assert not tab.started
+
+
+def test_no_simulation_while_the_files_are_created(small_model, monkeypatch):
+    """Palace: Start Simulation during Create Mesh would run the model that was there before."""
+    tab = small_model.create_model_tab
+    small_model.set_simulator("palace")
+    monkeypatch.setattr(tab, "model_code", lambda path: "import time; time.sleep(60)")
+    monkeypatch.setattr(tab, "run_model", lambda: pytest.fail("runs the old model"))
+    tab.create_mesh()
+    try:
+        assert tab.is_busy() and "Preview" not in tab.log_area.toPlainText()
+        tab.start_simulation()
+        assert "The model files are still being created." in tab.log_area.toPlainText()
+    finally:
+        tab.terminate_run()
+        built_here(tab)
 
 
 @NEEDS_OPENEMS

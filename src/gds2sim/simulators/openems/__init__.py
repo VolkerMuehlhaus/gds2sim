@@ -168,6 +168,11 @@ class OpenEMS (Simulator):
         import subprocess
         built = self.build(model, self._excitations(model, excite_ports)[:1], mesh=False)
         from CSXCAD import AppCSXCAD_BIN
+        # flush: shown while the viewer starts, also in a program that reads this output
+        print("The model is built. Starting the viewer AppCSXCAD"
+              + (": this can take up to a minute while Windows checks the program." if os.name == "nt" else "."),
+              flush=True)
+        print("Close AppCSXCAD to end the preview.", flush=True)
         subprocess.run([AppCSXCAD_BIN, next(iter(built.files.values()))], stderr=subprocess.DEVNULL)
         return built
 
