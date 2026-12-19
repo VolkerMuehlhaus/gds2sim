@@ -51,7 +51,8 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 | `c74a205`, `971f933`, `2762b5b` | openEMS: Start Simulation creates the model files first; the preview says that it is in progress, a second click is refused; no question about old results |
 | `2cc596e` | lists of simulators and settings as JSON for other programs, such as EMStudio ([FOR_OTHER_TOOLS.md](FOR_OTHER_TOOLS.md)) |
 | `a627e41` and before | setupSim imports gds2sim directly, new Palace and Elmer scripts start with `from gds2sim.palace import *` |
-| not pushed yet | a script edited in place can be typed in the Code tab (two commits) |
+| `23632ad`, `1e2a5b0` | a script edited in place can be typed in the Code tab |
+| the commit after them | "Edit this script in place" above a generated script; links from grey fields to the line in the script |
 
 ## How to start and test
 

@@ -32,7 +32,7 @@ mesh fields, the Python model code generator bodies) is intentionally left
 in setupEM.py / setupThermal.py, not here.
 """
 
-import sys, os, json, pathlib, ast, webbrowser, io, contextlib, subprocess, shutil, glob, re, copy, tempfile, time
+import sys, os, json, html, pathlib, ast, webbrowser, io, contextlib, subprocess, shutil, glob, re, copy, tempfile, time
 import importlib.metadata
 import xml.etree.ElementTree as ET
 import numpy as np
@@ -4733,6 +4733,44 @@ class CreateModelTabBase(QWidget):
         with open(pymodel_filename, "w", encoding="utf-8") as f:
             f.write(code)
 
+    def write_script(self, pymodel_filename, code):
+        """Write the model script for Create Model, after asking before another file is overwritten, and the settings
+        file next to it. Returns False if it was not written."""
+        # Never overwrite a protected script with a generated one: an openEMS
+        # script, or one opened as a new model where the user chose not to reuse
+        # its file name. load_configuration_from_file() names that new model
+        # <script>_new, so this guards against picking the same name/directory
+        # again on the Create Model(s) tab.
+        protected_path = getattr(self.MainWindow, 'protected_source_model_path', None)
+        if protected_path and os.path.normcase(pymodel_filename) == os.path.normcase(protected_path):
+            QMessageBox.warning(self, "Create Model", protected_script_message(pymodel_filename))
+            return False
+
+        # General overwrite protection: ask once per session before clobbering a
+        # pre-existing file we haven't already confirmed/written ourselves. Always
+        # on (not a preference) - once confirmed (or written), later Create Model
+        # clicks to the same path in this session don't ask again, so normal
+        # iterative tuning (tweak -> Create Model -> tweak -> Create Model ...)
+        # isn't interrupted every time.
+        normalized_path = os.path.normcase(pymodel_filename)
+        confirmed_paths = self.MainWindow.confirmed_overwrite_paths
+        if normalized_path not in confirmed_paths and os.path.exists(pymodel_filename):
+            overwrite = QMessageBox.question(
+                self, "Create Model",
+                f"This will overwrite the existing file:\n\n{pymodel_filename}\n\nContinue?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            ) == QMessageBox.Yes
+            if not overwrite:
+                return False
+
+        self.write_model_code(pymodel_filename, code)
+        confirmed_paths.add(normalized_path)
+        # the settings also as <model>.simcfg / .tsimcfg next to it (write_model_config)
+        config_path = self.MainWindow.write_model_config(pymodel_filename)
+        if config_path:
+            self.log_area.appendPlainText(f"Settings saved with it: {config_path}")
+        return True
+
     def _backup_before_first_overwrite(self, pymodel_filename):
         """A *.py opened with "Import from *.py model" is overwritten by the
         generated script (as setupEM always did); if setupEM didn't write that
@@ -5962,6 +6000,7 @@ class MainWindowBase(QMainWindow):
         # Start Simulation/Export.
         modeleditor_index = self.tabs_widget.indexOf(self.modeleditor_tab)
         if index == modeleditor_index:
+            self._update_in_place_menu()        # the button above a generated script
             # edit-in-place mode shows the script itself, with the pending changes
             if not self.show_preserve_preview(self.modeleditor_tab.model_edit):
                 self.save_all_tabs()
@@ -7161,6 +7200,10 @@ class MainWindowBase(QMainWindow):
         else:
             config = self._current_config_file()
             self.save_script_action.setText(f"Save {os.path.basename(config)}" if config else "Save ...")
+        if hasattr(self, "modeleditor_tab"):
+            # a project and a split region keep their settings in their own file, not in a script
+            self.modeleditor_tab.code_pane.generated_bar.setVisible(
+                not in_place and not _project_file().is_open() and getattr(self, "piece_set", None) is None)
         self.save_action.setVisible(not in_place)
         self.save_action.setText("Save Config (copy of this analysis) ..." if _project_file().is_open()
                                  else "Save Config ...")
@@ -7244,7 +7287,9 @@ class MainWindowBase(QMainWindow):
                 tab, widgets = self.generated_setting_widgets(key)
             if tab is None:
                 continue
-            per_tab.setdefault(tab, []).append(f"{self.SETTING_LABELS.get(key, key)} ({reason})")
+            per_tab.setdefault(tab, []).append(
+                f'<a href="{html.escape(key)}" style="color: #5A4A00">'
+                f"{html.escape(self.SETTING_LABELS.get(key, key))}</a> ({html.escape(reason)})")
             for widget in widgets:
                 if widget is None:
                     continue
@@ -7263,12 +7308,68 @@ class MainWindowBase(QMainWindow):
             layout = tab.layout()
             if layout is None:
                 continue
-            banner = QLabel("Set by the script, not editable here: " + "; ".join(items))
+            banner = QLabel("Set by the script, not editable here (click to see it there): " + "; ".join(items))
+            banner.setTextFormat(Qt.RichText)
+            banner.linkActivated.connect(self.show_setting_in_script)
             banner.setWordWrap(True)
             banner.setStyleSheet("QLabel { background-color: #FFF4CC; color: #5A4A00; "
                                  "border: 1px solid #E6C84F; border-radius: 3px; padding: 5px 8px; }")
             layout.insertWidget(0, banner)
             self._script_banners.append(banner)
+
+    def show_setting_in_script(self, key):
+        """The Code tab at the line that sets a setting."""
+        self.tabs_widget.setCurrentWidget(self.modeleditor_tab)
+        if self._code_shown is None or self.tabs_widget.currentWidget() is not self.modeleditor_tab:
+            return          # a tab has a value that is not valid, and stays in front
+        # the text with the changes of the tabs, which can have moved the line
+        script = ScriptModel(self._code_shown[0], self.script_model.path)
+        site = script.site(key)
+        if site is None and key in LEGACY_SETTINGS:
+            site = script.site(LEGACY_SETTINGS[key][0])
+        line = getattr(site.node, "lineno", None) if site is not None else None
+        if line:
+            self.modeleditor_tab.model_edit.show_line(line)
+
+    def edit_generated_script(self):
+        """The button above the generated script in the Code tab: write it as Create Model does, and go on with it as
+        a script edited in place."""
+        title = "Edit this script in place"
+        if self.script_model is not None or _project_file().is_open() or self.piece_set is not None:
+            return
+        if not self.save_all_tabs():
+            return
+        tab, values = self.create_model_tab, self.saved_values
+        name, folder = values.get("model_basename"), values.get("sim_path")
+        if not name or not folder or not os.path.isdir(folder):
+            QMessageBox.warning(self, title, "Choose the GDSII file first, and the model name and the folder on the "
+                                             "Create Model tab: the script is written there.")
+            return
+        path = os.path.abspath(os.path.join(folder, name + ".py"))
+        code = tab.model_code(path)
+        script = ScriptModel(code, path)
+        if not script.ports and not script.thermal:
+            # a new port is written after the last one that the script has
+            QMessageBox.warning(self, title, "Define the ports first (in a thermal model: heat sources and fixed "
+                                             "temperatures). The tabs can add one only to a script that has one.")
+            return
+        problem = self._in_place_problem(path, code)
+        if problem:
+            QMessageBox.warning(self, title, f"This script can't be edited in place: {problem}.")
+            return
+        # the settings file next to the script is written with it; another one, that was opened, is left here
+        own = os.path.splitext(path)[0] + "." + self.CONFIG_SUFFIX
+        config = self._current_config_file()
+        if config and os.path.normcase(os.path.abspath(config)) != os.path.normcase(own) \
+                and not self.confirm_unsaved_script():
+            return
+        if not tab.write_script(path, code):
+            return
+        self.load_configuration_from_file(path, in_place=True, ask_unsaved=False)
+        if self.script_model is not None:
+            self._add_recent_file(RECENT_EDIT_KEY, path)
+            self.tabs_widget.setCurrentWidget(self.modeleditor_tab)
+            self.modeleditor_tab.model_edit.setFocus()
 
     def _stop_preserve_mode(self):
         was_active = getattr(self, "script_model", None) is not None

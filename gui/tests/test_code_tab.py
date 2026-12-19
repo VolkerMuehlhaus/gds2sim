@@ -382,10 +382,130 @@ def test_a_thermal_script(boxes, tmp_path):
     win.tabs_widget.setCurrentWidget(win.mesh_tab)
     assert win.saved_values["refined_cellsize"] == 3.5
     assert win.save_script_in_place() and "= 3.5  # typed" in read(path)
+    # the same model as a generated script, and from there edited in place
+    win._stop_preserve_mode()
+    win.create_model_tab.modelname_edit.setText("again")
+    win.saved_values["model_basename"] = "again"
+    win.tabs_widget.setCurrentWidget(win.modeleditor_tab)
+    win.edit_generated_script()
+    assert win.script_model is not None and win.script_model.path == str(tmp_path / "again.py"), boxes
+    assert win.saved_values["refined_cellsize"] == 3.5 and not win.script_has_unsaved_changes()
     win._stop_preserve_mode()
     win._config_baseline = None
     win.close()
     app.processEvents()
+
+
+# ---------- from the tabs to the script ----------
+
+def banners(tab):
+    from PySide6.QtWidgets import QLabel
+    return [label for label in tab.findChildren(QLabel) if label.text().startswith("Set by the script")]
+
+
+def test_a_grey_field_leads_to_its_line(code):
+    window, line = code.window, code.line("settings['fstop']")
+    code.type(line, "top = 5e9 + 50e9\nsettings['fstop'] = 2 * top\nfor m in (40, 60):\n    settings['margin'] = m")
+    old = code.line("settings['margin']")
+    code.type("\n" + old, "")
+    assert code.leave()
+    window.frequencies_tab.start_edit.setText("3")
+    [banner] = banners(window.frequencies_tab)
+    assert 'href="fstop"' in banner.text() and "uses top" in banner.text()
+    banner.linkActivated.emit("fstop")
+    assert window.tabs_widget.currentWidget() is window.modeleditor_tab
+    assert code.editor.textCursor().block().text() == "settings['fstop'] = 2 * top"
+    assert len(code.editor.extraSelections()) == 1
+    window.show_setting_in_script("margin")
+    assert code.editor.textCursor().block().text() == "    settings['margin'] = m"
+    code.editor.moveCursor(QTextCursor.Up)              # the mark goes with the first key
+    assert not code.editor.extraSelections()
+    window.show_setting_in_script("no_such_setting")    # nothing to show: only the Code tab
+
+
+@pytest.fixture
+def generated(window, tmp_path, script):
+    """A model in the tabs, from a settings file, that has no script yet."""
+    import json
+    window.edit_py_model(script)
+    data = {"application": "setupEM", "data_format": "1.0", "saved_values": dict(window.saved_values),
+            **window.native_config_extra_struct()}
+    data["saved_values"].update(model_basename="coil", sim_path=str(tmp_path))
+    window._stop_preserve_mode()
+    path = str(tmp_path / "coil.simcfg")
+    with open(path, "w") as f:
+        json.dump(data, f)
+    window.load_configuration_from_file(path)
+    window.tabs_widget.setCurrentWidget(window.modeleditor_tab)
+    return window, str(tmp_path / "coil.py"), window.modeleditor_tab.code_pane
+
+
+def test_a_generated_script_becomes_a_script_edited_in_place(generated, boxes):
+    window, path, pane = generated
+    assert not pane.generated_bar.isHidden() and pane.editor.isReadOnly() and not os.path.exists(path)
+    window.tabs_widget.setCurrentWidget(window.frequencies_tab)
+    window.frequencies_tab.stop_edit.setText("48")
+    window.tabs_widget.setCurrentWidget(window.modeleditor_tab)
+    shown, ports = pane.editor.toPlainText().strip(), window.native_config_extra_struct()["ports"]
+    pane.edit_button.click()
+    assert not boxes, boxes
+    assert window.script_model is not None and window.script_model.path == path
+    assert window.tabs_widget.currentWidget() is window.modeleditor_tab
+    assert pane.generated_bar.isHidden() and not pane.editor.isReadOnly()
+    assert pane.editor.toPlainText() == shown == read(path).replace("\r\n", "\n")
+    assert window.saved_values["fstop"] == 48.0 and window.native_config_extra_struct()["ports"] == ports
+    assert not window.script_has_unsaved_changes() and os.path.isfile(path.replace(".py", ".simcfg"))
+    code = Code(window, path)
+    code.type(code.line("settings['fstop']"), "settings['fstop'] = 47e9  # typed")
+    assert window.save_script_in_place() and "47e9  # typed" in read(path)
+    window._stop_preserve_mode()
+    assert not pane.generated_bar.isHidden()
+
+
+def test_another_script_is_not_overwritten_without_a_question(generated, boxes):
+    window, path, pane = generated
+    with open(path, "w") as f:
+        f.write("# mine")
+    boxes.answers["question"] = QMessageBox.No
+    pane.edit_button.click()
+    assert [kind for kind, _ in boxes] == ["question"] and read(path) == "# mine" and window.script_model is None
+    boxes.answers["question"] = QMessageBox.Yes
+    pane.edit_button.click()
+    boxes.answers["question"] = QMessageBox.Cancel
+    assert window.script_model is not None and read(path) != "# mine"
+
+
+def test_a_model_without_ports_or_folder_stays_generated(generated, boxes):
+    window, path, pane = generated
+    import json
+    window.tabs_widget.setCurrentWidget(window.create_model_tab)
+    window.create_model_tab.targetdir_edit.setText(path + "_gone")
+    window.tabs_widget.setCurrentWidget(window.modeleditor_tab)
+    pane.edit_button.click()
+    assert window.script_model is None and "folder" in boxes[-1][1]
+    config = path.replace(".py", ".simcfg")
+    data = json.loads(read(config))
+    data["ports"] = []
+    with open(config, "w") as f:
+        json.dump(data, f)
+    window._config_baseline = None
+    window.load_configuration_from_file(config)
+    pane.edit_button.click()
+    assert window.script_model is None and "ports" in boxes[-1][1] and not os.path.exists(path)
+
+
+def test_a_project_has_no_button(generated, tmp_path):
+    from setupsim import project_file
+    window, path, pane = generated
+    project_file.save_as(window, str(tmp_path / "coil.simproj"))
+    try:
+        assert project_file.is_open() and pane.generated_bar.isHidden()
+        window.edit_generated_script()
+        assert window.script_model is None and not os.path.exists(path)
+    finally:
+        project_file.close(window)
+    window.on_tab_change(window.tabs_widget.currentIndex())
+    assert not pane.generated_bar.isHidden()
 
 
 # ---------- the editor alone ----------

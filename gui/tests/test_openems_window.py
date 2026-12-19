@@ -425,6 +425,22 @@ def test_an_openems_script_is_typed_in_the_code_tab(program, tmp_path):  # noqa:
         assert "settings['energy_limit'] = -55  # x" in f.read()
 
 
+def test_a_generated_openems_script_is_edited_in_place(program, tmp_path, monkeypatch):  # noqa: F811
+    from PySide6.QtWidgets import QMessageBox
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(
+        lambda parent, title, text, *a, **k: asked.append(text) or QMessageBox.Discard))
+    window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30, energy_limit=-45))
+    window.saved_values.update(sim_path=str(tmp_path), model_basename="line_new")
+    window.load_all_tabs()
+    window.tabs_widget.setCurrentWidget(window.modeleditor_tab)
+    window.modeleditor_tab.code_pane.edit_button.click()
+    assert window.script_model is not None and window.simulator.name == "openems"
+    assert (tmp_path / "line_new.py").is_file() and not window.script_has_unsaved_changes()
+    # the script has another name than the settings file that was opened, which has unsaved changes
+    assert len(asked) == 1 and "line.simcfg" in asked[0]
+
+
 def test_the_buttons_give_the_script_their_switches_when_they_start_it(program, tmp_path, monkeypatch):  # noqa: F811
     """One text for the Code tab, File > Export and the file of Create Model. What Preview and Create Mesh need comes
     with the command, so the file can be started outside setupSim, whatever button was used last."""

@@ -59,7 +59,6 @@ if __package__ in (None, ""):
         next_available_source_layer, update_missing_layer_column, ensure_table_rows,
         get_preference, get_preference_bool, set_preference, clear_preferences, simulator_preference,
         find_paraview_exe, MODEL_KIND_THERMAL,
-        protected_script_message,
     )
     from thermal_results import build_thermal_summary, format_source_table, find_thermal_paraview_file, \
         device_results, format_temperature_table, read_thermal_map, write_temperatures_csv, read_minmax_temperature, \
@@ -81,7 +80,6 @@ else:
         next_available_source_layer, update_missing_layer_column, ensure_table_rows,
         get_preference, get_preference_bool, set_preference, clear_preferences, simulator_preference,
         find_paraview_exe, MODEL_KIND_THERMAL,
-        protected_script_message,
     )
     from .thermal_results import build_thermal_summary, format_source_table, find_thermal_paraview_file, \
         device_results, format_temperature_table, read_thermal_map, write_temperatures_csv, read_minmax_temperature, \
@@ -1204,39 +1202,8 @@ class CreateModelTab(CreateModelTabBase):
                 self.log_area.appendPlainText("⚠️ No code to run.\n")
                 return
 
-            # Never overwrite a protected script with a generated one: an openEMS
-            # script, or one opened as a new model where the user chose not to reuse
-            # its file name. load_configuration_from_file() names that new model
-            # <script>_new, so this guards against picking the same name/directory
-            # again on the Create Model(s) tab.
-            protected_path = getattr(self.MainWindow, 'protected_source_model_path', None)
-            if protected_path and os.path.normcase(pymodel_filename) == os.path.normcase(protected_path):
-                QMessageBox.warning(self, "Create Model", protected_script_message(pymodel_filename))
+            if not self.write_script(pymodel_filename, code):
                 return
-
-            # General overwrite protection: ask once per session before clobbering a
-            # pre-existing file we haven't already confirmed/written ourselves. Always
-            # on (not a preference) - once confirmed (or written), later Create Model
-            # clicks to the same path in this session don't ask again, so normal
-            # iterative tuning (tweak -> Create Model -> tweak -> Create Model ...)
-            # isn't interrupted every time.
-            normalized_path = os.path.normcase(pymodel_filename)
-            confirmed_paths = self.MainWindow.confirmed_overwrite_paths
-            if normalized_path not in confirmed_paths and os.path.exists(pymodel_filename):
-                overwrite = QMessageBox.question(
-                    self, "Create Model",
-                    f"This will overwrite the existing file:\n\n{pymodel_filename}\n\nContinue?",
-                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No
-                ) == QMessageBox.Yes
-                if not overwrite:
-                    return
-
-            self.write_model_code(pymodel_filename, code)
-            confirmed_paths.add(normalized_path)
-            # the settings also as <model>.simcfg / .tsimcfg next to it (write_model_config)
-            config_path = self.MainWindow.write_model_config(pymodel_filename)
-            if config_path:
-                self.log_area.appendPlainText(f"Settings saved with it: {config_path}")
 
             # Run Python interpreter on that file
             python_exe = sys.executable  # Use the same Python interpreter
@@ -1281,6 +1248,7 @@ class ModelEditorTab(QWidget):
         self.model_edit.focus_in.connect(lambda: MainWindow._on_code_focus(True))
         self.model_edit.focus_out.connect(lambda: MainWindow._on_code_focus(False))
         self.code_pane.discard.connect(MainWindow.discard_typed_code)
+        self.code_pane.edit_in_place.connect(MainWindow.edit_generated_script)
         self.setLayout(self.main_layout)
 
     def create_model_text(self):

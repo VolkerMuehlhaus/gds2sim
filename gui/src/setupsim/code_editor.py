@@ -83,10 +83,11 @@ class ScriptEditor(QPlainTextEdit):
         self.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))     # indentation needs equal widths
         self.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.setTabStopDistance(8 * self.fontMetrics().horizontalAdvance(" "))      # as Python counts a tab
-        self._marked_line = None
+        self._shown_line = False        # a line is marked to show it, until the cursor moves
         self._line_numbers = _LineNumbers(self)
         self.blockCountChanged.connect(lambda _count: self._update_margin())
         self.updateRequest.connect(self._scroll_line_numbers)
+        self.cursorPositionChanged.connect(self._end_show_line)
         self._update_margin()
 
     # ---------- line numbers ----------
@@ -168,15 +169,25 @@ class ScriptEditor(QPlainTextEdit):
             self.centerCursor()
         self.setFocus()
 
-    def mark_line(self, number):
-        """Show a line in red. None: no line."""
-        self._marked_line = number
+    def show_line(self, number):
+        """Go to a line and mark it until the cursor moves."""
+        self.go_to_line(number)
+        self.mark_line(number, QColor(255, 200, 0, 90))
+        self._shown_line = True
+
+    def _end_show_line(self):
+        if self._shown_line:
+            self.mark_line(None)
+
+    def mark_line(self, number, color=QColor(255, 60, 60, 90)):     # transparent: readable on light and dark
+        """Mark a line, red if nothing else is said. None: no line."""
+        self._shown_line = False
         block = self.document().findBlockByNumber(number - 1) if number else None
         if block is None or not block.isValid():
             self.setExtraSelections([])
             return
         mark = QTextEdit.ExtraSelection()
-        mark.format.setBackground(QColor(255, 60, 60, 90))      # transparent: readable on light and dark
+        mark.format.setBackground(color)
         mark.format.setProperty(QTextFormat.FullWidthSelection, True)
         mark.cursor = QTextCursor(block)
         self.setExtraSelections([mark])
@@ -256,9 +267,11 @@ class ScriptEditor(QPlainTextEdit):
 
 
 class CodePane(QWidget):
-    """An editor with a search line (Ctrl+F) and a bar that says why the other tabs can't show the text."""
+    """An editor with a search line (Ctrl+F), a bar that says why the other tabs can't show the text, and one that
+    says that the script is generated, with a button to edit it."""
 
     discard = Signal()
+    edit_in_place = Signal()
 
     def __init__(self, editor):
         super().__init__()
@@ -290,6 +303,26 @@ class CodePane(QWidget):
         bar.addWidget(self.discard_button)
         self.problem_bar.hide()
         layout.addWidget(self.problem_bar)
+
+        self.generated_bar = QFrame()
+        self.generated_bar.setObjectName("codeGenerated")
+        self.generated_bar.setStyleSheet(
+            "QFrame#codeGenerated { background-color: #E8F1FB; border: 1px solid #9DBCE0; border-radius: 3px; } "
+            "QLabel { color: #1F3A5A; } QPushButton { color: #1F3A5A; background-color: #FFFFFF; "
+            "border: 1px solid #9DBCE0; border-radius: 3px; padding: 3px 10px; } "
+            "QPushButton:hover { background-color: #D6E6F7; }")
+        bar = QHBoxLayout(self.generated_bar)
+        bar.setContentsMargins(8, 4, 4, 4)
+        generated_label = QLabel("This script is made from the other tabs.")
+        generated_label.setWordWrap(True)
+        self.edit_button = QPushButton("Edit this script in place")
+        self.edit_button.setToolTip("Writes the script into the model folder and opens it as your own script: you can "
+                                    "type here,\nand the other tabs change only the values in it")
+        self.edit_button.clicked.connect(self.edit_in_place.emit)
+        bar.addWidget(generated_label, 1)
+        bar.addWidget(self.edit_button)
+        self.generated_bar.hide()
+        layout.addWidget(self.generated_bar)
 
         layout.addWidget(editor)
 
