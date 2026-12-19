@@ -611,6 +611,8 @@ Not in a form: settings of the level "expert" (they are for model scripts), sett
 
 The form (`settings_form.py`) names no setting. The Mesh tab uses it for all settings that have no other tab, for EM models and for thermal models.
 
+The number of rows doesn't set the height of the window: the boxes scroll, "Show advanced settings" stays in view, and the mouse wheel over a list scrolls and changes no setting. A simulator should still have few rows of the level "basic" (about 6 to 8).
+
 **Start values.** The Preferences window has one tab for each simulator that the program offers, made by the same form (`start_values.py`): every setting of the Mesh tab, also the advanced ones, the settings with `scope` "preference", and one boundary for all box sides. A start value is stored for one simulator, under `<simulator>/<setting>`, and only when it differs from the built-in one (`gui_default`, else `default`). So a new simulator has its tab without work, and a mesh size for Palace is not the start value of an openEMS model. Purpose, via merge distance and frequency range are one value for all simulators: they belong to the layout and the design.
 
 Some settings need more than a text field. setupSim has a window for them:

@@ -77,7 +77,7 @@ if __package__ in (None, ""):
     from cli_common import add_version_argument, start_file_errors, app_of_start_file
     import one_window
     from script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
-    from settings_form import SettingsForm, FormError
+    from settings_form import RowsArea, SettingsForm, FormError
     from start_values import StartValuesTab
     import simulator_choice
 else:
@@ -99,7 +99,7 @@ else:
     from .cli_common import add_version_argument, start_file_errors, app_of_start_file
     from . import one_window
     from .script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
-    from .settings_form import SettingsForm, FormError
+    from .settings_form import RowsArea, SettingsForm, FormError
     from .start_values import StartValuesTab
     from . import simulator_choice
 
@@ -732,7 +732,8 @@ class MeshTab(QWidget):
         self.MainWindow = MainWindow # parent = MainWindow
 
         self.main_layout = QVBoxLayout()
-        self.main_layout.setAlignment(Qt.AlignTop)
+        self.rows_area = RowsArea()     # the boxes scroll when the window is too low for them
+        self.main_layout.addWidget(self.rows_area)
 
         label_width = 250
         edit_width = 150
@@ -742,8 +743,8 @@ class MeshTab(QWidget):
         # Mesh, solver and output settings are not written out here: the rows are made from the description of the
         # settings in gds2sim (settings_form.py, build_form() below), as in the Mesh tab of EM models.
         self.form_area = QVBoxLayout()
-        self.main_layout.addLayout(self.form_area)
-        self.main_layout.addSpacing(20)
+        self.rows_area.rows.addLayout(self.form_area)
+        self.rows_area.rows.addSpacing(20)
         self.form = None
 
         # What this tab adds to single rows of the form:
@@ -784,7 +785,7 @@ class MeshTab(QWidget):
         self._update_margin_override_button_label()
 
         self.mesh_group.setLayout(self.mesh_layout)
-        self.main_layout.addWidget(self.mesh_group)
+        self.rows_area.rows.addWidget(self.mesh_group)
 
         self.build_form()
         self.setLayout(self.main_layout)
@@ -835,6 +836,7 @@ class MeshTab(QWidget):
         try:
             values = self.form.values()
         except FormError as error:
+            self.rows_area.show_widget(error.field.widget)
             QMessageBox.warning(self, "Error", str(error))
             error.field.reset()
             return False

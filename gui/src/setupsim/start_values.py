@@ -29,12 +29,12 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QScroll
 
 try:
     import simulator_choice
-    from settings_form import FormError, SettingsForm, to_text
+    from settings_form import FormError, ListBox, SettingsForm, to_text
     from setup_common import (COMBO_STYLE_OPTIONAL, remove_preference, set_preference, simulator_preference,
                               start_value_key)
 except ImportError:
     from . import simulator_choice
-    from .settings_form import FormError, SettingsForm, to_text
+    from .settings_form import FormError, ListBox, SettingsForm, to_text
     from .setup_common import (COMBO_STYLE_OPTIONAL, remove_preference, set_preference, simulator_preference,
                                start_value_key)
 
@@ -83,7 +83,7 @@ class StartValuesTab(QScrollArea):
             label = QLabel(f"{self.boundary.label or self.boundary.key} (all sides)")
             row.addWidget(label)
             labels.append(label)
-            self.boundary_box = QComboBox()
+            self.boundary_box = ListBox()
             self.boundary_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
             self.boundary_box.setFixedWidth(edit_width)
             for text, value in simulator_choice.box_boundary_names(self.boundary).items():

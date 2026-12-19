@@ -72,7 +72,7 @@ if __package__ in (None, ""):
     import one_window
     from script_writer import em_script_text
     import simulator_choice
-    from settings_form import SettingsForm, FormError, preference_values, start_value
+    from settings_form import ListBox, RowsArea, SettingsForm, FormError, preference_values, start_value
     from start_values import StartValuesTab
 else:
     from .setup_common import (
@@ -97,7 +97,7 @@ else:
     from . import one_window
     from .script_writer import em_script_text
     from . import simulator_choice
-    from .settings_form import SettingsForm, FormError, preference_values, start_value
+    from .settings_form import ListBox, RowsArea, SettingsForm, FormError, preference_values, start_value
     from .start_values import StartValuesTab
 
 
@@ -1705,8 +1705,10 @@ class MeshTab(QWidget):
 
         self.MainWindow = MainWindow # parent = MainWindow
 
+        # at the top, always in view: the bar of a split region (show_piece()) and "Show advanced settings". The boxes
+        # below scroll when the window is too low for them
         self.main_layout = QVBoxLayout()
-        self.main_layout.setAlignment(Qt.AlignTop)
+        self.rows_area = RowsArea()
 
         label_width = 250
         edit_width = 170
@@ -1729,9 +1731,10 @@ class MeshTab(QWidget):
         self.show_advanced_check.toggled.connect(lambda on: self.form.set_advanced(on))
         self.main_layout.addWidget(self.show_advanced_check)
         self.main_layout.addSpacing(8)
+        self.main_layout.addWidget(self.rows_area, 1)
         self.form_area = QVBoxLayout()
-        self.main_layout.addLayout(self.form_area)
-        self.main_layout.addSpacing(20)
+        self.rows_area.rows.addLayout(self.form_area)
+        self.rows_area.rows.addSpacing(20)
         self.form = None
         self._entered = {}      # simulator name: what its fields had when the designer changed to another one
 
@@ -1764,7 +1767,7 @@ class MeshTab(QWidget):
         self.label6.setFixedWidth(label_width)
         self._mesh_labels.append(self.label6)
         self.boundary_layout.addWidget(self.label6)
-        self.boundary_box = QComboBox()
+        self.boundary_box = ListBox()
         self.boundary_box.setFixedWidth(edit_width)
         self.boundary_box.setStyleSheet(COMBO_STYLE_OPTIONAL)
         self.boundary_box.addItems(list(self._bc_names))
@@ -1814,7 +1817,7 @@ class MeshTab(QWidget):
         self._update_boundary_override_button_label()
 
         self.mesh_group.setLayout(self.mesh_layout)
-        self.main_layout.addWidget(self.mesh_group)
+        self.rows_area.rows.addWidget(self.mesh_group)
         self._box_side_widgets = [self.label6, self.boundary_box, self.boundary_override_btn, self.label7,
                                   self.margins_edit, self.label8, self.label9, self.airaround_edit, self.label10]
 
@@ -2159,6 +2162,7 @@ class MeshTab(QWidget):
         try:
             values = self.form.values()
         except FormError as error:
+            self.rows_area.show_widget(error.field.widget)
             QMessageBox.warning(self, "Error", str(error))
             error.field.reset()
             return False

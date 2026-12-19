@@ -32,7 +32,8 @@ import ast
 import numbers
 import textwrap
 
-from PySide6.QtWidgets import QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QVBoxLayout,
+                               QWidget)
 
 from gds2sim.core import settings as described
 
@@ -157,6 +158,39 @@ def is_active(setting, values):
 
 # ---------------------------------------------------------------- the form
 
+class ListBox(QComboBox):
+    """A list that leaves the mouse wheel to the scroll area around it: scrolling over the rows must not change a
+    setting."""
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class RowsArea(QScrollArea):
+    """The place for the boxes of a tab, with a scroll bar when the window is too low for them. Boxes go into the
+    layout `rows`."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+        content = QWidget()
+        outer = QVBoxLayout(content)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.rows = QVBoxLayout()
+        outer.addLayout(self.rows)
+        outer.addStretch()
+        self.setWidget(content)
+        # the background of the tab, not that of a window
+        content.setAutoFillBackground(False)
+        self.viewport().setAutoFillBackground(False)
+
+    def show_widget(self, widget):
+        """Scroll until a field is in view."""
+        self.widget().layout().activate()
+        self.ensureWidgetVisible(widget)
+
+
 class SideChoices(QWidget):
     """One list per box side, for a setting with choices and one value per side: xmin and xmax in the first line,
     then y and z."""
@@ -171,7 +205,7 @@ class SideChoices(QWidget):
         grid.setVerticalSpacing(4)
         labels = setting.choice_labels or [str(choice) for choice in setting.choices]
         for index, side in enumerate(described.SIDES[:setting.per_side]):
-            box = QComboBox()
+            box = ListBox()
             for value, text in zip(setting.choices, labels):
                 box.addItem(text, value)
             box.setStyleSheet(style)
@@ -232,11 +266,11 @@ class Field:
         if setting.choices and setting.per_side:
             self.widget = SideChoices(setting, COMBO_STYLE_REQUIRED if setting.required else COMBO_STYLE_OPTIONAL)
         elif setting.type == "bool" and not is_literal(setting):
-            self.widget = QComboBox()
+            self.widget = ListBox()
             for value, text in ((False, "No"), (True, "Yes")):
                 self.widget.addItem(text, value)
         elif setting.choices and not is_literal(setting):
-            self.widget = QComboBox()
+            self.widget = ListBox()
             if not setting.required and setting.default is None and setting.gui_default is None:
                 # a choice that can be left open: the first entry says what happens then, and saves no value
                 self.widget.addItem(setting.default_text or "not set", None)
