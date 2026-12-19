@@ -1,17 +1,16 @@
 # gds2sim architecture
 
-Status: design draft, 17 December 2026. The code in this repository is a copy of gds2palace, plus the [settings description](settings.md). The structure in this document is not built yet.
+Status, 19 December 2026: the structure in this document is built, for Palace, Elmer EM, Elmer thermal and openEMS, with the GUI setupSim. Not built yet: the electro-thermal analysis ([section 13](#13-electro-thermal-analysis)). What else is missing is listed in the sections as "Not there yet". gds2sim is not released.
 
-This document describes the planned structure of gds2sim. It is written for the developers of the tools, people and AI coding agents.
+This document describes the structure of gds2sim and the reasons for it. It is written for the developers of the tools, people and AI coding agents.
 
 - [settings.md](settings.md): how settings are described, and the full list for all simulators
-- [migration.md](migration.md): the steps from the copy of gds2palace to this structure
-
-Line numbers and counts refer to gds2palace 0.17.0, gds2openEMS 0.10.0 and setupEM 0.27.0.
+- [migration.md](migration.md): the steps from the copy of gds2palace to this structure, and what each one showed
+- [gds2sim for other tools](../FOR_OTHER_TOOLS.md): what programs such as EMStudio can read
 
 ## 1. Purpose
 
-gds2sim builds simulation models from a chip layout (GDSII) and a stackup file (XML). It supports several field solvers: Palace, Elmer for EM, Elmer for thermal, and openEMS. It takes over the code of gds2palace and gds2openEMS, and gets its own GUI, setupSim, which starts from setupEM.
+gds2sim builds simulation models from a chip layout (GDSII) and a stackup file (XML). It supports several field solvers: Palace, Elmer for EM, Elmer for thermal, and openEMS. It took over the code of gds2palace and gds2openEMS, and has its own GUI, setupSim, which started as a copy of setupEM.
 
 The goals, in order of importance:
 
@@ -26,36 +25,39 @@ Not planned: a new stackup format, a new script language, or a command line vers
 
 | Topic | Decision | State |
 |---|---|---|
-| Packages | One library package for all simulators | decided |
-| Name | gds2sim for the library | decided |
+| Packages | One library package for all simulators | done |
+| Name | gds2sim for the library | done |
 | Separate development | All new work is in this repository. gds2palace, gds2openEMS, setupEM and the MCP server are not changed for it | decided |
-| openEMS | Part of gds2sim | decided |
-| GUI | One program for EM and thermal with the name setupSim, made from a copy of setupEM and setupThermal | decided |
+| openEMS | Part of gds2sim | done |
+| GUI | One program for EM and thermal with the name setupSim, made from a copy of setupEM and setupThermal | done |
 | Stackup code | A package of its own, simstackup, with the Apache 2.0 license, so that other groups can use it | done, gds2sim uses it |
-| EMStudio | Its settings lists can be generated from gds2sim | decided, needs the EMStudio maintainer |
-| Old scripts | Keep running: the old package names forward to gds2sim | decided |
-| Settings tab of setupSim | Generated from the settings description | probably |
-| Structure of simulators | One flat class per simulator, no deep inheritance | proposed |
-| Order of the work | See [migration.md](migration.md) | proposed |
+| EMStudio | Can read its settings lists from gds2sim, as JSON | done in gds2sim; using it needs the EMStudio maintainer |
+| Old scripts | Keep running: the old package names forward to gds2sim | done |
+| Settings tab of setupSim | Generated from the settings description | done |
+| Stackup for openEMS | The designer chooses the stackup file for each simulator. setupSim never changes it | done |
+| Structure of simulators | One flat class per simulator, no deep inheritance | done |
+| Order of the work | See [migration.md](migration.md) | steps 1 to 6 done |
 
 Open questions are in [section 15](#15-open-questions).
 
-## 3. Where we are today
+## 3. The starting point
 
-**One function does everything.** `create_model()` in gds2palace has about 2,200 lines. It reads the settings, builds the geometry, writes the files for Palace or Elmer, and runs the mesher.
+These points of the released packages are the reason for gds2sim. The numbers are from gds2palace 0.17.0, gds2openEMS 0.10.0 and setupEM 0.27.0. The last sentence of each point says how it is in gds2sim.
 
-**Solver knowledge sits in the GUI.** About 100 lines in 10 files of setupEM ask whether the model is for Palace or Elmer. One example: "FEM order 3 is for Palace only" is programmed in the Mesh tab.
+**One function does everything.** `create_model()` in gds2palace has about 2,200 lines. It reads the settings, builds the geometry, writes the files for Palace or Elmer, and runs the mesher. In gds2sim, each step is a function ([section 8](#8-building-a-gmsh-model)).
 
-**Settings are described in several places.** Names, defaults and limits are in gds2palace, in the tabs of setupEM, in its script writer, in the settings check of the MCP server, and in the keyword lists of EMStudio. Nothing keeps them in line. In gds2sim, the description of the settings is the first step and is done for Palace and Elmer.
+**Solver knowledge sits in the GUI.** About 100 lines in 10 files of setupEM ask whether the model is for Palace or Elmer. One example: "FEM order 3 is for Palace only" is programmed in the Mesh tab. In gds2sim, the window asks the simulator ([section 12](#12-setupsim)).
 
-**Code is copied by hand.** gds2palace and gds2openEMS each have a stackup reader and a GDSII reader. They are nearly the same. A test reports when the copies drift apart, but every fix still has to be made twice.
+**Settings are described in several places.** Names, defaults and limits are in gds2palace, in the tabs of setupEM, in its script writer, in the settings check of the MCP server, and in the keyword lists of EMStudio. Nothing keeps them in line. In gds2sim, one description is the source for all of them ([section 6](#6-settings)).
 
-**Errors end the program.** About 80 places in each of the two packages call `exit()`. The reason is only printed. A program that uses the library can't show it properly.
+**Code is copied by hand.** gds2palace and gds2openEMS each have a stackup reader and a GDSII reader. They are nearly the same. A test reports when the copies drift apart, but every fix still has to be made twice. gds2sim has one reader of each kind.
+
+**Errors end the program.** About 80 places in each of the two packages call `exit()`. The reason is only printed. A program that uses the library can't show it properly. In gds2sim, a program gets the error with the setting or layer it belongs to ([Messages](#messages)).
 
 ## 4. Structure
 
 ```
-Programs      setupSim         model scripts        MCP server
+Programs      setupSim         model scripts        MCP server (after the release)
                   \                  |                  /
                    \                 |                 /
 Library  gds2sim    simulators   palace | elmer_em | elmer_thermal | openems
@@ -76,9 +78,9 @@ The repository:
 
 ```
 src/gds2sim/       the library
-gui/              setupSim, a package of its own (planned)
+gui/              setupSim, a package of its own
 compat/           stand-ins for the old package names
-tools/            bring over changes of gds2palace
+tools/            bring over changes of gds2palace, gds2openEMS and setupEM
 tests/
 doc/
 ```
@@ -123,12 +125,12 @@ gds2sim/
     settings.py     Setting, reading and checking of settings
     messages.py     errors, warnings and notes for the designer
     utilities.py    paths of the stackups, run scripts for the model folder
-    project.py      project file, analyses (step 6)
+    project.py      project file, analyses
   util_stackup_reader.py   forwards to simstackup
   stackups/         the IHP stackup files
 ```
 
-The folders are listed from top to bottom. `scripting` is on top: it is the part for model scripts, as setupSim and the MCP server are programs on top of the library. It has the module name `util_simulation_setup` and all names of that gds2palace module.
+The folders are listed from top to bottom. `scripting` is on top: it is the part for model scripts, as setupSim is a program on top of the library. It has the module name `util_simulation_setup` and all names of that gds2palace module.
 
 ### Rules for dependencies
 
@@ -157,7 +159,7 @@ The released packages keep their copies of the reader under GPL-3.
 ### What stays separate
 
 - **setupSim**: a package of its own, so that the library can be installed without Qt. It is in the same repository, because library and GUI change together during the development.
-- **MCP server**: uses the library, like setupSim. `gds2palace_mcp` stays with gds2palace until gds2sim is released.
+- **MCP server**: will use the library, like setupSim. `gds2palace_mcp` stays with gds2palace until gds2sim is released.
 - **gds_prepare_for_EM**: prepares layouts before any simulator is chosen.
 - **KLayout plug-in**: runs inside KLayout's own Python and can't import the library. The link is the project file.
 - **Chiplet composer**: uses the stackup package.
@@ -233,15 +235,15 @@ Setting("amr_tol", "float", default=1e-2, minimum=0, exclusive=True,
 
 Everything else is derived from this description:
 
-| Who | Uses it for |
-|---|---|
-| The library | defaults, checks, warning for an unknown name |
-| setupSim | rows of the settings tab, tooltips, start values, limits |
-| MCP server | check of a model script |
-| User's guide | the settings tables |
-| EMStudio | its list of keywords for each solver |
+| Who | Uses it for | State |
+|---|---|---|
+| The library | defaults, checks, warning for an unknown name | done |
+| setupSim | rows of the settings tab, tooltips, start values, limits | done |
+| Other programs, such as EMStudio | their list of settings for each solver, [as JSON](../FOR_OTHER_TOOLS.md) | done in gds2sim, not used yet |
+| MCP server | check of a model script | after the release |
+| User's guide | the settings tables | open |
 
-The description is plain data, without functions. It can be written to a JSON or CSV file.
+The description is plain data, without functions, so it can be written to a file.
 
 The fields, the rules and the full list are in [settings.md](settings.md).
 
@@ -270,9 +272,9 @@ class Simulator:
     def results(self, folder):         # what there is to look at
 ```
 
-setupSim, the MCP server and the scripts use only these functions. They never ask for the name of the simulator to decide something.
+setupSim and the model scripts work through these functions, and the MCP server will too. They never ask for the name of the simulator to decide something.
 
-For Palace, Elmer EM and Elmer thermal this is done, in the package `simulators`:
+The four simulators are in the package `simulators`:
 
 ```python
 from gds2sim import simulators
@@ -393,7 +395,7 @@ The simulator writes its input files from this list, the stackup and the setting
 ### Still connected
 
 - **The viewer.** `build()` opens no window. `preview()` shows the geometry. A model script gets its gmsh window from `create_model()`, which passes a function that is called between step 7 and step 8, and after the mesh.
-- **Port walls.** A build returns the model and its calibration standards, and the run plan has a step for each. Reading a model with port walls still changes the layout object of the script: the port gaps are cut into it.
+- **Port walls.** A build returns the model and its calibration standards, and the run plan has a step for each. For model scripts, reading a model with port walls still changes the layout object of the script: the port gaps are cut into it, as in gds2palace.
 
 ## 9. openEMS
 
@@ -434,7 +436,7 @@ openEMS is different from the other three in almost every step. That makes it th
 
 ## 10. Running
 
-setupEM and the MCP server each have their own code to start Palace, follow its log and measure its memory. The MCP server also knows remote servers. The package `run` has one version of it, for every simulator.
+Today, setupEM and the MCP server each have their own code to start Palace, follow its log and measure its memory. The MCP server also knows remote servers. The package `run` has one version of it, for every simulator.
 
 A **run plan** is a list of steps. Each step has a program with its arguments, a folder, and the files it makes. `run_plan()` of the simulators returns it. A step doesn't say how the program is started, for example in a container or with how many processes: that belongs to the target. A step also says which files the program reads and which results it leaves, so that a server gets a copy and sends the results back.
 
@@ -494,7 +496,10 @@ job.stop()
 - The check of a target before a run: free memory, number of cores, the memory that the model will need.
 - Removing the copy on the server. It stays until the designer deletes it.
 - Several runs in a queue, and the pieces of a split region. This is in setupSim, on top of `run`: it starts the next run when one has ended.
-- Every model can also be started without setupSim: `run_sim` (Palace), `run_elmer` (Elmer) and `run_openems` (openEMS) are in the folder of the model. Both ways solve the same model. With `--combine`, the run scripts of EM models only write the S-parameter files from the results that are there. The scripts for Palace and Elmer are written by the model script, as in gds2palace; `run_openems` is written by `OpenEMS.build()`, and starts the same command as the run plan.
+
+### Without setupSim
+
+Every model can also be started without setupSim: `run_sim` (Palace), `run_elmer` (Elmer) and `run_openems` (openEMS) are in the folder of the model. Both ways solve the same model. With `--combine`, the run scripts of EM models only write the S-parameter files from the results that are there. The scripts for Palace and Elmer are written by the model script, as in gds2palace; `run_openems` is written by `OpenEMS.build()`, and starts the same command as the run plan.
 
 ## 11. Results
 
@@ -535,7 +540,7 @@ setupSim opens the matching viewer for the kind. The viewers are part of setupSi
 
 ## 12. setupSim
 
-setupSim is one program for EM and thermal. It starts as a copy of setupEM and setupThermal, with their history. setupEM stays as it is and works with gds2palace only.
+setupSim is one program for EM and thermal. It started as a copy of setupEM and setupThermal, with their history. setupEM stays as it is and works with gds2palace only.
 
 **Why another name.** With the same name, only one of the two programs can be installed in a Python environment. Their commands would overwrite each other, and they would share the stored preferences. And a user who reports a problem could mean either one.
 
@@ -579,7 +584,7 @@ The Create Model tab has no solver command and no log format of its own. Start S
 
 1. It reads the run plan from the folder of the model (`run.read_plan`). Without a plan it says that the model must be built first.
 2. It takes the target on this computer (`run.target_here`) and checks that the programs of the plan are there (`run.missing_programs`). A missing program is named, with what to install.
-3. It asks whether results of an earlier run are deleted. Which files these are is read from the plan: the results of its solver steps and the S-parameter files. Results of calibration standards stay, because the run solves a standard again only when it has changed.
+3. It asks whether results of an earlier run are deleted. Which files these are is read from the plan: the results of its solver steps and the S-parameter files. Results of calibration standards stay, because the run solves a standard again only when it has changed. openEMS is not asked about: its run takes care of old results itself.
 4. It starts the run (`run.start`), with the memory limit of the preferences.
 
 `run_follower.py` follows the run: it reads the log and the record of the run with a timer and passes them on as signals. Each line goes to the log of the tab and to `simulator.progress()`. The status line is `Progress.text()` with the memory of the run. Stop asks the run to stop.
@@ -690,6 +695,8 @@ The simulator says what its scripts look like, so the script writer has no table
 
 ## 13. Electro-thermal analysis
 
+Not built yet (step 7 of the [migration plan](migration.md)).
+
 The resistance of a metal line rises with temperature. A thermal analysis gives the temperature, and the EM analysis after it uses the matching conductivity.
 
 In a project this is a link between two analyses:
@@ -707,11 +714,12 @@ There are two ways to hand the temperature over:
 
 The average per piece comes first, because it doesn't depend on the solver.
 
-What gds2sim needs for this, and should have from the start:
+What gds2sim needs for this:
 
-- a list of analyses in the project file
-- results that can be read by another analysis
-- a conductivity per group, not only per layer
+- a list of analyses in the project file: there since step 6
+- results that can be read by another analysis: temperatures and fields can be read since step 4
+- a conductivity per group, not only per layer: open
+- the link between the two analyses, in the library and in setupSim: open
 
 What is missing is data. The change of conductivity with temperature has no source yet for silicon, vias and resistors.
 
@@ -738,4 +746,4 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 3. **MCP server.** Does `gds2palace_mcp` get a new name when it supports all simulators?
 4. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
 5. **openEMS in setupSim.** Is a separate Python environment for openEMS acceptable for users, or is one common installation needed?
-6. **EMStudio.** Would the maintainer take generated keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
+6. **EMStudio.** Would the maintainer read the settings from gds2sim ([as JSON](../FOR_OTHER_TOOLS.md)) in place of the keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.

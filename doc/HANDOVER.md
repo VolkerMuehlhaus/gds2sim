@@ -1,6 +1,6 @@
 # Handover: gds2sim and setupSim
 
-State of 2026-12-18, after the run scripts and the single form of the model script. For whoever continues this work.
+State of 2026-12-19, after the first days of using openEMS in setupSim. For whoever continues this work.
 
 Read first, in this order: [README.md](../README.md), [CLAUDE.md](../CLAUDE.md) (rules, folders, how fixes come over, tests), [architecture/README.md](architecture/README.md) (design), [architecture/migration.md](architecture/migration.md) (the steps and what each one found), [CHANGES.md](CHANGES.md) (what differs from gds2palace, gds2openEMS and setupEM). This page only says where the work stands and what is open.
 
@@ -38,7 +38,7 @@ Old model scripts keep running: `compat/gds2palace` and `compat/gds2openEMS` are
 
 Step 7 and step 8 wait for the user's word. Don't start one without it.
 
-## What was done last (2026-12-18)
+## What was done last (2026-12-18 and 2026-12-19)
 
 | Commit | What |
 |---|---|
@@ -46,7 +46,10 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 | `b6d8c27` | openEMS boundaries as for Palace (one boundary for all six sides, "Advanced..." for single sides); engine as a list; easyMesh removed |
 | `ad9238c` | no Python warning at the start of an openEMS run |
 | `ae5b438` | Preferences: one generated tab of start values per simulator, stored per simulator |
-| the commit of this text | one form of the model script, with `start_simulation`; `run_openems` in the folder of an openEMS model; `--combine` for the run scripts of all EM simulators |
+| `7eb797d` | one form of the model script, with `start_simulation`; `run_openems` in the folder of an openEMS model; `--combine` for the run scripts of all EM simulators |
+| `bf14681`, `4e595a6` | the Mesh tab scrolls; the preview button names the viewer |
+| `c74a205`, `971f933`, `2762b5b` | openEMS: Start Simulation creates the model files first; the preview says that it is in progress, a second click is refused; no question about old results |
+| `2cc596e` | lists of simulators and settings as JSON for other programs, such as EMStudio ([FOR_OTHER_TOOLS.md](FOR_OTHER_TOOLS.md)) |
 
 ## How to start and test
 
@@ -83,6 +86,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 - **Starter scripts on Linux: tried on 2026-12-19** on hpz2 (`~/claude/gds2sim/starter_test`, own Python environment there). `run_sim` with Palace 0.20 (port wall line: two calibration standards and the model, 107 s) and `run_openems` with openEMS (line example, two ports, 26 s, `.s2p` identical to the one from Windows). `--combine` wrote identical files again in 0.2 s, without touching the solver results. `run_elmer` on Linux was only tried with stand-in programs.
 - **Not tried on screen.** The openEMS box sides, the new Preferences window and Preview with AppCSXCAD from setupSim were tried off screen or not at all. A real openEMS run from the window was done off screen (line example, two ports).
 - **openEMS must be in setupSim's Python environment** (design open question 5).
+- **The window of `convert2settings`** is still in the library. It was planned for setupSim.
 - **No field output for openEMS** from the window. Port walls and the split of a region are for Palace only.
 - **The via array correction starts as "on" for openEMS**, as for the others in the window. Not decided by the user.
 - **A Palace script with `start_simulation = True` starts nothing on Windows**: its run command is for Linux (`./run_sim`), with a line for WSL next to it as a comment, as in setupEM. Start Simulation in setupSim works. Elmer and openEMS scripts start on both.

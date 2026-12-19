@@ -1,6 +1,6 @@
 # Settings
 
-Status: design draft, 17 December 2026. Part of the [gds2sim architecture](README.md).
+Status, 19 December 2026: built, for all four simulators. Part of the [gds2sim architecture](README.md).
 
 This document has three parts: how a setting is described, the rules for reading settings, and the full list of settings as they are in gds2palace 0.17.0 and gds2openEMS 0.10.0.
 
@@ -275,6 +275,6 @@ Scripts put these into the same dictionary. They are inputs of the model or inte
 
 EMStudio reads one file per solver, `keywords/<solver>.csv`. Each line has five columns with tabs between them: name, description, topic, default, and `yes` for a required setting.
 
-All of this is in the description, so the files can be generated. The settings with the levels basic and advanced would be exported. A few entries are EMStudio's own, for example `start_simulation`, and stay with EMStudio.
+All of this is in the description. EMStudio could read it directly as JSON, see [gds2sim for other tools](../FOR_OTHER_TOOLS.md), or the files could be generated from it. The settings with the levels basic and advanced would be exported. A few entries are EMStudio's own, for example `start_simulation`, and stay with EMStudio.
 
 Today's files lack some settings that the packages have, for example those for port walls, coarse thermal models and resonance estimation.

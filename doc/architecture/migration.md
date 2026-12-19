@@ -1,6 +1,6 @@
 # Migration
 
-Status: design draft, 17 December 2026. Part of the [gds2sim architecture](README.md).
+Status, 19 December 2026: steps 1 to 6 are done. Step 7 (electro-thermal analysis) and step 8 (release) are not started. Part of the [gds2sim architecture](README.md).
 
 This document describes the steps from the copy of gds2palace to the structure of gds2sim, and how the released packages go on in the meantime.
 
@@ -43,15 +43,15 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 
 | Step | What | State | Main benefit |
 |---|---|---|---|
-| 1 | Describe the settings once | done for Palace and Elmer | settings stay in line everywhere |
+| 1 | Describe the settings once | done, for all four simulators | settings stay in line everywhere |
 | 1b | Stackup package simstackup | done, not on PyPI yet | other groups can use the stackup files |
 | 2 | Split `create_model()` | done | code that can be read and tested in parts |
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
 | 5 | Bring in openEMS | done | no more copies by hand |
-| 6 | setupSim | done: the copy of setupEM runs, its window asks the simulator, the mesh and solver rows are generated, Start Simulation runs the run plan of the library, it is one program for EM and thermal models, it has the project file with several analyses, and it offers openEMS | new simulators without GUI work |
-| 7 | Electro-thermal analysis | | new feature |
-| 8 | Release | | |
+| 6 | setupSim | done: one program for all four simulators, with generated settings, a project file with several analyses, and Start Simulation through the library | new simulators without GUI work |
+| 7 | Electro-thermal analysis | not started | new feature |
+| 8 | Release | not started | gds2sim for all users |
 
 **Why openEMS comes before setupSim.** It is the simulator that is least like the others. If setupSim is built first, it will fit gmsh simulators only.
 
@@ -98,9 +98,10 @@ Both use the stand-in, so they also check the stand-in. The commands are in [CLA
 1. Done: the `Setting` class and the descriptions for Palace, Elmer EM and Elmer thermal, in `util_settings.py` (since step 4: `core/settings.py`).
 2. Done: a test that compares the descriptions with the settings the code reads.
 3. Done: `create_model()` reads its settings through the description. The many single checks at its beginning are gone.
-4. Open: generate the settings tables of a user's guide, and the lists for EMStudio.
+4. Done: other programs, such as EMStudio, can read the description as JSON, see [gds2sim for other tools](../FOR_OTHER_TOOLS.md). EMStudio doesn't use it yet: this needs its maintainer.
+5. Open: generate the settings tables of a user's guide.
 
-setupSim uses the description from its start, in step 6. The openEMS description is written in step 5.
+The openEMS description came with step 5. setupSim makes its input fields from the description since step 6.
 
 ### Step 1b: stackup package simstackup
 
@@ -201,7 +202,7 @@ The MCP server finds the settings that gds2palace reads by looking through the s
    - Not yet: a run on a server or in WSL. It needs openEMS as a program there, started with the model files (openEMS 0.37 and newer), and the S-parameters calculated here afterwards.
 6. Done: the stand-in for the name gds2openEMS, `compat/gds2openEMS`. A module that moves gets an entry in its table `OLD_NAMES`.
 
-One check still leaves a file of `simulators/openems` out: that no part of the library imports Qt. The file is the window of `convert2settings`, which moves to setupSim (step 6).
+One check still leaves a file of `simulators/openems` out: that no part of the library imports Qt. The file is the window of `convert2settings`. **Open:** it was planned to move it to setupSim in step 6, which was not done.
 
 How the state of today was checked, with gds2openEMS 0.10.0 and gds2sim side by side:
 
@@ -214,7 +215,7 @@ Both were repeated after items 2, 3 and 4, with the same result, and the tests a
 
 #### The unified stackup
 
-One model that all simulators can build needs one stackup file for all ([gds2palace issue 152](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/issues/152)). It is needed for setupSim (step 6), not for the items above. Today the openEMS stackups differ in the MIM capacitor, in the type of the layer `LBE`, in two heights (TopVia1 0.850 and 0.8503, SiO2 15.730 and 15.7303) and in the thermal data that openEMS doesn't need.
+One model that all simulators can build needs one stackup file for all ([gds2palace issue 152](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/issues/152)). Nothing waits for it: setupSim works without such a file, because the designer chooses the stackup for each simulator (decided on 18 December 2026, step 6, item 7). It would spare the designer this choice. Today the openEMS stackups differ in the MIM capacitor, in the type of the layer `LBE`, in two heights (TopVia1 0.850 and 0.8503, SiO2 15.730 and 15.7303) and in the thermal data that openEMS doesn't need.
 
 Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_FEM_300um.xml` with its thermal data and heat layers, and the MIM capacitor of the candidate from the MIM study (`more_examples/accurate_MIM_modelling/SG13G2_FDTD_modified.xml` in gds2palace):
 
@@ -243,8 +244,8 @@ To decide before the file goes into `stackups`:
 1. Done: setupEM and setupThermal are in `gui/` with their history, as the package setupsim with the command `setupSim`.
    - `tools/update_from_setupem.py` brings over new commits of setupEM, on the branch `from-setupem`: the repository of setupEM in the folder `gui/`, its package in `gui/src/setupsim`. The copy is setupEM 0.26.0 (c8184e4, main of 2026-12-14).
    - Changed for the new name, in as few lines as possible, so that fixes of setupEM still merge: the name of the package where it is imported, the package definition, the window titles, the version window (no look-up on PyPI, no advice to upgrade gds2palace), and the place of the stored preferences and recent files (`muehlhaus.com-setupSim`).
-   - The commands are `setupSim`, `setupSimThermal`, `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`, so that none of them replaces a command of setupEM. The thermal program is still a command of its own, until item 5.
-   - Not changed: the name `setupEM` or `setupThermal` that a settings file (`.simcfg`, `.tsimcfg`) says it is for. The KLayout plug-in writes these files, and setupSim reads them. A new file format comes with item 6. The texts of windows and messages also still say setupEM in many places; they are changed with the parts that are rewritten.
+   - The commands are `setupSim`, `setupSimThermal`, `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`, so that none of them replaces a command of setupEM. The thermal program was a program of its own until item 5.
+   - Not changed: the name `setupEM` or `setupThermal` that a settings file (`.simcfg`, `.tsimcfg`) says it is for. The KLayout plug-in writes these files, and setupSim reads them. The new file format came with item 6. The texts of windows and messages also still say setupEM in many places; they are changed with the parts that are rewritten.
    - setupSim still imports the library by the name gds2palace, which is the stand-in here. The scripts that it writes do the same, so they also run with gds2palace.
    - The tests of setupEM run in `gui/tests`: 468 pass. Four test files don't load, because setupEM 0.26.0 names stackup files that gds2palace 0.17.0 renamed. The new names are in setupEM's pull request 91, and come over with it.
    - Found by these tests: the port class for scripts hid its parameter names, so "Import from model script" of setupEM lost the ports on top of gds2sim. Fixed in gds2sim.
@@ -340,6 +341,15 @@ After item 7, on request of the user: the openEMS engine is a list (the default 
 The start values in the Preferences window, the last open point of step 6 (decisions of the user, 2026-12-18: stored per simulator; all rows of the Mesh tab; the frequency range stays one for all). The tabs Mesh and Palace are gone. One tab per simulator is made from the description of the settings, and a start value is stored as `<simulator>/<setting>`. What was stored once for all simulators is moved, at the first start, to the simulators with a mesh of tetrahedra. Found on the way: a program started with `--simulator elmer` showed the start values of Palace.
 
 After step 6, on request of the user (2026-12-18): starting a simulation outside setupSim. setupEM wrote two forms of the model script. The one of Create Model had `preview_only` in it and could not start the solver, so a designer who runs the script from the file was stuck, above all with openEMS, which had no run script. Now there is one form, openEMS models have `run_openems`, and all run scripts of EM models know `--combine`.
+
+After step 6, from trying openEMS in setupSim (2026-12-19):
+
+- **Start Simulation creates the openEMS model files first**, from the settings that the window has now. Making the mesh takes no time there, so an old model is never simulated by mistake. The simulator says so itself (`mesh_is_a_step`). Palace and Elmer keep Create Mesh as a step of its own.
+- **No question about old results for openEMS** (`reuses_results`): unchanged ports are reused, and the run removes an S-parameter file that is no longer of the model.
+- **The preview says at once that it is in progress**: the viewer AppCSXCAD can take up to a minute to open. Its button names the viewer of the simulator.
+- **A second click is refused** with a message while a preview is open or the model files are created, for all simulators.
+- **The Mesh tab scrolls**, so that more settings don't make the window higher.
+- **Data for other programs**: the lists of simulators and settings as JSON, with a format number ([gds2sim for other tools](../FOR_OTHER_TOOLS.md)).
 
 ### Step 7: electro-thermal analysis
 
