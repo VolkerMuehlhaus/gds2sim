@@ -193,6 +193,8 @@ THERMAL_ARGS = {"heatsource": ("power", "source_layernum", "target_layername"),
 THERMAL_ADD_METHOD = {"heatsource": "add_heatsource", "constanttemp": "add_consttemp"}
 
 CREATE_CALLS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_openems", "create_model")
+# the gds2openEMS functions that set up and run a simulation
+OPENEMS_RUN_CALLS = ("setupSimulation", "runSimulation", "runOpenEMS")
 
 _UNRESOLVED = object()
 
@@ -571,7 +573,7 @@ class ScriptModel:
     def sets_up_openems_itself(self):
         """An openEMS script in the long form: it imports the Python modules of openEMS or sets the simulation up
         step by step (setupSimulation, runSimulation), in place of one call to create_openems()."""
-        if any(isinstance(n, ast.Call) and self._call_name(n) in ("setupSimulation", "runSimulation", "runOpenEMS")
+        if any(isinstance(n, ast.Call) and self._call_name(n) in OPENEMS_RUN_CALLS
                for n in ast.walk(self.tree)):
             return True
         return any(isinstance(n, (ast.Import, ast.ImportFrom)) and

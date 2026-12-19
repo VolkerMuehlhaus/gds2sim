@@ -32,6 +32,11 @@ import re
 from gds2sim import simulators
 from gds2sim.core import settings as settings_description
 
+if __package__ in (None, ""):
+    from script_model import OPENEMS_RUN_CALLS
+else:
+    from .script_model import OPENEMS_RUN_CALLS
+
 # the simulators that setupSim offers, by what is simulated; the first one is the start value
 OFFERED = {"em": ("palace", "elmer", "openems"), "thermal": ("elmer_thermal",)}
 
@@ -225,13 +230,9 @@ def of_script(text, physics="em"):
     return candidates[0]
 
 
-# the functions of gds2openEMS that set up and run a simulation
-LONG_FORM_CALLS = ("setupSimulation", "runSimulation", "runOpenEMS")
-
-
 def sets_up_openems_itself(text):
     """An openEMS script in the long form: it loads the Python modules of openEMS or sets the simulation up step by
     step, in place of one call to create_openems(). Such a script is not written or edited by setupSim; its
     settings can be used for a new model. It is never run for that: it would simulate."""
     return bool(re.search(r"^\s*(?:from|import)\s+(?:openEMS|CSXCAD)\b", text, re.MULTILINE)
-                or re.search(r"^[^#\n]*\b(?:" + "|".join(LONG_FORM_CALLS) + r")\s*\(", text, re.MULTILINE))
+                or re.search(r"^[^#\n]*\b(?:" + "|".join(OPENEMS_RUN_CALLS) + r")\s*\(", text, re.MULTILINE))

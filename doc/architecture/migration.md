@@ -247,7 +247,7 @@ To decide before the file goes into `stackups`:
    - The commands are `setupSim`, `setupSimThermal`, `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`, so that none of them replaces a command of setupEM. The thermal program was a program of its own until item 5.
    - Not changed: the name `setupEM` or `setupThermal` that a settings file (`.simcfg`, `.tsimcfg`) says it is for. The KLayout plug-in writes these files, and setupSim reads them. The new file format came with item 6. The texts of windows and messages also still say setupEM in many places; they are changed with the parts that are rewritten.
    - setupSim still imports the library by the name gds2palace, which is the stand-in here. The scripts that it writes do the same, so they also run with gds2palace.
-   - The tests of setupEM run in `gui/tests`: 468 pass. Four test files don't load, because setupEM 0.26.0 names stackup files that gds2palace 0.17.0 renamed. The new names are in setupEM's pull request 91, and come over with it.
+   - The tests of setupEM run in `gui/tests`: 468 pass. Four test files don't load, because setupEM 0.26.0 names stackup files that gds2palace 0.17.0 renamed. The new names came with setupEM 0.27.0 on 2026-12-19, and all files load since then.
    - Found by these tests: the port class for scripts hid its parameter names, so "Import from model script" of setupEM lost the ports on top of gds2sim. Fixed in gds2sim.
 2. Done: the questions "Palace or Elmer?" are replaced by the simulator. The Create Model tab followed with item 4.
    - The window has one simulator of gds2sim, `window.simulator`, set with `set_simulator(name)`. The Simulator menu is made from the list of simulators that setupSim offers, with their labels.
@@ -350,6 +350,7 @@ After step 6, from trying openEMS in setupSim (2026-12-19):
 - **A second click is refused** with a message while a preview is open or the model files are created, for all simulators.
 - **New openEMS scripts import `gds2sim.openems`**: they call `create_openems()`, which the package gds2openEMS from PyPI doesn't have. Scripts with the old name work as before. For Palace and Elmer this is [open question 7](README.md#15-open-questions).
 - **Importing an openEMS script never starts its simulation.** A script that calls `runOpenEMS()` without importing openEMS itself was not recognised.
+- **gds2palace 0.17.1 and setupEM 0.27.0 are in**: sheet resistors in Elmer EM models, S-parameters of Elmer for ports of unequal size, and only the stackups for 300 µm chip height in setupSim, the earlier ones in `data/previous`.
 - **The Mesh tab scrolls**, so that more settings don't make the window higher.
 - **Data for other programs**: the lists of simulators and settings as JSON, with a format number ([gds2sim for other tools](../FOR_OTHER_TOOLS.md)).
 

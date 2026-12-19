@@ -49,5 +49,5 @@ where = ["src"]
 include = ["setupsim*"]
 
 [tool.setuptools.package-data]
-"setupsim" = ["data/*.xml"]
+"setupsim" = ["data/*.xml", "data/previous/*.xml"]
 

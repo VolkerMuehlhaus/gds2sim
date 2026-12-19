@@ -70,11 +70,11 @@ Results:
 
 | Tests | Result |
 |---|---|
-| setupSim (`gui/tests`) | 646 passed, 6 skipped, 4 files don't load (see below) |
+| setupSim (`gui/tests`) | 713 passed, 7 skipped |
 | library (`tests`) | 448 passed, 3 skipped |
 | tests of gds2openEMS, run with gds2sim | 169 passed |
-| tests of gds2palace, run with gds2sim | 434 passed, 33 skipped |
-| tests of setupEM, run on top of gds2sim | 533 passed, 6 skipped |
+| tests of gds2palace, run with gds2sim | 492 passed, and 26 examples (see `CLAUDE.md`) |
+| tests of setupEM, run on top of gds2sim | 536 passed, 6 skipped |
 
 The commands for the last three are in `CLAUDE.md`. They must be the tests of the version that gds2sim includes. The checkouts of the three old repositories are on topic branches at the moment, so the tests were run from exports of `upstream/main`.
 
@@ -82,7 +82,6 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 
 ## Known gaps
 
-- **Four test files of setupSim don't load**: `test_piece_set.py`, `test_port_walls.py`, `test_relative_paths.py`, `test_save_current_file.py`. They name stackup files that gds2palace 0.17.0 renamed. setupEM pull request 91 corrects them. With the names mapped by hand they give 45 passed, 2 failed (both from the name mapping).
 - **Starter scripts on Linux: tried on 2026-12-19** on hpz2 (`~/claude/gds2sim/starter_test`, own Python environment there). `run_sim` with Palace 0.20 (port wall line: two calibration standards and the model, 107 s) and `run_openems` with openEMS (line example, two ports, 26 s, `.s2p` identical to the one from Windows). `--combine` wrote identical files again in 0.2 s, without touching the solver results. `run_elmer` on Linux was only tried with stand-in programs.
 - **Not tried on screen.** The openEMS box sides, the new Preferences window and Preview with AppCSXCAD from setupSim were tried off screen or not at all. A real openEMS run from the window was done off screen (line example, two ports).
 - **openEMS must be in setupSim's Python environment** (design open question 5).
@@ -98,11 +97,9 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 
 | What | Then |
 |---|---|
-| gds2palace pull request 154 (0.17.1: Elmer sheet resistors, S-matrix fix) | bring over with `tools/update_from_gds2palace.py`, set the version in `doc/CHANGES.md` and `compat/gds2palace` |
-| setupEM pull requests 91 (stackups at 300 µm, 0.27.0) and 92 | bring over with `tools/update_from_setupem.py`; the four test files then load |
 | gds2openEMS pull request 86 | bring over with `tools/update_from_gds2openems.py` |
 
-gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.26.0 today.
+gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.27.0 today (since 2026-12-19).
 
 The branches `from-gds2palace`, `from-gds2openems` and `from-setupem` exist only in this working copy, not on GitHub. The tools write them. Never commit to them by hand.
 

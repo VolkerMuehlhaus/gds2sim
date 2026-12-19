@@ -6,7 +6,7 @@ Includes gds2palace up to: **0.17.1**
 
 Includes gds2openEMS up to: **0.10.0**
 
-setupSim (`gui/`) includes setupEM up to: **0.26.0**
+setupSim (`gui/`) includes setupEM up to: **0.27.0**
 
 ## 0.1.0 (in development)
 
