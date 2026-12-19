@@ -8,8 +8,10 @@ Sections 1 and 2 describe what is built, in `src/gds2sim/core/settings.py`, for 
 
 ```
 python -m gds2sim.core.settings palace            the list with defaults, limits and meaning (or elmer, elmer_thermal, openems)
-python -m gds2sim.core.settings palace --json     the same as data
+python -m gds2sim.core.settings palace --json     the same as data, for other programs
 ```
+
+The fields of the data for other programs are described in [gds2sim for other tools](../FOR_OTHER_TOOLS.md).
 
 The openEMS settings keep the names and defaults of gds2openEMS. The simulator class fills in the defaults from the description. The functions that openEMS model scripts call, `setupSimulation()` and the others, still have their own defaults in the code, and a test compares the two.
 

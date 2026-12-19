@@ -304,7 +304,7 @@ So shared work is done by functions in `mesh`, `run`, `results` and `core`, and 
 
 ### Capabilities
 
-The limits of each simulator are data too. setupSim uses them to offer only what works, and `check()` uses them for its messages.
+The limits of each simulator are data too. setupSim uses them to offer only what works, and `check()` uses them for its messages. Programs that are not in Python get them with `python -m gds2sim.simulators --json`, see [gds2sim for other tools](../FOR_OTHER_TOOLS.md).
 
 | Feature | Palace | Elmer EM | Elmer thermal | openEMS |
 |---|---|---|---|---|

@@ -13,6 +13,7 @@ setupSim (`gui/`) includes setupEM up to: **0.26.0**
 **New**
 
 - **Description of all settings**, with default, limits, unit and meaning, for Palace, Elmer EM and Elmer thermal. `python -m gds2sim.core.settings palace` prints it, `--json` gives it as data for other programs. See [Settings](architecture/settings.md).
+- **The simulators and their settings as data for other programs**, such as EMStudio: `python -m gds2sim.simulators --json` lists the simulators and what each one supports, `python -m gds2sim.core.settings palace --json` the settings of one. Both have a format number. See [gds2sim for other tools](FOR_OTHER_TOOLS.md).
 - **A mistyped setting gives a warning** with the closest known name. Before, it was ignored without a message.
 - **A note for settings that the simulator doesn't use**, for example `amr_tol` in an Elmer model.
 - **One interface for all simulators**, for programs that build models: `gds2sim.simulators`. It gives the settings and limits of each simulator, builds a model, and lists the commands that solve it and the result files. An error is returned as a message with the setting or layer it belongs to, and no longer ends the program. See [Simulators](architecture/README.md#7-simulators).

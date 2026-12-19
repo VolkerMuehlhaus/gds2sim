@@ -46,7 +46,7 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 |---|---|---|
 | The settings of a simulator | Keeps its own list | Asks gds2sim: name, meaning, default, limits and choices, as JSON |
 | Errors and warnings | Has only the printed text | Gets each one with the setting or layer it belongs to (*) |
-| What a simulator can do, for example port walls | Has it built in | Asks gds2sim (*) |
+| What a simulator can do, for example port walls | Has it built in | Asks gds2sim, as JSON |
 | Starting and stopping a simulation | Own code for each solver | One way for all, on this computer, in WSL or on a server (*) |
 | State, memory and log of a simulation | Has only the printed text of each solver | Two files in the model folder, the same for all, for a simulation that gds2sim started |
 | S-parameters, fields, temperatures | Looks in the folders of each solver | Gets a list of the results and can read them (*) |
@@ -56,8 +56,26 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 **The present way stays.** A tool that writes model scripts for gds2palace or gds2openEMS and starts them can go on doing so. It can take over the new parts one by one. The list of settings is a good first step:
 
 ```
-python -m gds2sim.core.settings palace --json
+python -m gds2sim.core.settings palace --json      # the settings of a simulator
+python -m gds2sim.simulators --json                # the simulators and what each one supports
 ```
+
+The output is JSON, for programs. One setting, shortened:
+
+```json
+{
+  "key": "order",
+  "type": "int",
+  "default": 2,
+  "choices": [1, 2, 3],
+  "choice_labels": ["faster, less accurate (N=1)", "recommended (N=2)", "slower, most accurate (N=3)"],
+  "label": "Mesh basis function",
+  "help": "1: only for a quick check, 2: recommended, 3: most accurate and slowest.",
+  "group": "Mesh"
+}
+```
+
+That is enough to make an input field with its list, its name and its tool tip. [gds2sim for other tools](doc/FOR_OTHER_TOOLS.md) describes all fields.
 
 **The benefit:** a new setting, or even a new simulator, can appear in the other tool with little or no extra work. setupSim uses the same interface, so a complete program has already tested it.
 
@@ -119,8 +137,9 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.17.0+gds2
 python -m gds2sim.core.settings palace                              # or elmer, elmer_thermal, openems
 ```
 
-## Design documents
+## Documents
 
+- [gds2sim for other tools](doc/FOR_OTHER_TOOLS.md): the lists of simulators and settings as data
 - [Architecture](doc/architecture/README.md)
 - [Settings](doc/architecture/settings.md): how settings are described, and the full list
 - [Migration](doc/architecture/migration.md): the steps, and how fixes come over from gds2palace and gds2openEMS

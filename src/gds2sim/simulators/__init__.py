@@ -21,9 +21,15 @@
     for simulator in simulators.SIMULATORS: print(simulator.name, simulator.label)
     simulator = simulators.get("palace")
 
+    python -m gds2sim.simulators --json      # the same for programs that are not in Python
+
 How a simulator is used: see base.py. A new simulator is a class there and one entry in SIMULATORS here.
 """
 
+import dataclasses
+
+from .. import __version__
+from ..core.settings import DATA_FORMAT
 from .base import Simulator, Capabilities, Built, Step, Result, Progress
 from .palace import Palace
 from .elmer_em import ElmerEM
@@ -32,7 +38,7 @@ from .openems import OpenEMS
 
 SIMULATORS = (Palace(), ElmerEM(), ElmerThermal(), OpenEMS())
 
-__all__ = ["SIMULATORS", "get", "names", "Simulator", "Capabilities", "Built", "Step", "Result", "Progress"]
+__all__ = ["SIMULATORS", "get", "names", "as_data", "Simulator", "Capabilities", "Built", "Step", "Result", "Progress"]
 
 
 def names ():
@@ -45,3 +51,12 @@ def get (name):
         if simulator.name == name:
             return simulator
     raise ValueError(f"unknown simulator {name!r}, use one of {', '.join(names())}")
+
+
+def as_data ():
+    """The simulators and what each one supports as plain dictionaries, for other programs (doc/FOR_OTHER_TOOLS.md)."""
+    return {"format": DATA_FORMAT, "gds2sim": __version__, "simulators": [
+        {"name": simulator.name, "label": simulator.label, "physics": simulator.physics,
+         "script_package": simulator.script_package, "script_function": simulator.script_function,
+         "model_folder": simulator.model_folder, "capabilities": dataclasses.asdict(simulator.capabilities)}
+        for simulator in SIMULATORS]}

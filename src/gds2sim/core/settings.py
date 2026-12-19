@@ -25,7 +25,7 @@ a limit that is changed here is changed in the model. Other programs read the sa
     util_settings.describe("palace")["order"].default       # 2
     util_settings.as_data("elmer_thermal")                  # plain dictionaries, for JSON
 
-    python -m gds2sim.core.settings palace               # the list as text (--json: as data)
+    python -m gds2sim.core.settings palace               # the list as text (--json: for_programs(), as JSON)
 
 A new setting: add it to _TABLE and read it in create_model() as settings['name'] (tests/test_settings.py compares
 the two). This module doesn't need gmsh.
@@ -38,6 +38,10 @@ import numbers
 __version__ = "1.0.0"
 
 SIMULATORS = {"palace": "Palace", "elmer": "Elmer EM", "elmer_thermal": "Elmer thermal", "openems": "openEMS"}
+
+# The format of what other programs read: for_programs() here, as_data() of gds2sim.simulators. One more when a field is
+# removed, renamed or gets another meaning. A new field or a new setting doesn't change it. See doc/FOR_OTHER_TOOLS.md
+DATA_FORMAT = 1
 
 SIDES = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
 
@@ -380,6 +384,12 @@ def as_data(simulator):
     return [dataclasses.asdict(setting) for setting in describe(simulator).values()]
 
 
+def for_programs(simulator):
+    """What --json prints: the settings of a simulator, with the format of the data and the version of gds2sim."""
+    from .. import __version__ as version
+    return {"format": DATA_FORMAT, "gds2sim": version, "simulator": simulator, "settings": as_data(simulator)}
+
+
 def simulator_of(settings):
     """Which simulator the settings are for. create_elmer() and create_elmer_thermal() set the flags."""
     if settings.get("elmer_thermal"):
@@ -611,9 +621,9 @@ def main(argv=None):
     import json
     parser = argparse.ArgumentParser(prog="python -m gds2sim.core.settings", description="List the settings of a model.")
     parser.add_argument("simulator", nargs="?", default="palace", choices=list(SIMULATORS))
-    parser.add_argument("--json", action="store_true", help="as data, with all fields")
+    parser.add_argument("--json", action="store_true", help="as data for other programs, with all fields")
     args = parser.parse_args(argv)
-    print(json.dumps(as_data(args.simulator), indent=2) if args.json else as_text(args.simulator))
+    print(json.dumps(for_programs(args.simulator), indent=2, allow_nan=False) if args.json else as_text(args.simulator))
 
 
 if __name__ == "__main__":

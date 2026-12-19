@@ -36,6 +36,7 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 | `tools/update_from_setupem.py` | the same for setupEM, into `gui/` |
 | `tests/` | tests of what is new here |
 | `doc/architecture/` | design: structure, settings, steps |
+| `doc/FOR_OTHER_TOOLS.md` | what other programs read: `python -m gds2sim.simulators --json` and `python -m gds2sim.core.settings <name> --json`. A field that is removed, renamed or gets another meaning: `DATA_FORMAT` in `core/settings.py` goes up. A new field of `Setting` or `Capabilities` needs its line there (`tests/test_for_other_tools.py`) |
 
 ## Fixes from gds2palace
 
