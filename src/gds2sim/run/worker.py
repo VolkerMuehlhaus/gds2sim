@@ -37,10 +37,13 @@ import traceback
 from . import job as jobs
 from . import shell
 from .plan import step_file
-from .targets import RunError
+from .targets import RunError, ServerLost
 
 KEY_COPY, KEY_DATE = "cal.key", "cal.date"      # in the result folder of a step with a key: what was solved, and when
 NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+RETRY = 30              # seconds until the next try when a server doesn't answer
+DOWNLOAD_TRIES = 10     # of copying the results back
+GONE_AFTER = 120        # seconds without a process and without an exit code: the step on a server is gone
 
 
 def duration (seconds):
@@ -132,6 +135,15 @@ class Worker:
             self.say("Stop requested.")
         return self.stop_seen or self.over_limit
 
+    def pause (self, seconds):
+        """Wait, but not longer than until the designer asks for a stop"""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            self.stop_asked()
+            if self.stop_seen:
+                return
+            time.sleep(0.5)
+
     def note_memory (self, memory):
         """Keep the memory of the running step in the record. True: it is over the limit of the run."""
         if memory is None:
@@ -204,7 +216,7 @@ class Worker:
         except OSError as e:
             self.say(f"{command[0]} could not be started: {e}")
             return 127
-        step["pid"], step["native"] = process.pid, native
+        step["pid"], step["pid_mark"], step["native"] = process.pid, jobs.process_mark(process.pid), native
         self.save()
         killed, last_memory = False, time.monotonic()
         while process.poll() is None:
@@ -276,7 +288,8 @@ class Worker:
         self.save()
 
     def poll_remote (self, index, offset):
-        """(exit code or None, memory, new bytes of the log, has it started) of a step on the server"""
+        """(exit code or None, memory, new bytes of the log, has it started) of a step on the server. None: the folder of
+        the run is no longer there."""
         files = self.remote_names(index)
         remote = shlex.quote(self.record["remote_dir"])
         script = (f'cd {remote} 2>/dev/null || {{ echo "@@missing"; exit 0; }}\n'
@@ -288,7 +301,7 @@ class Worker:
         head, mark, new = data.partition(b"@@log\n")
         found = shell.sections(head.decode("utf-8", "replace"))
         if "missing" in found:
-            raise RunError(f"The folder {self.record['remote_dir']} is not on {self.target.host} any more.")
+            return None
         code = "".join(found.get("exit", [])).strip()
         return ((int(code) if code.lstrip("-").isdigit() else None), shell.memory_gb(found.get("memory", [])), new,
                 bool(found.get("started")))
@@ -306,19 +319,31 @@ class Worker:
             self.save()
         else:
             self.say(f"Following the step on {self.target.host} again.")
-        killed, lost, interval, begin = None, False, 1.0, time.monotonic()
+        killed, lost, interval, begin, last_seen = None, False, 1.0, time.monotonic(), time.monotonic()
         while True:
             try:
-                code, memory, new, started = self.poll_remote(index, step["log_offset"])
+                found = self.poll_remote(index, step["log_offset"])
+                if killed is None and self.stop_asked():
+                    shell.run_script(self.target, f"cd {remote} || exit 0\n"
+                                     + shell.kill_script(record["id"], files["session"]))
+                    killed = time.monotonic()
             except RunError as e:
-                if "not on" in str(e):
-                    raise
+                if killed is not None:
+                    code = -1       # its processes were ended before the connection was lost
+                    break
+                if self.stop_seen:
+                    raise ServerLost(f"{e} The step could not be stopped, it can still go on there. Stop the run again "
+                                     "when the server answers, or resume it.") from None
                 if not lost:
-                    self.say(f"{e} Trying again every 30 s; the step goes on there.")
+                    self.say(f"{e} Trying again every {RETRY} s; the step goes on there.")
                     lost = True
-                time.sleep(30)
+                self.pause(RETRY)
+                last_seen = time.monotonic()
                 continue
             lost = False
+            if found is None:
+                raise RunError(f"The folder {record['remote_dir']} is not on {self.target.host} any more.")
+            code, memory, new, started = found
             if new:
                 self.log.write(new)
                 self.log.flush()
@@ -332,26 +357,49 @@ class Worker:
             if killed is not None and time.monotonic() - killed > 30:
                 code = -1       # its processes are ended, but the script there wrote no exit code
                 break
+            if memory is not None or new:
+                last_seen = time.monotonic()
+            elif code is None and killed is None and time.monotonic() - last_seen > GONE_AFTER:
+                self.say(f"The processes of the step are no longer on {self.target.host}, and it left no exit code. Was "
+                         "the server restarted?")
+                code = -1
+                break
             self.note_memory(memory)
-            if self.stop_asked() and killed is None:
-                killed = time.monotonic()
-                shell.run_script(self.target, f"cd {remote} || exit 0\n"
-                                 + shell.kill_script(record["id"], files["session"]))
             time.sleep(interval)
             interval = min(interval * 1.3, 5.0)
         names = [name.replace("\\", "/") for name in step["results"] or step["makes"]]
         if names:
             leave_out = [] if record.get("fields") else step["large"]
-            copied = shell.download(self.target, record["remote_dir"], self.folder, names, leave_out)
-            self.say(f"{len(copied)} result files copied back from {self.target.host}"
-                     + (f" (without {', '.join(leave_out)})" if leave_out else "") + ".")
+            copied = self.copy_back(names, leave_out)
+            if copied is not None:
+                self.say(f"{len(copied)} result files copied back from {self.target.host}"
+                         + (f" (without {', '.join(leave_out)})" if leave_out else "") + ".")
         return code
+
+    def copy_back (self, names, leave_out):
+        """The results from the server. A solver that ran for hours must not fail because the network is gone for a
+        moment: it is tried again, and then the run can be resumed. A stopped run goes on without them: None."""
+        for number in range(1, DOWNLOAD_TRIES + 1):
+            stopped = self.stop_seen or self.over_limit
+            try:
+                return shell.download(self.target, self.record["remote_dir"], self.folder, names, leave_out)
+            except (RunError, OSError) as e:
+                where = f"The results are on {self.target.host} in {self.record['remote_dir']}."
+                if stopped:
+                    self.say(f"{e} {where}")
+                    return None
+                if number == DOWNLOAD_TRIES or self.stop_asked():
+                    raise ServerLost(f"{e} {where} Resume the run to copy them.") from None
+                self.say(f"{e} {where} Trying again in {RETRY} s.")
+                self.pause(RETRY)
+                if self.stop_asked():
+                    raise ServerLost(f"{e} {where} Resume the run to copy them.") from None
 
     # ---------- the plan ----------
 
     def run (self):
         record = self.record
-        record.update(worker_pid=os.getpid(), state="running")
+        record.update(worker_pid=os.getpid(), worker_mark=jobs.process_mark(os.getpid()), state="running")
         self.save()
         steps = record["steps"]
         self.say(f"Run {record['id']} on target '{self.target.name}', {time.strftime('%Y-%m-%d %H:%M:%S')}. "
@@ -413,6 +461,13 @@ class Worker:
     def main (self):
         try:
             self.run()
+        except ServerLost as e:
+            # the step keeps its state "running": without a worker the run counts as interrupted, so that it can be
+            # resumed, or stopped when the server answers again
+            self.say(str(e))
+            self.say(f"Run {self.record['id']} is interrupted.")
+            self.record["message"] = str(e)
+            self.save()
         except Exception as e:      # the record must say that the run is over, whatever happened
             self.say(str(e) if isinstance(e, RunError) else traceback.format_exc())
             for step in self.record["steps"]:

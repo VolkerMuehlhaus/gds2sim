@@ -37,6 +37,7 @@ from .targets import RunError
 
 SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
 RUN_ENV = "GDS2SIM_RUN"
+BOOT_ID = "/proc/sys/kernel/random/boot_id"     # another one after each start of a Linux system
 RESULT_NAME_RE = re.compile(r"^[A-Za-z0-9_.+=*-][A-Za-z0-9_.+=*/-]*$")      # a * finds several
 
 
@@ -105,10 +106,11 @@ def sections (text):
 
 def _own_processes (run_id, session_file):
     """bash: pids of the processes of a run into $pids, by the name in their environment and by the session of its
-    wrapper"""
+    wrapper. The session counts only in the same start of the system: later, its number can belong to someone else"""
     return (f'pids=$(for d in /proc/[0-9]*; do grep -qz "^{RUN_ENV}={run_id}$" "$d/environ" 2>/dev/null '
             '&& echo "${d#/proc/}"; done)\n'
-            f'sid=$(cat {shlex.quote(session_file)} 2>/dev/null)\n'
+            f'sid=; boot=; {{ read -r sid boot < {shlex.quote(session_file)}; }} 2>/dev/null\n'
+            f'[ "$boot" = "$(cat {BOOT_ID} 2>/dev/null)" ] || sid=\n'
             '[ -n "$sid" ] && pids="$pids $(ps -eo pid=,sid= 2>/dev/null | awk -v s="$sid" \'$2 == s {print $1}\')"\n'
             'pids=$(echo $pids | tr " " "\\n" | sort -un | tr "\\n" " ")\n')
 
@@ -140,7 +142,8 @@ def wrapper (run_id, command, session_file, log=None, exit_file=None):
              'cd "$(dirname "$0")/.." || exit 1']
     if log:
         lines += ['umask 077', f'exec > {shlex.quote(log)} 2>&1 < /dev/null']
-    lines += [f"ps -o sid= -p $$ 2>/dev/null | tr -d ' ' > {shlex.quote(session_file)}", f'export {RUN_ENV}={run_id}',
+    lines += [f'echo "$(ps -o sid= -p $$ 2>/dev/null | tr -d " ") $(cat {BOOT_ID} 2>/dev/null)" > '
+              f'{shlex.quote(session_file)}', f'export {RUN_ENV}={run_id}',
               # OpenMPI loads hwloc, whose OpenGL plug-in asks every X display. On a Linux desktop with a display
               # that doesn't answer, a solver waits there forever. The plug-in only looks for graphics cards
               'export HWLOC_COMPONENTS="${HWLOC_COMPONENTS--gl}"', command]

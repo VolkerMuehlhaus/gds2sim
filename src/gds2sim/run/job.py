@@ -69,8 +69,14 @@ def now ():
 
 
 def read_record (folder):
-    with open(os.path.join(folder, JOB_FILE), encoding="utf-8") as f:
-        return json.load(f)
+    for attempt in range(20):
+        try:
+            with open(os.path.join(folder, JOB_FILE), encoding="utf-8") as f:
+                return json.load(f)
+        except PermissionError:      # Windows: the worker replaces it just now
+            if sys.platform != "win32" or attempt == 19:
+                raise
+            time.sleep(0.05)
 
 
 def write_record (record):
@@ -110,6 +116,51 @@ def alive (pid):
     return True
 
 
+def process_mark (pid):
+    """What tells a process from a later one with the same number: when it was started. None: there is no such
+    process, or the system doesn't tell."""
+    if not pid:
+        return None
+    if sys.platform == "win32":
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        handle = ctypes.c_void_p(kernel32.OpenProcess(0x1000, False, int(pid)))     # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return None
+        times = [ctypes.c_ulonglong() for _ in range(4)]        # created, ended, time in the kernel, time in the program
+        found = kernel32.GetProcessTimes(handle, *(ctypes.byref(value) for value in times))
+        kernel32.CloseHandle(handle)
+        return str(times[0].value) if found else None
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8", errors="replace") as f:
+            # the fields after the name, which can have spaces and brackets: number 22 is the start, since the boot
+            started = f.read().rpartition(")")[2].split()[19]
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            return f"{started} {f.read().strip()}"
+    except (OSError, IndexError):
+        pass
+    try:        # no /proc (macOS)
+        text = subprocess.run([shell.program("ps"), "-o", "lstart=", "-p", str(int(pid))], capture_output=True, text=True,
+                              timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return " ".join(text.split()) or None
+
+
+def still_there (pid, mark):
+    """Is the process that had this number and this mark still there? Systems use the number of a process again, after
+    a restart of the computer very soon: without a mark the answer is no, so that nobody else's process is ended."""
+    return bool(mark) and alive(pid) and process_mark(pid) == mark
+
+
+def worker_there (record):
+    """Is the worker of a run still there?"""
+    if record.get("worker_mark"):
+        return still_there(record.get("worker_pid"), record["worker_mark"])
+    return alive(record.get("worker_pid"))      # the system gave no mark
+
+
 def target_of (record):
     return Target(**record["target"])
 
@@ -122,9 +173,9 @@ class Job:
 
     def status (self):
         """The record of the run. 'state' is waiting, running, finished, failed, stopped, or interrupted: the worker
-        is gone before the end (the computer was switched off), and resume() goes on."""
+        is gone before the end (the computer was switched off, or a server doesn't answer), and resume() goes on."""
         record = read_record(self.folder)
-        if record["state"] in GOING and not alive(record.get("worker_pid")) and not self._just_started(record):
+        if record["state"] in GOING and not worker_there(record) and not self._just_started(record):
             record["state"] = "interrupted"
         return record
 
@@ -168,18 +219,20 @@ class Job:
         return self.status()
 
     def _end_step (self, record, also_on_server):
-        """End the processes of the step that ran when the worker was lost"""
+        """End the processes of the step that ran when the worker was lost. They are found by the name of the run in
+        their environment, or by number and start time: never by the number alone."""
         from .worker import kill_tree
         target = target_of(record)
         for index, step in enumerate(record["steps"]):
             if step["state"] != "running":
                 continue
-            if step.get("pid") and alive(step["pid"]) and (step.get("native") or target.type != "ssh"):
+            if step.get("pid") and (step.get("native") or target.type != "ssh"):
                 if not step.get("native"):
                     where = shell.wsl_path(self.folder) if target.type == "wsl" else self.folder
                     shell.run_script(target, f"cd {shlex.quote(where)} || exit 0\n"
                                      + shell.kill_script(record["id"], step_file(index, "session")))
-                kill_tree(step["pid"])
+                if still_there(step["pid"], step.get("pid_mark")):
+                    kill_tree(step["pid"])
             elif also_on_server and target.type == "ssh" and step.get("remote_started"):
                 shell.run_script(target, f"cd {shlex.quote(record['remote_dir'])} || exit 0\n"
                                  + shell.kill_script(record["id"], step_file(index, "session")))
@@ -203,9 +256,11 @@ class Job:
         for step in record["steps"]:
             if step["state"] == "running" and not step.get("remote_started"):
                 step["state"] = "waiting"
-        record["worker_pid"] = None
+        record["worker_pid"] = record["worker_mark"] = None
         record["submitted"] = now()
-        record["state"] = "waiting"
+        record["state"], record["message"] = "waiting", ""
+        if os.path.exists(os.path.join(self.folder, STOP)):     # asked for when the worker was gone already
+            os.remove(os.path.join(self.folder, STOP))
         write_record(record)
         _start_worker(self.folder)
         return self
@@ -304,7 +359,7 @@ def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_int
     record = {"id": uuid.uuid4().hex[:8], "folder": folder, "target": target.as_dict(), "submitted": now(),
               "state": "waiting", "step": 0, "fields": bool(fields), "memory_limit_gb": memory_limit_gb,
               "memory_interval": memory_interval,
-              "worker_pid": None, "message": "",
+              "worker_pid": None, "worker_mark": None, "message": "",
               "steps": [dict({name: getattr(step, name) for name in STEP_FIELDS}, state="waiting") for step in steps]}
     for step in record["steps"]:
         step["folder"] = folder

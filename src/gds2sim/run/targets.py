@@ -67,6 +67,10 @@ class RunError(Exception):
     """A run can't be started or followed. The text is for the designer."""
 
 
+class ServerLost (RunError):
+    """A server doesn't answer while one of its steps is followed. The step can still go on there."""
+
+
 def _words (command, bash):
     """The words of a command. For Windows itself, a backslash is a part of a path and not an escape."""
     if bash:

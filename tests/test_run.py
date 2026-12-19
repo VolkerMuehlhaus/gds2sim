@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -284,6 +285,187 @@ def test_a_run_without_its_worker_is_interrupted_and_can_go_on(tmp_path):
     status = finished(job)
     assert status["state"] == "finished" and [step["state"] for step in status["steps"]] == ["done", "done"]
     assert not jobs.alive(status["steps"][0]["pid"])
+
+
+def a_record(folder, step=None, **more):
+    """The record of a run whose worker is gone, as it is left when the computer is switched off"""
+    entry = {name: None for name in jobs.STEP_FIELDS}
+    entry.update(label="Solver", program="tool", folder=str(folder), arguments=[], makes=[], needs=[], results=[], large=[],
+                 processes=0, also_after_failure=False, state="running", native=True)
+    entry.update(step or {})
+    record = {"id": "ab12", "folder": str(folder), "target": LOCAL.as_dict(), "submitted": jobs.now(), "state": "running",
+              "step": 0, "fields": False, "memory_limit_gb": None, "memory_interval": 10, "worker_pid": None,
+              "worker_mark": None, "message": "", "steps": [entry]}
+    record.update(more)
+    jobs.write_record(record)
+    return run.Job(str(folder))
+
+
+@pytest.fixture
+def someone_else():
+    """A process that does not belong to the run"""
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    yield process
+    process.kill()
+    process.wait()
+
+
+def test_the_mark_of_a_process(someone_else):
+    mark = jobs.process_mark(someone_else.pid)
+    assert mark and mark == jobs.process_mark(someone_else.pid) != jobs.process_mark(os.getpid())
+    assert jobs.still_there(someone_else.pid, mark)
+    assert not jobs.still_there(someone_else.pid, jobs.process_mark(os.getpid()))
+    assert not jobs.still_there(someone_else.pid, None), "without a mark nobody knows whose process it is"
+    someone_else.kill()
+    someone_else.wait()
+    assert not jobs.still_there(someone_else.pid, mark) and jobs.process_mark(None) is None
+
+
+@pytest.mark.parametrize("mark", [None, "the start of the process of the run"])
+@pytest.mark.parametrize("action", ["stop", "resume"])
+def test_a_process_that_got_the_number_of_a_step_is_not_ended(tmp_path, someone_else, action, mark):
+    job = a_record(tmp_path, step={"pid": someone_else.pid, "pid_mark": mark, "arguments": ["-c", "pass"]},
+                   worker_pid=someone_else.pid, worker_mark="the start of the worker")
+    assert job.status()["state"] == "interrupted"
+    if action == "stop":
+        assert job.stop()["state"] == "stopped"
+    else:
+        assert finished(job.resume())["state"] == "finished"    # the step was started again
+    assert someone_else.poll() is None
+
+
+def test_a_process_that_got_the_number_of_the_worker_does_not_block_the_folder(tmp_path, someone_else):
+    job = a_record(tmp_path, worker_pid=someone_else.pid, worker_mark="the start of the worker")
+    assert job.status()["state"] == "interrupted"
+    job = run.start([run.Step("Say", "python", ("-c", "print('again')"), str(tmp_path))])
+    assert finished(job)["state"] == "finished" and "again" in job.log()[0]
+
+
+def test_the_record_can_be_read_while_it_is_replaced(tmp_path):
+    job = a_record(tmp_path, worker_pid=os.getpid(), worker_mark=jobs.process_mark(os.getpid()))
+    record, end = job.status(), time.monotonic() + 3
+
+    def replace():
+        while time.monotonic() < end:
+            jobs.write_record(record)
+            time.sleep(0.01)
+
+    writer = threading.Thread(target=replace)
+    writer.start()
+    while time.monotonic() < end:
+        assert job.status()["state"] == "running"       # Windows: PermissionError in some of the reads before
+    writer.join()
+
+
+# ------------------------------------------------------------------------------ a server that does not answer
+
+class Server:
+    """Stands in for the server of a run: what the worker asks it, with a failure where the test wants one"""
+
+    def __init__(self, monkeypatch, folder):
+        self.answers, self.killed, self.kill_fails, self.downloads = [], 0, False, []
+        monkeypatch.setattr(worker, "RETRY", 0.05)
+        monkeypatch.setattr(worker.shell, "run_script", self.run_script)
+        monkeypatch.setattr(worker.shell, "download", self.download)
+        target = Target("server", "ssh", host="nowhere")
+        self.job = a_record(folder, target=target.as_dict(), remote_dir="runs/model", state="waiting",
+                            step={"remote_started": True, "log_offset": 0, "results": ["out"], "native": False})
+        self.worker = worker.Worker(str(folder))
+        self.worker.poll_remote = self.poll
+
+    def poll(self, index, offset):
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if answer == "ask for a stop":
+            open(os.path.join(self.worker.folder, jobs.STOP), "w").close()
+            answer = RunError("no answer")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def run_script(self, target, script, **options):
+        assert "kill -TERM" in script
+        if self.kill_fails:
+            raise RunError("no answer")
+        self.killed += 1
+
+    def download(self, target, remote_dir, folder, names, leave_out=()):
+        answer = self.downloads.pop(0) if self.downloads else ["out/a"]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def follow(self):
+        """Run the worker in this process. Returns the record as a program sees it when the worker is gone."""
+        self.worker.main()
+        record = jobs.read_record(self.worker.folder)
+        record["worker_mark"] = "of a worker that has ended"
+        jobs.write_record(record)
+        return self.job.status()
+
+
+DONE = (0, None, b"", True)
+WORKS = (None, 1.0, b"", True)
+
+
+def test_a_server_that_answers_again(tmp_path, monkeypatch):
+    server = Server(monkeypatch, tmp_path)
+    server.answers = [WORKS, RunError("no answer"), RunError("no answer"), DONE]
+    assert server.follow()["state"] == "finished"
+    assert server.job.log()[0].count("no answer Trying again") == 1
+
+
+def test_stop_while_the_server_does_not_answer(tmp_path, monkeypatch):
+    """The run ends here, and can be stopped or resumed later: the step may still go on there"""
+    server = Server(monkeypatch, tmp_path)
+    server.answers = [WORKS, "ask for a stop", RunError("no answer")]
+    status = server.follow()
+    assert status["state"] == "interrupted" and "could not be stopped" in status["message"]
+    assert not os.path.exists(tmp_path / jobs.STOP)
+    server.kill_fails = True
+    with pytest.raises(RunError, match="no answer"):
+        server.job.stop()
+    assert server.job.status()["state"] == "interrupted", "still to be stopped"
+    server.kill_fails = False
+    assert server.job.stop()["state"] == "stopped" and server.killed == 1
+
+
+def test_a_step_that_was_ended_is_stopped_also_when_the_server_is_lost_then(tmp_path, monkeypatch):
+    server = Server(monkeypatch, tmp_path)
+    server.answers = ["ask for a stop", WORKS, RunError("no answer")]
+    server.downloads = [RunError("no connection")]
+    status = server.follow()
+    assert status["state"] == "stopped" and server.killed == 1
+    assert "The results are on nowhere in runs/model" in server.job.log()[0]
+
+
+def test_results_that_can_not_be_copied_are_not_lost(tmp_path, monkeypatch):
+    server = Server(monkeypatch, tmp_path)
+    server.answers = [DONE]
+    server.downloads = [RunError("no connection")] * 2
+    assert server.follow()["state"] == "finished", "tried again"
+
+    server = Server(monkeypatch, tmp_path)
+    server.answers = [DONE]
+    server.downloads = [RunError("no connection")] * worker.DOWNLOAD_TRIES
+    status = server.follow()
+    assert status["state"] == "interrupted" and "Resume the run to copy them" in status["message"]
+    record = jobs.read_record(str(tmp_path))
+    assert record["steps"][0]["state"] == "running" and record["steps"][0]["remote_started"]
+    server.worker = worker.Worker(str(tmp_path))        # what resume() starts
+    server.worker.poll_remote = server.poll
+    assert server.follow()["state"] == "finished"
+
+
+def test_a_step_that_is_gone_from_the_server_failed(tmp_path, monkeypatch):
+    """The server was restarted: no process of the step, and no exit code"""
+    monkeypatch.setattr(worker, "GONE_AFTER", 0.5)
+    server = Server(monkeypatch, tmp_path)
+    server.answers = [(None, None, b"", True)]
+    assert server.follow()["state"] == "failed"
+    assert "Was the server restarted?" in server.job.log()[0]
+    server = Server(monkeypatch, tmp_path)
+    server.answers = [None]
+    assert "is not on nowhere any more" in server.follow()["message"]
 
 
 def test_the_run_goes_on_when_the_program_that_started_it_ends(tmp_path):
