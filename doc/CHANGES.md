@@ -2,7 +2,7 @@
 
 gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2), and the code of [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) was added. This list has what is different. Changes that came over from the two packages are in their own lists: [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md), [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS/blob/main/doc/CHANGES.md).
 
-Includes gds2palace up to: **0.17.0**
+Includes gds2palace up to: **0.17.1**
 
 Includes gds2openEMS up to: **0.10.0**
 
@@ -60,7 +60,7 @@ setupSim (`gui/`) includes setupEM up to: **0.26.0**
 - Elmer models no longer print messages about Palace.
 - A solver that the library starts on Linux, in WSL or on a server runs with hwloc's OpenGL plug-in off (`HWLOC_COMPONENTS=-gl`), unless that variable is set already. With it, a solver can wait forever on a Linux desktop with a display that doesn't answer. setupThermal did this for Elmer.
 - A wrong material on a sheet or metal layer stops the model before any file is written.
-- An Elmer model with a sheet resistor, or with a port of several shapes, stops before the geometry is built. Before, it stopped after it.
+- An Elmer model with a port of several shapes, or with a sheet layer whose material has no sheet resistance, stops before the geometry is built. Before, it stopped after it.
 - Every error message of a model script starts with `ERROR:`. Some had `Error:`, `[ERROR]` or nothing in front.
 - A missing `margin` or `refined_cellsize` stops with a message that names the setting.
 - A missing GDSII file gives `ERROR: GDSII input file not found: ...`, with `ERROR:` in front like all other errors.

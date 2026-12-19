@@ -227,7 +227,7 @@ Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_F
 |---|---|
 | Palace | builds, with `surface` and with `solve_inside` |
 | openEMS | builds. The same model as with the candidate, except for 0.3 nm in the heights above Metal5 |
-| Elmer EM | stops: sheet resistors are not supported for Elmer, and the MIM plate is one now |
+| Elmer EM | stopped at the time of this check, because Elmer models had no sheet layers. They have them now (gds2palace 0.17.1), not tried with this layout yet |
 | Elmer thermal | stops: the material `MIM_equiv` has no thermal conductivity. Builds when it has one. The plate is a sheet and has no volume |
 
 `LBE` as `dielectric`, as in the Palace file, works in openEMS: the air volume is the same as with `via`. The mesh lines around it differ, and a trial model with an LBE shape has 720 thousand cells in place of 615 thousand.
@@ -235,7 +235,7 @@ Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_F
 To decide before the file goes into `stackups`:
 
 1. The thermal conductivity of `MIM_equiv`, with its source.
-2. Elmer EM: decided, sheet resistors for Elmer are added in gds2palace (0.17.1, [pull request 154](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/154)). They come over with the next update from gds2palace; until then gds2sim stops at such a layout.
+2. Elmer EM: decided, sheet resistors for Elmer are added in gds2palace (0.17.1, [pull request 154](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/154)). They are in gds2sim since 2026-12-19. Not tried with this layout yet.
 3. `LBE` as `dielectric` for openEMS too, with the other mesh.
 4. The name of the file, and whether the files with FEM and FDTD in the name stay next to it.
 

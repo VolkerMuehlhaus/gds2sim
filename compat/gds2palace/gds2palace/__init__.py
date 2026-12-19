@@ -13,7 +13,7 @@ import sys
 
 import gds2sim
 
-__version__ = "0.17.0+gds2sim"      # the gds2palace version that this stands for
+__version__ = "0.17.1+gds2sim"      # the gds2palace version that this stands for
 
 # name in gds2palace: module of gds2sim
 OLD_NAMES = {

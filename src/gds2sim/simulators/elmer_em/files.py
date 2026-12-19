@@ -96,8 +96,11 @@ def _elmer_em_config (groups, metals_list, materials_list, dielectrics_list):
                                      'conductivity': material.sigma,
                                      'thickness': metal.thickness})
         elif metal.is_sheet:
-            # sheet metal for resistors etc
-            raise ModelError('Sheet resistors not supported yet for Elmer model output!', layer=metal.name)
+            # sheet resistor: a boundary with the sheet resistance of the material
+            if material.Rs <= 0:
+                raise ModelError(f'sheet layer {metal.name}: material {material.name} has no sheet resistance Rs, '
+                                 'which an Elmer model needs', layer=metal.name)
+            Elmer_boundaries.append({'name': groupname, 'Rs': material.Rs})
         elif metal.is_via:
             # via lateral surface, registered only for mesh refinement/visualization -
             # the via itself is already a domain conductor via physical_groups_3D, so no

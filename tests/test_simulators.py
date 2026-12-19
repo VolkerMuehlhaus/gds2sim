@@ -209,7 +209,7 @@ def test_a_thermal_setup_error_is_a_model_error_and_the_value_error_it_was(tmp_p
 
 
 def sheet_layer(settings):
-    return next(metal for metal in settings["metals_list"].metals if metal.is_sheet)
+    return next(metal for metal in settings["metals_list"].metals if metal.is_sheet and metal.material != "PEC")
 
 
 def test_what_elmer_cannot_do_is_found_before_the_geometry_is_built(tmp_path, monkeypatch):
@@ -224,14 +224,18 @@ def test_what_elmer_cannot_do_is_found_before_the_geometry_is_built(tmp_path, mo
     assert palace.check(palace.read(settings)) == []
 
     elmer = simulators.get("elmer")
+    assert [m.layer for m in elmer.check(elmer.read(settings))] == [None], "a sheet resistor is fine, the port is not"
+    material = settings["materials_list"].get_by_name(sheet.material)
+    monkeypatch.setattr(material, "Rs", 0)
     model = elmer.read(settings)
     found = elmer.check(model)
     assert [(m.level, m.layer) for m in found] == [("error", sheet.name), ("error", None)]
-    assert found[0].text == f"Sheet resistors are not supported for Elmer models: layer {sheet.name}."
+    assert found[0].text == (f"sheet layer {sheet.name}: material {material.name} has no sheet resistance Rs, which an "
+                             "Elmer model needs")
     assert found[1].text.startswith("port 1 has several shapes on its port layer")
 
     monkeypatch.setattr(build, "build_gmsh_model", lambda *args: pytest.fail("nothing is built"))
-    with pytest.raises(ModelError, match="Sheet resistors are not supported"):
+    with pytest.raises(ModelError, match="has no sheet resistance Rs"):
         elmer.build(model)
 
 

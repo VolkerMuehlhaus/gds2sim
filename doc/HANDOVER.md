@@ -102,7 +102,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 | setupEM pull requests 91 (stackups at 300 µm, 0.27.0) and 92 | bring over with `tools/update_from_setupem.py`; the four test files then load |
 | gds2openEMS pull request 86 | bring over with `tools/update_from_gds2openems.py` |
 
-gds2sim includes gds2palace 0.17.0, gds2openEMS 0.10.0 and setupEM 0.26.0 today.
+gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.26.0 today.
 
 The branches `from-gds2palace`, `from-gds2openems` and `from-setupem` exist only in this working copy, not on GitHub. The tools write them. Never commit to them by hand.
 

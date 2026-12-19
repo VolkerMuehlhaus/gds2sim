@@ -84,7 +84,7 @@ That is enough to make an input field with its list, its name and its tool tip. 
 ## State
 
 - Palace, Elmer EM, Elmer thermal and openEMS work, from model scripts and from setupSim.
-- Included are gds2palace 0.17.0, gds2openEMS 0.10.0 and setupEM 0.26.0. Newer versions are brought over from time to time.
+- Included are gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.26.0. Newer versions are brought over from time to time.
 - Not there yet: the EM simulation at the temperatures of a thermal simulation, and the release.
 
 [doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace, gds2openEMS and setupEM.
@@ -128,7 +128,7 @@ It starts with Palace. Choose another simulator in the menu Simulator, or at the
 **Or run a model script** for gds2palace or gds2openEMS, without changes. The script imports `gds2palace` or `gds2openEMS` and gets gds2sim. This shows which one you have:
 
 ```
-python -c "import gds2palace; print(gds2palace.__version__)"       # 0.17.0+gds2sim
+python -c "import gds2palace; print(gds2palace.__version__)"       # 0.17.1+gds2sim
 ```
 
 **List the settings** with their defaults and limits:

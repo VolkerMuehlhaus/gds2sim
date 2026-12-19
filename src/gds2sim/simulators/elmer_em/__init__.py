@@ -38,7 +38,7 @@ class ElmerEM (Simulator):
     mesh_request = MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges',
                                highest_group=ELMERGRID_HIGHEST_GROUP)
     capabilities = Capabilities(
-        ports=True, multielement_ports=False, port_walls=False, port_selection=False, sheet_resistors="no",
+        ports=True, multielement_ports=False, port_walls=False, port_selection=False, sheet_resistors="yes",
         loss_tangent=False, fem_orders=(1, 2), conductor_models=("surface", "solve_inside", "solve_inside_skin"),
         adaptive_frequency_sweep=False, adaptive_mesh_refinement=False, open_boundaries=("ABC", "PML"),
         wall_boundaries=("PEC", "PMC"), field_output="at all solved frequencies")
@@ -51,10 +51,13 @@ class ElmerEM (Simulator):
         sheets = []
         for polygon in model.allpolygons.polygons:
             metal = model.metals_list.getbylayernumber(polygon.layernum)
-            if metal is not None and metal.is_sheet and metal.name not in sheets:
-                sheets.append(metal.name)
-        for name in sheets:
-            found.append(messages.error(f'Sheet resistors are not supported for Elmer models: layer {name}.', layer=name))
+            if metal is None or not metal.is_sheet or metal in sheets or setup._is_pec_material(metal.material):
+                continue
+            sheets.append(metal)
+            material = model.materials_list.get_by_name(metal.material)
+            if material is not None and material.Rs <= 0:
+                found.append(messages.error(f'sheet layer {metal.name}: material {material.name} has no sheet '
+                                            'resistance Rs, which an Elmer model needs', layer=metal.name))
         for number, elements in setup.port_elements(model.allpolygons, model.simulation_ports).items():
             if elements > 1:
                 found.append(messages.error(
