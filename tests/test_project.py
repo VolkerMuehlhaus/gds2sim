@@ -329,3 +329,28 @@ def test_a_simulator_of_a_later_version_is_kept_but_not_shown(tmp_path):
         made.settings_file("mom")
     project.write(made, path)
     assert json.loads(path.read_text(encoding="utf-8")) == content
+
+
+def test_a_project_that_can_not_be_written_leaves_the_file_as_it_was(tmp_path, monkeypatch):
+    path = str(tmp_path / "coil.simproj")
+    made = two_analyses(tmp_path)
+    project.write(made, path)
+    before = open(path, "rb").read()
+    made.analyses[0].settings["fstop"] = object()       # nothing for JSON
+    with pytest.raises(ModelError, match="can't be written"):
+        project.write(made, path)
+    assert open(path, "rb").read() == before
+
+    made.analyses[0].settings["fstop"] = 60.0
+
+    def full(*names):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(project.os, "replace", full)
+        with pytest.raises(ModelError, match="No space left on device"):
+            project.write(made, path)
+    assert open(path, "rb").read() == before
+    assert [entry.name for entry in tmp_path.iterdir()] == ["coil.simproj"]
+    project.write(made, path)
+    assert project.read(path).analyses[0].settings["fstop"] == 60.0

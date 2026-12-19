@@ -356,13 +356,25 @@ def read(path):
 
 
 def write(project, path):
-    """Write the project file. A file that can't be written raises ModelError."""
-    data = project.data(os.path.dirname(os.path.abspath(path)))
+    """Write the project file. A file that can't be written raises ModelError, and the file that was there before
+    stays as it was: the new one is written next to it and then takes its place."""
     try:
-        with open(path, "w", encoding="utf-8") as file:
-            json.dump(data, file, indent=4)
-            file.write("\n")
+        text = json.dumps(project.data(os.path.dirname(os.path.abspath(path))), indent=4) + "\n"
+    except (TypeError, ValueError) as error:
+        raise ModelError(f"The project file {path} can't be written: {error}") from None
+    place = os.path.realpath(path)      # where a link points to: the link stays
+    new = place + ".new"
+    try:
+        with open(new, "w", encoding="utf-8") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(new, place)
     except OSError as error:
+        try:
+            os.remove(new)
+        except OSError:
+            pass
         raise ModelError(f"The project file {path} can't be written: {error.strerror or error}") from None
 
 
