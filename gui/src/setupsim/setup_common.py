@@ -1042,15 +1042,21 @@ class FileInputTab(QWidget):
             self.set_gds_file(filename)
             self.update_cellnames_from_gds(filename)
 
+    _cellnames_of = (None, [], "")      # the layout file read last (path, time, size), its cells, its design cell
+
     def update_cellnames_from_gds(self, filename):
         if filename:
             # get the cellnames now, and the design cell that "(default)" stands for
             try:
-                import gdstk
-                from gds2sim.palace import gds_reader
-                lib = gdstk.read_gds(filename)
-                cellnames = [c.name for c in lib.cells]
-                default_name = gds_reader.select_design_cell(lib).name if lib.top_level() else ""
+                state = os.stat(filename)
+                stamp = (os.path.abspath(filename), state.st_mtime_ns, state.st_size)
+                if stamp != self._cellnames_of[0]:      # a big layout is not read again for the same names
+                    import gdstk
+                    from gds2sim.palace import gds_reader
+                    lib = gdstk.read_gds(filename)
+                    self._cellnames_of = (stamp, [c.name for c in lib.cells],
+                                          gds_reader.select_design_cell(lib).name if lib.top_level() else "")
+                _stamp, cellnames, default_name = self._cellnames_of
             except Exception:
                 # called on a just-resolved path during load_values() now, not only after
                 # the user explicitly picked a file via the Browse dialog - be defensive
@@ -4681,7 +4687,7 @@ class CreateModelTabBase(QWidget):
             if not MainWindow.check_script_on_disk(saving=False):
                 return None
             code, written, refused, _snapshot = MainWindow.preserve_mode_patch(pymodel_filename)
-            if code == MainWindow.script_model.text:
+            if code == MainWindow.script_saved_text:
                 if refused:
                     self._log_refused(refused)
                 return code
@@ -5529,8 +5535,11 @@ class MainWindowBase(QMainWindow):
         # only values changed in the GUI are written (see script_model.py).
         # script_model is the parsed script, preserve_baseline the GUI state it
         # corresponds to; both None when not in preserve mode.
+        # script_model.text is the text that is edited, script_saved_text what is in the file.
         self.script_model = None
+        self.script_saved_text = None
         self.preserve_baseline = None
+        self._reading_script = False
         self.script_runs = []
         self.piece_set = None       # a split region (piece_set.PieceSet), opened from its <export>.simcfg
         self.current_piece = None   # its row whose settings are in the tabs
@@ -6219,66 +6228,9 @@ class MainWindowBase(QMainWindow):
                     self.current_piece = None
                     self.script_runs = []
                     self.create_model_tab.refresh_runs_table()
-                import_mapping = {
-                    "gds_filename": "GdsFile",
-                    "XML_filename": "SubstrateFile",
-                    "GdsFile": "GdsFile",
-                    "purpose": "purpose",
-                    "cellname": "cellname",
-                    "variable_overrides": "variable_overrides",
-                    "SubstrateFile": "SubstrateFile",
-                    "merge_polygon_size": "merge_polygon_size",
-                    "preprocess_gds": "preprocess_gds",
-                    "margin": "margin",
-                    "air_around": "air_around",
-                    "boundary": "boundary",
-                    "fstart": "fstart",
-                    "fstop": "fstop",
-                    "fstep": "fstep",
-                    "fpoint": "fpoint",
-                    "fdump": "fdump",
-                    "refined_cellsize": "refined_cellsize",
-                    "refined_cellsize_override": "refined_cellsize_override",
-                    "cells_per_wavelength": "cells_per_wavelength",
-                    "meshsize_max": "meshsize_max",
-                    "adaptive_mesh_iterations": "adaptive_mesh_iterations",
-                    "amr_tol": "amr_tol",
-                    "amr_max_dof": "amr_max_dof",
-                    "adaptive_mesh_conformal": "adaptive_mesh_conformal",
-                    "order": "order",
-                    "conductor_model": "conductor_model",
-                    # scripts from gds2palace before 0.9.0, mapped to conductor_model in MeshTab.load_values()
-                    "filled_metals": "filled_metals",
-                    "fill_factor_correction": "fill_factor_correction",
-                    "iterative": "iterative",
-                    # Elmer thermal: heat flux and temperature gradient in the result file
-                    "heat_flux_output": "heat_flux_output",
-                    "complex_coarse_solve": "complex_coarse_solve",
-                    "solver_maxits": "solver_maxits",
-                    "solver_tol": "solver_tol",
-                    "ELMER_MPI_THREADS": "ELMER_MPI_THREADS",
-                    # port walls (the Ports tab's Port walls group): read back, or a script edited in place
-                    # forgets them although it keeps them
-                    "port_wall_extension": "port_wall_extension",
-                    "reference_plane_shift": "reference_plane_shift",
-                    "deembedding_length": "deembedding_length",
-                    # a piece of a split region: its stretch of a region port wall without a port, moved with it
-                    "wall_extension": "wall_extension",
-                }
-                # ... and every setting that a generated row shows for a simulator of this window (settings_form.py)
-                for simulator in simulator_choice.offered(self.PHYSICS):
-                    for settings in simulator_choice.settings_to_show(simulator).values():
-                        for setting in settings:
-                            import_mapping.setdefault(setting.key, setting.key)
+                import_mapping = self._script_setting_names()
 
-                # remove old settings, so that we don't keep old values that don't exist in loaded file
-                saved_values.clear()
-                # set values that are not included in import
-                saved_values["unit"] = 1e-6
-                saved_values["purpose"] = [0]
-                # a script without settings['fill_factor_correction'] runs without the correction (gds2palace's
-                # default): keep that, the File tab's default is for new models and settings files without it
-                saved_values["fill_factor_correction"] = False
+                self._start_values_of_a_script()
 
                 # check what directory the Python code is in, we might use that to prefix gdsfile and XML file
                 modelcode_path = os.path.dirname(file_path)
@@ -6375,16 +6327,7 @@ class MainWindowBase(QMainWindow):
                 # often don't resolve here even as a full absolute path (the bare-relative-
                 # path fallback above only fires when there's no directory component at
                 # all) - fall back to a same-named file next to this model script instead
-                script_paths = {key: saved_values.get(key) for key in ("GdsFile", "SubstrateFile")}
-                path_messages = resolve_missing_file_paths(saved_values, modelcode_path)
-                # the paths swapped here are not what the script says: edited in place, the script gets the
-                # path the GUI shows (see _start_preserve_mode)
-                self._swapped_script_paths = {key: path for key, path in script_paths.items()
-                                              if path and saved_values.get(key) != path}
-                for key, label in (("GdsFile", "GDSII file"), ("SubstrateFile", "Stackup file")):
-                    path = saved_values.get(key)
-                    if path and not os.path.isfile(path):
-                        path_messages.append(f"⚠️ {label} not found: {path}")
+                path_messages = self._find_files_of_a_script(modelcode_path)
 
                 is_openems_import = is_openems_model_script(file_path)
 
@@ -6507,6 +6450,113 @@ class MainWindowBase(QMainWindow):
 
             else:
                 QMessageBox.information(self, "Error", f"Could not load file {file_path}")
+
+    def _script_setting_names(self):
+        """Name in a model script -> the setting that the tabs show for it."""
+        import_mapping = {
+            "gds_filename": "GdsFile",
+            "XML_filename": "SubstrateFile",
+            "GdsFile": "GdsFile",
+            "purpose": "purpose",
+            "cellname": "cellname",
+            "variable_overrides": "variable_overrides",
+            "SubstrateFile": "SubstrateFile",
+            "merge_polygon_size": "merge_polygon_size",
+            "preprocess_gds": "preprocess_gds",
+            "margin": "margin",
+            "air_around": "air_around",
+            "boundary": "boundary",
+            "fstart": "fstart",
+            "fstop": "fstop",
+            "fstep": "fstep",
+            "fpoint": "fpoint",
+            "fdump": "fdump",
+            "refined_cellsize": "refined_cellsize",
+            "refined_cellsize_override": "refined_cellsize_override",
+            "cells_per_wavelength": "cells_per_wavelength",
+            "meshsize_max": "meshsize_max",
+            "adaptive_mesh_iterations": "adaptive_mesh_iterations",
+            "amr_tol": "amr_tol",
+            "amr_max_dof": "amr_max_dof",
+            "adaptive_mesh_conformal": "adaptive_mesh_conformal",
+            "order": "order",
+            "conductor_model": "conductor_model",
+            # scripts from gds2palace before 0.9.0, mapped to conductor_model in MeshTab.load_values()
+            "filled_metals": "filled_metals",
+            "fill_factor_correction": "fill_factor_correction",
+            "iterative": "iterative",
+            # Elmer thermal: heat flux and temperature gradient in the result file
+            "heat_flux_output": "heat_flux_output",
+            "complex_coarse_solve": "complex_coarse_solve",
+            "solver_maxits": "solver_maxits",
+            "solver_tol": "solver_tol",
+            "ELMER_MPI_THREADS": "ELMER_MPI_THREADS",
+            # port walls (the Ports tab's Port walls group): read back, or a script edited in place
+            # forgets them although it keeps them
+            "port_wall_extension": "port_wall_extension",
+            "reference_plane_shift": "reference_plane_shift",
+            "deembedding_length": "deembedding_length",
+            # a piece of a split region: its stretch of a region port wall without a port, moved with it
+            "wall_extension": "wall_extension",
+        }
+        # ... and every setting that a generated row shows for a simulator of this window (settings_form.py)
+        for simulator in simulator_choice.offered(self.PHYSICS):
+            for settings in simulator_choice.settings_to_show(simulator).values():
+                for setting in settings:
+                    import_mapping.setdefault(setting.key, setting.key)
+        return import_mapping
+
+    def _start_values_of_a_script(self):
+        """Before the values of a model script are read: no old values that the script doesn't have."""
+        saved_values = self.saved_values
+        saved_values.clear()
+        # set values that are not included in import
+        saved_values["unit"] = 1e-6
+        saved_values["purpose"] = [0]
+        # a script without settings['fill_factor_correction'] runs without the correction (gds2palace's
+        # default): keep that, the File tab's default is for new models and settings files without it
+        saved_values["fill_factor_correction"] = False
+
+    def _find_files_of_a_script(self, folder):
+        """Layout and stackup that a script names and that are not there: the same names in its folder. Returns
+        the messages about them."""
+        saved_values = self.saved_values
+        script_paths = {key: saved_values.get(key) for key in ("GdsFile", "SubstrateFile")}
+        path_messages = resolve_missing_file_paths(saved_values, folder)
+        # the paths swapped here are not what the script says: edited in place, the script gets the
+        # path the GUI shows (see _start_preserve_mode)
+        self._swapped_script_paths = {key: path for key, path in script_paths.items()
+                                      if path and saved_values.get(key) != path}
+        for key, label in (("GdsFile", "GDSII file"), ("SubstrateFile", "Stackup file")):
+            path = saved_values.get(key)
+            if path and not os.path.isfile(path):
+                path_messages.append(f"⚠️ {label} not found: {path}")
+        return path_messages
+
+    def read_script_text(self, text):
+        """Edit-in-place mode: text becomes the script that is edited, and the tabs show what it says, as if it had
+        been opened from a file. The file itself is written by Save. The text must be one that _in_place_problem()
+        accepts. Returns the messages about layout and stackup files that are not where the script says."""
+        path = self.script_model.path
+        folder = os.path.dirname(path)
+        script = ScriptModel(text, path)
+        self._reading_script = True         # the Code tab stays as it is until the tabs are done
+        try:
+            self._grey_out_script_settings({})
+            self._start_values_of_a_script()
+            unresolved = []                 # told by _start_preserve_mode(), as settings that are not editable
+            self._import_values_from_script(script, set(self._script_setting_names().values()), folder, unresolved)
+            path_messages = self._find_files_of_a_script(folder)
+            self.saved_values['sim_path'] = folder.replace('\\', '/')
+            self.saved_values['model_basename'] = pathlib.Path(path).stem
+            self._import_probe = None
+            self._import_notes = []
+            self.apply_python_import_data(path, text=text)
+            self.load_all_tabs()
+        finally:
+            self._reading_script = False
+        self._start_preserve_mode(path, script=script)
+        return path_messages
 
     def _import_values_from_script(self, script, keys, modelcode_path, unresolved):
         """Fill saved_values from a parsed model script (ScriptModel), in GUI
@@ -6918,10 +6968,10 @@ class MainWindowBase(QMainWindow):
                                    lambda p=path, d=data: self._update_script_from_config(p, d))
                 return
 
-    def _in_place_problem(self, file_path):
-        """Why a script can't be opened for editing in place, or "" if it can."""
+    def _in_place_problem(self, file_path, text=None):
+        """Why a script can't be opened for editing in place, or "" if it can. text: instead of what is in the file"""
         try:
-            model = ScriptModel.from_file(file_path)
+            model = ScriptModel.from_file(file_path) if text is None else ScriptModel(text, file_path)
         except SyntaxError as e:
             return f"it is not valid Python (line {e.lineno})"
         except (ValueError, OSError, UnicodeDecodeError) as e:
@@ -7208,6 +7258,7 @@ class MainWindowBase(QMainWindow):
     def _stop_preserve_mode(self):
         was_active = getattr(self, "script_model", None) is not None
         self.script_model = None
+        self.script_saved_text = None
         self.preserve_baseline = None
         self._script_dirty = False
         self.script_runs = []
@@ -7218,10 +7269,14 @@ class MainWindowBase(QMainWindow):
             self._update_in_place_menu()
             self._refresh_title()
 
-    def _start_preserve_mode(self, file_path):
-        """Enter edit-in-place mode for a script loaded by load_configuration_from_file().
+    def _start_preserve_mode(self, file_path, script=None):
+        """Enter edit-in-place mode for a script loaded by load_configuration_from_file(), or go on with another
+        text of it (script, from read_script_text()).
         Returns the settings the GUI can't change, as (name, reason) pairs."""
-        model = ScriptModel.from_file(file_path)
+        model = script
+        if model is None:
+            model = ScriptModel.from_file(file_path)
+            self.script_saved_text = model.text
         # the GUI state right after the import, after one save of all tabs, is the
         # baseline: a value counts as changed only if it differs from this, so the
         # tabs' own number / list conversions never show up as changes
@@ -7239,7 +7294,7 @@ class MainWindowBase(QMainWindow):
         self.load_script_runs()
         self.create_model_tab.refresh_runs_table()
         self._update_in_place_menu()
-        self._set_script_dirty(False)
+        self._set_script_dirty(model.text != self.script_saved_text)
 
         not_editable = []
         never_written = set(self.PRESERVE_IGNORE_KEYS) | set(self.preserve_extra(self.saved_values, self.saved_values)[0])
@@ -7276,12 +7331,14 @@ class MainWindowBase(QMainWindow):
     def show_preserve_preview(self, editor):
         """Model editor tab in edit-in-place mode: show the script with the
         current changes. Returns False when not in that mode."""
+        if self._reading_script:
+            return True         # shown when all tabs have the values of the script
         if self.script_model is None:
             return False
         self.save_all_tabs()
         code, _written, _refused, _snapshot = self.preserve_mode_patch(self.script_model.path)
         editor.setPlainText(code)
-        self._set_script_dirty(code != self.script_model.text)
+        self._set_script_dirty(code != self.script_saved_text)
         return True
 
     def preserve_mode_applies(self, pymodel_filename):
@@ -7294,7 +7351,7 @@ class MainWindowBase(QMainWindow):
 
     def preserve_mode_patch(self, pymodel_filename):
         """The imported script with the current GUI changes applied.
-        Returns (code, written, refused, snapshot)."""
+        Returns (code, written, refused, snapshot). written: what differs from the file."""
         current = self._preserve_snapshot()
         baseline = self.preserve_baseline
         model = ScriptModel(self.script_model.text, pymodel_filename)
@@ -7309,6 +7366,8 @@ class MainWindowBase(QMainWindow):
             raw_values=raw_values,
             **self.preserve_object_kwargs(baseline["objects"], current["objects"]))
         refused.extend(more_refused)
+        if self.script_model.text != self.script_saved_text:
+            written = ["your changes in the Code tab"] + written
         # start_simulation in the script stays as written: when setupEM runs the
         # script, run_with_overrides.py --no-solver skips its own solver start
         return model.result(), written, refused, current
@@ -7316,6 +7375,7 @@ class MainWindowBase(QMainWindow):
     def preserve_mode_written(self, pymodel_filename, code, snapshot):
         """After writing the patched script: it is the new baseline."""
         self.script_model = ScriptModel(code, pymodel_filename)
+        self.script_saved_text = code
         self.preserve_baseline = snapshot
         self._set_script_dirty(False)
 
@@ -7333,7 +7393,7 @@ class MainWindowBase(QMainWindow):
             return False
         self.save_all_tabs()
         code = self.preserve_mode_patch(self.script_model.path)[0]
-        dirty = code != self.script_model.text
+        dirty = code != self.script_saved_text
         self._set_script_dirty(dirty)
         return dirty
 
@@ -7349,7 +7409,7 @@ class MainWindowBase(QMainWindow):
         saved. Returns True to go on (saving: overwrite those edits); offers to
         reload it instead."""
         on_disk = self._read_script_from_disk()
-        if on_disk is None or on_disk == self.script_model.text:
+        if on_disk is None or on_disk == self.script_saved_text:
             return True
         name = os.path.basename(self.script_model.path)
         box = QMessageBox(self)
@@ -7390,7 +7450,7 @@ class MainWindowBase(QMainWindow):
                 QMessageBox.Save | QMessageBox.Cancel, QMessageBox.Cancel)
             if answer != QMessageBox.Save:
                 return False
-        if code != self.script_model.text:
+        if code != self.script_saved_text:
             try:
                 # keep the script's own line endings exactly
                 with open(path, "w", encoding="utf-8", newline="") as f:

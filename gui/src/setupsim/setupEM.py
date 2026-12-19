@@ -3337,12 +3337,13 @@ class MainWindow(MainWindowBase):
         # restore the simulator (not part of saved_values, see native_config_extra_struct)
         self.set_simulator(simulator_choice.from_config(data, self.PHYSICS).name)
 
-    def apply_python_import_data(self, file_path):
+    def apply_python_import_data(self, file_path, text=None):
+        # text: of a script edited in place, instead of what is in the file
         # read port assignments in workflow syntax for gds2palace Python code;
         # ScriptModel also reads ports written over several lines and is what
         # preserve mode patches, so both see the same ports
         try:
-            model = ScriptModel.from_file(file_path)
+            model = ScriptModel.from_file(file_path) if text is None else ScriptModel(text, file_path)
         except (SyntaxError, ValueError, OSError, UnicodeDecodeError):
             model = None
         probe = getattr(self, "_import_probe", None)
@@ -3369,8 +3370,9 @@ class MainWindow(MainWindowBase):
         #    substring check never matches that)
         #  - setting settings['elmer'] = True directly and calling create_model()
         #    itself (create_elmer() is only a thin wrapper that sets this same flag)
-        with open(file_path, encoding="utf-8", errors="replace") as f:
-            text = f.read()
+        if text is None:
+            with open(file_path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
         self.set_simulator(simulator_choice.of_script(text, self.PHYSICS).name)
 
     def native_config_extra_struct(self):

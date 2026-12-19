@@ -1818,12 +1818,13 @@ class MainWindow(MainWindowBase):
         # update thermal objects, they are separate from the other internal data
         self.thermal_tab.update_thermalobjects_from_JSON (data.get("thermal", []))
 
-    def apply_python_import_data(self, file_path):
+    def apply_python_import_data(self, file_path, text=None):
+        # text: of a script edited in place, instead of what is in the file
         # read thermal object assignments in workflow syntax for gds2palace Python code;
         # ScriptModel also reads definitions written over several lines and is what
         # preserve mode patches, so both see the same objects
         try:
-            model = ScriptModel.from_file(file_path)
+            model = ScriptModel.from_file(file_path) if text is None else ScriptModel(text, file_path)
         except (SyntaxError, ValueError, OSError, UnicodeDecodeError):
             model = None
         probe = getattr(self, "_import_probe", None)
