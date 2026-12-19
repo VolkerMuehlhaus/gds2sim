@@ -282,7 +282,7 @@ _add(OPENEMS, "energy_limit", "float", required=True, gui_default=-40, maximum=0
      unit="dB", gui_unit="dB", label="Energy limit", **_group,
      help="The simulation ends when the energy in the model has decayed to this level, e.g. -40. If it is too high, "
           "the S-parameters have ripple.")
-_add(OPENEMS, "resonance_estimation", "bool", default=False, label="Stop when the results have converged", **_group,
+_add(OPENEMS, "resonance_estimation", "bool", default=False, label="Resonance estimation", **_group,
      help="Ends the simulation as soon as the S-parameters, calculated ahead from the signals so far, no longer "
           "change. The energy limit stays as the upper limit.")
 _add(ELMER, "iterative", "bool", default=False, label="Iterative solver", **_group,
