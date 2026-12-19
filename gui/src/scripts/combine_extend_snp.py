@@ -37,6 +37,7 @@
 #   method used, sidecar <name>_deembedding.json; the standards' own results are skipped here
 # updated 12-Nov-2026: --help and --version (before, any option was ignored and the conversion ran), optional
 #   folder argument instead of the current folder, exit code 2 for a folder that does not exist
+# updated 19-Dec-2026: a message and exit code 1 when there are no results to convert (before, it ended silently)
 
 import os, re, sys, json, math
 import skrf as rf
@@ -768,11 +769,12 @@ def _standard_folder_of(found_filename, port_info_data):
     return None
 
 
-__version__ = "1.7"      # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
+__version__ = "1.7.1"    # 1.3: port wall calibration (gds2palace 0.10.0); 1.3.1: --help, --version, folder argument;
                          # 1.4: line loss of port walls linear in sqrt(f) between the standards' frequencies (0.10.6)
                          # 1.5: _dc file keeps the simulated frequency points, no resampling (0.10.7)
                          # 1.6: line L and C of port walls also from the standards between fmax/100 and fmax/20 (0.11.1)
                          # 1.7: tube ports are not de-embedded (0.12.0)
+                         # 1.7.1: message and exit code 1 when no S-parameter file was written (gds2sim)
                          # printed at the start so a log shows which copy ran
 
 
@@ -794,12 +796,12 @@ def cli(argv=None):
     if not os.path.isdir(workdir):
         print(f"combine_extend_snp.py: error: folder not found: {workdir}", file=sys.stderr)
         return 2
-    main(workdir)
-    return 0
+    return 0 if main(workdir) else 1
 
 
 def main(workdir=None):
-    """Convert all results in workdir (default: the current folder) and the folders below it."""
+    """Convert all results in workdir (default: the current folder) and the folders below it. Returns the number of
+    results that were converted."""
     print(f"combine_extend_snp.py {__version__} ({os.path.abspath(__file__)})")
     global found_datafiles
 
@@ -811,12 +813,22 @@ def main(workdir=None):
     traverse_directories(workdir)
 
     # evaluate the found data files
+    converted = 0
     for found_filename in found_datafiles:
-        _process_datafile(found_filename)
+        if _process_datafile(found_filename):
+            converted += 1
+
+    if converted == 0:
+        if found_datafiles:
+            print('ERROR: No S-parameter file written: only calibration standards are solved, the model itself is not. '
+                  'Run the simulation first.')
+        else:
+            print(f'ERROR: No S-parameter file written: no simulation results in {workdir}. Run the simulation first.')
+    return converted
 
 
 def _process_datafile(found_filename):
-    # print(str(f))
+    """Convert one result. Returns False for the result of a calibration standard, which gets no file of its own."""
 
     # Before we evaluate S-parameters, also check if we have a file port_information.json
     # Search upward from the data file's directory, since it can be one level
@@ -863,7 +875,7 @@ def _process_datafile(found_filename):
         standard = _standard_folder_of(found_filename, port_info_data)
         if standard is not None:
             print(f'Calibration standard {standard}: used by the de-embedding of {port_info_data.get("name", "the device")}')
-            return
+            return False
 
         # We might also get the model basename from the port information file. 
         # This can be useful for Elmer files where the output file and directory 
@@ -997,6 +1009,7 @@ def _process_datafile(found_filename):
                 calibrated_deembedding(filename, port_info_data, os.path.dirname(port_info_filename))
             else:
                 port_deembedding(filename, port_info_available, port_info_data)
+    return True
 
 
 if __name__ == "__main__":

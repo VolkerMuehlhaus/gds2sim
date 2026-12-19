@@ -68,7 +68,7 @@ Results:
 | Tests | Result |
 |---|---|
 | setupSim (`gui/tests`) | 623 passed, 6 skipped, 4 files don't load (see below) |
-| library (`tests`) | 438 passed, 3 skipped |
+| library (`tests`) | 439 passed, 3 skipped |
 | tests of gds2openEMS, run with gds2sim | 169 passed |
 | tests of gds2palace, run with gds2sim | 434 passed, 33 skipped |
 | tests of setupEM, run on top of gds2sim | 533 passed, 6 skipped |
@@ -80,6 +80,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 ## Known gaps
 
 - **Four test files of setupSim don't load**: `test_piece_set.py`, `test_port_walls.py`, `test_relative_paths.py`, `test_save_current_file.py`. They name stackup files that gds2palace 0.17.0 renamed. setupEM pull request 91 corrects them. With the names mapped by hand they give 45 passed, 2 failed (both from the name mapping).
+- **Starter scripts on Linux: tried on 2026-12-19** on hpz2 (`~/claude/gds2sim/starter_test`, own Python environment there). `run_sim` with Palace 0.20 (port wall line: two calibration standards and the model, 107 s) and `run_openems` with openEMS (line example, two ports, 26 s, `.s2p` identical to the one from Windows). `--combine` wrote identical files again in 0.2 s, without touching the solver results. `run_elmer` on Linux was only tried with stand-in programs.
 - **Not tried on screen.** The openEMS box sides, the new Preferences window and Preview with AppCSXCAD from setupSim were tried off screen or not at all. A real openEMS run from the window was done off screen (line example, two ports).
 - **openEMS must be in setupSim's Python environment** (design open question 5).
 - **No field output for openEMS** from the window. Port walls and the split of a region are for Palace only.

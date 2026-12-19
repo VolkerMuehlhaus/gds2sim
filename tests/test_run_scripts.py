@@ -1,6 +1,7 @@
 """The run scripts in the folder of a model: run_sim (Palace), run_elmer / run_elmer.bat (Elmer). They run here with
 small programs in place of the solvers. And run_openems of Linux; the one of the computer is also tested with a model in
 test_openems_run.py."""
+import json
 import os
 import platform
 import shutil
@@ -67,6 +68,32 @@ def test_run_elmer_on_linux(tmp_path, monkeypatch, processes, solver):
     # a thermal model has no S-parameters
     utilities.create_elmer_run_script(str(tmp_path), {**settings, "elmer_thermal": True})
     assert run_in_bash(tmp_path, "run_elmer") == [solver]
+
+
+def test_results_missing(tmp_path, capsys):
+    """Without results of the model there is a message and an error code, not a silent end."""
+    from gds2sim.scripts import combine_extend_snp
+    table = ("f (GHz), |S[1][1]| (dB), arg(S[1][1]) (deg.)\n" + "".join(f"{f}, -20.0, {f}\n" for f in (10, 20, 30)))
+    info = {"name": "line", "deembedding": "none", "ports": [{"portnumber": 1, "Z0": 50}],
+            "port_walls": [{"standards": [{"name": "cal_xmin_L", "model": "line_cal_xmin_L"}]}]}
+    (tmp_path / "port_information.json").write_text(json.dumps(info))
+    assert combine_extend_snp.cli([str(tmp_path)]) == 1
+    assert "no simulation results" in capsys.readouterr().out
+
+    def solved(name):
+        folder = tmp_path / "output" / name
+        folder.mkdir(parents=True)
+        (folder / "port-S.csv").write_text(table)
+
+    solved("line_cal_xmin_L")
+    assert combine_extend_snp.cli([str(tmp_path)]) == 1
+    assert "only calibration standards are solved" in capsys.readouterr().out
+    assert not list(tmp_path.rglob("*.s1p"))
+
+    solved("line")
+    assert combine_extend_snp.cli([str(tmp_path)]) == 0
+    assert "ERROR" not in capsys.readouterr().out
+    assert (tmp_path / "output" / "line" / "line.s1p").is_file()
 
 
 def test_run_openems_on_linux(tmp_path, monkeypatch):
