@@ -148,6 +148,12 @@ class OpenEMS (Simulator):
         ports = model.simulation_ports.ports
         if not ports:
             found.append(messages.error("The model has no ports.", setting='simulation_ports'))
+        numbers = sorted(port.portnumber for port in ports)
+        if numbers != list(range(1, len(numbers) + 1)):
+            # the S-parameter file has one row for each port: found here, not after the simulation
+            found.append(messages.error(f"The ports must be numbered 1 to {len(numbers)}, each number once, in any "
+                                        f"order. Port numbers of this model: {', '.join(map(str, numbers))}.",
+                                        setting='simulation_ports'))
         for port in ports:
             for name in (port.target_layername, port.from_layername, port.to_layername):
                 # GND: the bottom of the simulation box

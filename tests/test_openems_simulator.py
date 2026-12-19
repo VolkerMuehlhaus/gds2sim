@@ -112,6 +112,27 @@ def test_max_cellsize_in_place_of_cells_per_wavelength(tmp_path):
     assert openems.read(openems_inputs(tmp_path, cells_per_wavelength=None, max_cellsize=33)).max_cellsize == 33
 
 
+@pytest.mark.parametrize("numbers, right", [((1, 2), True), ((2, 1), True), ((1, 3), False), ((1, 1), False)])
+def test_check_finds_port_numbers_that_give_no_s_parameter_file(tmp_path, numbers, right):
+    settings = openems_inputs(tmp_path)
+    for port, number in zip(settings["simulation_ports"].ports, numbers):
+        port.portnumber = number
+    found = openems.check(openems.read(settings))
+    assert [m.level for m in found] == ([] if right else ["error"])
+    if not right:
+        assert "must be numbered 1 to 2" in found[0].text and found[0].setting == "simulation_ports"
+
+
+def test_the_ports_of_a_script_are_found_by_their_number(setup):
+    ports = setup.all_simulation_ports()
+    for number in (2, 1):
+        ports.add_port(setup.simulation_port(number, 1, 50, 200 + number, from_layername="Metal1",
+                                             to_layername="TopMetal2", direction="z"))
+    assert [ports.get_port_by_number(number).source_layernum for number in (1, 2)] == [201, 202]
+    with pytest.raises(ValueError, match="There is no port 3"):
+        ports.get_port_by_number(3)
+
+
 def test_check_finds_a_port_on_a_layer_that_is_not_in_the_stackup(tmp_path):
     settings = openems_inputs(tmp_path)
     settings["simulation_ports"].ports[1].to_layername = "TopMetal9"
