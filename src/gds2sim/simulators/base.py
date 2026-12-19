@@ -174,6 +174,9 @@ class Simulator:
     # Making the mesh is a step of its own that can take long. False: it takes no time, so that a program can write the
     # files of the model each time before it runs them
     mesh_is_a_step = True
+    # True: a run solves only what has changed since the last one, and removes the results that are no longer of the
+    # model by itself, so that a program needn't ask about old results before it starts a run
+    reuses_results = False
 
     @property
     def settings (self):

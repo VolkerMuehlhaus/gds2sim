@@ -2745,12 +2745,13 @@ class CreateModelTab(CreateModelTabBase):
     def _previous_result_targets(self, run_path):
         """Solver output of a previous run in run_path, as files and folders: what the solver steps of the run plan
         leave (Step.results), and the S-parameter files. Not the result of a calibration standard: the run solves
-        it again only when the standard has changed. Never a file that a step reads."""
+        it again only when the standard has changed. Never a file that a step reads. Nothing for a simulator that
+        solves only what has changed and removes old results by itself (openEMS): no question then."""
         try:
             plan = solver_run.read_plan(run_path) if os.path.isdir(run_path) else None
         except solver_run.RunError:
             plan = None
-        if not plan:
+        if not plan or self._simulator_of(plan).reuses_results:
             return []
 
         def same(path):

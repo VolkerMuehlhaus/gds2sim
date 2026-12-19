@@ -26,8 +26,9 @@ a model script do in gds2openEMS, with the same functions: for each port that is
 sub-N/<name>.xml and runs openEMS, with the resonance estimation if the model asks for it. Then it calculates the
 S-parameters from the port signals and writes <name>.sNp.
 
-A port whose results are of the same model file is not simulated again (--force: simulate anyway). A run that is
-stopped leaves no such mark, so the port is simulated again next time. --combine only writes the S-parameters, from
+A port whose results are of the same model file is not simulated again (--force: simulate anyway). Before another port
+is simulated, the S-parameter file of the earlier model is removed: a run that fails or is stopped must not leave it
+there as if it were of this model. Such a run leaves no mark either, so the port is simulated again next time. --combine only writes the S-parameters, from
 the results that are there.
 
 openEMS runs inside this process, through its Python modules. Loading this module doesn't load them.
@@ -209,6 +210,7 @@ def solve_port (run, folder, index, force=False):
         return True
     if os.path.exists(os.path.join(path, HASH_FILE)):
         os.remove(os.path.join(path, HASH_FILE))        # the results in the folder are no longer of one model
+    remove_s_parameters(run, folder)
 
     FDTD = setup.openEMS()
     if not hasattr(FDTD, "ReadFromXML"):
@@ -269,6 +271,13 @@ def solve_port (run, folder, index, force=False):
         f.write(f"Host name: {socket.gethostname()} \n")
         f.write(f"openEMS solve time for this excitation: {seconds} seconds\n")
     return True
+
+
+def remove_s_parameters (run, folder):
+    """Remove the Touchstone file that write_s_parameters() wrote for an earlier model."""
+    for path in glob.glob(os.path.join(glob.escape(folder), glob.escape(run["name"]) + ".s*p")):
+        if re.fullmatch(r"\.s\d+p", os.path.splitext(path)[1], re.IGNORECASE):
+            os.remove(path)
 
 
 def write_s_parameters (run, folder):

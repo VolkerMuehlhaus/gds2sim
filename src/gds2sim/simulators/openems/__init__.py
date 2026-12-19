@@ -92,6 +92,7 @@ class OpenEMS (Simulator):
     viewer = "AppCSXCAD"
     preview_shows = "model and mesh"    # the grid is a part of the model file
     mesh_is_a_step = False
+    reuses_results = True
     modules = ("CSXCAD", "openEMS")     # the Python modules that build a model. They come with openEMS, not from PyPI
     mesh_request = None                 # no gmsh model: the grid is a part of the model file
     repair_polygons = False             # the layout is read as drawn, see util_gds_reader.py

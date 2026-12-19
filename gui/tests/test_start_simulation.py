@@ -379,6 +379,18 @@ def test_the_question_about_earlier_results_can_cancel_the_start(window, monkeyp
     assert not tab.is_busy() and tab._run_cancelled and os.path.isfile(os.path.join(folder, "output", "m", "port-S.csv"))
 
 
+def test_no_question_about_earlier_results_for_openems(window, monkeypatch):
+    """An openEMS run solves only the ports that have changed and removes old S-parameters by itself."""
+    window.set_simulator("openems")
+    tab = window.create_model_tab
+    folder = model(window, lambda folder: [python(folder, "openEMS", "pass")])
+    touch(folder, "m.s2p", "sub-1/port_ut_1")
+    monkeypatch.setattr(tab, "_ask_previous_results", lambda text: pytest.fail("asks"))
+    assert tab._confirm_clear_previous_results(folder) is True
+    assert tab._ask_queue_previous_results([{"sim_path": folder, "model_basename": "m", "label": "m"}]) is True
+    assert os.path.isfile(os.path.join(folder, "m.s2p"))
+
+
 def test_field_files_are_those_that_the_simulator_finds(window):
     tab = window.create_model_tab
     folder = model(window, palace_plan)

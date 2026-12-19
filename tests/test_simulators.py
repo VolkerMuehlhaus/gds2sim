@@ -67,6 +67,7 @@ def test_what_the_model_scripts_of_a_simulator_do():
     assert [s.mesh_kind for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "grid"]
     assert [s.viewer for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "AppCSXCAD"]
     assert [s.mesh_is_a_step for s in simulators.SIMULATORS] == [True, True, True, False]
+    assert [s.reuses_results for s in simulators.SIMULATORS] == [False, False, False, True]
     # a script that names no folder gets the one of Palace
     folder = inspect.signature(utilities.create_sim_path).parameters["dirname"].default
     assert folder == simulators.get("palace").model_folder

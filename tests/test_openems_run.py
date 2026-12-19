@@ -111,6 +111,31 @@ def test_force_and_the_setting_force_simulation(tmp_path, monkeypatch):
     assert run_command.main([str(tmp_path)]) == 1 and asked == [0]      # a port that fails ends the run
 
 
+def test_no_old_s_parameter_file_after_a_run_that_failed(tmp_path, setup, monkeypatch):
+    """setupSim doesn't ask about old results for openEMS: the run removes the S-parameters of an earlier model before
+    it simulates a port, and leaves them alone when no port is simulated."""
+    built = openems.build(openems.read(openems_inputs(tmp_path)))
+    old = os.path.join(built.folder, "line.s2p")
+    others = [os.path.join(built.folder, name) for name in ("line.simcfg_p", "line_2.s2p", "other.s2p")]
+    for path in (old, *others):
+        with open(path, "w") as f:
+            f.write("old")
+
+    class Broken:
+        def ReadFromXML(self, path):
+            return False
+
+    monkeypatch.setattr(setup, "openEMS", Broken)
+    monkeypatch.setattr(run_command, "write_s_parameters", lambda run, folder: None)
+    for port in (1, 2):
+        setup.write_hash_to_data_folder(os.path.dirname(built.files[f"model_{port}"]),
+                                        run_command.model_key(built.files[f"model_{port}"]))
+    assert run_command.main([built.folder]) == 0 and os.path.isfile(old)        # both ports reused
+    setup.write_hash_to_data_folder(os.path.dirname(built.files["model_2"]), "another model")
+    assert run_command.main([built.folder]) == 1 and not os.path.exists(old)
+    assert all(os.path.isfile(path) for path in others)
+
+
 def test_combine_needs_results_of_this_model(tmp_path, setup, monkeypatch, capsys):
     """--combine simulates nothing, and never mixes the results of two versions of a model"""
     built = openems.build(openems.read(openems_inputs(tmp_path)))
