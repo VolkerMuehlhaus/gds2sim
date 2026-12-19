@@ -89,6 +89,8 @@ class OpenEMS (Simulator):
         run_command=("run_command = f'\"{sys.executable}\" -u -m gds2sim.simulators.openems.run .'",),
         made="openEMS model files")
     mesh_kind = "grid"
+    viewer = "AppCSXCAD"
+    preview_shows = "model and mesh"    # the grid is a part of the model file
     modules = ("CSXCAD", "openEMS")     # the Python modules that build a model. They come with openEMS, not from PyPI
     mesh_request = None                 # no gmsh model: the grid is a part of the model file
     repair_polygons = False             # the layout is read as drawn, see util_gds_reader.py

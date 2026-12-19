@@ -258,6 +258,7 @@ class Simulator:
     capabilities = ...         # what it supports, see below
     model_folder = "palace_model"       # what its model scripts do: the folder of the models ...
     script_function = "create_palace"   # ... and the function that builds a model
+    viewer = "gmsh"            # what shows the model in a preview
 
     def installed(self):               # what is missing here to build and solve models
     def read(self, settings):          # the checked settings and the prepared layout: a model

@@ -104,7 +104,7 @@ def test_gui_first_only_hides_windows_after_the_first_model(tmp_path):
     assert result.returncode == 0, result.stderr
     # the fake workflow writes what the last create_model() got
     assert json.loads((tmp_path / "localflow" / "received.json").read_text())["no_gui"] is True
-    assert result.stdout.count("built without a gmsh window") == 1   # model 2 only
+    assert result.stdout.count("built without a viewer window") == 1   # model 2 only
     # no_gui isn't a model parameter: it must not make the models look different
     assert all("no_gui" not in m["settings"] for m in json.loads(record.read_text()))
 
@@ -189,7 +189,7 @@ def test_calibration_standards_are_not_models_of_their_own(tmp_path):
     result, built = run_portwall(tmp_path, "--record", str(record), "--gui-first-only")
     assert built == ["dut_cal_xmin_L", "dut_cal_xmin_2L", "dut"]
     assert [m["model_basename"] for m in json.loads(record.read_text())] == ["dut"]
-    assert "built without a gmsh window" not in result.stdout       # the standards don't count as further models
+    assert "built without a viewer window" not in result.stdout       # the standards don't count as further models
 
 
 def test_first_only_waits_for_the_model_with_its_standards(tmp_path):

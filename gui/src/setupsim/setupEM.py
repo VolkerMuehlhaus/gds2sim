@@ -3276,6 +3276,7 @@ class MainWindow(MainWindowBase):
         self.frequencies_tab.simulator_changed()
         self.mesh_tab.simulator_changed()
         self.create_model_tab._update_viewer_button()
+        self.create_model_tab.update_preview_button()
         self.file_tab.show_fill_factor_correction()
         self.create_model_tab.apply_preference_visibility()
 

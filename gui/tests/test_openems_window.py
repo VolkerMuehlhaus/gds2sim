@@ -101,6 +101,17 @@ def test_the_tabs_show_what_openems_has(program):  # noqa: F811
     assert "settings['boundary']" not in text and "settings['order']" not in text and "fstep" not in text
 
 
+def test_the_preview_button_names_the_viewer(program):  # noqa: F811
+    window = program("--simulator", "openems")
+    button = window.create_model_tab.preview_model_btn
+    assert button.text().endswith("Preview model and mesh in AppCSXCAD")
+    window.set_simulator("palace")
+    assert button.text().endswith("Preview model geometry in gmsh")
+    window.set_simulator("openems")
+    assert button.text().endswith("Preview model and mesh in AppCSXCAD")
+    assert program("--simulator", "elmer_thermal").create_model_tab.preview_model_btn.text().endswith("in gmsh")
+
+
 def test_one_boundary_for_all_sides_and_single_sides_in_their_window(program, monkeypatch):  # noqa: F811
     """as for Palace: one list sets all six sides, "Advanced..." opens the window for single sides"""
     window = program("--simulator", "openems")

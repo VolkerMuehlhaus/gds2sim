@@ -168,6 +168,9 @@ class Simulator:
     # The mesh that a model has. Mesh, solver and box settings are not comparable between two kinds: a program
     # doesn't take them over when the designer changes to a simulator of the other kind.
     mesh_kind = "gmsh"      # or "grid"
+    # for the designer: the program that shows a preview, and what it shows
+    viewer = "gmsh"
+    preview_shows = "model geometry"
 
     @property
     def settings (self):

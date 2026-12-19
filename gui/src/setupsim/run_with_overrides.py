@@ -200,10 +200,10 @@ def _patch(module, run):
         if settings is not None:
             settings.update(run.overrides)
             if run.gui_first_only and run.models_started > 1:
-                # a sweep: the gmsh window only for the first model, the others
+                # a sweep: the viewer window only for the first model, the others
                 # are built without one (no_gui only controls the windows)
                 settings["no_gui"] = True
-                print(f"setupEM: model {run.models_started} is built without a gmsh window.")
+                print(f"setupEM: model {run.models_started} is built without a viewer window.")
         result = original(*args, **kwargs)
         if settings is not None:
             _record_model(run, settings, result, getattr(module, "SIMULATOR", None))
@@ -268,7 +268,7 @@ def main(argv=None):
     parser.add_argument("--no-solver", action="store_true",
                         help="don't let the script start the solver itself (start_simulation = True)")
     parser.add_argument("--gui-first-only", action="store_true",
-                        help="show gmsh windows only for the first model the script builds")
+                        help="show the viewer (gmsh, AppCSXCAD) only for the first model the script builds")
     args = parser.parse_args(argv)
 
     overrides = {}

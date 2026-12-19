@@ -4246,7 +4246,8 @@ class CreateModelTabBase(QWidget):
         self.buttons_grid.setColumnStretch(0, 1)  # primary column: fills remaining width
         self.buttons_grid.setColumnStretch(1, 0)  # secondary column: fixed-width buttons only
 
-        self.preview_model_btn = QPushButton("⚙️ Preview model geometry in gmsh")
+        self.preview_model_btn = QPushButton()
+        self.update_preview_button()
         self.preview_model_btn.clicked.connect(self.preview_model)
         self.buttons_grid.addWidget(self.preview_model_btn, 0, 0)
 
@@ -4843,8 +4844,13 @@ class CreateModelTabBase(QWidget):
             if os.path.exists(sim_path):
                 self.targetdir_edit.setText(sim_path)
 
+    def update_preview_button(self):
+        """The button says what the preview of the window's simulator shows, and in which viewer."""
+        simulator = self.MainWindow.simulator
+        self.preview_model_btn.setText(f"⚙️ Preview {simulator.preview_shows} in {simulator.viewer}")
+
     def preview_model(self):
-        # create model and run gmsh, but skip the final mesh and output file creation
+        # build the model and show it in the viewer of the simulator, without the final mesh and the solver files
         if self.refuse_while_simulating("Preview"):
             return
         saved_values = self.MainWindow.saved_values
@@ -4874,7 +4880,7 @@ class CreateModelTabBase(QWidget):
         self._create_mesh_now()
 
     def _create_mesh_now(self):
-        # create model and run gmsh, but skip the final mesh and output file creation
+        # build the model with mesh and solver files, without the viewer
         saved_values = self.MainWindow.saved_values
 
         # check if filenames are valid, maybe they are from different machine
