@@ -171,6 +171,9 @@ class Simulator:
     # for the designer: the program that shows a preview, and what it shows
     viewer = "gmsh"
     preview_shows = "model geometry"
+    # Making the mesh is a step of its own that can take long. False: it takes no time, so that a program can write the
+    # files of the model each time before it runs them
+    mesh_is_a_step = True
 
     @property
     def settings (self):

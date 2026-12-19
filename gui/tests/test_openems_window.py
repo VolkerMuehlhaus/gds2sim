@@ -101,15 +101,21 @@ def test_the_tabs_show_what_openems_has(program):  # noqa: F811
     assert "settings['boundary']" not in text and "settings['order']" not in text and "fstep" not in text
 
 
-def test_the_preview_button_names_the_viewer(program):  # noqa: F811
+def test_the_buttons_say_what_they_do_for_the_simulator(program):  # noqa: F811
     window = program("--simulator", "openems")
-    button = window.create_model_tab.preview_model_btn
-    assert button.text().endswith("Preview model and mesh in AppCSXCAD")
+    tab = window.create_model_tab
+
+    def texts(tab):
+        return [button.text().split(" ", 1)[1] for button in (tab.preview_model_btn, tab.create_model_btn)]
+
+    openems = ["Preview model and mesh in AppCSXCAD", "Create openEMS model files"]
+    others = ["Preview model geometry in gmsh", "Create mesh and simulation settings file"]
+    assert texts(tab) == openems and "from the current settings" in tab.create_run_btn.toolTip()
     window.set_simulator("palace")
-    assert button.text().endswith("Preview model geometry in gmsh")
+    assert texts(tab) == others and tab.create_run_btn.toolTip() == ""
     window.set_simulator("openems")
-    assert button.text().endswith("Preview model and mesh in AppCSXCAD")
-    assert program("--simulator", "elmer_thermal").create_model_tab.preview_model_btn.text().endswith("in gmsh")
+    assert texts(tab) == openems
+    assert texts(program("--simulator", "elmer_thermal").create_model_tab) == others
 
 
 def test_one_boundary_for_all_sides_and_single_sides_in_their_window(program, monkeypatch):  # noqa: F811
@@ -524,6 +530,98 @@ def test_create_mesh_builds_the_model_and_its_run_plan(program, tmp_path):  # no
     assert (folder / "sub-1" / "chip.xml").is_file()
     with open(tmp_path / "chip.simcfg") as f:
         assert json.load(f)["simulator"] == "openems"
+
+
+# ---------------------------------------------------------------- Start Simulation creates the files first
+
+NEEDS_OPENEMS = pytest.mark.skipif(any(importlib.util.find_spec(module) is None for module in ("CSXCAD", "openEMS")),
+                                   reason="needs the Python modules of openEMS")
+
+
+def built_here(tab):
+    """Wait until the files are created, and until what comes after it is done."""
+    wait_for(tab)
+    for _ in range(3):
+        QApplication.instance().processEvents()
+
+
+@pytest.fixture
+def small_model(program, tmp_path, monkeypatch):  # noqa: F811
+    """A small openEMS model in the window. started: the plans that Start Simulation gives to the library; nothing is
+    simulated."""
+    window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30, refined_cellsize=2))
+    tab = window.create_model_tab
+    tab.started = []
+    monkeypatch.setattr(tab.runner, "start", lambda plan, target, memory_limit_gb=None: tab.started.append(plan))
+    return window
+
+
+@NEEDS_OPENEMS
+def test_start_simulation_uses_the_settings_of_the_window(small_model, tmp_path):
+    """No click on the create button, and a setting that was changed after the first start."""
+    tab = small_model.create_model_tab
+    folder = tmp_path / "output" / "chip_data"
+    for limit in (-30, -45):
+        small_model.mesh_tab.form.fields["energy_limit"].widget.setText(str(limit))
+        tab.started.clear()
+        tab.start_simulation()
+        assert tab.is_busy() and not tab.started, "the files come first"
+        built_here(tab)
+        log = tab.log_area.toPlainText()
+        assert len(tab.started) == 1 and tab.started[0].simulator == "openems", log
+        assert json.loads((folder / "openems_run.json").read_text(encoding="utf-8"))["energy_limit"] == limit
+        assert "Process finished with exit code 0" in log, "what was said about the model stays in the log"
+    # the create button only creates
+    tab.started.clear()
+    tab.create_mesh()
+    built_here(tab)
+    assert not tab.started
+
+
+@NEEDS_OPENEMS
+def test_no_simulation_of_an_old_model_when_the_files_can_not_be_created(small_model, tmp_path, monkeypatch):
+    tab = small_model.create_model_tab
+    tab.create_mesh()
+    built_here(tab)
+    assert run.read_plan(str(tmp_path / "output" / "chip_data")) is not None
+    # a script that fails
+    monkeypatch.setattr(tab, "model_code", lambda path: "raise SystemExit(3)")
+    tab.start_simulation()
+    built_here(tab)
+    assert "The simulation was not started: the model files were not created." in tab.log_area.toPlainText()
+    # nothing to run at all, e.g. the question about overwriting a file was answered with No
+    monkeypatch.setattr(tab, "model_code", lambda path: None)
+    tab.start_simulation()
+    assert "The simulation was not started" in tab.log_area.toPlainText() and not tab.is_busy()
+    # Terminate while the files are created
+    monkeypatch.setattr(tab, "model_code", lambda path: "import time; time.sleep(60)")
+    tab.start_simulation()
+    assert tab.process.waitForStarted(10000)
+    tab.terminate_run()
+    built_here(tab)
+    assert "the simulation is not started" in tab.log_area.toPlainText()
+    assert not tab.started
+
+
+def test_a_run_that_goes_on_is_followed_and_its_files_are_kept(small_model, monkeypatch):
+    """The run of a window that was closed: its files must not be written again while the solver reads them."""
+    tab = small_model.create_model_tab
+    monkeypatch.setattr(tab, "_going_run", lambda folder: object())
+    monkeypatch.setattr(tab, "_create_mesh_now", lambda: pytest.fail("writes the files of a running model"))
+    followed = []
+    monkeypatch.setattr(tab, "run_model", lambda: followed.append(True))
+    tab.start_simulation()
+    assert followed == [True]
+
+
+def test_palace_and_elmer_run_the_model_that_was_created(small_model, monkeypatch):
+    tab = small_model.create_model_tab
+    monkeypatch.setattr(tab, "_create_mesh_now", lambda: pytest.fail("meshing can take long: only on request"))
+    for name in ("palace", "elmer"):
+        small_model.set_simulator(name)
+        tab.log_area.clear()
+        tab.start_simulation()
+        assert "Click 'Create mesh and simulation settings file' first." in tab.log_area.toPlainText()
 
 
 # ---------------------------------------------------------------- in a project

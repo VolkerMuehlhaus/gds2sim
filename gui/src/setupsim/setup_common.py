@@ -4247,17 +4247,17 @@ class CreateModelTabBase(QWidget):
         self.buttons_grid.setColumnStretch(1, 0)  # secondary column: fixed-width buttons only
 
         self.preview_model_btn = QPushButton()
-        self.update_preview_button()
         self.preview_model_btn.clicked.connect(self.preview_model)
         self.buttons_grid.addWidget(self.preview_model_btn, 0, 0)
 
-        self.create_model_btn = QPushButton("⚙️ Create mesh and simulation settings file")
+        self.create_model_btn = QPushButton()
         self.create_model_btn.clicked.connect(self.create_mesh)
         self.buttons_grid.addWidget(self.create_model_btn, 1, 0)
 
         self.create_run_btn = QPushButton("▶️ Start Simulation")
         self.create_run_btn.clicked.connect(self.start_simulation)
         self.buttons_grid.addWidget(self.create_run_btn, 2, 0)
+        self.update_action_buttons()
         self.kill_btn = QPushButton("🛑 Terminate ")
         self.kill_btn.setFixedWidth(SECONDARY_BUTTON_WIDTH)
         self.kill_btn.clicked.connect(self.terminate_run)
@@ -4311,6 +4311,10 @@ class CreateModelTabBase(QWidget):
         self.actions_layout.addWidget(self.runs_group)
         self.runs_group.setVisible(False)
         self.runs_table.setVisible(False)
+        # Start Simulation for a simulator whose mesh takes no time: it is creating the files of the model first, and
+        # then has done it (their messages stay in the log)
+        self._start_after_creating = False
+        self._files_just_created = False
         self._run_queue = []
         self._queue_total = 0
         self._active_run = None
@@ -4492,12 +4496,58 @@ class CreateModelTabBase(QWidget):
     def start_simulation(self):
         """Start Simulation: one model, or each ticked model of a script that
         created several, one after another; for a split region, each ticked piece
-        (Create Mesh, then the simulation) and then the join."""
+        (Create Mesh, then the simulation) and then the join. For a simulator whose
+        mesh takes no time, the files of the model are created first."""
         if self.refuse_while_simulating("Start Simulation"):
             return
         if getattr(self.MainWindow, "piece_set", None) is not None:
             self._start_pieces(simulate=True)
             return
+        if not self.MainWindow.simulator.mesh_is_a_step and not self._is_going_on():
+            self._create_files_and_start()
+            return
+        self._start_created()
+
+    def _is_going_on(self):
+        """A model of the window is being simulated, started by a window that was closed since. Its files are in use."""
+        folders = [self.model_folder()]
+        if not self.runs_table.isHidden():
+            folders += [run["sim_path"] for run in self.ticked_runs()]
+        return any(self._going_run(folder) is not None for folder in folders)
+
+    def _create_files_and_start(self):
+        """The files of the model from the settings that the window has now, then the simulation (on_finished())."""
+        if self.is_busy():
+            self.log_area.appendPlainText(
+                "⚠️ Close the window of Model Fit first: the model files can't be created while it is open.\n"
+                if self._process_purpose == "model_fit" else "⚠️ A process is still running.\n")
+            return
+        self._create_mesh_now()
+        if self.process.state() == QProcess.NotRunning:
+            self.log_area.appendPlainText(self.NOT_CREATED)     # the reason was said before
+            return
+        self._start_after_creating = True
+        self._created_folder = self.model_folder()
+
+    NOT_CREATED = "⚠️ The simulation was not started: the model files were not created.\n"
+
+    def _files_created(self, exit_code, exit_status):
+        """The process that creates the files of the model has ended, for Start Simulation."""
+        self._start_after_creating = False
+        if exit_code != 0 or exit_status == QProcess.CrashExit:
+            self.log_area.appendPlainText(self.NOT_CREATED)
+            return
+        if self.MainWindow.script_model is None and self.model_folder() != self._created_folder:
+            self.log_area.appendPlainText("⚠️ The simulation was not started: the window has another model now.\n")
+            return
+        self._files_just_created = True
+        try:
+            self._start_created()
+        finally:
+            self._files_just_created = False
+
+    def _start_created(self):
+        """Run the model, or the ticked models, whose files are there."""
         self._run_queue = []
         self._active_run = None
         self._queue_clear_choice = None
@@ -4518,12 +4568,12 @@ class CreateModelTabBase(QWidget):
 
     def should_clear_log(self):
         """run_model() clears the log, except between the models of one queue."""
-        return not self._keep_log
+        return not self._keep_log and not self._files_just_created
 
     def _start_next_run(self):
         run = self._run_queue.pop(0)
         number = self._queue_total - len(self._run_queue)
-        if number == 1:
+        if number == 1 and self.should_clear_log():
             self.log_area.clear()
         self._keep_log = True
         self._active_run = run
@@ -4733,6 +4783,9 @@ class CreateModelTabBase(QWidget):
             # the script just recorded the models it created
             self.MainWindow.load_script_runs()
             self.refresh_runs_table()
+        if purpose == "create_mesh" and self._start_after_creating:
+            # after the app's own on_finished
+            QTimer.singleShot(0, lambda code=exit_code, status=exit_status: self._files_created(code, status))
         if self._piece_runner is not None:
             # a split region: the next step of this piece, or the next piece (after the app's own on_finished)
             if purpose in ("create_mesh", "run_simulation"):
@@ -4759,6 +4812,9 @@ class CreateModelTabBase(QWidget):
         }
         detail = messages.get(error, f"error code {error}")
         self.log_area.appendPlainText(f"\n⚠️ Process error: {detail}\n")
+        if error == QProcess.FailedToStart and self._start_after_creating:
+            self._start_after_creating = False      # no "finished" comes
+            self.log_area.appendPlainText(self.NOT_CREATED)
 
     def _open_in_paraview(self, file_paths, not_found_message):
         """Locate ParaView and open it on file_paths (a list of .pvd/.vtu paths), or
@@ -4844,10 +4900,21 @@ class CreateModelTabBase(QWidget):
             if os.path.exists(sim_path):
                 self.targetdir_edit.setText(sim_path)
 
-    def update_preview_button(self):
-        """The button says what the preview of the window's simulator shows, and in which viewer."""
+    def create_files_text(self):
+        """What the button for creating the model is called, for the simulator of the window."""
+        simulator = self.MainWindow.simulator
+        return "Create mesh and simulation settings file" if simulator.mesh_is_a_step \
+            else f"Create {simulator.label} model files"
+
+    def update_action_buttons(self):
+        """The buttons say what they do with the window's simulator: what its preview shows, and in which viewer."""
         simulator = self.MainWindow.simulator
         self.preview_model_btn.setText(f"⚙️ Preview {simulator.preview_shows} in {simulator.viewer}")
+        self.create_model_btn.setText("⚙️ " + self.create_files_text())
+        self.create_run_btn.setToolTip(
+            "" if simulator.mesh_is_a_step else
+            "Creates the model files from the current settings, then starts the simulation.\n"
+            "A port whose model has not changed is not simulated again.")
 
     def preview_model(self):
         # build the model and show it in the viewer of the simulator, without the final mesh and the solver files
@@ -4871,7 +4938,8 @@ class CreateModelTabBase(QWidget):
             self.log_area.appendPlainText("⚠️ Cannot load GDSII layout stackup file!\n" + saved_values.get("GdsFile") + "\n")
 
     def create_mesh(self):
-        if self.refuse_while_simulating("Create Mesh"):
+        if self.refuse_while_simulating("Create Mesh" if self.MainWindow.simulator.mesh_is_a_step
+                                        else "creating the model files"):
             return
         # a split region: every ticked piece, one after another
         if getattr(self.MainWindow, "piece_set", None) is not None and self._piece_runner is None:
@@ -5040,6 +5108,9 @@ class CreateModelTabBase(QWidget):
             self.log_area.appendPlainText(f"⚠️ Not joined: {type(e).__name__}: {e}\n")
 
     def terminate_run(self):
+        if self._start_after_creating:
+            self._start_after_creating = False
+            self.log_area.appendPlainText("\nTerminated: the simulation is not started.\n")
         if self._piece_runner is not None:
             left = self._piece_runner["todo"]
             if left:
@@ -5175,22 +5246,28 @@ class CreateModelTabBase(QWidget):
             return None
         if plan is None:
             self.log_area.appendPlainText(f"⚠️ No model to simulate in {folder}.\n"
-                                          "Click 'Create mesh and simulation settings file' first.\n")
+                                          f"Click '{self.create_files_text()}' first.\n")
         return plan
 
     def memory_limit_gb(self):
         """The run is stopped when its solver uses more memory. None: no limit."""
         return None
 
+    @staticmethod
+    def _going_run(folder):
+        """The run of the model in a folder that is still going on, None if there is none."""
+        try:
+            going = solver_run.find(folder) if os.path.isdir(folder) else None
+            if going is not None and going.status()["state"] in solver_run.job.GOING:
+                return going
+        except (OSError, ValueError):
+            pass
+        return None
+
     def run_model(self):
         """Start the simulation of the model that was created before: the steps of its run plan."""
         folder = self.model_folder()
-        try:
-            going = solver_run.find(folder) if os.path.isdir(folder) else None
-            if going is not None and going.status()["state"] not in solver_run.job.GOING:
-                going = None
-        except (OSError, ValueError):
-            going = None
+        going = self._going_run(folder)
         plan = self.model_plan(folder)
         if plan is None:
             return
