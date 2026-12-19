@@ -163,7 +163,7 @@ class Simulator:
     # what model scripts do by convention, for programs that write or read such scripts
     model_folder = ""       # the folder of its models, next to the script: 'palace_model'
     script_function = ""    # the function that a script calls to build a model: 'create_palace'
-    script_package = "gds2palace"   # what a script imports: from gds2palace import *
+    script_package = "gds2sim.palace"   # what a script imports: from gds2sim.palace import *
     script_start = None     # ScriptStart: how a script starts the solver itself
     # The mesh that a model has. Mesh, solver and box settings are not comparable between two kinds: a program
     # doesn't take them over when the designer changes to a simulator of the other kind.

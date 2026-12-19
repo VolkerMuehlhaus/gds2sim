@@ -31,7 +31,7 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 
 | | Compared with today |
 |---|---|
-| Model scripts | Scripts for gds2palace and gds2openEMS run without changes. Exception: the mesher easyMesh is gone, such models get the standard mesh |
+| Model scripts | Scripts for gds2palace and gds2openEMS run without changes. Exception: the mesher easyMesh is gone, such models get the standard mesh. New scripts from setupSim need gds2sim, they don't run with gds2palace or gds2openEMS |
 | Files of setupEM and setupThermal | setupSim opens them |
 | User interface | Looks and works like setupEM. New: openEMS, and thermal models in the same window |
 | Stackup files | The same files. openEMS still needs other ones than Palace and Elmer |

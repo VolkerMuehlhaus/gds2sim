@@ -66,6 +66,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**
 - A missing GDSII file gives `ERROR: GDSII input file not found: ...`, with `ERROR:` in front like all other errors.
 - Thermal models ignore frequencies and other EM settings that are left in a script. Before, a high frequency in `fpoint` or `fdump` made the thermal mesh finer.
 
+- **New Palace and Elmer scripts of setupSim start with `from gds2sim.palace import *`**, as openEMS scripts do with `gds2sim.openems`. So a script says that it belongs to gds2sim. Such a script doesn't run with the released gds2palace, and setupEM can't open it. Scripts with `from gds2palace import *` work as before, and one that is edited in place keeps its line. To go on with a model in setupEM, use the settings file (`.simcfg`, `.tsimcfg`).
 - **setupSim needs only gds2sim**, no package with the name gds2palace or gds2openEMS. If the real gds2palace is installed next to it, setupSim doesn't use it. A model script with `from gds2palace import *` or `from gds2openEMS import *` that is opened, imported or run in setupSim gets gds2sim. The stand-ins in `compat` are only needed to run such scripts outside setupSim. The version window shows the version of gds2sim and the versions of gds2palace and gds2openEMS that it includes.
 
 **Fixes**

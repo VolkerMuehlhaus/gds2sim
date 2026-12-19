@@ -24,12 +24,12 @@ from setupsim import script_writer, simulator_choice  # noqa: E402
 def test_what_setupsim_offers():
     assert [s.name for s in simulator_choice.offered("em")] == ["palace", "elmer", "openems"]
     assert [s.name for s in simulator_choice.offered("thermal")] == ["elmer_thermal"]
-    # a simulator whose models gds2palace builds has test models for the installation check, and a short name for
+    # a simulator whose models come from the code of gds2palace has test models for the installation check, and a short name for
     # the window title. Another one says what it misses (Simulator.installed()), and has its label as name
     for names in simulator_choice.OFFERED.values():
         for name in names:
-            from_gds2palace = simulator_choice.get(name).script_package == "gds2palace"
-            assert (name in simulator_choice.SOLVER_CHECKS) == from_gds2palace, name
+            palace_code = simulator_choice.get(name).script_package == "gds2sim.palace"
+            assert (name in simulator_choice.SOLVER_CHECKS) == palace_code, name
 
 
 def test_settings_of_a_simulator_and_what_is_not_offered():

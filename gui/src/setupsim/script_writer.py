@@ -16,7 +16,7 @@
 #
 ########################################################################
 
-"""The gds2palace model script that setupEM and setupThermal write (Code tab, File > Export, Create Model: the same
+"""The gds2sim model script that setupEM and setupThermal write (Code tab, File > Export, Create Model: the same
 text), made from the settings, the ports or thermal objects, and the simulator. No Qt: the GUIs call it after collecting the
 tabs' values, and a command can call it with the contents of a settings file. Settings the script needs to read the
 stackup and the layout get the File tab's defaults when the file has none (READ_DEFAULTS).
@@ -50,7 +50,7 @@ FILL_FACTOR_CORRECTION_SOLVERS = getattr(
 # ... and a simulator whose models another package builds says so in the description of its settings
 FILL_FACTOR_CORRECTION_SOLVERS = tuple(FILL_FACTOR_CORRECTION_SOLVERS) + tuple(
     name for names in simulator_choice.OFFERED.values() for name in names
-    if name not in FILL_FACTOR_CORRECTION_SOLVERS and simulator_choice.get(name).script_package != "gds2palace"
+    if name not in FILL_FACTOR_CORRECTION_SOLVERS and simulator_choice.get(name).script_package != "gds2sim.palace"
     and simulator_choice.has_setting(simulator_choice.get(name), "fill_factor_correction"))
 # Palace linear solver settings (settings['complex_coarse_solve'/'solver_maxits'/'solver_tol'])
 # the installed gds2palace understands - empty for an older gds2palace, which hardcodes them
@@ -61,9 +61,9 @@ PALACE_LINEAR_SOLVER_SETTINGS = tuple(getattr(simulation_setup, "PALACE_LINEAR_S
 THERMAL_HEAT_FLUX_OUTPUT = bool(getattr(simulation_setup, "THERMAL_HEAT_FLUX_OUTPUT", False))
 
 # The switch for running the script with no gmsh window, commented out (an import
-# reads no settings from comments). gds2palace 0.10.4 and newer turns it on by itself without a display.
+# reads no settings from comments). gds2sim turns it on by itself without a display.
 NO_GUI_EXPORT_LINE = ("# settings['no_gui'] = True   # no gmsh window, for unattended runs "
-                      "(on Linux without a display, gds2palace 0.10.4 and newer skips it by itself)")
+                      "(on Linux without a display, gds2sim skips it by itself)")
 
 # ... and for a simulator with a grid mesh, where the window is the viewer of the model
 NO_VIEWER_EXPORT_LINE = "# settings['no_gui'] = True   # no viewer window, for unattended runs"
@@ -170,7 +170,7 @@ def _setting_line(saved_values, key):
     return "settings['" + key + "'] = " + str(value)
 
 
-def _header(lines, app_name, title, dirname, package="gds2palace"):
+def _header(lines, app_name, title, dirname, package="gds2sim.palace"):
     lines.append(f"# {title} created using " + app_name)
     lines.append("import os, sys, subprocess")
     lines.append(f"\nfrom {package} import *")

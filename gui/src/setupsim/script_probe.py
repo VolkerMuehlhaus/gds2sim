@@ -56,9 +56,9 @@ PROBE_TIMEOUT = 60      # seconds
 
 # workflow calls that build the model; the first one ends the run
 CREATE_FUNCTIONS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_openems", "create_model")
-# the packages that model scripts import the workflow from (from gds2palace import *): the slow steps are replaced
-# in each one that is installed
-SCRIPT_PACKAGES = ("gds2palace", "gds2sim.openems", "gds2openEMS")
+# the packages that model scripts import the workflow from (from gds2sim.palace import *): the slow steps are replaced
+# in each one. gds2palace is another name for the modules of the first one, which is always there
+SCRIPT_PACKAGES = ("gds2sim.palace", "gds2sim.openems", "gds2openEMS")
 
 
 class ProbeResult:

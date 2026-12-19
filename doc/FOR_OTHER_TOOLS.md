@@ -29,7 +29,7 @@ In Python, the same data is `gds2sim.simulators.as_data()` and `gds2sim.core.set
 | `name` | its name in commands and files | `"elmer_thermal"` |
 | `label` | its name for the user | `"Elmer thermal"` |
 | `physics` | `"em"` or `"thermal"` | |
-| `script_package` | the package that its model scripts import | `"gds2palace"`, `"gds2sim.openems"` |
+| `script_package` | the package that its model scripts import | `"gds2sim.palace"`, `"gds2sim.openems"` |
 | `script_function` | the function that a model script calls to build the model | `"create_palace"` |
 | `model_folder` | the folder next to the script where the model folders are | `"palace_model"` |
 | `capabilities` | what it supports, see below | |

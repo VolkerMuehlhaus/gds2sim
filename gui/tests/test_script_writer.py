@@ -105,6 +105,13 @@ def as_setupsim_saves(inputs):
                                       if key not in of_another})
 
 
+def as_setupsim_writes(text):
+    """The script of a golden record, which is setupEM's, with the package that setupSim's scripts import."""
+    assert text.count("from gds2palace import *") <= 1
+    return text.replace("from gds2palace import *", "from gds2sim.palace import *").replace(
+        "gds2palace 0.10.4 and newer skips it by itself", "gds2sim skips it by itself")
+
+
 @pytest.mark.parametrize("name", PARAMS)
 def test_gui_script_matches_golden(monkeypatch, app, name):
     inputs, text = gui_script(monkeypatch, name)
@@ -118,7 +125,7 @@ def test_gui_script_matches_golden(monkeypatch, app, name):
     with open(path, encoding="utf-8") as f:
         golden = json.load(f)
     assert inputs == as_setupsim_saves(golden["inputs"])
-    assert text == golden["text"]
+    assert text == as_setupsim_writes(golden["text"])
 
 
 @pytest.mark.parametrize("name", PARAMS)
@@ -134,7 +141,7 @@ def test_script_writer_matches_golden(name):
     else:
         text = script_writer.em_script_text(
             inputs["saved_values"], script_writer.ports_from_struct(inputs["ports"]), inputs["elmer_mode"])
-    assert text == golden["text"]
+    assert text == as_setupsim_writes(golden["text"])
 
 
 def test_thermal_heat_flux_output():

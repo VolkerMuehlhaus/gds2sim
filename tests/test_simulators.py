@@ -51,9 +51,9 @@ def test_what_the_model_scripts_of_a_simulator_do():
     """For programs that write or read model scripts (setupSim): the folder of the models, next to the script, what
     a script imports, the function that it calls to build a model, and how it starts the solver itself."""
     assert [(s.name, s.model_folder, s.script_package, s.script_function) for s in simulators.SIMULATORS] == [
-        ("palace", "palace_model", "gds2palace", "create_palace"),
-        ("elmer", "elmer_model", "gds2palace", "create_elmer"),
-        ("elmer_thermal", "elmer_model", "gds2palace", "create_elmer_thermal"),
+        ("palace", "palace_model", "gds2sim.palace", "create_palace"),
+        ("elmer", "elmer_model", "gds2sim.palace", "create_elmer"),
+        ("elmer_thermal", "elmer_model", "gds2sim.palace", "create_elmer_thermal"),
         ("openems", "output", "gds2sim.openems", "create_openems")]
     for simulator in simulators.SIMULATORS:
         # the script function is where "from <package> import *" puts it: simulation_setup

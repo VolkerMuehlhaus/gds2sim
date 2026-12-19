@@ -162,3 +162,22 @@ def test_no_model_built(tmp_path):
 def test_a_script_that_runs_too_long(tmp_path):
     path = write(tmp_path, "while True:\n    pass\n")
     assert probe_script(path, timeout=3).error == "it ran longer than 3 s"
+
+
+def test_new_and_old_package_name_are_read_alike(tmp_path):
+    body = '''settings = {'fstart': 0, 'fstop': 2*25e9}
+simulation_ports = simulation_setup.all_simulation_ports()
+simulation_ports.add_port(simulation_setup.simulation_port(portnumber=1, voltage=1, port_Z0=50, source_layernum=201,
+                                                           target_layername='TopMetal2', direction='x'))
+''' + READ + "simulation_setup.create_palace([1], settings)\n"
+    old = write(tmp_path, body)
+    new = tmp_path / "new" / "model.py"
+    new.parent.mkdir()
+    with open(old, encoding="utf-8") as f:
+        new.write_text(f.read().replace("from gds2palace import *", "from gds2sim.palace import *"), encoding="utf-8")
+    results = [probe_script(path) for path in (old, str(new))]
+    assert [result.error for result in results] == ["", ""]
+    assert results[0].ports == results[1].ports and len(results[0].ports) == 1
+    in_folder = [{key: value for key, value in result.values.items() if key not in ("GdsFile", "sim_path")}
+                 for result in results]
+    assert in_folder[0] == in_folder[1] and in_folder[0]["fstop"] == 50e9
