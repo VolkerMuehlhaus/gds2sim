@@ -83,7 +83,7 @@ class OpenEMS (Simulator):
     # create_openems() builds a model through this class, as create_palace() does for Palace. The scripts of
     # gds2openEMS call setupSimulation() and runSimulation() themselves, and solve inside the script.
     script_function = "create_openems"
-    script_package = "gds2openEMS"
+    script_package = "gds2sim.openems"      # gds2openEMS from PyPI has no create_openems()
     # the command of the run plan, started in the folder of the model
     script_start = ScriptStart(
         run_command=("run_command = f'\"{sys.executable}\" -u -m gds2sim.simulators.openems.run .'",),

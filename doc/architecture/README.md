@@ -89,6 +89,7 @@ The library:
 
 ```
 gds2sim/
+  openems.py        what openEMS model scripts import: from gds2sim.openems import *
   scripting/        what a model script calls: create_palace(), create_model(), the port classes ...
   simulators/
     base.py         the interface Simulator
@@ -432,7 +433,7 @@ openEMS is different from the other three in almost every step. That makes it th
 
 **Old scripts.** Many openEMS scripts create the openEMS object themselves and pass it to `setupSimulation()` and `runSimulation()`. The stand-in keeps these functions.
 
-**The short form.** New in gds2sim: a script that reads layout and stackup, sets the ports and ends with `simulation_setup.create_openems(excite_ports, settings)`, like a script for Palace or Elmer. The function builds the model through the class: it writes the model files and the run plan, and solves nothing. With `preview_only` it shows the model in the viewer AppCSXCAD. The model is solved by its run plan, from setupSim or with `python -m gds2sim.simulators.openems.run <folder>`. setupSim writes this form. It needs gds2sim: the package gds2openEMS from PyPI doesn't have the function.
+**The short form.** New in gds2sim: a script that reads layout and stackup, sets the ports and ends with `simulation_setup.create_openems(excite_ports, settings)`, like a script for Palace or Elmer. The function builds the model through the class: it writes the model files and the run plan, and solves nothing. With `preview_only` it shows the model in the viewer AppCSXCAD. The model is solved by its run plan, from setupSim or with `python -m gds2sim.simulators.openems.run <folder>`. setupSim writes this form. It needs gds2sim: the package gds2openEMS from PyPI doesn't have the function. So such a script starts with `from gds2sim.openems import *` and not with the old name.
 
 ## 10. Running
 
@@ -689,7 +690,9 @@ Limits today:
 
 ### Model scripts
 
-setupSim writes a model script and can edit an existing script in place, as setupEM does. The scripts for Palace and Elmer look exactly as setupEM writes them.
+setupSim writes a model script and can edit an existing script in place, as setupEM does. The scripts for Palace and Elmer look exactly as setupEM writes them, also with `from gds2palace import *` (see open question 7). New openEMS scripts import `gds2sim.openems`.
+
+An openEMS script in the old form, which sets up and runs the simulation itself, is only read: importing it must not start a simulation. Its settings and ports give a new model, its own code is not taken over.
 
 The simulator says what its scripts look like, so the script writer has no table of simulators: the package that the script imports (`script_package`), the function that builds the model (`script_function`), the folder of the models (`model_folder`), and how the script starts the solver (`script_start`). There is one form of the script, for the Code tab, File > Export and Create Model. It runs by itself, and with `start_simulation = True` it also starts the solver. What Preview and Create Mesh need (`preview_only`, `no_preview`) is not in the file: setupSim passes it on when it starts the script. A setting that the model had for another simulator is not written. A setting that the script writer doesn't list comes under the heading of its group in the description.
 
@@ -747,3 +750,4 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 4. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
 5. **openEMS in setupSim.** Is a separate Python environment for openEMS acceptable for users, or is one common installation needed?
 6. **EMStudio.** Would the maintainer read the settings from gds2sim ([as JSON](../FOR_OTHER_TOOLS.md)) in place of the keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
+7. **Import line of new Palace and Elmer scripts.** setupSim still writes `from gds2palace import *`. Such a script also runs with the gds2palace of today and opens in setupEM, and EMStudio expects this name. But it doesn't say that it belongs to gds2sim. Proposal: change it at the release, for example to `from gds2sim.palace import *`, as for openEMS. The old names keep working for good.

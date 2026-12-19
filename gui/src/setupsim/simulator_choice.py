@@ -225,8 +225,13 @@ def of_script(text, physics="em"):
     return candidates[0]
 
 
+# the functions of gds2openEMS that set up and run a simulation
+LONG_FORM_CALLS = ("setupSimulation", "runSimulation", "runOpenEMS")
+
+
 def sets_up_openems_itself(text):
-    """An openEMS script in the long form: it loads the Python modules of openEMS and sets the simulation up step by
+    """An openEMS script in the long form: it loads the Python modules of openEMS or sets the simulation up step by
     step, in place of one call to create_openems(). Such a script is not written or edited by setupSim; its
-    settings can be used for a new model."""
-    return bool(re.search(r"^\s*(?:from|import)\s+(?:openEMS|CSXCAD)\b", text, re.MULTILINE))
+    settings can be used for a new model. It is never run for that: it would simulate."""
+    return bool(re.search(r"^\s*(?:from|import)\s+(?:openEMS|CSXCAD)\b", text, re.MULTILINE)
+                or re.search(r"^[^#\n]*\b(?:" + "|".join(LONG_FORM_CALLS) + r")\s*\(", text, re.MULTILINE))

@@ -569,8 +569,11 @@ class ScriptModel:
 
     @property
     def sets_up_openems_itself(self):
-        """An openEMS script in the long form: it imports the Python modules of openEMS and sets the simulation up
+        """An openEMS script in the long form: it imports the Python modules of openEMS or sets the simulation up
         step by step (setupSimulation, runSimulation), in place of one call to create_openems()."""
+        if any(isinstance(n, ast.Call) and self._call_name(n) in ("setupSimulation", "runSimulation", "runOpenEMS")
+               for n in ast.walk(self.tree)):
+            return True
         return any(isinstance(n, (ast.Import, ast.ImportFrom)) and
                    any(a.name.split(".")[0] in ("openEMS", "CSXCAD") for a in n.names) or
                    isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] in ("openEMS", "CSXCAD")

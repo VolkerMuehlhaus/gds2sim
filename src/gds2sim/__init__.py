@@ -24,6 +24,7 @@ __version__ = "0.1.0.dev0"   # version of gds2sim. The code is from gds2palace, 
 #   gds2sim.core          layout, ports, heat sources, settings description, messages
 #   gds2sim.mesh.gmsh     a 3D model in gmsh
 #   gds2sim.simulators    the simulators, with one interface
+#   gds2sim.openems       what openEMS model scripts import
 #
 # Only building a model needs gmsh, and gmsh's library needs X11 and OpenGL libraries from the host even without a
 # window. So the result and check tools (python -m gds2sim.scripts.check_system_libs, check_palace, palace_summary,

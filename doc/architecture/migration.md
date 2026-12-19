@@ -348,6 +348,8 @@ After step 6, from trying openEMS in setupSim (2026-12-19):
 - **No question about old results for openEMS** (`reuses_results`): unchanged ports are reused, and the run removes an S-parameter file that is no longer of the model.
 - **The preview says at once that it is in progress**: the viewer AppCSXCAD can take up to a minute to open. Its button names the viewer of the simulator.
 - **A second click is refused** with a message while a preview is open or the model files are created, for all simulators.
+- **New openEMS scripts import `gds2sim.openems`**: they call `create_openems()`, which the package gds2openEMS from PyPI doesn't have. Scripts with the old name work as before. For Palace and Elmer this is [open question 7](README.md#15-open-questions).
+- **Importing an openEMS script never starts its simulation.** A script that calls `runOpenEMS()` without importing openEMS itself was not recognised.
 - **The Mesh tab scrolls**, so that more settings don't make the window higher.
 - **Data for other programs**: the lists of simulators and settings as JSON, with a format number ([gds2sim for other tools](../FOR_OTHER_TOOLS.md)).
 

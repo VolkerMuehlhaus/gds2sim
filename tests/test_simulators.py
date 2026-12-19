@@ -54,7 +54,7 @@ def test_what_the_model_scripts_of_a_simulator_do():
         ("palace", "palace_model", "gds2palace", "create_palace"),
         ("elmer", "elmer_model", "gds2palace", "create_elmer"),
         ("elmer_thermal", "elmer_model", "gds2palace", "create_elmer_thermal"),
-        ("openems", "output", "gds2openEMS", "create_openems")]
+        ("openems", "output", "gds2sim.openems", "create_openems")]
     for simulator in simulators.SIMULATORS:
         # the script function is where "from <package> import *" puts it: simulation_setup
         for_scripts = importlib.import_module(simulator.script_package).simulation_setup

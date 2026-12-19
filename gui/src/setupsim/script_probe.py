@@ -31,7 +31,7 @@ GUI uses, and:
   - the first create_palace() / create_elmer() / create_elmer_thermal() /
     create_openems() / create_model() records the settings and ends the run:
     no mesh, and the script's own solver start after it never runs
-An openEMS script (from gds2openEMS import *) gets the same in the modules of
+An openEMS script (from gds2sim.openems import *, or gds2openEMS) gets the same in the modules of
 that package.
 The script's own code before that call does run (e.g. a script that
 generates its GDSII file writes it).
@@ -58,7 +58,7 @@ PROBE_TIMEOUT = 60      # seconds
 CREATE_FUNCTIONS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_openems", "create_model")
 # the packages that model scripts import the workflow from (from gds2palace import *): the slow steps are replaced
 # in each one that is installed
-SCRIPT_PACKAGES = ("gds2palace", "gds2openEMS")
+SCRIPT_PACKAGES = ("gds2palace", "gds2sim.openems", "gds2openEMS")
 
 
 class ProbeResult:
@@ -164,6 +164,7 @@ def _child(script, out_path, gds2palace_parent):
             text = f.read()
     except OSError:
         text = ""
+    done = []
     for package in SCRIPT_PACKAGES:
         if package != SCRIPT_PACKAGES[0] and package not in text:
             continue        # not loaded for a script that doesn't name it
@@ -175,7 +176,9 @@ def _child(script, out_path, gds2palace_parent):
             if package == SCRIPT_PACKAGES[0]:
                 raise
             continue
-        _replace_slow_steps(*modules, calls, captured)
+        if modules not in done:         # gds2openEMS can be another name for the modules of gds2sim.openems
+            _replace_slow_steps(*modules, calls, captured)
+            done.append(modules)
 
     _run_child(script, out_path, calls, captured)
 

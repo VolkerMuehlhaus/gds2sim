@@ -525,7 +525,7 @@ def collect_module_level_constants(file_path):
     # inductor-synthesis-style scripts) must never be treated as one fixed constant.
     known_constants = {}
     try:
-        source = pathlib.Path(file_path).read_text()
+        source = pathlib.Path(file_path).read_text(encoding="utf-8", errors="replace")
         tree = ast.parse(source)
     except (SyntaxError, OSError, UnicodeDecodeError):
         return known_constants
@@ -562,11 +562,13 @@ def is_openems_model_script(file_path):
     # a gds2palace-based script (which does "from gds2palace import *" instead), so
     # this is a reliable, low-false-positive textual check, in the same spirit as the
     # existing Elmer-vs-Palace source-text detection in apply_python_import_data().
+    # So are the calls that set up and run an openEMS simulation: importing such a
+    # script must not run it.
     try:
-        text = pathlib.Path(file_path).read_text()
-    except (OSError, UnicodeDecodeError):
+        text = pathlib.Path(file_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
         return False
-    return bool(re.search(r'^\s*(?:from|import)\s+(?:openEMS|CSXCAD)\b', text, re.MULTILINE))
+    return simulator_choice.sets_up_openems_itself(text)
 
 
 # Which kind of model each app handles - MainWindow.MODEL_KIND, and the kind
@@ -588,7 +590,7 @@ def detect_model_script_kind(file_path):
     create_palace()/create_elmer() and simulation_port() for EM. Same textual
     approach as is_openems_model_script() and setupEM's Elmer-vs-Palace check."""
     try:
-        text = pathlib.Path(file_path).read_text()
+        text = pathlib.Path(file_path).read_text(encoding="utf-8", errors="replace")
     except (OSError, UnicodeDecodeError):
         return None
     thermal = re.search(r'create_elmer_thermal\s*\(|\.(?:heatsource|constanttemp)\s*\(', text)
@@ -648,7 +650,7 @@ def parse_assignments(file_path):
     # parse lines from a Python model code for variable assigments
     parameters = {}
 
-    for line in pathlib.Path(file_path).read_text().splitlines():
+    for line in pathlib.Path(file_path).read_text(encoding="utf-8", errors="replace").splitlines():
         # Remove comments (anything after # or //)
         line = line.split('#', 1)[0].split('//', 1)[0].strip()
 
@@ -6463,7 +6465,9 @@ class MainWindowBase(QMainWindow):
                 log_lines = [status + "."]
                 if is_openems_import:
                     log_lines.append("It is an openEMS script that sets up the simulation itself: its settings "
-                                     "are used for a new model, the script is not changed.")
+                                     "are used for a new model, the script is not run and not changed. "
+                                     "Its own code, e.g. for S-parameter files and plots, is not taken over: "
+                                     "Start Simulation writes the S-parameter file.")
                 if not in_place:
                     output = f"{saved_values['model_basename']}.py"
                     if output == name:

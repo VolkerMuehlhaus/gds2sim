@@ -161,7 +161,7 @@ def test_script_for_openems():
                   Boundaries=["PEC", "PEC", "MUR", "MUR", "PEC", "PML_8"], boundary=["ABC"] * 6, energy_limit=-50,
                   margin=50, refined_cellsize=1, fill_factor_correction=True)
     text = script_writer.em_script_text(values, script_writer.ports_from_struct([]), "openems")
-    for line in ("from gds2openEMS import *", "sim_path = utilities.create_sim_path (script_path,model_basename,dirname='output')",
+    for line in ("from gds2sim.openems import *", "sim_path = utilities.create_sim_path (script_path,model_basename,dirname='output')",
                  "settings['fstop'] = 10.0e9", "settings['numfreq'] = 201",
                  "settings['Boundaries'] = ['PEC', 'PEC', 'MUR', 'MUR', 'PEC', 'PML_8']", "settings['energy_limit'] = -50",
                  "settings['fill_factor_correction'] = True",

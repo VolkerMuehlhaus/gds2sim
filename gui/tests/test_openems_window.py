@@ -22,7 +22,7 @@ import gds2sim  # noqa: E402
 from gds2sim import run  # noqa: E402
 from gds2sim.core import settings as described  # noqa: E402
 from setupsim import (one_window, run_with_overrides, script_model, script_probe, script_writer,  # noqa: E402
-                      settings_form, simulator_choice, setupEM)
+                      settings_form, setup_common, simulator_choice, setupEM)
 from test_one_window import PORT, STACKUP, layout, ports, program  # noqa: E402,F401
 
 FDTD_STACKUP = os.path.join(os.path.dirname(gds2sim.__file__), "simulators", "openems", "stackups",
@@ -348,7 +348,8 @@ def test_the_stackup_is_never_changed_for_the_designer(program, tmp_path):  # no
 def test_the_script_is_the_short_form(program, tmp_path):  # noqa: F811
     window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30))
     text = script_text(window)
-    assert "from gds2openEMS import *" in text and "gds2palace" not in text
+    # gds2openEMS from PyPI has no create_openems(): the script names the package that it needs
+    assert "from gds2sim.openems import *" in text and "gds2palace" not in text and "gds2openEMS" not in text
     assert "config_name, data_dir = simulation_setup.create_openems (excite_ports, settings)" in text
     assert "settings['fstop'] = 30.0e9" in text and "settings['numfreq'] = 401" in text
     assert "setupSimulation" not in text and "runSimulation" not in text and "from openEMS" not in text
@@ -363,6 +364,21 @@ def write_script(window, folder, name="line_model.py"):
     with open(path, "w", encoding="utf-8") as f:
         f.write(script_text(window))
     return path
+
+
+def test_a_script_with_the_old_name_is_read_the_same(program, tmp_path):  # noqa: F811
+    """Until 2026-12-19, setupSim wrote "from gds2openEMS import *". The two names are the same modules here."""
+    window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30, energy_limit=-45))
+    path = write_script(window, tmp_path)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    for old in (text.replace("gds2sim.openems import", "gds2openEMS import"), "# was: gds2openEMS\n" + text):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(old)
+        probe = script_probe.probe_script(path)
+        assert probe.ok and probe.create_call == "create_openems", probe.error
+        assert [p["portnumber"] for p in probe.ports] == [1] and probe.values["energy_limit"] == -45
+        assert window._in_place_problem(path) == ""
 
 
 def test_the_script_of_setupsim_is_read_back_and_edited_in_place(program, tmp_path):  # noqa: F811
@@ -468,8 +484,48 @@ def test_an_openems_script_in_the_long_form_gives_a_new_openems_model(program, t
     assert os.path.normcase(window.protected_source_model_path) == os.path.normcase(path)
     log = window.create_model_tab.log_area.toPlainText()
     assert "sets up the simulation itself" in log and "run_line_new.py" in log
+    assert "is not run" in log and "is not taken over" in log
     assert "create_openems (excite_ports, settings)" in script_text(window)
     assert open(path).read() == before
+
+
+def test_an_openems_script_that_simulates_is_never_run_by_the_import(program, tmp_path, monkeypatch):  # noqa: F811
+    """runOpenEMS() needs no openEMS import in the script, and runs all ports. A quote in UTF-8 hid the import."""
+    layout(tmp_path)
+    monkeypatch.setattr(setup_common, "probe_script", lambda path: pytest.fail("the script was run"))
+    short = LONG_FORM % FDTD_STACKUP
+    short = short[:short.index("FDTD = openEMS")] + "simulation_setup.runOpenEMS ([1], settings)\n"
+    short = "\n".join(line for line in short.split("\n") if "import openEMS" not in line and "CSXCAD" not in line)
+    assert "import openEMS" not in short
+    for number, text in enumerate((short, "# \u201cquoted\u201d\n" + LONG_FORM % FDTD_STACKUP)):
+        path = tmp_path / f"line{number}.py"
+        path.write_text(text, encoding="utf-8")
+        window = program()
+        assert "sets up the simulation itself" in window._in_place_problem(str(path))
+        window.load_configuration_from_file(str(path))
+        window = one_window.current(window)
+        assert window.simulator.name == "openems"
+        assert setupEM.saved_values["model_basename"] == f"line{number}_new"
+        assert window.mesh_tab.form.fields["energy_limit"].value() == -35
+    # a call in a comment doesn't count
+    assert not simulator_choice.sets_up_openems_itself("# no runSimulation() here\nsimulation_setup.create_openems(p, s)")
+
+
+def test_own_code_after_create_openems(program, tmp_path):  # noqa: F811
+    """The import stops at create_openems(). The own code after it runs when the files are created."""
+    window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30, refined_cellsize=2))
+    path = write_script(window, tmp_path)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\nopen('own_code.txt', 'w').close()\n")
+    probe = script_probe.probe_script(path)
+    assert probe.ok and not (tmp_path / "own_code.txt").exists()
+    window.load_configuration_from_file(path, in_place=True)
+    window = one_window.current(window)
+    tab = window.create_model_tab
+    tab.create_mesh()
+    wait_for(tab)
+    assert "Process finished with exit code 0" in tab.log_area.toPlainText(), tab.log_area.toPlainText()
+    assert (tmp_path / "own_code.txt").exists()
 
 
 def test_the_runner_of_scripts_knows_the_run_command_and_the_simulator(tmp_path):

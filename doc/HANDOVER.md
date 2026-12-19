@@ -70,8 +70,8 @@ Results:
 
 | Tests | Result |
 |---|---|
-| setupSim (`gui/tests`) | 643 passed, 6 skipped, 4 files don't load (see below) |
-| library (`tests`) | 447 passed, 3 skipped |
+| setupSim (`gui/tests`) | 646 passed, 6 skipped, 4 files don't load (see below) |
+| library (`tests`) | 448 passed, 3 skipped |
 | tests of gds2openEMS, run with gds2sim | 169 passed |
 | tests of gds2palace, run with gds2sim | 434 passed, 33 skipped |
 | tests of setupEM, run on top of gds2sim | 533 passed, 6 skipped |
@@ -116,6 +116,7 @@ From section 15 of the design document:
 4. Is the Stackup Editor in setupSim enough, without the copy in gds2openEMS?
 5. Is a separate Python environment for openEMS acceptable?
 6. Would the maintainer of EMStudio take generated keyword lists?
+7. Which package name do new Palace and Elmer scripts import after the release? Proposal: `gds2sim.palace`, as `gds2sim.openems` for openEMS. Old names keep working.
 
 Open issues: gds2sim issue 1 (cleaner concept for layer numbers: text, and layer + purpose packed into one number).
 
