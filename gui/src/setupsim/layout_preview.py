@@ -42,7 +42,7 @@ from PySide6.QtGui import (
     )
 from PySide6.QtCore import Qt, QPointF, QLineF, QRectF, Signal
 
-from gds2palace import gds_reader, stackup_reader
+from gds2sim.palace import gds_reader, stackup_reader
 
 if __package__ in (None, ""):
     import gds_hierarchy_scan
@@ -187,7 +187,7 @@ def _via_port_is_tube(size_x, size_y):
     gds2palace 0.12.0 and newer, for a shape whose short side is more than 10 % of its long side.
     Always False with an older gds2palace, which makes one sheet from any shape."""
     try:
-        from gds2palace import simulation_setup
+        from gds2sim.palace import simulation_setup
         return bool(simulation_setup.via_port_is_tube(size_x, size_y))
     except (ImportError, AttributeError):
         return False

@@ -132,24 +132,16 @@ def _stackup_call_name(node):
 
 
 def _resolve_bundled_stackup(name):
-    """(full path, "") of a stackup file that ships with gds2palace, or (None, why not):
-    gds2palace missing, older than 0.9.1 (no get_stackup_path()), or not shipping that file."""
-    try:
-        from gds2palace import utilities
-    except ImportError:
-        return None, "gds2palace is not installed"
-    if not hasattr(utilities, "get_stackup_path"):
-        # e.g. an old gds2palace checkout next to setupEM, which setupEM.py puts first on sys.path
-        return None, (f"the gds2palace in use ({os.path.dirname(utilities.__file__)}) has no "
-                      "utilities.get_stackup_path(), it needs gds2palace 0.9.1 or later")
+    """(full path, "") of a stackup file that ships with gds2sim, or (None, why not)."""
+    from gds2sim.palace import utilities
     try:
         return utilities.get_stackup_path(name), ""
     except OSError:
-        return None, f"{name} is not a stackup that ships with gds2palace"
+        return None, f"{name} is not a stackup that ships with gds2sim"
 
 
 def _bundled_stackup(name):
-    """Full path of a stackup file that ships with gds2palace, or None."""
+    """Full path of a stackup file that ships with gds2sim, or None."""
     return _resolve_bundled_stackup(name)[0]
 
 

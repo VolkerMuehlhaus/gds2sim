@@ -112,8 +112,8 @@ def ports_on_edge(gds, cellname, port_layers):
         return _edge_cache[stamp]
     try:
         import gdstk
-        from gds2palace.util_gds_reader import select_design_cell
-        cell = select_design_cell(gdstk.read_gds(gds), cellname)     # the cell read_gds() reads
+        from gds2sim.palace import gds_reader
+        cell = gds_reader.select_design_cell(gdstk.read_gds(gds), cellname)     # the cell read_gds() reads
         by_spec = {}
         for polygon in cell.get_polygons(include_paths=True):
             by_spec.setdefault((polygon.layer, polygon.datatype), []).append(polygon.points)
@@ -149,18 +149,20 @@ def is_set_file(data):
 
 
 def _versions():
-    """(gds2palace version, combine_extend_snp.py version) as installed here, '' when unknown."""
+    """(version of the code that builds a model, combine_extend_snp.py version) as installed here, '' when unknown."""
     g2p, combine = "", ""
     try:
-        import gds2palace
-        g2p = getattr(gds2palace, "__version__", "")
-        from gds2palace import utilities
+        import gds2sim
+        from gds2sim.palace import utilities
+        from gds2sim.scripting import old_names
+        # the version of gds2palace too: while gds2sim is in development, its own version stays the same
+        g2p = f"gds2sim {gds2sim.__version__}, gds2palace {old_names.PACKAGES['gds2palace'].version}"
         scripts = utilities.get_scripts_dir()
         if scripts:
             with open(os.path.join(scripts, "combine_extend_snp.py"), encoding="utf-8") as f:
                 m = re.search(r'^__version__\s*=\s*"([^"]+)"', f.read(), re.M)
                 combine = m.group(1) if m else ""
-    except Exception:       # noqa: BLE001 - a missing gds2palace only means no reuse
+    except Exception:       # noqa: BLE001 - an unknown version only means no reuse
         pass
     return g2p, combine
 
@@ -243,7 +245,7 @@ class PieceSet:
                     return candidate.replace("\\", "/")
             if stackup:
                 try:
-                    from gds2palace import utilities
+                    from gds2sim.palace import utilities
                     candidate = utilities.get_stackup_path(name)
                     if candidate and os.path.isfile(candidate):
                         return str(candidate).replace("\\", "/")

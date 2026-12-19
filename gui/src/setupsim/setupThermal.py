@@ -33,22 +33,13 @@ from PySide6.QtGui import QAction, QColor, QTextCharFormat, QFont, QFontMetrics,
 from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QStandardPaths
 
 
-# Local dev: if the gds2palace_ihp_sg13g2 fork is checked out as a sibling repo next to
-# this one (.../setupEM and .../gds2palace_ihp_sg13g2 sharing a parent directory), prefer
-# its workflow/gds2palace over any pip-installed gds2palace, so local fork changes are
-# picked up without a separate editable install. No-op (falls through to the installed
-# module) if that sibling checkout isn't present.
-_dev_gds2palace_dir = os.path.abspath(os.path.join(
-    os.path.dirname(__file__), '..', '..', '..', 'gds2palace_ihp_sg13g2', 'workflow'))
-if os.path.isdir(os.path.join(_dev_gds2palace_dir, 'gds2palace')):
-    sys.path.insert(0, _dev_gds2palace_dir)
-from gds2palace import *
+from gds2sim.palace import *
 try:
-    from gds2palace import util_thermal_map as thermal_map   # powers through a thermal export's map (Load powers)
+    from gds2sim.palace import util_thermal_map as thermal_map   # powers through a thermal export's map (Load powers)
 except ImportError:     # an older gds2palace
     thermal_map = None
 try:
-    from gds2palace import util_thermal_devices as thermal_devices   # coarse device models (device_heat_sources)
+    from gds2sim.palace import util_thermal_devices as thermal_devices   # coarse device models (device_heat_sources)
 except ImportError:     # an older gds2palace
     thermal_devices = None
 COARSE_DEVICE_MODELS = thermal_map is not None and thermal_devices is not None and \
@@ -188,7 +179,7 @@ class PortsTab(QWidget):
         self.load_powers_button.clicked.connect(self.load_powers)
         if thermal_map is None:
             self.load_powers_button.setEnabled(False)
-            self.load_powers_button.setToolTip("Needs a newer gds2palace (with util_thermal_map)")
+            self.load_powers_button.setToolTip("Needs a newer gds2sim (with util_thermal_map)")
         self.powers_layout.addWidget(self.load_powers_button)
         self.bottom_layout.addLayout(self.powers_layout)
 
@@ -1810,9 +1801,8 @@ class MainWindow(MainWindowBase):
 
     def show_version(self):
         setupEM_version = self.get_setupEM_version()
-        gds2palace_version = self.get_gds2palace_version()
         version_info = (f"Installed:\n{PROGRAM_NAME} {setupEM_version} (from setupEM {self.get_included_setupEM_version()})\n"
-                        f"gds2sim, as gds2palace {gds2palace_version}")
+                        f"gds2sim {self.get_gds2sim_version()}")
         # no look-up of newer versions on PyPI, see show_version() in setupEM.py
         version_info += f"\n\n{PROGRAM_NAME} and gds2sim are in development. They are updated from their repository."
 

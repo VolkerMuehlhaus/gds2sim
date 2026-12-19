@@ -89,8 +89,10 @@ The library:
 
 ```
 gds2sim/
+  palace.py         what Palace and Elmer model scripts import: from gds2sim.palace import *
   openems.py        what openEMS model scripts import: from gds2sim.openems import *
-  scripting/        what a model script calls: create_palace(), create_model(), the port classes ...
+  scripting/        what a model script calls: create_palace(), create_model(), the port classes ...,
+                    and old_names.py: where the modules of gds2palace and gds2openEMS are now
   simulators/
     base.py         the interface Simulator
     palace/         the simulator, config.py for Palace's config.json, results.py for its result files

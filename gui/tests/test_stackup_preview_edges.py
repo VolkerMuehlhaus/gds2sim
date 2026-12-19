@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QPen
 
-from gds2palace import stackup_reader
+from gds2sim.palace import stackup_reader
 from setupsim import setup_common as engine
 
 HEIGHT = 1290

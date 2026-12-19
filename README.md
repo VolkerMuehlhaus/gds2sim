@@ -91,7 +91,7 @@ That is enough to make an input field with its list, its name and its tool tip. 
 
 ## Try it
 
-gds2sim needs a Python environment of its own. Don't install it where you use gds2palace, gds2openEMS or setupEM: the two `compat` packages below take the place of gds2palace and gds2openEMS.
+gds2sim needs a Python environment of its own. Don't install it where you use gds2palace, gds2openEMS or setupEM: the two `compat` packages below take the place of gds2palace and gds2openEMS there.
 
 You need this repository and [simstackup](https://github.com/volkermuehlhaus-claude/simstackup), the stackup reader, in two folders next to each other. Create the environment `gds2sim` outside of them and activate it.
 
@@ -114,6 +114,8 @@ Then, in the folder of this repository:
 ```
 pip install -e ../simstackup -e . -e compat/gds2palace -e compat/gds2openEMS -e gui
 ```
+
+The two `compat` packages are for running scripts for gds2palace or gds2openEMS from the command line. setupSim doesn't need them, it runs such scripts with gds2sim by itself. They have the names of the real packages, so install them from these folders, never from PyPI.
 
 For openEMS models, also install the Python modules CSXCAD and openEMS from your openEMS installation into this environment.
 

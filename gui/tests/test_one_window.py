@@ -18,7 +18,7 @@ import gdstk  # noqa: E402
 from PySide6.QtCore import QMimeData, QUrl  # noqa: E402
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox  # noqa: E402
 
-from gds2palace import utilities  # noqa: E402
+from gds2sim.palace import utilities  # noqa: E402
 from setupsim import one_window, setup_common, setupEM, setupThermal  # noqa: E402
 
 STACKUP = utilities.get_stackup_path("SG13G2_FEM_300um.xml")

@@ -16,9 +16,9 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from gds2palace import utilities  # noqa: E402
+from gds2sim.palace import utilities  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not hasattr(__import__("gds2palace"), "calibration"),
+pytestmark = pytest.mark.skipif(not hasattr(__import__("gds2sim.palace").palace, "calibration"),
                                 reason="needs gds2palace 0.10.0 with port walls")
 STACKUP = utilities.get_stackup_path("SG13G2_FEM_200um.xml")
 
@@ -233,7 +233,7 @@ def test_an_error_on_one_wall_still_checks_the_other(monkeypatch, app, messages,
 ])
 def test_target_and_via_presets_use_the_topmost_metal(monkeypatch, app, stackup, top):
     """not IHP-specific: the topmost conductor of whatever stackup is loaded, for the target and the via port's upper end"""
-    from gds2palace import stackup_reader
+    from gds2sim.palace import stackup_reader
     if not os.path.isfile(stackup):
         pytest.skip("stackup not in this installation")
     window, module = open_window(monkeypatch)

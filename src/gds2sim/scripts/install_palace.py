@@ -43,11 +43,11 @@ exec "{palace}" --np "$np" "$1"
 COMBINE_SNP = """#!/bin/sh
 {marker} - converts Palace S-parameter output to Touchstone. A model written by gds2palace 0.10.0
 # or later carries its own combine_extend_snp.py (the version matching the model); it is used when present.
-# Older models use the gds2palace installed in this venv.
+# Older models use the gds2sim installed in this venv.
 if [ -f ./combine_extend_snp.py ]; then
   exec "{python}" ./combine_extend_snp.py "$@"
 fi
-exec "{python}" -m gds2palace.scripts.combine_extend_snp "$@"
+exec "{python}" -m gds2sim.scripts.combine_extend_snp "$@"
 """
 
 

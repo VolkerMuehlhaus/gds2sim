@@ -164,7 +164,7 @@ def read_device_data(technology, folder=None):
     if not isinstance(data, dict) or not isinstance(data.get("devices"), dict):
         raise ValueError(f"{path} is not device data (no 'devices')")
     if data.get("format", DATA_FORMAT) > DATA_FORMAT:
-        raise ValueError(f"{path} has format {data.get('format')}; this gds2palace reads up to {DATA_FORMAT}")
+        raise ValueError(f"{path} has format {data.get('format')}; this gds2sim reads up to {DATA_FORMAT}")
     return data
 
 
@@ -748,7 +748,7 @@ def read_sources_record(run_path):
     except (OSError, ValueError) as e:
         raise ValueError(f"{path} is not readable: {e}. The model was built by an older gds2palace, or not built.")
     if record.get("format", SOURCES_FORMAT) > SOURCES_FORMAT:
-        raise ValueError(f"{path} has format {record.get('format')}; this gds2palace reads up to {SOURCES_FORMAT}")
+        raise ValueError(f"{path} has format {record.get('format')}; this gds2sim reads up to {SOURCES_FORMAT}")
     return record
 
 
@@ -947,7 +947,7 @@ def _model_name(run_path):
 def main(argv=None):
     import argparse
     parser = argparse.ArgumentParser(
-        prog="python -m gds2palace.util_thermal_devices",
+        prog="python -m gds2sim.core.thermal.devices",
         description="Temperature per heat source and per device of a solved Elmer thermal model. Writes "
                     "<model>_temperatures.csv into the run folder.")
     parser.add_argument("run_folder", help="the model's run folder, elmer_model/<model>_data")

@@ -4,16 +4,18 @@ Needs the Python modules of openEMS (CSXCAD, openEMS), which are not on PyPI: sk
 a fresh Python.
 """
 import os
-import re
 import subprocess
 import sys
 
 import pytest
 
+from gds2sim.scripting import old_names
+
 pytest.importorskip("CSXCAD")
 pytest.importorskip("openEMS")
 pytest.importorskip("gds2openEMS")
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SHORT = {"stackup_reader", "gds_reader", "utilities", "simulation_setup"}
 HOME = os.path.join(REPO, "src", "gds2sim", "simulators", "openems")
 
 SAME_MODULES = """
@@ -44,10 +46,9 @@ print("ok")
 
 
 def gds2openems_names():
-    """OLD_NAMES of the stand-in: the modules of gds2openEMS that are not in simulators/openems any more"""
-    text = open(os.path.join(REPO, "compat", "gds2openEMS", "gds2openEMS", "__init__.py"), encoding="utf-8").read()
-    table = text[text.index("OLD_NAMES = {"):]
-    return dict(re.findall(r'"(\w+)": "([\w.]+)"', table[:table.index("}")]))
+    """the modules of gds2openEMS that are not in simulators/openems any more, from the table of old names"""
+    package = old_names.PACKAGES["gds2openEMS"]
+    return {old: new for old, new in package.modules.items() if old not in SHORT and new != package.home + "." + old}
 
 
 def python(*args):
@@ -107,7 +108,7 @@ def test_openems_reads_polygons_as_drawn(tmp_path, reader, pieces):
 @pytest.mark.parametrize("name", sorted(name[:-3] for name in os.listdir(HOME)
                                         if name.endswith(".py") and name != "__init__.py"))
 def test_every_module_has_its_old_name(name):
-    assert name not in gds2openems_names(), f"{name} is in OLD_NAMES of the stand-in, and still in simulators/openems"
+    assert name not in gds2openems_names(), f"{name} is in the table of old names as moved, and still in simulators/openems"
     if name == "convert2settings_gui":
         pytest.importorskip("PySide6")
     code = (f"import importlib; old = importlib.import_module('gds2openEMS.{name}')\n"

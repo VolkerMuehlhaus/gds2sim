@@ -80,3 +80,57 @@ def test_a_port_of_a_script_shows_its_parameter_names():
     from gds2palace import simulation_setup
     names = list(inspect.signature(simulation_setup.simulation_port.__init__).parameters)
     assert names[:5] == ["self", "portnumber", "voltage", "port_Z0", "source_layernum"]
+
+
+# ---------------------------------------------------------------- old_names.redirect(), without the stand-ins
+
+@pytest.fixture
+def real_packages(tmp_path):
+    """The environment of a Python that has (something called) the real gds2palace and gds2openEMS."""
+    for name in ("gds2palace", "gds2openEMS"):
+        (tmp_path / "real" / name).mkdir(parents=True)
+        (tmp_path / "real" / name / "__init__.py").write_text(f"raise RuntimeError('the real {name} was loaded')\n")
+    return dict(os.environ, PYTHONPATH=str(tmp_path / "real"))
+
+
+def test_a_process_takes_gds2sim_for_the_old_names(real_packages):
+    def run(code):
+        return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, cwd=REPO,
+                              env=real_packages)
+    assert "the real gds2palace was loaded" in run("import gds2palace").stderr
+    redirect = "from gds2sim.scripting import old_names\nold_names.redirect()\nold_names.redirect()\n"
+    # everything that the stand-in gives, except the list of settings next to it
+    result = run(redirect + SAME_MODULES)
+    assert result.returncode == 0 and result.stdout.splitlines()[-1] == "ok", result.stderr
+    result = run(redirect + "import gds2openEMS, gds2sim.mesh.grid.meshlines as meshlines\n"
+                 "assert gds2openEMS.util_meshlines is meshlines\n"
+                 "import gds2palace; gds2palace.utilities.check_module_version('gds2palace', '0.1.0')\nprint('ok')")
+    assert result.returncode == 0 and result.stdout.splitlines()[-1] == "ok", result.stderr
+
+
+def test_redirect_comes_too_late_for_a_package_that_is_loaded():
+    code = ("import sys, types; sys.modules['gds2palace'] = types.ModuleType('gds2palace')\n"
+            "from gds2sim.scripting import old_names\n"
+            "try:\n    old_names.redirect()\nexcept RuntimeError as e:\n    print(e)")
+    assert "gds2palace is loaded already" in python("-c", code)
+
+
+def test_new_scripts_import_gds2sim_palace():
+    """the same names and modules as gds2palace; gmsh is loaded with the modules, not before (test_import_rules.py)"""
+    code = ("import gds2palace, gds2sim.palace as palace\n"
+            "assert palace.__all__ == gds2palace.__all__\n"
+            "assert all(getattr(palace, name) is getattr(gds2palace, name) for name in palace.__all__)\n"
+            "assert not hasattr(palace, 'no_such_module') and not hasattr(palace, 'openems')\n"
+            "from gds2sim.palace import *\n"
+            "print(callable(simulation_setup.create_palace), callable(simulation_setup.create_elmer_thermal))")
+    assert python("-c", code).splitlines()[-1] == "True True"
+
+
+def test_the_version_of_the_stand_in_is_the_one_of_the_table():
+    import re
+    from gds2sim.scripting import old_names
+    for name, package in old_names.PACKAGES.items():
+        with open(os.path.join(REPO, "compat", name, "pyproject.toml"), encoding="utf-8") as f:
+            assert re.search(r'^version = "(.+)"', f.read(), re.M).group(1) == package.version + "+gds2sim"
+        with open(os.path.join(REPO, "doc", "CHANGES.md"), encoding="utf-8") as f:
+            assert f"Includes {name} up to: **{package.version}**" in f.read()

@@ -22,8 +22,8 @@ and file-writing steps replaced.
 File > Import from *.py model reads the values gds2palace would get, also
 where the script computes them (loops over port definitions, values from
 other variables, the stackup from utilities.get_stackup_path()). The script
-runs in its own process, from its own folder, with the same gds2palace the
-GUI uses, and:
+runs in its own process, from its own folder, with the same gds2sim the
+GUI uses (also a script that imports gds2palace or gds2openEMS), and:
   - read_gds() records its arguments and returns no polygons (no GDSII read)
   - read_substrate() records its arguments and reads the stackup XML
   - simulation_port / heatsource / constanttemp record their arguments
@@ -87,14 +87,6 @@ class ProbeResult:
 def probe_script(path, timeout=PROBE_TIMEOUT):
     """Run the model script at path as described above; returns a ProbeResult."""
     path = os.path.abspath(path)
-    try:
-        import gds2palace
-    except ImportError:
-        return ProbeResult(error="gds2palace is not installed")
-    # the folder that holds the gds2palace package the GUI itself uses (e.g. a
-    # checkout next to setupEM, see setupEM.py), so both read the same code
-    gds2palace_parent = os.path.dirname(os.path.dirname(os.path.abspath(gds2palace.__file__)))
-
     import tempfile
     fd, out_path = tempfile.mkstemp(suffix=".json", prefix="setupEM_probe_")
     os.close(fd)
@@ -104,7 +96,7 @@ def probe_script(path, timeout=PROBE_TIMEOUT):
     try:
         try:
             run = subprocess.run(
-                [sys.executable, os.path.abspath(__file__), path, out_path, gds2palace_parent],
+                [sys.executable, os.path.abspath(__file__), path, out_path],
                 cwd=os.path.dirname(path), capture_output=True, text=True, errors="replace",
                 timeout=timeout, **kwargs)
         except subprocess.TimeoutExpired:
@@ -149,12 +141,14 @@ def _json_value(value):
     return value, True
 
 
-def _child(script, out_path, gds2palace_parent):
+def _child(script, out_path):
     # run as a file, this module's own folder (setupEM's modules) is first on
     # sys.path - not something the model script should import from
     own_folder = os.path.dirname(os.path.abspath(__file__))
     sys.path[:] = [p for p in sys.path if os.path.abspath(p or ".") != own_folder]
-    sys.path.insert(0, gds2palace_parent)
+    # a script that says gds2palace or gds2openEMS runs with gds2sim too, as the program itself, whatever is installed
+    from gds2sim.scripting import old_names
+    old_names.redirect()
     sys.path.insert(0, os.path.dirname(script))     # as "python script.py" does
 
     calls = {}          # function name -> list of {argument name: value}
@@ -167,7 +161,7 @@ def _child(script, out_path, gds2palace_parent):
     done = []
     for package in SCRIPT_PACKAGES:
         if package != SCRIPT_PACKAGES[0] and package not in text:
-            continue        # not loaded for a script that doesn't name it
+            continue        # not loaded for a script that doesn't name it: openEMS may be missing here
         try:
             workflow = importlib.import_module(package)
             modules = [getattr(workflow, name) for name in ("gds_reader", "stackup_reader", "simulation_setup",
@@ -176,7 +170,7 @@ def _child(script, out_path, gds2palace_parent):
             if package == SCRIPT_PACKAGES[0]:
                 raise
             continue
-        if modules not in done:         # gds2openEMS can be another name for the modules of gds2sim.openems
+        if modules not in done:         # gds2openEMS is another name for the modules of gds2sim.openems
             _replace_slow_steps(*modules, calls, captured)
             done.append(modules)
 
@@ -312,4 +306,4 @@ def _run_child(script, out_path, calls, captured):
 
 
 if __name__ == "__main__":
-    _child(*sys.argv[1:4])
+    _child(*sys.argv[1:3])

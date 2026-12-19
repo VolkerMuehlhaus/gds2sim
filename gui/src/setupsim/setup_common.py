@@ -54,9 +54,9 @@ from PySide6.QtGui import (
     )
 from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, Signal
 
-# we expect gds2palace in the same directory as this code, or installed as module
-import gds2palace
-from gds2palace import *
+import gds2sim
+from gds2sim.palace import *
+from gds2sim.scripting import old_names     # which versions of gds2palace and gds2openEMS gds2sim includes
 from gds2sim import run as solver_run       # runs the run plan of a model: start, log, state, stop
 
 if __package__ in (None, ""):
@@ -516,7 +516,7 @@ def resolve_missing_file_paths(saved_values, reference_dir, keys=("GdsFile", "Su
 def _bundled_stackup_path(name):
     """Path of the stackup of that name that ships with gds2palace (0.9.1 and later), else None."""
     try:
-        path = gds2palace.utilities.get_stackup_path(name)
+        path = utilities.get_stackup_path(name)
     except Exception:       # noqa: BLE001 - older gds2palace, or no stackup of that name
         return None
     return str(path) if path and os.path.isfile(str(path)) else None
@@ -1047,10 +1047,10 @@ class FileInputTab(QWidget):
             # get the cellnames now, and the design cell that "(default)" stands for
             try:
                 import gdstk
-                from gds2palace.util_gds_reader import select_design_cell
+                from gds2sim.palace import gds_reader
                 lib = gdstk.read_gds(filename)
                 cellnames = [c.name for c in lib.cells]
-                default_name = select_design_cell(lib).name if lib.top_level() else ""
+                default_name = gds_reader.select_design_cell(lib).name if lib.top_level() else ""
             except Exception:
                 # called on a just-resolved path during load_values() now, not only after
                 # the user explicitly picked a file via the Browse dialog - be defensive
@@ -5652,8 +5652,7 @@ class MainWindowBase(QMainWindow):
         if not GDS2PALACE_SUPPORTS_STACKUP_EDITOR:
             self.edit_stackup_action.setEnabled(False)
             self.edit_stackup_action.setToolTip(
-                "Requires a newer gds2palace than is currently installed.\n"
-                "Update with: pip install gds2palace --upgrade")
+                "Requires a newer gds2sim than is currently installed.")
         tools_menu.addAction(self.edit_stackup_action)
 
         self.layout_preview_action = QAction("Layout Preview...", self)
@@ -5774,18 +5773,13 @@ class MainWindowBase(QMainWindow):
         return solver_check
 
     def _gds2palace_script(self, name):
-        """gds2palace's scripts/<name>.py, or None after telling the user that gds2palace is too old."""
+        """scripts/<name>.py of gds2sim, or None after telling the user that it is missing."""
         solver_check = self._solver_check_module()
         script = solver_check.find_script(name)
         if script is None:
-            try:
-                installed = importlib.metadata.version("gds2palace")
-            except importlib.metadata.PackageNotFoundError:
-                installed = "unknown"
-            QMessageBox.warning(self, "gds2palace too old",
-                                f"{name} comes with gds2palace {solver_check.SCRIPTS_MIN_VERSION} and newer; the "
-                                f"installed gds2palace is {installed}.\n\nUpdate it with:\n"
-                                "pip install -U gds2palace")
+            QMessageBox.warning(self, "Program missing",
+                                f"{name} comes with gds2sim, but it is not in {solver_check.gds2sim_dir()}.\n\n"
+                                "Install gds2sim again from its repository.")
         return script
 
     def check_solver_installation(self, solver, thermal_only=False):
@@ -5804,7 +5798,7 @@ class MainWindowBase(QMainWindow):
             return None
         testdata = solver_check.smoke_testdata("palace_smoke" if palace else "elmer_smoke")
         if testdata is None:
-            QMessageBox.warning(self, "Test model missing", f"The {solver} smoke test model of gds2palace was not found.")
+            QMessageBox.warning(self, "Test model missing", f"The {solver} smoke test model of gds2sim was not found.")
             return None
         if palace:
             program, arguments = solver_check.check_command(script, testdata, wsl=os.name == "nt")
@@ -5870,12 +5864,11 @@ class MainWindowBase(QMainWindow):
         if not GDS2PALACE_SUPPORTS_FILE_DESCRIPTION:
             missing.append("- Showing a stackup file's description on the Input Files tab")
         QMessageBox.warning(
-            self, "Outdated gds2palace",
-            "The installed gds2palace is older than what this version of "
+            self, "Outdated gds2sim",
+            "The installed gds2sim is older than what this version of "
             + getattr(self, "APP_NAME", "this application") + " expects, so these "
             "features are disabled for now:\n\n" + "\n".join(missing)
-            + "\n\nEverything else works as usual. To enable these features, update with:\n"
-              "  pip install gds2palace --upgrade")
+            + "\n\nEverything else works as usual. To enable these features, update gds2sim from its repository.")
 
     # ---------- Version check (PyPI) ----------
     def get_setupEM_version(self):
@@ -5909,19 +5902,10 @@ class MainWindowBase(QMainWindow):
         except ImportError:
             return "unknown"
 
-    def get_gds2palace_version(self):
-        """Live gds2palace.__version__ - see get_setupEM_version() for why this
-           is preferred over importlib.metadata.version("gds2palace") (the same
-           staleness issue applies to an editable gds2palace install; confirmed
-           in this workspace: metadata reported "0.3.6" while the live source
-           was already at "0.4.1")."""
-        version = getattr(gds2palace, "__version__", None)
-        if version:
-            return version
-        try:
-            return importlib.metadata.version("gds2palace")
-        except importlib.metadata.PackageNotFoundError:
-            return "unknown"
+    def get_gds2sim_version(self):
+        """The version of gds2sim, with the versions of the packages that it includes."""
+        included = ", ".join(f"{name} {package.version}" for name, package in old_names.PACKAGES.items())
+        return f"{gds2sim.__version__} (includes {included})"
 
     def get_latest_version(self, package_name: str) -> str:
         # Network call on the GUI thread: bounded with a short timeout and
@@ -7997,9 +7981,8 @@ class MainWindowBase(QMainWindow):
         # else ever calls it directly
         if not GDS2PALACE_SUPPORTS_STACKUP_EDITOR:
             QMessageBox.warning(
-                self, "Outdated gds2palace",
-                "Editing stackup XML files requires a newer gds2palace than is "
-                "currently installed.\n\nUpdate with:\n  pip install gds2palace --upgrade")
+                self, "Outdated gds2sim",
+                "Editing stackup XML files requires a newer gds2sim than is currently installed.")
             return
 
         # local import: stackupEditor.py imports from this module, so importing

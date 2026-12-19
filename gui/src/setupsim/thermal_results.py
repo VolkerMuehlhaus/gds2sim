@@ -41,7 +41,7 @@ else:
 try:
     # gds2palace's results command: the temperature per heat source from thermal_sources.dat (correct with MPI) and,
     # for coarse device models, the device temperature
-    from gds2palace import util_thermal_devices as _thermal_devices
+    from gds2sim.palace import util_thermal_devices as _thermal_devices
 except ImportError:     # an older gds2palace
     _thermal_devices = None
 DEVICE_RESULTS = _thermal_devices is not None and hasattr(_thermal_devices, "device_temperatures")
@@ -485,7 +485,7 @@ def thermal_map_problem(path):
     except (ValueError, TypeError) as e:
         text = str(e).replace(path, os.path.basename(path))
         if "reads up to" in text:
-            text += ": update gds2palace (pip install -U gds2palace)"
+            text += ": update gds2sim from its repository"
         return text
     return None
 

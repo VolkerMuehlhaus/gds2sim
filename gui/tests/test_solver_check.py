@@ -50,17 +50,12 @@ def dialog_for(arguments, **kwargs):
 
 # ---------- finding the scripts and the test data ----------
 
-def test_scripts_found_in_a_wheel_and_in_a_repository_clone(tmp_path):
-    wheel = tmp_path / "site-packages" / "gds2palace"
-    touch(str(wheel / "scripts" / "check_palace.py"))
-    assert solver_check.find_script("check_palace", str(wheel)) == os.path.normpath(wheel / "scripts" / "check_palace.py")
-
-    clone = tmp_path / "repo" / "workflow" / "gds2palace"
-    os.makedirs(clone)
-    touch(str(tmp_path / "repo" / "scripts" / "check_elmer.py"))
-    assert solver_check.find_script("check_elmer", str(clone)) == os.path.normpath(tmp_path / "repo" / "scripts" / "check_elmer.py")
-
-    assert solver_check.find_script("check_palace", str(clone)) is None       # an older gds2palace
+def test_scripts_are_those_of_the_package(tmp_path):
+    touch(str(tmp_path / "scripts" / "check_palace.py"))
+    assert solver_check.find_script("check_palace", str(tmp_path)) == os.path.normpath(tmp_path / "scripts" / "check_palace.py")
+    assert solver_check.find_script("check_elmer", str(tmp_path)) is None
+    for name in ("check_palace", "check_elmer", "install_palace"):
+        assert os.path.dirname(os.path.dirname(solver_check.find_script(name))) == solver_check.gds2sim_dir()
 
 
 def test_smoke_testdata_needs_its_config_or_expected_results(tmp_path):
@@ -309,12 +304,12 @@ def test_setupthermal_checks_the_thermal_model_only(monkeypatch, thermal_window)
     assert script.endswith("check_elmer.py") and not wsl and extra == ("--thermal-only",)
 
 
-def test_check_names_the_version_when_gds2palace_is_too_old(monkeypatch, window):
+def test_check_says_which_program_is_missing(monkeypatch, window):
     shown = []
     monkeypatch.setattr(solver_check, "find_script", lambda name, package_dir=None: None)
     monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda parent, title, text, *a: shown.append(text)))
     assert window.check_solver_installation("Elmer") is None
-    assert "check_elmer" in shown[0] and "0.13.2" in shown[0] and "pip install -U gds2palace" in shown[0]
+    assert "check_elmer" in shown[0] and "Install gds2sim again" in shown[0] and "pip install" not in shown[0]
 
 
 def test_install_confirmation_returns_the_command_and_puts_run_palace_on_path(monkeypatch, window):

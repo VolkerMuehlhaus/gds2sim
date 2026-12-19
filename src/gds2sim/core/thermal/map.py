@@ -36,7 +36,7 @@ Nothing is set silently: heat sources without a power, names that match no heat 
 names given twice are all reported, and only the matched heat sources get a power.
 
 Command line, writes the powers into a setupThermal file (.tsimcfg):
-    python -m gds2palace.util_thermal_map <name>_thermalmap.json powers.csv <name>.tsimcfg [--part U2]
+    python -m gds2sim.core.thermal.map <name>_thermalmap.json powers.csv <name>.tsimcfg [--part U2]
 
 Assemblies of dies (format 2): chiplet_xml_composer builds the thermal model of an assembly from the thermal export
 of each die. place_export() moves one export into the assembly: new marker layers, the die's layer names in the
@@ -69,7 +69,7 @@ def read_thermal_map(path):
     if not isinstance(data, dict) or not isinstance(data.get("sources"), list):
         raise ValueError(f"{path} is not a thermal map (no 'sources')")
     if data.get("format", MAP_FORMAT) > MAP_FORMAT:
-        raise ValueError(f"{path} has format {data.get('format')}; this gds2palace reads up to {MAP_FORMAT}")
+        raise ValueError(f"{path} has format {data.get('format')}; this gds2sim reads up to {MAP_FORMAT}")
     return data
 
 
@@ -537,7 +537,7 @@ def main(argv):
         argv = argv[:i] + argv[i + 2:]
     if len(argv) != 3:
         print("Writes the powers of a circuit simulation into the heat sources of a setupThermal file:\n"
-              "    python -m gds2palace.util_thermal_map <name>_thermalmap.json powers.csv <name>.tsimcfg [--part U2]\n"
+              "    python -m gds2sim.core.thermal.map <name>_thermalmap.json powers.csv <name>.tsimcfg [--part U2]\n"
               "--part: the powers file is a die's, the map an assembly's: the names get the part id in front")
         return 2
     map_path, powers_path, tsimcfg_path = argv

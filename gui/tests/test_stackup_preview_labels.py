@@ -1,7 +1,7 @@
 """Stackup preview: the labels of metal and sheet rows keep clear of the via boxes that pass their row."""
 from PySide6.QtCore import QRect
 
-from gds2palace import stackup_reader, utilities
+from gds2sim.palace import stackup_reader, utilities
 from setupsim import setup_common as engine
 
 

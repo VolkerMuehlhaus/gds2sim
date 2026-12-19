@@ -33,7 +33,7 @@ saved_values holds frequencies in GHz, as the settings file does; the script get
 
 import ast
 
-from gds2palace import gds_reader, simulation_setup
+from gds2sim.palace import gds_reader, simulation_setup
 
 try:
     import simulator_choice

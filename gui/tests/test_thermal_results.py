@@ -549,6 +549,6 @@ def test_a_thermal_map_that_gds2palace_refuses_is_named(tmp_path):
     path.write_text(json.dumps({"format": 99, "sources": []}), encoding="utf-8")
     assert thermal_results.read_thermal_map(str(path)) is None
     problem = thermal_results.thermal_map_problem(str(path))
-    assert "format 99" in problem and "update gds2palace" in problem and str(tmp_path) not in problem
+    assert "format 99" in problem and "update gds2sim" in problem and str(tmp_path) not in problem
     path.write_text("not json", encoding="utf-8")
     assert "chip_thermalmap.json" in thermal_results.thermal_map_problem(str(path))

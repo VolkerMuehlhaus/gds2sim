@@ -8,7 +8,7 @@ import pytest
 
 from setupsim.config_update import PREVIOUS_STACKUP_DIR, STACKUP_DIR, own_stackup_path
 from setupsim.setup_common import resolve_missing_file_paths
-from gds2palace import stackup_reader
+from gds2sim.palace import stackup_reader
 
 CURRENT = ["IntM4TM2_FEM_300um.xml", "SG13CMOS5L_300um.xml", "SG13G2_FEM_300um.xml", "SG13G2_FEM_300um_passi3D.xml"]
 PREVIOUS = ["IntM4TM2_FEM_250um.xml", "SG13CMOS5L_200um.xml", "SG13G2_100um.xml", "SG13G2_200um.xml",

@@ -8,7 +8,7 @@ Read first, in this order: [README.md](../README.md), [CLAUDE.md](../CLAUDE.md) 
 
 gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one library for all simulators (AWS Palace, Elmer EM, Elmer thermal, openEMS), and one GUI, setupSim, for EM and thermal models. The stackup code is its own package, simstackup (`../simstackup`, Apache 2.0, own private repository).
 
-Old model scripts keep running: `compat/gds2palace` and `compat/gds2openEMS` are stand-ins with the old package names.
+Old model scripts keep running: `compat/gds2palace` and `compat/gds2openEMS` are stand-ins with the old package names. setupSim doesn't need them: it imports gds2sim, and gives gds2sim to a script that says gds2palace or gds2openEMS.
 
 ## Rules that the user set
 

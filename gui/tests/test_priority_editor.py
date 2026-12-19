@@ -84,7 +84,7 @@ def test_priority_columns(tmp_path):
 
 
 def test_preview_tooltips_show_priority():
-    from gds2palace import stackup_reader
+    from gds2sim.palace import stackup_reader
     from setupsim import setup_common
     _, dielectrics, metals = stackup_reader.parse_substrate(root_of(mold='Priority="-1"', m1='Priority="2"'))
     assert "Priority: -1" in setup_common._build_dielectric_tooltip(dielectrics.get_by_name("Mold"))
@@ -114,7 +114,7 @@ OVERLAP_STACKUP = '''<?xml version="1.0" encoding="UTF-8"?>
 
 def overlap_preview(mold='Priority="-1"', hot_reference="Die", hot_z='Zmin="-5" Zmax="0"'):
     """The preview of a die inside mold compound: the bands bottom-up with their label and layers, the tooltips."""
-    from gds2palace import stackup_reader
+    from gds2sim.palace import stackup_reader
     from setupsim import setup_common as engine
     root = ET.fromstring(OVERLAP_STACKUP.format(mold=mold, hot_reference=hot_reference, hot_z=hot_z))
     materials, dielectrics, metals = stackup_reader.parse_substrate(root)

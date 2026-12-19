@@ -8,7 +8,7 @@ it. A restamp replaces the date and upgrades a header written before the date ex
 import datetime
 import xml.etree.ElementTree as ET
 
-from gds2palace import stackup_reader
+from gds2sim.palace import stackup_reader
 from setupsim import stackup_writer as sw
 
 SEP = "=" * 60

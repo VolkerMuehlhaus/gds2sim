@@ -37,7 +37,7 @@ def test_scalar_material_labelled_with_value():
 def test_directional_material_labelled_and_colored_by_direction():
     # ThermalConductivity.xy / .z (gds2palace stackup reader 1.11.0): both values in the label, colored by z
     import xml.etree.ElementTree as ET
-    from gds2palace import stackup_reader
+    from gds2sim.palace import stackup_reader
     from setupsim.setupThermal import _thermal_conductivity_for_color
     mold = stackup_reader.stackup_material(ET.fromstring(
         '<Material Name="Mold" Type="Dielectric" ThermalConductivity="0.9" ThermalConductivity.z="0.3" />'))

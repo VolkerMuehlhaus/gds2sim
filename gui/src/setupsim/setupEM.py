@@ -34,16 +34,7 @@ from PySide6.QtGui import QAction, QColor, QTextCharFormat, QFont, QFontMetrics,
 from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QStandardPaths, QTimer
 
 
-# Local dev: if the gds2palace_ihp_sg13g2 fork is checked out as a sibling repo next to
-# this one (.../setupEM and .../gds2palace_ihp_sg13g2 sharing a parent directory), prefer
-# its workflow/gds2palace over any pip-installed gds2palace, so local fork changes are
-# picked up without a separate editable install. No-op (falls through to the installed
-# module) if that sibling checkout isn't present.
-_dev_gds2palace_dir = os.path.abspath(os.path.join(
-    os.path.dirname(__file__), '..', '..', '..', 'gds2palace_ihp_sg13g2', 'workflow'))
-if os.path.isdir(os.path.join(_dev_gds2palace_dir, 'gds2palace')):
-    sys.path.insert(0, _dev_gds2palace_dir)
-from gds2palace import *
+from gds2sim.palace import *
 from gds2sim import run as solver_run       # the run plan that a build leaves in the folder of a model
 
 # shared building blocks used by both setupEM.py and setupThermal.py
@@ -1432,7 +1423,7 @@ BOUNDARY_SETTING_TO_DISPLAY = {v: k for k, v in BOUNDARY_DISPLAY_TO_SETTING.item
 # no air), offered per side in the Simulation Box Sides dialog only, never as the tab default.
 # gds2palace 0.10.0 and later; with an older gds2palace the choice is not offered.
 try:
-    from gds2palace import util_calibration
+    from gds2sim.palace import util_calibration
 except ImportError:
     util_calibration = None
 PORTWALL = "PORTWALL"
@@ -3321,16 +3312,15 @@ class MainWindow(MainWindowBase):
 
     def show_version(self):
         setupEM_version = self.get_setupEM_version()
-        gds2palace_version = self.get_gds2palace_version()
         # snp2le (used by Model Fit) is an optional dependency, not installed by default
         try:
             snp2le_version = importlib.metadata.version("snp2le")
         except importlib.metadata.PackageNotFoundError:
             snp2le_version = "not installed"
         version_info = (f"Installed:\n{PROGRAM_NAME} {setupEM_version} (from setupEM {self.get_included_setupEM_version()})\n"
-                        f"gds2sim, as gds2palace {gds2palace_version}\nsnp2le {snp2le_version}")
+                        f"gds2sim {self.get_gds2sim_version()}\nsnp2le {snp2le_version}")
         # setupSim and gds2sim are in development and not on PyPI: no look-up of newer versions there. And no advice
-        # to upgrade gds2palace: in this Python environment that name is the stand-in for gds2sim
+        # to upgrade gds2palace: setupSim doesn't use that package
         version_info += f"\n\n{PROGRAM_NAME} and gds2sim are in development. They are updated from their repository."
 
         QMessageBox.information(self,"Version information",version_info)

@@ -12,8 +12,8 @@ PACKAGE = os.path.dirname(gds2sim.__file__)
 # from top to bottom: a part uses only itself and the parts after it
 LAYERS = ["scripting", "simulators", "mesh", "run", "results", "core"]
 # the stackup reader only forwards to simstackup, the lowest part of all
-# openems.py is what openEMS scripts import: it only names modules of simulators/openems
-LOWEST = {"util_stackup_reader": "core", "": "core", "openems": "scripting"}
+# palace.py and openems.py are what model scripts import: they only name modules of other parts
+LOWEST = {"util_stackup_reader": "core", "": "core", "palace": "scripting", "openems": "scripting"}
 SIMULATORS = ["palace", "elmer_em", "elmer_thermal", "openems"]
 NOT_IN_CORE = {"gmsh", "PySide6", "PyQt5", "PyQt6", "openEMS", "CSXCAD", "skrf"}
 QT = {"PySide6", "PySide2", "PyQt5", "PyQt6"}
@@ -115,7 +115,8 @@ def test_no_part_of_the_library_imports_qt():
 
 
 @pytest.mark.parametrize("module", ["gds2sim", "gds2sim.simulators", "gds2sim.core.settings", "gds2sim.core.ports",
-                                    "gds2sim.core.thermal.objects", "gds2sim.core.messages", "gds2sim.openems"])
+                                    "gds2sim.core.thermal.objects", "gds2sim.core.messages", "gds2sim.openems",
+                                    "gds2sim.palace", "gds2sim.scripting.old_names"])
 def test_solver_packages_are_loaded_when_they_are_needed(module):
     code = f"import sys, {module}; print(sorted({sorted(NOT_IN_CORE)!r} & sys.modules.keys()))"
     assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "[]"

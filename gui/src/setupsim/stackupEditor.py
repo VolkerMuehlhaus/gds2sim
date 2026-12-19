@@ -59,7 +59,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtCore import Qt, QTimer, Signal, QStringListModel, QSettings, QEvent, QRect, QPointF, QRectF
 
-from gds2palace import stackup_reader
+from gds2sim.palace import stackup_reader
 
 # __package__ is None/"" when this module was loaded outside the setupEM package
 # (e.g. setupEM.py run directly), so relative import fails - same dual-mode pattern

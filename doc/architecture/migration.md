@@ -150,7 +150,7 @@ Checked as in step 2, with 261 small models: 258 have the same calls to gmsh and
 
 ### Step 4: new folders, `run` and `results`
 
-1. Done: the files are in the folders of [section 4 of the architecture](README.md#4-structure). The stand-in maps the old module names to the new places, with the table `OLD_NAMES`.
+1. Done: the files are in the folders of [section 4 of the architecture](README.md#4-structure). The old module names lead to the new places, with a table that is now in `scripting/old_names.py`.
 2. Done: `util_simulation_setup.py` is split. Ports and heat sources are in `core`, the gmsh model in `mesh/gmsh/build.py`, the files of each solver in the folder of its simulator, and what a model script calls in `scripting`.
 3. Done: the test for the rules about imports, `tests/test_import_rules.py`.
 4. Done: `run` starts a run plan on this computer, in WSL or on a server, follows its log, measures the memory and stops it. `progress()` of the simulators reads the log lines. See [section 10 of the architecture](README.md#10-running), also for what is not there yet. Tried with a small line model: Elmer thermal and Elmer EM on Windows, Palace in WSL and on a server.
@@ -200,7 +200,7 @@ The MCP server finds the settings that gds2palace reads by looking through the s
    - Checked with the small line of the tests (two via ports, one of them with two elements and in the direction -z): the S-parameters of the command are the ones that the functions of a script calculate from the same port signals. A second run solves nothing again. With resonance estimation on, the signals are extended as in a script, and a model that was loaded from its file can be stopped early.
    - A script runs the model in memory, the command runs the model file, in which coordinates have 7 digits. For the line this moves the current probe of a port into the next cell: port currents differ by about 0.1 %, S-parameters by up to 0.002. See "A model file is not exactly the model in memory" in section 9 of the [design](README.md).
    - Not yet: a run on a server or in WSL. It needs openEMS as a program there, started with the model files (openEMS 0.37 and newer), and the S-parameters calculated here afterwards.
-6. Done: the stand-in for the name gds2openEMS, `compat/gds2openEMS`. A module that moves gets an entry in its table `OLD_NAMES`.
+6. Done: the stand-in for the name gds2openEMS, `compat/gds2openEMS`. A module that moves gets an entry in the table of `scripting/old_names.py`.
 
 One check still leaves a file of `simulators/openems` out: that no part of the library imports Qt. The file is the window of `convert2settings`. **Open:** it was planned to move it to setupSim in step 6, which was not done.
 
@@ -246,7 +246,7 @@ To decide before the file goes into `stackups`:
    - Changed for the new name, in as few lines as possible, so that fixes of setupEM still merge: the name of the package where it is imported, the package definition, the window titles, the version window (no look-up on PyPI, no advice to upgrade gds2palace), and the place of the stored preferences and recent files (`muehlhaus.com-setupSim`).
    - The commands are `setupSim`, `setupSimThermal`, `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`, so that none of them replaces a command of setupEM. The thermal program was a program of its own until item 5.
    - Not changed: the name `setupEM` or `setupThermal` that a settings file (`.simcfg`, `.tsimcfg`) says it is for. The KLayout plug-in writes these files, and setupSim reads them. The new file format came with item 6. The texts of windows and messages also still say setupEM in many places; they are changed with the parts that are rewritten.
-   - setupSim still imports the library by the name gds2palace, which is the stand-in here. The scripts that it writes do the same, so they also run with gds2palace.
+   - setupSim imports gds2sim (since 2026-12-19; before, it used the stand-in for gds2palace). A script that says gds2palace or gds2openEMS gets gds2sim in the processes that setupSim starts (`old_names.redirect()`), also when the real package is installed. So setupSim runs without the stand-ins.
    - The tests of setupEM run in `gui/tests`: 468 pass. Four test files don't load, because setupEM 0.26.0 names stackup files that gds2palace 0.17.0 renamed. The new names came with setupEM 0.27.0 on 2026-12-19, and all files load since then.
    - Found by these tests: the port class for scripts hid its parameter names, so "Import from model script" of setupEM lost the ports on top of gds2sim. Fixed in gds2sim.
 2. Done: the questions "Palace or Elmer?" are replaced by the simulator. The Create Model tab followed with item 4.

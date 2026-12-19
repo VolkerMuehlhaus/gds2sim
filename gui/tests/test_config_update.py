@@ -166,7 +166,7 @@ def test_paths_of_the_other_os_are_absolute():
 def test_missing_stackup_falls_back_to_the_bundled_one(tmp_path):
     """A stackup path of another machine: the same-named stackup that ships with gds2palace (if there is one)."""
     from setupsim.setup_common import resolve_missing_file_paths
-    from gds2palace import utilities
+    from gds2sim.palace import utilities
     name = "SG13G2_FEM_200um_passi3D.xml"
     try:
         bundled = str(utilities.get_stackup_path(name))

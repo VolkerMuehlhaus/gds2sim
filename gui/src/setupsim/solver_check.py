@@ -32,12 +32,10 @@ Installation...: run gds2palace's smoke test of the solver and show its output i
 When the check finds no solver, the window offers the one install route of this machine: for Palace
 on Linux a button that runs gds2palace's install_palace (the pip package palace-solver, no sudo); for
 Palace on Windows the Windows installer, which installs Palace in WSL; for Elmer the Elmer installer
-or package, which gds2palace can't install. The scripts come with gds2palace 0.13.2 and newer and are
-run as files of the installed gds2palace, not with python -m gds2palace.scripts.X: an editable install
-of gds2palace can't import gds2palace.scripts, and in WSL there is no gds2palace at all.
+or package. The scripts come with gds2sim (from gds2palace) and are run as files, not with
+python -m gds2sim.scripts.X: in WSL there is no gds2sim.
 """
 
-import importlib.util
 import os
 import shlex
 import sys
@@ -46,7 +44,7 @@ from PySide6.QtCore import QProcess, QProcessEnvironment, Qt
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
 
-SCRIPTS_MIN_VERSION = "0.13.2"   # first gds2palace with check_palace, install_palace and check_elmer
+import gds2sim
 
 # what the checks print when there is no solver (exit code 2)
 NO_PALACE = "no run_palace on PATH"
@@ -62,36 +60,20 @@ ELMER_MISSING = ("No Elmer found. Install Elmer FEM from https://www.elmerfem.or
                  "restart this program.")
 
 
-def gds2palace_dir():
-    """The folder of the installed gds2palace package, or None."""
-    try:
-        spec = importlib.util.find_spec("gds2palace")
-    except (ImportError, ValueError):
-        return None
-    if spec is None or not spec.submodule_search_locations:
-        return None
-    return list(spec.submodule_search_locations)[0]
+def gds2sim_dir():
+    """The folder of the gds2sim package."""
+    return os.path.dirname(os.path.abspath(gds2sim.__file__))
 
 
 def find_script(name, package_dir=None):
-    """The path of gds2palace's scripts/<name>.py, or None. In a wheel the scripts are in the package
-    (gds2palace/scripts/), in a repository clone (editable install) next to workflow/gds2palace."""
-    package_dir = package_dir or gds2palace_dir()
-    if package_dir is None:
-        return None
-    for candidate in (os.path.join(package_dir, "scripts", name + ".py"),
-                      os.path.join(package_dir, "..", "..", "scripts", name + ".py")):
-        if os.path.isfile(candidate):
-            return os.path.normpath(candidate)
-    return None
+    """The path of scripts/<name>.py in the package gds2sim, or None."""
+    candidate = os.path.join(package_dir or gds2sim_dir(), "scripts", name + ".py")
+    return os.path.normpath(candidate) if os.path.isfile(candidate) else None
 
 
 def smoke_testdata(name="palace_smoke", package_dir=None):
-    """The folder of a smoke test model that ships with gds2palace (palace_smoke, elmer_smoke), or None."""
-    package_dir = package_dir or gds2palace_dir()
-    if package_dir is None:
-        return None
-    folder = os.path.join(package_dir, "testdata", name)
+    """The folder of a smoke test model that ships with gds2sim (palace_smoke, elmer_smoke), or None."""
+    folder = os.path.join(package_dir or gds2sim_dir(), "testdata", name)
     for marker in ("config.json", "expected.json"):
         if os.path.isfile(os.path.join(folder, marker)):
             return folder

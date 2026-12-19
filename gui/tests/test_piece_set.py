@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from gds2palace import utilities  # noqa: E402
+from gds2sim.palace import utilities  # noqa: E402
 from setupsim.piece_set import PieceSet  # noqa: E402
 
 STACKUP = utilities.get_stackup_path("SG13G2_FEM_200um.xml")

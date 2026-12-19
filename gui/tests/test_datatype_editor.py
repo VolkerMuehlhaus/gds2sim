@@ -110,7 +110,7 @@ def test_editor_columns(tmp_path):
 def test_purpose_hint_and_port_layer_numbers(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(QMessageBox, "critical", staticmethod(lambda *a, **k: QMessageBox.Ok))
-    from gds2palace import stackup_reader
+    from gds2sim.palace import stackup_reader
     from setupsim.setup_common import stackup_gds_layer_numbers
     from setupsim.setupEM import MainWindow
     path = tmp_path / "stackup.xml"

@@ -40,7 +40,7 @@ import contextlib
 import io
 import xml.etree.ElementTree as ET
 
-from gds2palace import stackup_reader
+from gds2sim.palace import stackup_reader
 
 VALID_MATERIAL_TYPES = ("Conductor", "Dielectric", "Semiconductor", "Resistor")
 VALID_LAYER_TYPES = ("conductor", "via", "dielectric", "sheet")

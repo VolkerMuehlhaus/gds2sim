@@ -283,6 +283,10 @@ def main(argv=None):
         overrides[key.strip()] = _parse_value(value.strip())
     run = _Run(overrides, record=args.record, first_only=args.first_only, gui_first_only=args.gui_first_only)
 
+    # a script that says gds2palace or gds2openEMS runs with gds2sim too, as the program itself, whatever is installed
+    from gds2sim.scripting import old_names
+    old_names.redirect()
+
     script = os.path.abspath(args.script)
     for module in list(sys.modules.values()):
         if getattr(module, "__name__", "").split(".")[-1] in (WORKFLOW_MODULE_SUFFIX, STACKUP_MODULE_SUFFIX):
