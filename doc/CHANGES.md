@@ -68,5 +68,12 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**
 
 **Fixes**
 
+- openEMS scripts that add their ports in another order than their numbers got wrong S-, Y- and Z-parameters, without a message. Ports are now found by their number. The same fix is on the way in gds2openEMS. `runOpenEMS()` and the check of an openEMS model stop before the simulation when the ports are not numbered 1 to N, each number once.
+- Stopping or resuming a run that was interrupted, for example by a restart of the computer, could end another program that had got the same process number. Such a number could also make a finished run look as if it were still going on, and the model could not be simulated again. Processes are now recognised by their start time too.
+- A run on a server can be stopped while the server doesn't answer. It then counts as interrupted: stop it again when the server is back, or resume it.
+- Results of a run on a server are no longer given up when copying them back fails once: it is tried again for some minutes, and then the run can be resumed. A step whose server was restarted ends with a message. Before, it was waited for without end.
+- Reading the state of a run on Windows could fail at the moment when it was written.
+- A project file that can't be written, for example on a full disk, stays as it was. Before, its content was lost.
+- The packages scikit-rf and, for Python 3.9 and 3.10, tomli are installed with gds2sim: running a model needs them.
 - An Elmer preview (`preview_only`) no longer runs ElmerGrid. It emptied the Elmer mesh folder and converted the mesh file of an earlier build again. The same fix is on the way in gds2palace.
 - The `fpoint` list of the script is no longer changed for a sweep that starts at 0 Hz. With port walls, the low frequencies were also solved twice in the calibration standards.
