@@ -50,6 +50,8 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 | `bf14681`, `4e595a6` | the Mesh tab scrolls; the preview button names the viewer |
 | `c74a205`, `971f933`, `2762b5b` | openEMS: Start Simulation creates the model files first; the preview says that it is in progress, a second click is refused; no question about old results |
 | `2cc596e` | lists of simulators and settings as JSON for other programs, such as EMStudio ([FOR_OTHER_TOOLS.md](FOR_OTHER_TOOLS.md)) |
+| `a627e41` and before | setupSim imports gds2sim directly, new Palace and Elmer scripts start with `from gds2sim.palace import *` |
+| not pushed yet | a script edited in place can be typed in the Code tab (two commits) |
 
 ## How to start and test
 
@@ -97,7 +99,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 
 | What | Then |
 |---|---|
-| gds2openEMS pull request 86 | bring over with `tools/update_from_gds2openems.py` |
+| gds2openEMS pull requests 86 and 87 (port numbers) | bring over with `tools/update_from_gds2openems.py` |
 
 gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.27.0 today (since 2026-12-19).
 

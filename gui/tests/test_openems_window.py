@@ -410,6 +410,21 @@ def test_the_script_of_setupsim_is_read_back_and_edited_in_place(program, tmp_pa
     assert "settings['energy_limit'] = -60" in text and "create_openems (excite_ports, settings)" in text
 
 
+def test_an_openems_script_is_typed_in_the_code_tab(program, tmp_path):  # noqa: F811
+    window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30, energy_limit=-45))
+    path = write_script(window, tmp_path)
+    window.load_configuration_from_file(path, in_place=True)
+    window = one_window.current(window)
+    editor = window.modeleditor_tab.model_edit
+    window.tabs_widget.setCurrentWidget(window.modeleditor_tab)
+    editor.setPlainText(editor.toPlainText().replace("settings['energy_limit'] = -45", "settings['energy_limit'] = -55  # x"))
+    window.tabs_widget.setCurrentWidget(window.mesh_tab)
+    assert window.simulator.name == "openems" and window.mesh_tab.form.fields["energy_limit"].value() == -55
+    assert window.save_script_in_place()
+    with open(path, encoding="utf-8") as f:
+        assert "settings['energy_limit'] = -55  # x" in f.read()
+
+
 def test_the_buttons_give_the_script_their_switches_when_they_start_it(program, tmp_path, monkeypatch):  # noqa: F811
     """One text for the Code tab, File > Export and the file of Create Model. What Preview and Create Mesh need comes
     with the command, so the file can be started outside setupSim, whatever button was used last."""

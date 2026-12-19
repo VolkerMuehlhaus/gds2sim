@@ -53,7 +53,7 @@ if __package__ in (None, ""):
     from setup_common import (
         MERGE_POLYGON_SIZE_DEFAULT,
         stackup_gds_layer_numbers, EDIT_STYLE_OPTIONAL, EDIT_STYLE_REQUIRED, COMBO_STYLE_REQUIRED, COMBO_STYLE_OPTIONAL,
-        FileDropLineEdit, FileInputTab, PythonHighlighter, CodeEditor,
+        FileDropLineEdit, FileInputTab, PythonHighlighter, CodeEditor, CodePane,
         VectorWidget, PopUpWindow, CreateModelTabBase, MainWindowBase, RefinedCellsizeOverrideDialog,
         MarginSidesDialog, margin_from_saved, margin_to_saved,
         next_available_source_layer, update_missing_layer_column, ensure_table_rows,
@@ -75,7 +75,7 @@ else:
     from .setup_common import (
         MERGE_POLYGON_SIZE_DEFAULT,
         stackup_gds_layer_numbers, EDIT_STYLE_OPTIONAL, EDIT_STYLE_REQUIRED, COMBO_STYLE_REQUIRED, COMBO_STYLE_OPTIONAL,
-        FileDropLineEdit, FileInputTab, PythonHighlighter, CodeEditor,
+        FileDropLineEdit, FileInputTab, PythonHighlighter, CodeEditor, CodePane,
         VectorWidget, PopUpWindow, CreateModelTabBase, MainWindowBase, RefinedCellsizeOverrideDialog,
         MarginSidesDialog, margin_from_saved, margin_to_saved,
         next_available_source_layer, update_missing_layer_column, ensure_table_rows,
@@ -1274,8 +1274,13 @@ class ModelEditorTab(QWidget):
         self.main_layout.setAlignment(Qt.AlignTop)
 
         self.model_edit = CodeEditor()
-        self.main_layout.addWidget(self.model_edit)
-        self.model_edit.setReadOnly(True)
+        self.model_edit.setReadOnly(True)       # except for a script edited in place (_start_preserve_mode())
+        self.code_pane = CodePane(self.model_edit)
+        self.main_layout.addWidget(self.code_pane)
+        self.model_edit.textChanged.connect(MainWindow._on_code_typed)
+        self.model_edit.focus_in.connect(lambda: MainWindow._on_code_focus(True))
+        self.model_edit.focus_out.connect(lambda: MainWindow._on_code_focus(False))
+        self.code_pane.discard.connect(MainWindow.discard_typed_code)
         self.setLayout(self.main_layout)
 
     def create_model_text(self):
@@ -1286,6 +1291,9 @@ class ModelEditorTab(QWidget):
         self.model_edit.setPlainText(thermal_script_text(saved_values, thermal_objects, app_name=APP_NAME))
 
     def save_values(self):
+        # what was typed goes into the other tabs; if they can't show it, the Code tab stays open
+        if not self.MainWindow.take_over_code():
+            return False
         # preserve mode shows the imported script with the changes instead
         if not self.MainWindow.show_preserve_preview(self.model_edit):
             self.create_model_text()

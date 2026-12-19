@@ -61,6 +61,7 @@ from gds2sim import run as solver_run       # runs the run plan of a model: star
 
 if __package__ in (None, ""):
     import gds_hierarchy_scan
+    from code_editor import CodePane, ScriptEditor, with_line_ends
     from script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from script_probe import probe_script
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, model_settings_snapshot,
@@ -72,6 +73,7 @@ if __package__ in (None, ""):
                                READ_DEFAULTS)
 else:
     from . import gds_hierarchy_scan
+    from .code_editor import CodePane, ScriptEditor, with_line_ends
     from .script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from .script_probe import probe_script
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, model_settings_snapshot,
@@ -1471,12 +1473,10 @@ class PythonHighlighter(QSyntaxHighlighter):
 
 
 # Editor widget
-class CodeEditor(QPlainTextEdit):
+class CodeEditor(ScriptEditor):
     def __init__(self):
         super().__init__()
-        # self.setFont(QFont("Courier", 12))
         self.highlighter = PythonHighlighter(self.document())
-        self.setLineWrapMode(QPlainTextEdit.NoWrap)
 
 
 # ---------- STACKUP PREVIEW COLOR/LABEL DEFAULTS (EM / permittivity-based) ------------------
@@ -4675,6 +4675,8 @@ class CreateModelTabBase(QWidget):
         MainWindow = self.MainWindow
         self._in_place_source = None
         if MainWindow.script_model is not None:
+            if not MainWindow.take_over_code():
+                return None
             if not MainWindow.preserve_mode_applies(pymodel_filename):
                 # edit-in-place mode never falls back to a generated script
                 QMessageBox.warning(
@@ -5540,6 +5542,10 @@ class MainWindowBase(QMainWindow):
         self.script_saved_text = None
         self.preserve_baseline = None
         self._reading_script = False
+        # what the Code tab was filled with in edit-in-place mode: (the text, the same as the editor gives it back,
+        # True if it differs from the file). None: not filled since the script was opened
+        self._code_shown = None
+        self._code_tab_left = False     # another window of the program was used since: it can have changed the tabs
         self.script_runs = []
         self.piece_set = None       # a split region (piece_set.PieceSet), opened from its <export>.simcfg
         self.current_piece = None   # its row whose settings are in the tabs
@@ -5950,8 +5956,7 @@ class MainWindowBase(QMainWindow):
         # check if we switch to the Model editor tab, in that case store all other tabs
         # and regenerate the code preview from their current values (tab count/order
         # differs between apps, e.g. setupThermal has no Frequencies tab, so look up the
-        # Code tab's index instead of hardcoding it). This overwrites any manual edits
-        # made directly in the Code tab's text box - deliberate, so the preview always
+        # Code tab's index instead of hardcoding it). So the preview always
         # reflects the other tabs' current settings (e.g. Input Files' Variable
         # overrides) the moment you switch to Code, not just after Preview/Create Mesh/
         # Start Simulation/Export.
@@ -6540,6 +6545,8 @@ class MainWindowBase(QMainWindow):
         path = self.script_model.path
         folder = os.path.dirname(path)
         script = ScriptModel(text, path)
+        # set by the buttons of the Create Model tab for one run: not what the script says
+        of_this_run = {key: self.saved_values.get(key) for key in ("preview_only", "no_preview")}
         self._reading_script = True         # the Code tab stays as it is until the tabs are done
         try:
             self._grey_out_script_settings({})
@@ -6552,6 +6559,11 @@ class MainWindowBase(QMainWindow):
             self._import_probe = None
             self._import_notes = []
             self.apply_python_import_data(path, text=text)
+            for key, value in of_this_run.items():
+                if value is None:
+                    self.saved_values.pop(key, None)
+                else:
+                    self.saved_values[key] = value
             self.load_all_tabs()
         finally:
             self._reading_script = False
@@ -6662,6 +6674,8 @@ class MainWindowBase(QMainWindow):
     def _update_script_from_config(self, file_path, data):
         """Take the layout part of a settings file into the script edited in place (written on Create Model or
         Save, like every change in edit-in-place mode)."""
+        if not self.take_over_code():
+            return          # the text typed in the Code tab would replace what is taken from the file
         self.apply_config_update(data, os.path.dirname(os.path.abspath(file_path)))
         dirty = self.script_has_unsaved_changes()
         if self.tabs_widget.currentWidget() is self.modeleditor_tab:
@@ -6672,6 +6686,7 @@ class MainWindowBase(QMainWindow):
 
     def _ask_update_script_from_config(self, file_path, data):
         """Loading a settings file while a script is edited in place: "update", "new" or "cancel"."""
+        self.take_over_code(tell=False)
         self.save_all_tabs()
         differences = self.config_update_differences(data, os.path.dirname(os.path.abspath(file_path)))
         name, script = os.path.basename(file_path), os.path.basename(self.script_model.path)
@@ -7261,8 +7276,11 @@ class MainWindowBase(QMainWindow):
         self.script_saved_text = None
         self.preserve_baseline = None
         self._script_dirty = False
+        self._code_shown = None
         self.script_runs = []
         if was_active:
+            self.modeleditor_tab.model_edit.setReadOnly(True)       # a generated script: the tabs are its source
+            self.modeleditor_tab.code_pane.hide_problem()
             self._grey_out_script_settings({})
             self.create_model_tab.set_output_locked(False)
             self.create_model_tab.refresh_runs_table()
@@ -7277,6 +7295,8 @@ class MainWindowBase(QMainWindow):
         if model is None:
             model = ScriptModel.from_file(file_path)
             self.script_saved_text = model.text
+            self._code_shown = None
+            self.modeleditor_tab.model_edit.setReadOnly(False)
         # the GUI state right after the import, after one save of all tabs, is the
         # baseline: a value counts as changed only if it differs from this, so the
         # tabs' own number / list conversions never show up as changes
@@ -7335,11 +7355,122 @@ class MainWindowBase(QMainWindow):
             return True         # shown when all tabs have the values of the script
         if self.script_model is None:
             return False
+        if not self.take_over_code():
+            return True         # the typed text stays
         self.save_all_tabs()
         code, _written, _refused, _snapshot = self.preserve_mode_patch(self.script_model.path)
-        editor.setPlainText(code)
+        first, self._code_shown = self._code_shown is None, None
+        if first:
+            editor.setPlainText(code)
+        else:
+            editor.replace_text(code)       # Undo and the cursor stay
+        self._code_shown = (code, editor.toPlainText(), code != self.script_saved_text)
         self._set_script_dirty(code != self.script_saved_text)
         return True
+
+    # ---------- the Code tab in edit-in-place mode: what is typed there goes into the other tabs ----------
+
+    def typed_code(self):
+        """The script as it is in the Code tab, if something was typed there that the other tabs don't show yet.
+        None: nothing was typed."""
+        if self.script_model is None or self._code_shown is None:
+            return None
+        typed = self.modeleditor_tab.model_edit.toPlainText()
+        code, shown, _unsaved = self._code_shown
+        return None if typed == shown else with_line_ends(code, shown, typed, self.script_model.newline)
+
+    def take_over_code(self, tell=True):
+        """What was typed in the Code tab becomes the script that is edited, and the other tabs show it. To be called
+        before the tabs are read, changed or left. Returns False if they can't show the text, for example because of
+        a syntax error: it stays in the Code tab, which says why (not with tell=False)."""
+        pane = getattr(getattr(self, "modeleditor_tab", None), "code_pane", None)
+        if self._reading_script or pane is None:
+            return True
+        text = self.typed_code()
+        if text is None:
+            pane.hide_problem()
+            return True
+        problem, line = self._problem_of_typed_code(text)
+        if problem:
+            if tell:
+                self.tabs_widget.setCurrentWidget(self.modeleditor_tab)
+                pane.show_problem(f"The other tabs can't show this script, and it can't be saved: {problem}.", line)
+            return False
+        self.save_all_tabs()
+        code, _written, refused, _snapshot = self.preserve_mode_patch(self.script_model.path)
+        if refused:
+            self.create_model_tab._log_refused(refused)     # the fields show the script again
+        if code != self._code_shown[0]:
+            self.create_model_tab.log_area.appendPlainText(
+                "⚠️ The tabs were changed while the Code tab had a text that they can't show: the text of the Code "
+                "tab is used, these changes are lost.\n")
+        editor = pane.editor
+        typed, before = editor.toPlainText(), self._code_shown
+        self._code_shown = (text, typed, True)
+        try:
+            messages = self.read_script_text(text)
+        except Exception as e:
+            # a value that a tab can't take: the tabs go back to the script before, the typed text stays
+            self.read_script_text(before[0])
+            editor.replace_text(typed)
+            if tell:
+                self.tabs_widget.setCurrentWidget(self.modeleditor_tab)
+                pane.show_problem(f"The other tabs can't show this script, and it can't be saved: {e}.")
+            return False
+        pane.hide_problem()
+        if messages:
+            self.create_model_tab.log_area.appendPlainText("\n".join(messages) + "\n")
+            self.statusBar().showMessage(messages[0], 15000)
+        return True
+
+    def _problem_of_typed_code(self, text):
+        """(why the tabs can't show this text, its line or None), ("", None) if they can."""
+        try:
+            ast.parse(text)
+        except SyntaxError as e:
+            return f"line {e.lineno} is not valid Python ({e.msg})" if e.lineno else f"not valid Python ({e.msg})", e.lineno
+        except ValueError as e:
+            return f"not valid Python ({e})", None
+        return self._in_place_problem(self.script_model.path, text), None
+
+    def discard_typed_code(self):
+        """The text of the Code tab before something was typed. Undo brings the typed text back."""
+        if self._code_shown is not None:
+            self.modeleditor_tab.model_edit.replace_text(self._code_shown[1])
+        self.modeleditor_tab.code_pane.hide_problem()
+
+    def _on_code_typed(self):
+        """The * in the title while typing, and the bar goes when the error is corrected."""
+        if self.script_model is None or self._code_shown is None or self._reading_script:
+            return
+        unsaved = self._code_shown[2] or self.modeleditor_tab.model_edit.toPlainText() != self._code_shown[1]
+        if unsaved != self._script_dirty:
+            self._set_script_dirty(unsaved)
+        pane = self.modeleditor_tab.code_pane
+        if not pane.problem_bar.isHidden():
+            text = self.typed_code()
+            if text is None or not self._problem_of_typed_code(text)[0]:
+                pane.hide_problem()
+
+    def _on_code_focus(self, has_focus):
+        """Another window of the program, such as the Stackup Editor, can change the tabs: what was typed goes there
+        before, and the Code tab shows the change afterwards."""
+        if self.script_model is not None:
+            QTimer.singleShot(0, lambda: self._after_code_focus(has_focus))
+
+    def _after_code_focus(self, has_focus):
+        if not shiboken6.isValid(self) or self.script_model is None:
+            return
+        if has_focus:
+            if self._code_tab_left and self.typed_code() is None:
+                self._code_tab_left = False
+                self.show_preserve_preview(self.modeleditor_tab.model_edit)
+            return
+        popup = QApplication.activePopupWidget()
+        if QApplication.activeWindow() not in (None, self) or \
+                (popup is not None and popup.parent() is self.menuBar()):       # a menu, which can open such a window
+            self._code_tab_left = True
+            self.take_over_code(tell=False)
 
     def preserve_mode_applies(self, pymodel_filename):
         """True if Create Model writes pymodel_filename by patching the script
@@ -7377,6 +7508,8 @@ class MainWindowBase(QMainWindow):
         self.script_model = ScriptModel(code, pymodel_filename)
         self.script_saved_text = code
         self.preserve_baseline = snapshot
+        if self._code_shown is not None:
+            self._code_shown = (*self._code_shown[:2], self._code_shown[0] != code)
         self._set_script_dirty(False)
 
     # ---------- edit-in-place: save, revert, unsaved changes ----------
@@ -7391,6 +7524,9 @@ class MainWindowBase(QMainWindow):
         updates the * in the title)."""
         if self.script_model is None:
             return False
+        if not self.take_over_code(tell=False):
+            self._set_script_dirty(True)
+            return True
         self.save_all_tabs()
         code = self.preserve_mode_patch(self.script_model.path)[0]
         dirty = code != self.script_saved_text
@@ -7433,6 +7569,8 @@ class MainWindowBase(QMainWindow):
         place. Returns True when the script on disk is up to date."""
         if self.script_model is None:
             return False
+        if not self.take_over_code():
+            return False        # not saved: setupSim could not open it again for editing in place
         if not self.save_all_tabs():
             return False
         if check_disk and not self.check_script_on_disk(saving=True):
@@ -7783,12 +7921,14 @@ class MainWindowBase(QMainWindow):
 
     def export_to_python(self):
         # make sure all tabs save their values
+        taken_over = self.take_over_code(tell=False)
         self.save_all_tabs()
         in_place_code = None
         if self.script_model is not None:
             # edit-in-place mode exports the script with the changes (its relative
             # paths stay as written, so save it next to the original)
-            in_place_code = self.preserve_mode_patch(self.script_model.path)[0]
+            # ... and as it was typed, if the tabs can't show it
+            in_place_code = self.preserve_mode_patch(self.script_model.path)[0] if taken_over else self.typed_code()
             start_dir = os.path.dirname(self.script_model.path)
         else:
             self.modeleditor_tab.create_model_text()
