@@ -237,11 +237,11 @@ class OpenEMS (Simulator):
                     print(f"Writing calibration line {record['name']}, length {record['length']:g}")
                     _, names, _ = self._write_models(setup, utilities, line, line_excitations)
                     self._write_port_information(line, {**setup.all_port_information_struct, 'name': record['name']})
-                    _run_module().write_run_file(line, line_excitations, names, stop_on_port_signals="line")
+                    _run_module().write_run_file(line, line_excitations, names, stop_on_port_signals=True)
                     lines.append(record['name'])
         files['port_information'] = self._write_port_information(model, information)
         files['run'] = _run_module().write_run_file(model, excitations, model_files, calibration_lines=lines,
-                                                    stop_on_port_signals="device" if end_by_signals else None)
+                                                    stop_on_port_signals=end_by_signals)
         return Built(self.name, model, model.sim_path, model.model_basename, files, excitations)
 
     @staticmethod

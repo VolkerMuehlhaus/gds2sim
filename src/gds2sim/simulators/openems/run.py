@@ -106,7 +106,7 @@ def ports_without_own_run (excitations, numbers):
     return [number for number in numbers if number not in alone]
 
 
-def write_run_file (model, excitations, model_files, calibration_lines=(), stop_on_port_signals=None):
+def write_run_file (model, excitations, model_files, calibration_lines=(), stop_on_port_signals=False):
     """For build(): the part of the settings that says how the model is run and what is calculated from it.
 
     Args:
@@ -114,8 +114,7 @@ def write_run_file (model, excitations, model_files, calibration_lines=(), stop_
         excitations: [[1], [2]]
         model_files: the model file of each excitation, in the same order
         calibration_lines: folders of the calibration lines, in the folder of the model, which are solved first
-        stop_on_port_signals: end a simulation when the port signals are over, not at the energy limit: "line" or
-            "device", the key in SIGNAL_LIMITS
+        stop_on_port_signals: end a simulation when the port signals are over, not at the energy limit
     """
     settings = model.settings
     data = {"name": model.model_basename,
@@ -128,7 +127,7 @@ def write_run_file (model, excitations, model_files, calibration_lines=(), stop_
     if calibration_lines:
         data["calibration_lines"] = list(calibration_lines)
     if stop_on_port_signals:
-        data["stop_on_port_signals"] = stop_on_port_signals
+        data["stop_on_port_signals"] = True
     path = model.file(RUN_FILE)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4)
@@ -259,7 +258,7 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
             monitor = estimation.Monitor(FDTD, folder, path, excitation)
             monitor.start()
     elif run.get("stop_on_port_signals"):
-        monitor = signal_monitor(FDTD, folder, path, excitation, SIGNAL_LIMITS[run["stop_on_port_signals"]])
+        monitor = signal_monitor(FDTD, folder, path, excitation)
         monitor.start()
 
     print("Starting FDTD simulation for excitation ", str(excitation))
@@ -304,7 +303,7 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
     return True
 
 
-def signal_monitor (FDTD, folder, path, excitation, limits):
+def signal_monitor (FDTD, folder, path, excitation):
     """A monitor that ends a simulation when its port signals are over, whatever energy is left in the box. The energy
     says little about the S-parameters. It can be too high for ever: a static field stays in a box with absorbing sides,
     and the ports don't see it. And it can be low too early: a capacitor of 0.7 pF was still being charged at -50 dB, and
@@ -334,7 +333,7 @@ def signal_monitor (FDTD, folder, path, excitation, limits):
                         self.stop_reason = "unstable"
                         self._stop_openEMS()
                         return
-                    if signals_are_over(signals, n, *excitation_signal, self.excited, impedances, limits):
+                    if signals_are_over(signals, n, *excitation_signal, self.excited, impedances):
                         t = next(iter(signals.values()))[0]
                         self.stop_reason = f"port signals over after {t[n - 1] * 1e12:.1f} ps"
                         print(f"{SETTLED_LINE} after {t[n - 1] * 1e12:.1f} ps, stopping openEMS", flush=True)
@@ -353,8 +352,10 @@ SIGNAL_INTERVAL = 1.0       # seconds between two looks at the port signals
 # S-parameters without the last fifth differ by less than this (second number). Below a fifth of the highest frequency,
 # that limit rises with 1/f up to the third number: a static field that leaves the box slowly gives the ports a tail of
 # 1e-6 that falls only with 1/t. It changes nothing but the lowest frequencies, and kept a short line with MUR sides
-# running for minutes (2026-12-20). The calibration lines are stricter: an error in them counts several times.
-SIGNAL_LIMITS = {"line": (1e-4, 2e-5, 5e-4), "device": (1e-3, 2e-4, 1e-3)}
+# running for minutes (2026-12-20). The model needs the same limits as its calibration lines: every model has a slow tail
+# (the current spreads in wide metal), and a part of it is worse than none. With 5 times higher limits for the model, the
+# error of a line below 10 GHz was 0.002 in place of 0.0003.
+SIGNAL_LEVEL, SIGNAL_CHANGE, LOW_SIGNAL_CHANGE = 1e-4, 2e-5, 5e-4
 
 
 UNSTABLE_GROWTH = 10.0      # a port signal this much larger at the end than up to the end of the excitation pulse
@@ -390,12 +391,10 @@ def ended_unstable (folder, path):
     return is_unstable(signals, min(len(t) for t, _ in signals.values()), *excitation_signal)
 
 
-def signals_are_over (signals, n, te, e, excited, impedances, limits):
+def signals_are_over (signals, n, te, e, excited, impedances):
     """Have the port signals decayed, so that the rest of them doesn't change the S-parameters?
 
-    signals: {(port, 'u' or 'i'): (t, x)}, n: samples that all of them have, te, e: the excitation signal, limits: one
-    of SIGNAL_LIMITS"""
-    level, small_change, low_change = limits
+    signals: {(port, 'u' or 'i'): (t, x)}, n: samples that all of them have, te, e: the excitation signal"""
     import numpy as np
     from . import util_resonance_estimation as estimation
     t = signals[(excited, "u")][0]
@@ -405,13 +404,13 @@ def signals_are_over (signals, n, te, e, excited, impedances, limits):
         return False
     for quantity in "ui":
         peak = abs(signals[(excited, quantity)][1][:n]).max()
-        if any(abs(x[early:n]).max() > level * peak for (_, q), (_, x) in signals.items() if q == quantity):
+        if any(abs(x[early:n]).max() > SIGNAL_LEVEL * peak for (_, q), (_, x) in signals.items() if q == quantity):
             return False
     freqs, band = estimation._band(te, e, t[1] - t[0])
     now, before = (estimation._column(estimation.truncate(signals, m), excited, impedances, freqs, band) for m in (n, early))
     change = abs(now - before).max(axis=0)
     f = np.maximum(freqs[band] / freqs[band].max(), 1e-6)
-    return bool(np.all(change < np.clip(small_change * 0.2 / f, small_change, low_change)))
+    return bool(np.all(change < np.clip(SIGNAL_CHANGE * 0.2 / f, SIGNAL_CHANGE, LOW_SIGNAL_CHANGE)))
 
 
 def remove_s_parameters (run, folder):
