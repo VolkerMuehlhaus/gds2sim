@@ -240,6 +240,9 @@ def test_a_script_of_setupem(start, tmp_path):
     start.answer = QMessageBox.No
     create(window)
     assert len(start.asked) == 1 and "This will overwrite the existing file:" in start.asked[0]
+    start.answer = QMessageBox.Yes
+    create(window)
+    assert [name for name in os.listdir(tmp_path) if name.startswith("coil_em_backup_")], "a copy is kept"
 
 
 def test_a_model_of_setupem_under_another_name(start, tmp_path):

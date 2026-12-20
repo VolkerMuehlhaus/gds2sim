@@ -4788,7 +4788,8 @@ class CreateModelTabBase(QWidget):
         texts = []
         if found:
             texts.append("This will overwrite the existing file" + ("s" if len(found) > 1 else "") + ":\n\n"
-                         + "\n".join(found))
+                         + "\n".join(found)
+                         + ("\n\nA copy of the script is kept." if script in found else ""))
             texts += [note for note in [main.other_owner_of_script(script)] if note and script in found]
         if changed:
             texts.append(f"{os.path.basename(script)} was changed after Create Model wrote it, for example by hand. "
@@ -4797,7 +4798,7 @@ class CreateModelTabBase(QWidget):
         if QMessageBox.question(self, "Create Model", "\n\n".join(texts + ["Continue?"]),
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return False
-        if changed:
+        if changed or script in found:
             main.backup_before_overwrite = os.path.abspath(script)
         return True
 
