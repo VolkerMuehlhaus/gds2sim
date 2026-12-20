@@ -212,7 +212,7 @@ The project file is a file type of its own, `.simproj`, in the new format 2.0. I
 
 The settings, the ports and the heat sources have the names and the form of format 1.0. So an analysis goes into a `.simcfg` or `.tsimcfg` file and comes back from it without a change (`Project.settings_file()`, `Project.take_settings_file()`), and a tool that knows format 1.0 finds the same names here. Only `elmer_mode` is gone: the simulator has its name.
 
-A `.simcfg` file can name Palace or Elmer only, by `elmer_mode`. For openEMS, setupSim adds the key `"simulator": "openems"` to the file. Files for Palace and Elmer stay exactly as setupEM writes them. setupEM doesn't read the new key and opens such a file as a Palace model.
+A `.simcfg` file can name Palace or Elmer only, by `elmer_mode`. For openEMS, setupSim adds the key `"simulator": "openems"` to the file. Files for Palace and Elmer stay exactly as setupEM writes them. setupEM up to 0.27.0 doesn't read the new key and opens such a file as a Palace model; later versions refuse it.
 
 The rules:
 
@@ -220,6 +220,8 @@ The rules:
 - Keys that gds2sim doesn't know are kept when the file is saved, in the project and in each analysis. Other tools store their own data there.
 - A file or folder inside the project folder is stored relative to the file: the layout, the stackup, and the model folder of each analysis. So a project folder can be moved or copied to another computer. A stackup that the file names relative outside of the folder (`../stackup.xml`, one stackup for several projects) stays relative.
 - A file of a later format 2.x is read, and an analysis for a simulator that this version doesn't know stays in the file. A file of another format (3.0) is refused.
+- **An analysis can have its own layout when needed.** The thermal export of a layout is another GDSII file than its EM export. What differs from the layout of the project (file, cell, stackup, stackup variables) is then in the settings of the analysis and wins. One shared layout is the normal case: a value that becomes the same as the one of the project is shared again.
+- **An analysis remembers the settings file that it came from**: `"export": {"file": "chip_em.simcfg", "state": "..."}`. `state` stands for the ports, heat sources and layout settings that the file had (`export_state()`), so a new export is noticed, also after the program was closed. In the other direction, the settings file names the project: `"project": "chip.simproj"`. The layout tools and setupEM keep this key, because they keep all keys that they don't know.
 - A split region is a set of settings files and stays one. It can't be an analysis of a project.
 
 Two analyses with the same model name in the same folder would overwrite the model script of each other. `Project.same_models()` finds them, and setupSim gives a new analysis its own model name.
@@ -650,7 +652,9 @@ A project file (`.simproj`, [format 2.0](#project-file)) holds one layout and se
 
 - **Written on request.** File > Save Project As writes the model of the window as a project. If the designer worked on the EM and the thermal model of the same layout, both go into it. From then on File > Save writes the project. A model that was opened from a `.simcfg` or `.tsimcfg` file is saved to that file, as before.
 - **The menu Analysis** lists the analyses with their simulators. Choosing one shows it, in the window of its kind. Add Analysis makes a copy of the open one under a new name, with its own model name. Rename and Remove are for the open one.
-- **The layout is the one of all analyses.** Another GDSII file, stackup, cell or stackup variable in one analysis is a change for all.
+- **The layout is the one of all analyses.** Another GDSII file, stackup, cell or stackup variable in one analysis is a change for all. An analysis from Add from Settings File keeps what differs as its own.
+- **The project follows the layout tool.** When the settings file of an analysis has other ports, heat sources or layout settings than at the last time, the bar at the top offers them ("Update from it"), also when the window gets the focus again, and Create Model asks. The analysis takes the stackup of the file too, unless the file name is for the other kind of simulator (FEM or FDTD). Boundaries are not taken over: a note says when the port walls are at other sides.
+- **Save writes into the linked settings file**: the name of the project, and for the layout tool the heat sources with their powers, the fixed temperatures and the purposes. Ports are not written, they come from the layout. A file that was exported again, and whose changes are not taken yet, only gets the name of the project. With several analyses of one settings file, the first one counts.
 - **The Simulator menu** changes the simulator of the open analysis. A simulator of the other kind goes to the first analysis of that kind, or starts a new one for the layout of the project.
 - **A copy in format 1.0**: File > Save Config writes the open analysis as a `.simcfg` or `.tsimcfg` file, for setupEM, the KLayout plug-in or EMStudio, and the window stays with the project. Create Model writes the model script and its settings copy as before.
 - **Opening another file** or File > New closes the project, after the question about unsaved changes.

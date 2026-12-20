@@ -1,6 +1,6 @@
 # Handover: gds2sim and setupSim
 
-State of 2026-12-19, after the first days of using openEMS in setupSim. For whoever continues this work.
+State of 2026-12-20, after the review of how the project file works together with setupEM, the KLayout plug-in and EMStudio. For whoever continues this work.
 
 Read first, in this order: [README.md](../README.md), [CLAUDE.md](../CLAUDE.md) (rules, folders, how fixes come over, tests), [architecture/README.md](architecture/README.md) (design), [architecture/migration.md](architecture/migration.md) (the steps and what each one found), [CHANGES.md](CHANGES.md) (what differs from gds2palace, gds2openEMS and setupEM). This page only says where the work stands and what is open.
 
@@ -54,6 +54,8 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 | `23632ad`, `1e2a5b0` | a script edited in place can be typed in the Code tab |
 | the commit after them | "Edit this script in place" above a generated script; links from grey fields to the line in the script |
 
+**2026-12-20, on the branch `export-link`**: a project follows the settings files of the layout tool, an analysis can have its own layout, and the README says which file is which. The review found that a project kept the old ports after a new export. Decided by the user: the project is linked to the export, an analysis may have its own layout, openEMS models stay in the `.simcfg` file, and there will be one stackup for FDTD and FEM in the end (so the KLayout plug-in was not changed for openEMS stackups). Left for the time of the release, because it needs changes in other programs: KLayout's Create Circuit finds only results of Palace, its button says setupEM, and EMStudio takes a short openEMS script for a Palace script.
+
 ## How to start and test
 
 ```bash
@@ -102,7 +104,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 |---|---|
 | gds2openEMS pull requests 86 and 87 (port numbers) | bring over with `tools/update_from_gds2openems.py` |
 
-gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.27.0 today (since 2026-12-19).
+gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.27.0 with its changes up to 2026-12-20 (commit 67c28de of its branch `settings-file-on-disk`).
 
 The branches `from-gds2palace`, `from-gds2openems` and `from-setupem` exist only in this working copy, not on GitHub. The tools write them. Never commit to them by hand.
 

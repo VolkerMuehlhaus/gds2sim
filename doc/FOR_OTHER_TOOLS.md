@@ -111,6 +111,19 @@ Where it belongs:
 | `scope` | `"model"`: changes the result. `"run"`: how the solver runs on this computer. `"control"`: what the script does. `"preference"`: the user's choice for all models |
 | `read_by` | the function of the script that gets the value: `"create_model"` (all that is in the dictionary `settings`), or `"read_gds"` and `"read_substrate"`, where it is a parameter |
 
+## Settings files and model scripts
+
+Programs that write or read settings files (`.simcfg`, `.tsimcfg`) find two more keys at the top level of files that setupSim wrote:
+
+| Key | Meaning |
+|---|---|
+| `simulator` | the simulator by its name, only if it is not Palace or Elmer, for example `"openems"`. Without it, `elmer_mode` says Palace or Elmer as before. A program that doesn't have this simulator should say so and not open the file as a Palace model |
+| `project` | the project file (`.simproj`) that has the model, relative to the folder of the settings file. setupSim opens the project when the settings file is opened |
+
+**When you write a file again** that exists already, for example at a new export: keep all keys that you don't know, and change only what comes from the layout. The stackup must fit the simulator that the file names.
+
+**Which simulator a model script is for** can be told by the function that it calls: `create_palace()`, `create_elmer()`, `create_elmer_thermal()` or `create_openems()`. The name of the file or a setting doesn't say it. The list is in the field `script_function` of `python -m gds2sim.simulators --json`. Scripts of setupSim import `gds2sim.palace` or `gds2sim.openems`: they need gds2sim and don't run with gds2palace or gds2openEMS.
+
 ## For EMStudio
 
 EMStudio keeps these lists in its files `keywords/<solver>.csv`. Its columns are here: name = `key`, description = `help`, topic = `group`, default = `default` (or `default_text`), required = `required`. Entries that only EMStudio has, such as `start_simulation`, stay in its own list.

@@ -32,11 +32,41 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 | | Compared with today |
 |---|---|
 | Model scripts | Scripts for gds2palace and gds2openEMS run without changes. Exception: the mesher easyMesh is gone, such models get the standard mesh. New scripts from setupSim need gds2sim, they don't run with gds2palace or gds2openEMS |
-| Files of setupEM and setupThermal | setupSim opens them |
+| Files of setupEM and setupThermal | setupSim opens them, see [Which file is which](#which-file-is-which) |
 | User interface | Looks and works like setupEM. New: openEMS, and thermal models in the same window |
 | Stackup files | The same files. openEMS still needs other ones than Palace and Elmer |
 | Solvers | The same solvers, installed as before. openEMS must be in the Python environment of gds2sim |
 | Installation | Today from the source folders, into a Python environment of its own, see [Try it](#try-it). After the release, a normal installation with pip is planned |
+
+### Which file is which
+
+One layout can have several files around it. Each has one job:
+
+- **The settings file (`.simcfg`, `.tsimcfg`) is what the layout tool hands over**: the layout, the stackup, the ports or the heat sources. It can also be your whole model, as in setupEM.
+- **The project (`.simproj`) is your model**, as soon as you have more than one analysis of the layout: for example EM and thermal, or a coarse and a fine mesh.
+- **The model script (`.py`) is the result of Create Model.** It is your model only if you edit it in place.
+
+| File | Written by | Opened by | At a new export from the layout tool |
+|---|---|---|---|
+| `.simcfg` | KLayout plug-in, EMStudio, setupEM, setupSim | setupEM, setupSim | gets the new ports, and keeps your other settings |
+| `.tsimcfg` | KLayout plug-in, setupThermal, setupSim | setupThermal, setupSim | gets the new heat sources, and keeps powers, fixed temperatures and other settings |
+| `.simproj` | setupSim | setupSim | is not changed. setupSim offers to take the new ports or heat sources |
+| `.py` | Create Model, or you | setupSim, and setupEM if it is a script for gds2palace | is not changed |
+
+**From KLayout to a project**
+
+1. Export from KLayout, and open the `.simcfg` file in setupSim.
+2. File > Save Project As. The project and the settings file now belong together.
+3. For a thermal model too: export it from KLayout, then Analysis > Add from Settings File and choose the `.tsimcfg` file. The thermal analysis keeps its own layout file.
+4. After a change of the layout, export again. setupSim says at the top of the window that there are other ports or heat sources, and takes them over when you click "Update from it". Frequencies, mesh and the other settings stay.
+
+Opening the `.simcfg` or `.tsimcfg` file later opens the project. Save the project before you export a thermal model again: KLayout takes the powers and fixed temperatures from the `.tsimcfg` file, and File > Save writes them there.
+
+**What doesn't fit together**
+
+- setupEM, EMStudio and gds2palace_mcp can't run the model scripts of setupSim: these scripts need gds2sim.
+- setupEM up to version 0.27.0 opens the `.simcfg` file of an openEMS model as a Palace model, with the stackup for openEMS. Later versions refuse it.
+- setupEM and setupSim write the same file names. Don't use both in one folder for the same model: the one that writes last wins.
 
 ## In a nutshell: for other tools, such as EMStudio
 
@@ -84,7 +114,7 @@ That is enough to make an input field with its list, its name and its tool tip. 
 ## State
 
 - Palace, Elmer EM, Elmer thermal and openEMS work, from model scripts and from setupSim.
-- Included are gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.27.0. Newer versions are brought over from time to time.
+- Included are gds2palace 0.17.1, gds2openEMS 0.10.0, and setupEM 0.27.0 with its changes since. Newer versions are brought over from time to time.
 - Not there yet: the EM simulation at the temperatures of a thermal simulation, and the release.
 
 [doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace, gds2openEMS and setupEM.
