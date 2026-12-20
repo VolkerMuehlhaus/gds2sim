@@ -58,7 +58,8 @@ WRITTEN_LINE = "Created S-parameter output file at "
 SETTLED_LINE = "The port signals are over"
 DEEMBEDDED = "_deembedded"          # in the name of the file without the port inductance, as for Palace
 
-_PORT_RE = re.compile(re.escape(PORT_LINE) + r" ([\d, ]+) \((\d+) of (\d+)\), ends at (-?[\d.]+) dB(?:, calibration line (\S+))?")
+_PORT_RE = re.compile(re.escape(PORT_LINE) + r" ([\d, ]+) \((\d+) of (\d+)\), ends (?:at (-?[\d.]+) dB|"
+                      r"when the port signals are over)(?:, calibration line (\S+))?")
 _CELLS_RE = re.compile(r"FDTD simulation size: .*--> *(\d+) FDTD cells")
 _ENERGY_RE = re.compile(r"Energy:[^(]*\(- *([\d.]+) *dB\)")       # openEMS: "|| Energy: ~7.76e-22 (- 0.00dB)"
 
@@ -68,7 +69,7 @@ def read_progress (line, state):
     found = _PORT_RE.search(line)
     if found:
         state.port = (int(found[2]), int(found[3]))     # which of the runs: one for each port that is excited
-        state.private["limit"] = float(found[4])
+        state.private["limit"] = f", ends at {float(found[4]):g} dB" if found[4] else ""
         # the port numbers only where they are not the number of the run: one port alone is solved, or two together
         numbers = found[1].strip()
         state.private["port"] = "" if numbers == found[2] else f"port {numbers} excited: "
@@ -84,7 +85,7 @@ def read_progress (line, state):
     found = _ENERGY_RE.search(line)
     if found:
         level = 0.0 - float(found[1])
-        state.phase = port + f"energy {level:.1f} dB, ends at {state.private.get('limit', 0):g} dB"
+        state.phase = port + f"energy {level:.1f} dB{state.private.get('limit', '')}"
     elif line.startswith(REUSED_LINE):
         state.phase = port + "results are there already"
     elif line.startswith(SETTLED_LINE):
@@ -105,7 +106,7 @@ def ports_without_own_run (excitations, numbers):
     return [number for number in numbers if number not in alone]
 
 
-def write_run_file (model, excitations, model_files, calibration_lines=(), stop_on_port_signals=False):
+def write_run_file (model, excitations, model_files, calibration_lines=(), stop_on_port_signals=None):
     """For build(): the part of the settings that says how the model is run and what is calculated from it.
 
     Args:
@@ -113,7 +114,8 @@ def write_run_file (model, excitations, model_files, calibration_lines=(), stop_
         excitations: [[1], [2]]
         model_files: the model file of each excitation, in the same order
         calibration_lines: folders of the calibration lines, in the folder of the model, which are solved first
-        stop_on_port_signals: also end a simulation when the port signals are over, see SignalMonitor
+        stop_on_port_signals: end a simulation when the port signals are over, not at the energy limit: "line" or
+            "device", the key in SIGNAL_LIMITS
     """
     settings = model.settings
     data = {"name": model.model_basename,
@@ -126,7 +128,7 @@ def write_run_file (model, excitations, model_files, calibration_lines=(), stop_
     if calibration_lines:
         data["calibration_lines"] = list(calibration_lines)
     if stop_on_port_signals:
-        data["stop_on_port_signals"] = True
+        data["stop_on_port_signals"] = stop_on_port_signals
     path = model.file(RUN_FILE)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4)
@@ -220,8 +222,8 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
 
     excitation = run["excitations"][index]
     numbers = ", ".join(str(number) for number in excitation)
-    print(f"{PORT_LINE} {numbers} ({number or index + 1} of {count or len(run['excitations'])}), ends at "
-          f"{run['energy_limit']:g} dB" + (f", calibration line {line}" if line else ""), flush=True)
+    print(f"{PORT_LINE} {numbers} ({number or index + 1} of {count or len(run['excitations'])}), ends "
+          + ("when the port signals are over" if run.get("stop_on_port_signals") else f"at {run['energy_limit']:g} dB") + (f", calibration line {line}" if line else ""), flush=True)
     path = utilities.get_excitation_path(folder, excitation, create=False)
     model_file = os.path.join(folder, run["models"][index])
     key = model_key(model_file, run["resonance_estimation"])
@@ -257,7 +259,7 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
             monitor = estimation.Monitor(FDTD, folder, path, excitation)
             monitor.start()
     elif run.get("stop_on_port_signals"):
-        monitor = signal_monitor(FDTD, folder, path, excitation)
+        monitor = signal_monitor(FDTD, folder, path, excitation, SIGNAL_LIMITS[run["stop_on_port_signals"]])
         monitor.start()
 
     print("Starting FDTD simulation for excitation ", str(excitation))
@@ -302,10 +304,11 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
     return True
 
 
-def signal_monitor (FDTD, folder, path, excitation):
-    """A monitor that ends a simulation when its port signals are over, whatever energy is left in the box. With
-    absorbing sides, a static field can stay there for ever: the energy then never falls to the limit, but the ports
-    don't see it. On silicon, the last slow currents take very long and don't change the S-parameters either."""
+def signal_monitor (FDTD, folder, path, excitation, limits):
+    """A monitor that ends a simulation when its port signals are over, whatever energy is left in the box. The energy
+    says little about the S-parameters. It can be too high for ever: a static field stays in a box with absorbing sides,
+    and the ports don't see it. And it can be low too early: a capacitor of 0.7 pF was still being charged at -50 dB, and
+    S21 was 0.15 at 0 Hz in place of 0 (2026-12-20)."""
     from . import util_resonance_estimation as estimation
 
     class SignalMonitor (estimation.Monitor):
@@ -331,7 +334,7 @@ def signal_monitor (FDTD, folder, path, excitation):
                         self.stop_reason = "unstable"
                         self._stop_openEMS()
                         return
-                    if signals_are_over(signals, n, *excitation_signal, self.excited, impedances):
+                    if signals_are_over(signals, n, *excitation_signal, self.excited, impedances, limits):
                         t = next(iter(signals.values()))[0]
                         self.stop_reason = f"port signals over after {t[n - 1] * 1e12:.1f} ps"
                         print(f"{SETTLED_LINE} after {t[n - 1] * 1e12:.1f} ps, stopping openEMS", flush=True)
@@ -346,12 +349,12 @@ def signal_monitor (FDTD, folder, path, excitation):
 
 
 SIGNAL_INTERVAL = 1.0       # seconds between two looks at the port signals
-SIGNAL_LEVEL = 1e-4         # they are over when the last fifth of the record is this small against their peak,
-SIGNAL_CHANGE = 2e-5        # and the S-parameters without the last fifth differ by less than this.
-LOW_SIGNAL_CHANGE = 5e-4    # Below a fifth of the highest frequency the limit rises with 1/f, up to this value: a static
-                            # field that leaves the box slowly gives the ports a tail of 1e-6 that falls only with 1/t.
-                            # It changes nothing but the lowest frequencies, and kept a short line with MUR sides
-                            # running for minutes (2026-12-20)
+# The signals are over when the last fifth of the record is this small against their peak (first number), and the
+# S-parameters without the last fifth differ by less than this (second number). Below a fifth of the highest frequency,
+# that limit rises with 1/f up to the third number: a static field that leaves the box slowly gives the ports a tail of
+# 1e-6 that falls only with 1/t. It changes nothing but the lowest frequencies, and kept a short line with MUR sides
+# running for minutes (2026-12-20). The calibration lines are stricter: an error in them counts several times.
+SIGNAL_LIMITS = {"line": (1e-4, 2e-5, 5e-4), "device": (1e-3, 2e-4, 1e-3)}
 
 
 UNSTABLE_GROWTH = 10.0      # a port signal this much larger at the end than up to the end of the excitation pulse
@@ -387,10 +390,12 @@ def ended_unstable (folder, path):
     return is_unstable(signals, min(len(t) for t, _ in signals.values()), *excitation_signal)
 
 
-def signals_are_over (signals, n, te, e, excited, impedances):
+def signals_are_over (signals, n, te, e, excited, impedances, limits):
     """Have the port signals decayed, so that the rest of them doesn't change the S-parameters?
 
-    signals: {(port, 'u' or 'i'): (t, x)}, n: samples that all of them have, te, e: the excitation signal"""
+    signals: {(port, 'u' or 'i'): (t, x)}, n: samples that all of them have, te, e: the excitation signal, limits: one
+    of SIGNAL_LIMITS"""
+    level, small_change, low_change = limits
     import numpy as np
     from . import util_resonance_estimation as estimation
     t = signals[(excited, "u")][0]
@@ -400,13 +405,13 @@ def signals_are_over (signals, n, te, e, excited, impedances):
         return False
     for quantity in "ui":
         peak = abs(signals[(excited, quantity)][1][:n]).max()
-        if any(abs(x[early:n]).max() > SIGNAL_LEVEL * peak for (_, q), (_, x) in signals.items() if q == quantity):
+        if any(abs(x[early:n]).max() > level * peak for (_, q), (_, x) in signals.items() if q == quantity):
             return False
     freqs, band = estimation._band(te, e, t[1] - t[0])
     now, before = (estimation._column(estimation.truncate(signals, m), excited, impedances, freqs, band) for m in (n, early))
     change = abs(now - before).max(axis=0)
     f = np.maximum(freqs[band] / freqs[band].max(), 1e-6)
-    return bool(np.all(change < np.clip(SIGNAL_CHANGE * 0.2 / f, SIGNAL_CHANGE, LOW_SIGNAL_CHANGE)))
+    return bool(np.all(change < np.clip(small_change * 0.2 / f, small_change, low_change)))
 
 
 def remove_s_parameters (run, folder):

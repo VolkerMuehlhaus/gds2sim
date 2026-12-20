@@ -36,7 +36,7 @@ from ...core.messages import ModelError
 from ...mesh.grid import meshlines
 from ...mesh.grid import port_walls as grid
 
-ENERGY_LIMIT = -60          # dB, for the lines. Most of them end earlier, when their port signals are over
+ENERGY_LIMIT = -120         # dB, for the lines and the device: they end when their port signals are over
 
 
 # ------------------------------------------------------------------------------------------------- reading a model
@@ -140,7 +140,7 @@ def line_models (model, grids):
             line = {**settings, 'allpolygons': polygons, 'simulation_ports': ports, 'field_dumps': False,
                     'margin': [0, 0, margin[lo], margin[hi]], 'air_around': [0, 0, air[lo], air[hi], air[4], air[5]],
                     'Boundaries': ['PEC', 'PEC', boundary[lo], boundary[hi], boundary[4], boundary[5]],
-                    'energy_limit': min(settings['energy_limit'], ENERGY_LIMIT), 'resonance_estimation': False,
+                    'energy_limit': ENERGY_LIMIT, 'resonance_estimation': False,
                     'xy_mesh_function': _given_lines(('x', along), ('y', feed.across)),
                     'z_mesh_function': _given_lines(('z', feed.z)),
                     'sim_path': folder, 'model_basename': record['name']}

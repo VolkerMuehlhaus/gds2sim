@@ -291,7 +291,8 @@ _add(PALACE, "solver_tol", "float", default=1e-6, minimum=0, maximum=1, exclusiv
 _add(OPENEMS, "energy_limit", "float", required=True, gui_default=-40, maximum=0, exclusive=True, on_invalid="stop",
      unit="dB", gui_unit="dB", label="Energy limit", **_group,
      help="The simulation ends when the energy in the model has decayed to this level, e.g. -40. If it is too high, "
-          "the S-parameters have ripple.")
+          "the S-parameters have ripple. Not used with port walls: the simulation then ends when the port signals are "
+          "over.")
 _add(OPENEMS, "resonance_estimation", "bool", default=False, label="Resonance estimation", **_group,
      help="Ends the simulation as soon as the S-parameters, calculated ahead from the signals so far, no longer "
           "change. The energy limit stays as the upper limit.")

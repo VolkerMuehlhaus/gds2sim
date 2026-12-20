@@ -203,7 +203,7 @@ def test_a_wall_moved_by_less_than_the_gap(tmp_path, installed):
 def test_progress_names_the_calibration_line():
     from gds2sim.simulators.base import Progress
     state = Progress()
-    run_command.read_progress("openEMS: port 1 (2 of 6), ends at -60 dB, calibration line cal_xmin_2L", state)
+    run_command.read_progress("openEMS: port 1 (2 of 6), ends when the port signals are over, calibration line cal_xmin_2L", state)
     assert state.port == (2, 6) and state.phase == "calibration line cal_xmin_2L, port 1: starting"
     run_command.read_progress("The port signals are over after 85.3 ps, stopping openEMS", state)
     assert state.phase == "calibration line cal_xmin_2L, port 1: port signals are over"
@@ -216,15 +216,18 @@ def test_when_port_signals_are_over():
     pulse = np.exp(-((t - 30e-12) / 8e-12) ** 2) * np.cos(2 * np.pi * 50e9 * (t - 30e-12))
     ring = np.where(t > 30e-12, np.exp(-(t - 30e-12) / 25e-12) * np.sin(2 * np.pi * 60e9 * t), 0)
 
-    def over (n, ringing, rest=0.0):
+    def over (n, ringing, rest=0.0, limits="line"):
         u1, u2 = pulse + ringing * ring, 0.4 * pulse + ringing * ring + rest
         signals = {(1, "u"): (t, u1), (1, "i"): (t, u1 / 60), (2, "u"): (t, u2), (2, "i"): (t, u2 / 60)}
-        return run_command.signals_are_over(signals, n, t, pulse, 1, {1: 50, 2: 50})
+        return run_command.signals_are_over(signals, n, t, pulse, 1, {1: 50, 2: 50}, run_command.SIGNAL_LIMITS[limits])
 
     assert over(100, 0) and not over(30, 0)
     assert not over(100, 0.1) and over(400, 0.1)        # a resonance: later
     assert not over(400, 0, rest=1e-3)                  # something stays
     assert over(400, 0, rest=1e-7)
+    assert over(400, 0, rest=8e-5, limits="device") and not over(400, 0, rest=8e-5)
+    slow = np.where(t > 30e-12, 0.01 * np.exp(-(t - 30e-12) / 75e-12), 0)       # a capacitor is being charged
+    assert not over(150, 0, rest=slow, limits="device") and over(400, 0, rest=slow, limits="device")
 
 
 def test_a_simulation_that_is_not_stable_is_seen():

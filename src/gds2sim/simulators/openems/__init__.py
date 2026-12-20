@@ -222,7 +222,10 @@ class OpenEMS (Simulator):
 
         excitations = self._excitations(model, excite_ports)
         setup._printed_once.clear()     # what gds2openEMS prints once per script is a message of every build here
-        files, model_files, mesh_of_device = self._write_models(setup, utilities, model, excitations)
+        # with port walls, a simulation ends when the port signals are over (run.py)
+        end_by_signals = model.port_walls is not None and not model.settings['resonance_estimation']
+        files, model_files, mesh_of_device = self._write_models(
+            setup, utilities, model, excitations, calibration_lines.ENERGY_LIMIT if end_by_signals else None)
         information = {**setup.all_port_information_struct, 'name': model.model_basename}
         # the calibration lines of port walls, each in a folder of its own. Their grid is copied from the device
         lines = []
@@ -234,11 +237,11 @@ class OpenEMS (Simulator):
                     print(f"Writing calibration line {record['name']}, length {record['length']:g}")
                     _, names, _ = self._write_models(setup, utilities, line, line_excitations)
                     self._write_port_information(line, {**setup.all_port_information_struct, 'name': record['name']})
-                    _run_module().write_run_file(line, line_excitations, names, stop_on_port_signals=True)
+                    _run_module().write_run_file(line, line_excitations, names, stop_on_port_signals="line")
                     lines.append(record['name'])
         files['port_information'] = self._write_port_information(model, information)
         files['run'] = _run_module().write_run_file(model, excitations, model_files, calibration_lines=lines,
-                                                    stop_on_port_signals=model.port_walls is not None)
+                                                    stop_on_port_signals="device" if end_by_signals else None)
         return Built(self.name, model, model.sim_path, model.model_basename, files, excitations)
 
     @staticmethod
@@ -248,14 +251,15 @@ class OpenEMS (Simulator):
             json.dump(information, f, ensure_ascii=False, indent=4)
         return path
 
-    def _write_models (self, setup, utilities, model, excitations):
-        """The model file for each excitation. Returns {name: path}, the paths, and the grid lines of the model."""
+    def _write_models (self, setup, utilities, model, excitations, energy_limit=None):
+        """The model file for each excitation. Returns {name: path}, the paths, and the grid lines of the model.
+        energy_limit: in place of the one in the settings"""
         import numpy as np
         settings = model.settings
         ports = self._ports(setup, model.simulation_ports)
 
         # end of the run, excitation pulse and boundaries, as runOpenEMS() sets them
-        FDTD = setup.openEMS(EndCriteria=np.exp(settings['energy_limit'] / 10 * np.log(10)))
+        FDTD = setup.openEMS(EndCriteria=np.exp((energy_limit or settings['energy_limit']) / 10 * np.log(10)))
         FDTD.SetGaussExcite((settings['fstart'] + settings['fstop']) / 2, (settings['fstop'] - settings['fstart']) / 2)
         FDTD.SetBoundaryCond(settings['Boundaries'])
         # how the model is run is not in the file: these are only for the command line that is printed with it
