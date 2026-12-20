@@ -73,8 +73,17 @@ def test_the_stackup_of_the_other_simulators_is_said_at_the_top(program, tmp_pat
     change(export, simulator="openems")
     em = program("-simcfg", export)
     assert "SG13G2_FEM_300um.xml is named for another kind of simulator than openEMS" in bar(em)
+    # the port walls of the export are in the setting of Palace and Elmer, also in the file of an openEMS model
+    assert em.mesh_tab.port_wall_sides() == ["xmin", "ymax"]
     assert em.info_bar_button.isHidden(), "nothing to decide"
-    assert "The file has port walls (xmin, ymax), which openEMS doesn't have" in log(em)
+    assert "port walls" not in log(em) and not program.boxes
+
+
+def test_port_walls_for_a_simulator_without_them(program, tmp_path):  # noqa: F811
+    export = em_export(tmp_path, boundary=["PORTWALL", "ABC", "ABC", "PORTWALL", "ABC", "ABC"])
+    change(export, elmer_mode=True)
+    em = program("-simcfg", export)
+    assert "The file has port walls (xmin, ymax), which Elmer EM doesn't have" in log(em)
     assert not program.boxes
 
 

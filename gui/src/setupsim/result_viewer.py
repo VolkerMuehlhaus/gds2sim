@@ -72,9 +72,11 @@ from PySide6.QtCore import Qt, QTimer, QProcess
 # of the setupEM package, so relative import fails - same dual-mode pattern used
 # throughout setupEM.py/setup_common.py for sibling imports.
 if __package__ in (None, ""):
+    import simulator_choice
     from palace_results import find_output_dir, find_live_iteration_dirs, read_port_s_data
     from cli_common import add_version_argument
 else:
+    from . import simulator_choice
     from .palace_results import find_output_dir, find_live_iteration_dirs, read_port_s_data
     from .cli_common import add_version_argument
 
@@ -383,9 +385,7 @@ def has_calibrated_ports(saved_values):
     _deembedded result is the one to look at, the raw one still has the uncalibrated gap ports."""
     if not isinstance(saved_values, dict):
         return False
-    boundary = saved_values.get("boundary")
-    sides = boundary if isinstance(boundary, (list, tuple)) else [boundary]
-    return any(str(s).upper() == "PORTWALL" for s in sides) or bool(saved_values.get("reference_plane_shift")) \
+    return bool(simulator_choice.port_wall_sides(saved_values)) or bool(saved_values.get("reference_plane_shift")) \
         or bool(saved_values.get("port_wall_extension"))
 
 

@@ -6940,7 +6940,7 @@ class MainWindowBase(QMainWindow):
         for message in self.piece_set.path_messages:
             tab.log_area.appendPlainText("Written on another machine: " + message)
         named = simulator_choice.from_config(data, self.PHYSICS)
-        if named.name != self.simulator.name and not named.capabilities.port_walls:
+        if named.name != self.simulator.name:
             tab.log_area.appendPlainText(f"⚠️ The settings file is for {named.label}, which can't join the pieces of a "
                                          f"split region. The pieces are models for {self.simulator.label}.\n")
         if self.piece_set.stacked:

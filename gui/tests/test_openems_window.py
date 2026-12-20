@@ -128,7 +128,7 @@ def test_one_boundary_for_all_sides_and_single_sides_in_their_window(program, mo
     assert box_sides(window) == (["MUR"] * 6, 50, 100)
     assert "settings['Boundaries'] = ['MUR', 'MUR', 'MUR', 'MUR', 'MUR', 'MUR']" in script_text(window)
 
-    # the window gets the boundaries of openEMS, and no port wall
+    # the window gets the boundaries of openEMS, and the port wall for the sides where a line can end
     captured = {}
 
     class Recorded(setupEM.BoxSidesOverrideDialog):
@@ -142,15 +142,17 @@ def test_one_boundary_for_all_sides_and_single_sides_in_their_window(program, mo
             self._air_edits["zmin"].setText("0")
             self._margin_edits["xmax"].setText("20")
             self._on_ok()
-            captured["choices"] = [(self._bc_boxes["xmin"].itemText(i), self._bc_boxes["xmin"].itemData(i))
-                                   for i in range(self._bc_boxes["xmin"].count())]
+            captured["choices"] = {side: [(box.itemText(i), box.itemData(i)) for i in range(box.count())]
+                                   for side, box in self._bc_boxes.items()}
             return QDialog.Accepted
 
     monkeypatch.setattr(setupEM, "BoxSidesOverrideDialog", Recorded)
     mesh.open_box_sides_override_dialog()
-    assert captured["allow_port_wall"] is False
-    assert captured["choices"] == [("default (Absorbing (MUR))", None), ("PEC", "PEC"), ("PMC", "PMC"),
-                                   ("Absorbing (MUR)", "MUR"), ("Absorbing (PML_8)", "PML_8")]
+    assert captured["allow_port_wall"] is True
+    plain = [("default (Absorbing (MUR))", None), ("PEC", "PEC"), ("PMC", "PMC"), ("Absorbing (MUR)", "MUR"),
+             ("Absorbing (PML_8)", "PML_8")]
+    for side, choices in captured["choices"].items():
+        assert choices == plain + ([] if side in ("zmin", "zmax") else [("Port wall", "PORTWALL")]), side
     assert mesh._box_side_overrides == {"xmax": {"margin": 20.0}, "zmin": {"bc": "PEC", "air": 0.0},
                                         "zmax": {"bc": "PML_8"}}
     assert mesh.boundary_override_btn.text() == "Advanced... (3)"

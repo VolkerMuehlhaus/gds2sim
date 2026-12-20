@@ -35,6 +35,11 @@ import os
 import pathlib
 import re
 
+if __package__ in (None, ""):
+    import simulator_choice
+else:
+    from . import simulator_choice
+
 __all__ = ["LAYOUT_KEYS", "port_differences", "layout_differences", "newer_configs", "model_scripts",
            "same_path", "linked_scripts", "text_checksum", "script_of_settings", "EDITED", "objects_differences", "file_differences", "variant_differences", "port_wall_note", "is_absolute_path",
            "join_path", "FILE_KEYS", "relative_file_paths", "portable_file_paths", "own_stackup_path"]
@@ -225,14 +230,9 @@ def port_wall_note(values, new_values):
     """A sentence for the user if a settings file (new_values: its saved_values) has its port walls at other sides of the
     layout than the model (values), else "". The boundaries are not taken over with the ports: they are set by hand,
     and a port wall also changes the margins of its side."""
-    def walls(boundary):
-        if not isinstance(boundary, (list, tuple)):
-            boundary = [boundary] * 6
-        return [side for side, value in zip(("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"), boundary)
-                if str(value).upper() == "PORTWALL"]
-    if "boundary" not in new_values:
+    if "boundary" not in new_values and "Boundaries" not in new_values:
         return ""
-    old, new = walls(values.get("boundary")), walls(new_values["boundary"])
+    old, new = simulator_choice.port_wall_sides(values), simulator_choice.port_wall_sides(new_values)
     parts = [text.format(", ".join(sides)) for text, sides in (
         ("the file has a port wall at {} that this model doesn't have", [side for side in new if side not in old]),
         ("this model has a port wall at {} that the file doesn't have", [side for side in old if side not in new]))

@@ -144,6 +144,10 @@ def test_port_wall_note():
     walls = {"boundary": ["PORTWALL", "ABC", "PORTWALL", "ABC", "ABC", "ABC"]}
     assert port_wall_note(walls, walls) == "" and port_wall_note(walls, {}) == ""
     assert port_wall_note({"boundary": "ABC"}, {"boundary": ["ABC"] * 6}) == ""
+    # openEMS has its boundaries in another setting; a layout tool writes the port walls into "boundary" for all
+    openems = {"Boundaries": ["PORTWALL", "MUR", "PORTWALL", "MUR", "PEC", "MUR"]}
+    assert port_wall_note(openems, walls) == "" and port_wall_note(openems, openems) == ""
+    assert port_wall_note({"Boundaries": ["PEC"] * 6}, walls) == port_wall_note({}, walls)
     assert port_wall_note({}, walls).endswith("the file has a port wall at xmin, ymin that this model doesn't have.")
     assert port_wall_note(walls, {"boundary": ["ABC", "PORTWALL"] + ["ABC"] * 4}).endswith(
         "at xmax that this model doesn't have, and this model has a port wall at xmin, ymin that the file doesn't have.")

@@ -60,7 +60,7 @@ def test_a_variant_gets_the_ports_of_a_new_export(program, tmp_path):  # noqa: F
     assert layers(ports(window)) == [201, 203] and window.simulator.name == "openems"
     values = window.saved_values
     assert values["SubstrateFile"].endswith("SG13G2_FDTD_mine.xml") and values["fstop"] == 77
-    assert "port walls (xmin)" in bar(window), "openEMS doesn't have them"
+    assert "the file has a port wall at xmin that this model doesn't have" in bar(window), "also for openEMS"
     assert window.config_has_unsaved_changes() and os.path.basename(window.config_file) == "fdtd.simcfg"
 
 

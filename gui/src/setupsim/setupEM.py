@@ -1160,12 +1160,16 @@ class PortsTab(QWidget):
         walls = mw.mesh_tab.port_wall_sides()
         result, error = None, None
         if walls:
-            fmax = [saved_values.get("fstop")] + list(saved_values.get("fpoint") or []) + list(saved_values.get("fdump") or [])
+            # only frequencies that this simulator has: the others are from a look at another simulator
+            fmax = [saved_values.get("fstop")]
+            for key in ("fpoint", "fdump"):
+                if simulator_choice.has_setting(mw.simulator, key):
+                    fmax += list(saved_values.get(key) or [])
             fmax = max(float(f) for f in fmax if f not in (None, "")) * 1e9
             try:
                 result = util_calibration.analyze_port_walls(
                     allpolygons, mw.metals_list, mw.materials_list, mw.dielectrics_list, simulation_ports,
-                    saved_values["boundary"], fmax, float(saved_values.get("unit", 1e-6)),
+                    saved_values[mw.mesh_tab._bc_key], fmax, float(saved_values.get("unit", 1e-6)),
                     reference_plane_shift=dict(self._port_wall_shift), deembedding_length=saved_values.get("deembedding_length"),
                     collect_errors=True, port_wall_extension=dict(self._port_wall_extension))
             except util_calibration.PortWallError as e:
@@ -1240,7 +1244,7 @@ class PortsTab(QWidget):
             port = row + 1
             color = None
             if port in self._wall_of_port and port in self._converted_port:
-                # the row stays the via port as defined; gds2palace makes it a gap port when writing the model
+                # the row stays the via port as defined; the library makes it a gap port when writing the model
                 side = self._wall_of_port[port]
                 text = f"port wall {side}, calibrated (via port used as a gap port on {self._converted_port[port]})"
             elif port in self._wall_of_port:
@@ -1909,8 +1913,9 @@ class MeshTab(QWidget):
         self._bc_names = simulator_choice.box_boundary_names(setting)
         self._bc_display = {value: text for text, value in self._bc_names.items()}
         if setting.key == "boundary":
-            # Palace and Elmer: a port wall is only for single sides
             self._bc_display = dict(BOUNDARY_SETTING_TO_DISPLAY)
+        elif PORTWALL in setting.choices:
+            self._bc_display[PORTWALL] = PORTWALL_DISPLAY       # not in the list for all sides, only for single ones
         self._fill_boundary_box()
 
     def _fill_boundary_box(self):
@@ -2100,6 +2105,16 @@ class MeshTab(QWidget):
         self._box_side_overrides[side] = {"bc": PORTWALL, "margin": 0.0, "air": 0.0}
         self._update_boundary_override_button_label()
 
+    def _take_port_walls(self, sides):
+        """Port walls at these sides and at no other: they belong to the layout, not to the simulator."""
+        for side in self.port_wall_sides():
+            if side not in sides:
+                del self._box_side_overrides[side]
+        for side in sides:
+            if side not in self.port_wall_sides():
+                self.set_port_wall(side)
+        self._update_boundary_override_button_label()
+
     def update_amr_ram_note(self, *_):
         # the memory stop limit is a preference, so re-read it on every update
         # (MainWindow also calls this after the Preferences dialog closes). The estimate is measured with the
@@ -2121,6 +2136,7 @@ class MeshTab(QWidget):
         before = self.form.simulator
         self._entered[before.name] = entered
         box_before = (self._bc_key, before.mesh_kind) if self._has_box_sides else None
+        port_walls = self.port_wall_sides()
         if self._has_box_sides:
             self._entered_box[box_before] = self._box_state()
         self.build_form()
@@ -2133,6 +2149,8 @@ class MeshTab(QWidget):
                 self._set_box_state(self._entered_box[box])
             else:
                 self._load_box_sides({})
+            if box_before is not None and PORTWALL in self._bc_display:
+                self._take_port_walls(port_walls)
         if simulator.mesh_kind == before.mesh_kind:
             self.load_form_values()
             self.form.set_raw(self._entered.get(simulator.name, {}))
@@ -2176,7 +2194,7 @@ class MeshTab(QWidget):
         default_bc = self._bc_names[self.boundary_box.currentText()]
         saved_values [self._bc_key] = [self._box_side_overrides.get(side, {}).get("bc", default_bc)
                                        for side, _ in BOX_SIDES]
-
+        simulator_choice.same_port_walls(saved_values, self._bc_key)
 
         try:
             value = float(self.margins_edit.text())
@@ -2258,6 +2276,10 @@ class MeshTab(QWidget):
             if boundary is None or str(boundary).upper() not in {value.upper() for value in self._bc_names.values()}:
                 boundary = start_value(self._bc_setting) or ""
         bc_values = self._boundary_values(boundary)
+        if PORTWALL in self._bc_display:
+            # the port walls of a new export are not in the setting of openEMS
+            bc_values = simulator_choice.with_port_walls(
+                bc_values, simulator_choice.port_wall_sides(saved_values), next(iter(self._bc_names.values())))
         # a port wall is never the tab default, only a side override
         first = next(iter(self._bc_names.values()))
         default_bc = most_common_value([v for v in bc_values if v != PORTWALL] or [first],

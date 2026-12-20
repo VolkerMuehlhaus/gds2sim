@@ -114,8 +114,9 @@ def settings_to_show(simulator, skip_groups=(), taken=(), scopes=SCOPES_IN_A_FOR
     return groups
 
 
-# What the lists call the boundaries of Palace and Elmer. PML is the same as ABC for them, and a port wall is only
-# for single sides (the window for the box sides adds it).
+# What the lists call the boundaries of Palace and Elmer. PML is the same as ABC for them. A port wall is only for
+# single sides, for every simulator (the window for the box sides adds it).
+PORT_WALL = "PORTWALL"
 BOX_BOUNDARY_NAMES = {"boundary": {"Absorbing": "ABC", "PEC": "PEC", "PMC": "PMC"}}
 
 
@@ -123,7 +124,8 @@ def box_boundary_names(setting):
     """{text in a list: value} of the boundaries that one list for all box sides offers."""
     if setting.key in BOX_BOUNDARY_NAMES:
         return dict(BOX_BOUNDARY_NAMES[setting.key])
-    return dict(zip(setting.choice_labels or setting.choices, setting.choices))
+    return {text: value for text, value in zip(setting.choice_labels or setting.choices, setting.choices)
+            if value != PORT_WALL}
 
 
 def box_boundary(simulator):
@@ -133,6 +135,36 @@ def box_boundary(simulator):
         if setting.group == "Simulation box" and setting.per_side == 6 and setting.choices and offers(simulator, key):
             return setting
     return None
+
+
+def _walls(boundary):
+    """the sides with a port wall in a list of six boundaries; None if it is no such list"""
+    if not isinstance(boundary, (list, tuple)) or len(boundary) != len(BOX_SIDES):
+        return None
+    return [side for side, value in zip(BOX_SIDES, boundary) if str(value).upper() == PORT_WALL]
+
+
+def port_wall_sides(values):
+    """The port walls of a model (values: its saved_values), for every simulator. Port walls belong to the layout,
+    and a layout tool writes them into 'boundary', also in the file of an openEMS model, which has its boundaries in
+    'Boundaries'. So 'boundary' counts where a file has both; same_port_walls() keeps them the same."""
+    walls = _walls(values.get("boundary"))
+    return (_walls(values.get("Boundaries")) or []) if walls is None else walls
+
+
+def with_port_walls(boundary, walls, other):
+    """A list of six boundaries with port walls at these sides only. A side that had one before gets the boundary
+    that most of the other sides have, or `other` if all have one."""
+    rest = [value for value in boundary if str(value).upper() != PORT_WALL]
+    plain = max(rest, key=rest.count) if rest else other
+    return [PORT_WALL if side in walls else plain if str(value).upper() == PORT_WALL else value
+            for side, value in zip(BOX_SIDES, boundary)]
+
+
+def same_port_walls(values, key):
+    """Before settings are saved: 'boundary' gets the port walls of the boundaries in use, settings[key]."""
+    if key != "boundary" and _walls(values.get("boundary")) is not None:
+        values["boundary"] = with_port_walls(values["boundary"], _walls(values[key]) or [], "ABC")
 
 
 def fields_at_chosen_frequencies(simulator):
@@ -200,11 +232,8 @@ def stackup_bar(simulator, path):
 def export_note(simulator, data):
     """A line for the designer if a settings file, e.g. the export of a layout tool, has port walls and the
     simulator has none, else ""."""
-    boundary = (data.get("saved_values") or {}).get("boundary")
-    if simulator.capabilities.port_walls or not isinstance(boundary, (list, tuple)):
-        return ""
-    walls = [side for side, value in zip(BOX_SIDES, boundary) if str(value).upper() == "PORTWALL"]
-    if not walls:
+    walls = port_wall_sides(data.get("saved_values") or {})
+    if simulator.capabilities.port_walls or not walls:
         return ""
     return (f"⚠️ The file has port walls ({', '.join(walls)}), which {simulator.label} doesn't have. Check the ports "
             "at these sides of the layout, and the boundaries on the Mesh tab.")
