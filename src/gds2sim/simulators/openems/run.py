@@ -280,6 +280,11 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
     if monitor is not None or run["resonance_estimation"]:
         if os.path.exists(os.path.join(path, "ABORT")):
             os.remove(os.path.join(path, "ABORT"))
+    if ended_unstable(folder, path):
+        print(f"[ERROR] The simulation is not stable: the signals of the ports grow without end, so there are no results "
+              f"for port {numbers}. This can happen with absorbing sides PML_8 next to silicon or metal. Use MUR for "
+              "these sides, or PEC with more margin.", flush=True)
+        return False
     if run["resonance_estimation"]:
         estimation.finalize(folder, path, excitation, monitor)
     print("FDTD simulation completed successfully for excitation ", str(excitation), flush=True)
@@ -310,15 +315,22 @@ def signal_monitor (FDTD, folder, path, excitation):
                 elements = estimation.read_port_elements(self.sim_path)
                 excitation_signal, last = None, 0
                 while not self.done.wait(SIGNAL_INTERVAL):
-                    excitation_signal = excitation_signal or estimation.read_excitation(self.excitation_path)
-                    signals = excitation_signal and estimation.read_signals(self.excitation_path, sorted(impedances), elements)
+                    signals = estimation.read_signals(self.excitation_path, sorted(impedances), elements)
                     if not signals:
+                        continue
+                    # after the signals: openEMS writes the excitation before the first timestep, so it is complete now
+                    excitation_signal = excitation_signal or estimation.read_excitation(self.excitation_path)
+                    if not excitation_signal:
                         continue
                     signals = estimation.combine_elements(signals)
                     n = min(len(t) for t, _ in signals.values())
                     if n == last:
                         continue
                     last = n
+                    if is_unstable(signals, n, *excitation_signal):
+                        self.stop_reason = "unstable"
+                        self._stop_openEMS()
+                        return
                     if signals_are_over(signals, n, *excitation_signal, self.excited, impedances):
                         t = next(iter(signals.values()))[0]
                         self.stop_reason = f"port signals over after {t[n - 1] * 1e12:.1f} ps"
@@ -340,6 +352,39 @@ LOW_SIGNAL_CHANGE = 5e-4    # Below a fifth of the highest frequency the limit r
                             # field that leaves the box slowly gives the ports a tail of 1e-6 that falls only with 1/t.
                             # It changes nothing but the lowest frequencies, and kept a short line with MUR sides
                             # running for minutes (2026-12-20)
+
+
+UNSTABLE_GROWTH = 10.0      # a port signal this much larger at the end than up to the end of the excitation pulse
+
+
+def is_unstable (signals, n, te, e):
+    """Do the port signals grow without end? A passive model never does this, the simulation can (seen with PML sides
+    on silicon, 2026-12-20). Same parameters as signals_are_over()."""
+    import numpy as np
+    t = next(iter(signals.values()))[0]
+    pulse = np.flatnonzero(abs(e) > abs(e).max() * 1e-3)[-1]
+    end = int(np.searchsorted(t, 1.5 * te[pulse]))
+    if n < 30 or end >= int(0.8 * n):
+        return False
+    for quantity in "ui":
+        of_quantity = [x[:n] for (_, q), (_, x) in signals.items() if q == quantity]
+        if not all(np.isfinite(x).all() for x in of_quantity):
+            return True
+        if max(abs(x[end:]).max() for x in of_quantity) > UNSTABLE_GROWTH * max(abs(x[:end]).max() for x in of_quantity):
+            return True
+    return False
+
+
+def ended_unstable (folder, path):
+    """is_unstable() for the files of a finished run"""
+    from . import util_resonance_estimation as estimation
+    excitation_signal = estimation.read_excitation(path)
+    signals = estimation.read_signals(path, sorted(estimation.read_port_information(folder)),
+                                      estimation.read_port_elements(folder))
+    if not signals or not excitation_signal:
+        return False
+    signals = estimation.combine_elements(signals)
+    return is_unstable(signals, min(len(t) for t, _ in signals.values()), *excitation_signal)
 
 
 def signals_are_over (signals, n, te, e, excited, impedances):

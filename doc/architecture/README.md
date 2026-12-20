@@ -101,7 +101,8 @@ gds2sim/
     elmer_files.py  the file formats of Elmer, for both Elmer simulators
     elmer_progress.py   the lines of Elmer's log, for both
     elmer_results.py    result files of Elmer, for both
-    openems/        the simulator, and the code of gds2openEMS that it builds its models with
+    openems/        the simulator, the code of gds2openEMS that it builds its models with, and calibration_lines.py:
+                    the lines of port walls as models of their own
   mesh/
     gmsh/
       build.py      geometry, groups, mesh sizes, mesh
@@ -109,6 +110,7 @@ gds2sim/
       repair.py     mesh repair
     grid/
       meshlines.py  mesh lines of a rectangular grid, for openEMS
+      port_walls.py the same mesh lines at a port wall for a model and its calibration lines
       model.py      the data of a model on a grid: Model
   run/
     plan.py         Step: one step of a run plan; the plan file in the folder of a model
@@ -120,6 +122,7 @@ gds2sim/
     data.py         Result, and what reading returns: SParameters, Fields, RunSummary, Temperatures ...
     touchstone.py   reads S-parameter files
     deembedding.py  takes the estimated port inductance out of S-parameters
+    port_calibration.py   port walls: the ports from the two calibration lines, taken out of S-parameters
     vtk.py          reads the files for ParaView: steps, names of the values, points
   core/
     layout/         GDSII reader, via merging, derived layers, polygon repair
@@ -507,7 +510,7 @@ setupSim opens the matching viewer for the kind. The viewers are part of setupSi
 **Not there yet**
 
 - A run summary for Elmer. Elmer writes these numbers into its log only.
-- Converting the results of Palace and Elmer is still done by the script `combine_extend_snp.py`, as a step of the run plan: Touchstone files from the solver output, de-embedding, the DC point. For openEMS, the run command writes both Touchstone files, the raw and the de-embedded one (`results/deembedding.py`, the estimated port inductance). There is no DC point and there are no port walls for openEMS.
+- Converting the results of Palace and Elmer is still done by the script `combine_extend_snp.py`, as a step of the run plan: Touchstone files from the solver output, de-embedding, the DC point. For openEMS, the run command writes both Touchstone files, the raw and the de-embedded one (`results/deembedding.py` for the estimated port inductance, `results/port_calibration.py` for port walls). There is no DC point for openEMS.
 - The scripts `palace_summary.py` and `thermal_summary.py` keep their own readers. They also run by themselves on a server, and fixes from gds2palace merge into them.
 - Tables and plots as text or picture. They belong to the programs that show results.
 

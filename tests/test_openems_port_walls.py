@@ -227,6 +227,19 @@ def test_when_port_signals_are_over():
     assert over(400, 0, rest=1e-7)
 
 
+def test_a_simulation_that_is_not_stable_is_seen():
+    t = np.arange(400) * 1.25e-12
+    pulse = np.exp(-((t - 30e-12) / 8e-12) ** 2) * np.cos(2 * np.pi * 50e9 * (t - 30e-12))
+
+    def unstable (u):
+        return run_command.is_unstable({(1, "u"): (t, u), (1, "i"): (t, u / 60)}, len(t), t, pulse)
+
+    assert not unstable(pulse)
+    assert not unstable(pulse + 0.5 * np.sin(2 * np.pi * 60e9 * t) * (t > 30e-12))      # a resonance that stays
+    assert unstable(pulse + 1e-6 * np.exp(t / 20e-12))
+    assert unstable(np.where(t > 400e-12, np.inf, pulse))
+
+
 @pytest.fixture(scope="module")
 def solved (tmp_path_factory):
     pytest.importorskip("CSXCAD")
