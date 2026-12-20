@@ -38,6 +38,7 @@ The rules come from test_data/port_deembedding_study (README.md, step 6):
 Errors raise PortWallError; create_model() prints them and stops, setupEM shows them.
 """
 
+import copy
 import hashlib
 import json
 import math
@@ -50,7 +51,8 @@ from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Polygon
 from shapely.geometry import box as shapely_box
 
-from ...util_stackup_reader import PEC_MATERIAL_NAME
+from ..util_stackup_reader import PEC_MATERIAL_NAME
+from . import messages
 
 __version__ = "1.3.2"
 
@@ -1029,6 +1031,66 @@ def _subtract(allpolygons, number, cutter):
         allpolygons.polygons[-1].fill_factor = fill_factor
 
 
+def prepare (allpolygons, simulation_ports, metals_list, materials_list, dielectrics_list, boundary, margin, air_around, fmax,
+             unit, model_basename, in_place=False, wall_extension=None, reference_plane_shift=None, deembedding_length=None,
+             port_wall_extension=None, adjust=None):
+    """Everything that port walls change in a model before it is meshed: the derived layers are cut at the layout edge where
+    a wall sits on it, walls are moved outward, the ports at port walls are analysed, and their gaps are cut into the lines.
+    For all kinds of mesh. Not in gds2palace, where this is part of create_model().
+
+    margin: 4 values, air_around: number or 6 values. in_place: change the layout and the ports that are given; otherwise
+    they are copied where they change. adjust: called with the result of analyze_port_walls() before the gaps are cut, e.g.
+    to fit them to a grid.
+
+    Returns allpolygons, simulation_ports, margin, air_around, boundary, and the result of analyze_port_walls(), None
+    without a port wall. Raises ModelError."""
+    port_walls = None
+    try:
+        # derived layers that reach past the layout edge where a wall sits on it (passivation oversize around a cut
+        # line): cut at the drawn edge, so that the wall is there
+        walls_at_edge = walls_at_layout_edge(boundary, margin, air_around, wall_extension)
+        if walls_at_edge and not in_place:
+            # What follows changes the layout and the ports: lines are cut at port walls, ports turned into the
+            # layout. That is done on copies, so that what was read from the files stays as it is.
+            allpolygons = copy.copy(allpolygons)
+            allpolygons.polygons = list(allpolygons.polygons)
+            allpolygons.bounding_box = copy.deepcopy(allpolygons.bounding_box)
+            if simulation_ports:
+                simulation_ports = copy.copy(simulation_ports)
+                simulation_ports.ports = [copy.copy(port) for port in simulation_ports.ports]
+                simulation_ports.portlayers = list(simulation_ports.portlayers)
+        for line in clip_derived_layers(allpolygons, walls_at_edge):
+            messages.tell(line)
+        # settings['wall_extension']: a wall that is not a port wall moved outward (pieces of a split region)
+        for line in extend_walls(allpolygons, metals_list, wall_extension, boundary):
+            messages.tell(line)
+        wall_sides = port_wall_sides(boundary)
+        if wall_sides:
+            original_boundary = list(boundary)
+            margin, air_around, boundary, log = port_wall_box(wall_sides, margin, air_around, boundary)
+            for line in log:
+                print(line)
+            port_walls = analyze_port_walls(
+                allpolygons, metals_list, materials_list, dielectrics_list, simulation_ports, original_boundary, fmax, unit,
+                reference_plane_shift, deembedding_length, port_wall_extension=port_wall_extension)
+            if adjust is not None:
+                adjust(port_walls)
+            apply_port_walls(port_walls, allpolygons, metals_list, simulation_ports)
+            standard_records(port_walls, model_basename, margin, air_around, boundary)
+            for line in describe(port_walls):
+                messages.tell(line, setting='boundary')
+        shorted = via_ports_in_pec_walls(allpolygons, simulation_ports, dielectrics_list, boundary, margin, air_around)
+        if shorted:
+            number, side = shorted[0]
+            raise PortWallError(
+                f"port {number} is a via port in the plane of the PEC wall at {side} (no dielectric oversize, no air "
+                f"there): the wall shorts it. Make {side} a port wall (boundary 'PORTWALL', the port is then calibrated), "
+                f"or move the wall away from the port (margin and air_around for {side}), or use another boundary there")
+    except PortWallError as error:
+        raise messages.ModelError(str(error), setting='boundary') from error
+    return allpolygons, simulation_ports, margin, air_around, boundary, port_walls
+
+
 # ------------------------------------------------------------------------------------------------------- the standards
 
 def standard_name(side, tag):
@@ -1088,8 +1150,8 @@ def standard_records(result, model_basename, margin=None, air=None, boundary=Non
 def standard_model(group, factor, metals_list):
     """polygons and ports of one standard: the profile extruded along x from 0 to factor x L, the lines cut by their gaps
     at both ends; ports 1..N at x = 0 in the group's order, N+1..2N at the far end"""
-    from ...core.layout.gds_reader import all_polygons_list
-    from ...core.ports import all_simulation_ports, simulation_port
+    from .layout.gds_reader import all_polygons_list
+    from .ports import all_simulation_ports, simulation_port
     L = factor * group['L']
     polygons = all_polygons_list()
     signal = {}

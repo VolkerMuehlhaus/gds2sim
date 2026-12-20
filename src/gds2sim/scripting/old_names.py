@@ -74,7 +74,7 @@ PACKAGES = {package.name: package for package in (
             "util_stackup_reader": "util_stackup_reader",
             "util_gds_reader": "core.layout.gds_reader",
             "util_utilities": "core.utilities",
-            "util_calibration": "mesh.gmsh.port_walls",
+            "util_calibration": "core.port_walls",
             "util_simulation_setup": "scripting.util_simulation_setup",
             "util_elmer": "simulators.elmer_files",
             "util_mesh_repair": "mesh.gmsh.repair",

@@ -208,7 +208,7 @@ def create_run_script (destination_path):
     Args:
         destination_path (string): target path for run script file
     """
-    from ..mesh.gmsh import port_walls as util_calibration
+    from . import port_walls as util_calibration
     txt = '#!/bin/bash\n'
     txt = txt + '# ./run_sim --combine: no simulation, only the S-parameter files from the results that are there\n'
     txt = txt + 'if [ "$1" != "--combine" ]; then\n'

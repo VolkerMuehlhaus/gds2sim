@@ -107,7 +107,6 @@ gds2sim/
       build.py      geometry, groups, mesh sizes, mesh
       model.py      the data that the steps pass on: Model, Geometry, Groups, MeshRequest
       repair.py     mesh repair
-      port_walls.py port walls and their calibration standards
     grid/
       meshlines.py  mesh lines of a rectangular grid, for openEMS
       model.py      the data of a model on a grid: Model
@@ -125,6 +124,7 @@ gds2sim/
   core/
     layout/         GDSII reader, via merging, derived layers, polygon repair
     ports.py        ports, in-plane and via
+    port_walls.py   port walls: the checks, the gaps, and the calibration standards
     thermal/        objects.py: heat sources and fixed temperatures; map.py: thermal map; devices.py: device data
     settings.py     Setting, reading and checking of settings
     messages.py     errors, warnings and notes for the designer
@@ -143,7 +143,7 @@ The folders are listed from top to bottom. `scripting` is on top: it is the part
 - No part of the library imports Qt. Windows belong to setupSim.
 - Solver packages are loaded when they are needed, not when gds2sim is imported. gds2palace works this way already.
 
-`tests/test_import_rules.py` checks these rules by reading the imports of every file, also those inside functions. What doesn't follow them yet is listed there with the reason. Today that is one file: `core/utilities.py` writes the run scripts into the model folder, and asks the Elmer files and the port walls for names. It moves to `run`.
+`tests/test_import_rules.py` checks these rules by reading the imports of every file, also those inside functions. What doesn't follow them yet is listed there with the reason. Today that is one file: `core/utilities.py` writes the run scripts into the model folder, and asks the Elmer files for names. It moves to `run`.
 
 `simulators/elmer_files.py` and `elmer_progress.py` are used by both Elmer simulators. They are not simulators, so the rule allows it.
 

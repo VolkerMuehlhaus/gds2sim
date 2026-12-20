@@ -23,7 +23,6 @@ KNOWN = {
     # the run scripts are copied into the model folder by create_run_script() and friends, which need to know the
     # Elmer file names and the port wall standards. They move to run/ with the code that starts a solver
     ("core/utilities.py", "gds2sim.simulators.elmer_files"),
-    ("core/utilities.py", "gds2sim.mesh.gmsh.port_walls"),
 }
 # Files of the library that import Qt, with the reason. An entry that is no longer needed fails the test.
 KNOWN_QT = {

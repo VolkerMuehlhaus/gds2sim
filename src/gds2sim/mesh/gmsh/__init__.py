@@ -17,5 +17,5 @@
 ########################################################################
 """A 3D model in gmsh: geometry, groups, mesh sizes, mesh repair and port walls.
 
-Loading this package doesn't load gmsh: model.py and port_walls.py work without it.
+Loading this package doesn't load gmsh: model.py works without it.
 """

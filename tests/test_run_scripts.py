@@ -42,7 +42,7 @@ def test_run_sim(tmp_path):
 
 def test_run_sim_with_calibration_standards(tmp_path):
     """--combine solves no standard either"""
-    from gds2sim.mesh.gmsh import port_walls
+    from gds2sim.core import port_walls
     record = {"name": "cal_xmin_L", "output": "output/cal", "key": "cal.key", "config": "config_cal.json"}
     (tmp_path / "port_information.json").write_text('{"port_walls": [{"standards": [%s]}]}' % str(record).replace("'", '"'))
     (tmp_path / "config_cal.json").write_text('{"Solver": {"Driven": {"Samples": []}}}')

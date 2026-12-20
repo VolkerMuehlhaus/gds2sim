@@ -168,7 +168,7 @@ Where the old modules are now:
 | `util_simulation_setup.py` | `mesh/gmsh/build.py`, and parts in `core/ports.py`, `core/thermal/objects.py`, `simulators/palace/config.py`, `simulators/elmer_em/files.py`, `simulators/elmer_thermal/files.py`, `scripting/util_simulation_setup.py` |
 | `util_gds_reader.py` | `core/layout/gds_reader.py` |
 | `util_utilities.py` | `core/utilities.py` |
-| `util_calibration.py` | `mesh/gmsh/port_walls.py` |
+| `util_calibration.py` | `core/port_walls.py` (until 2026-12-20 `mesh/gmsh/port_walls.py`) |
 | `util_mesh_repair.py` | `mesh/gmsh/repair.py` |
 | `util_elmer.py` | `simulators/elmer_files.py` |
 | `util_thermal_map.py`, `util_thermal_devices.py` | `core/thermal/map.py`, `core/thermal/devices.py` |

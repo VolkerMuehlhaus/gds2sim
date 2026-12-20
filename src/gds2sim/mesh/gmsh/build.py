@@ -65,12 +65,12 @@ import numpy as np
 import json
 import types
 
-from . import port_walls as util_calibration
 from ...core.thermal import devices as util_thermal_devices
 from ...core.layout import gds_reader as util_gds_reader
 from . import repair as util_mesh_repair
 from ...core import settings as util_settings
 from ...core import messages
+from ...core import port_walls as util_calibration
 from ...core.messages import ModelError
 from ...core.ports import VIA_PORT_TUBE_RATIO, via_port_is_tube
 from ...core.thermal.objects import all_thermal_objects, heatsource, _thermal_setup_error
@@ -1792,51 +1792,10 @@ def read_model (settings, simulator, in_place=False):
     # Nothing happens without a port wall. The standards themselves come back here with _calibration_standard set.
     port_walls = None
     if not thermal and not settings.get('_calibration_standard'):
-        try:
-            # derived layers that reach past the layout edge where a wall sits on it (passivation oversize around a cut
-            # line): cut at the drawn edge, so that the wall is there
-            walls_at_edge = util_calibration.walls_at_layout_edge(boundary_condition, margin, air_around,
-                                                                  settings.get('wall_extension'))
-            if walls_at_edge and not in_place:
-                # What follows changes the layout and the ports: lines are cut at port walls, ports turned into the
-                # layout. That is done on copies, so that what was read from the files stays as it is.
-                allpolygons = copy.copy(allpolygons)
-                allpolygons.polygons = list(allpolygons.polygons)
-                allpolygons.bounding_box = copy.deepcopy(allpolygons.bounding_box)
-                if simulation_ports:
-                    simulation_ports = copy.copy(simulation_ports)
-                    simulation_ports.ports = [copy.copy(port) for port in simulation_ports.ports]
-                    simulation_ports.portlayers = list(simulation_ports.portlayers)
-            for line in util_calibration.clip_derived_layers(allpolygons, walls_at_edge):
-                messages.tell(line)
-            # settings['wall_extension']: a wall that is not a port wall moved outward (pieces of a split region)
-            for line in util_calibration.extend_walls(allpolygons, metals_list, settings.get('wall_extension'),
-                                                      boundary_condition):
-                messages.tell(line)
-            wall_sides = util_calibration.port_wall_sides(boundary_condition)
-            if wall_sides:
-                original_boundary = list(boundary_condition)
-                margin, air_around, boundary_condition, log = util_calibration.port_wall_box(wall_sides, margin, air_around, boundary_condition)
-                for line in log:
-                    print(line)
-                port_walls = util_calibration.analyze_port_walls(
-                    allpolygons, metals_list, materials_list, dielectrics_list, simulation_ports, original_boundary, fmax, unit,
-                    settings.get('reference_plane_shift'), settings.get('deembedding_length'),
-                    port_wall_extension=settings.get('port_wall_extension'))
-                util_calibration.apply_port_walls(port_walls, allpolygons, metals_list, simulation_ports)
-                util_calibration.standard_records(port_walls, model_basename, margin, air_around, boundary_condition)
-                for line in util_calibration.describe(port_walls):
-                    messages.tell(line, setting='boundary')
-            shorted = util_calibration.via_ports_in_pec_walls(allpolygons, simulation_ports, dielectrics_list, boundary_condition,
-                                                              margin, air_around)
-            if shorted:
-                number, side = shorted[0]
-                raise util_calibration.PortWallError(
-                    f"port {number} is a via port in the plane of the PEC wall at {side} (no dielectric oversize, no air "
-                    f"there): the wall shorts it. Make {side} a port wall (boundary 'PORTWALL', the port is then calibrated), "
-                    f"or move the wall away from the port (margin and air_around for {side}), or use another boundary there")
-        except util_calibration.PortWallError as error:
-            raise ModelError(str(error), setting='boundary') from error
+        allpolygons, simulation_ports, margin, air_around, boundary_condition, port_walls = util_calibration.prepare(
+            allpolygons, simulation_ports, metals_list, materials_list, dielectrics_list, boundary_condition, margin, air_around,
+            fmax, unit, model_basename, in_place, settings.get('wall_extension'), settings.get('reference_plane_shift'),
+            settings.get('deembedding_length'), settings.get('port_wall_extension'))
 
     return Model(settings=settings, simulator=simulator.name, request=simulator.mesh_request, unit=unit,
                  sim_path=sim_path, model_basename=model_basename, materials_list=materials_list, dielectrics_list=dielectrics_list,

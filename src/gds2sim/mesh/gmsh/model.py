@@ -79,7 +79,7 @@ class Model:
     margin: tuple               # oversize of the dielectrics on each side
     air_around: list            # air on each side of the dielectrics
     boundary_condition: list    # EM: condition on each side of the box
-    port_walls: dict            # EM: box sides with calibrated ports, see util_calibration.py; None without
+    port_walls: dict            # EM: box sides with calibrated ports, see core/port_walls.py; None without
 
     frequencies: Frequencies
     max_cellsize_air: float     # largest mesh size in air, from the highest frequency

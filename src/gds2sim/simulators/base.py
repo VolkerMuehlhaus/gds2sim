@@ -264,7 +264,7 @@ class Simulator:
 
     def _build (self, model, excite_ports, mesh, viewer, standard_builder):
         from ..mesh.gmsh import build as setup
-        from ..mesh.gmsh import port_walls as util_calibration
+        from ..core import port_walls as util_calibration
 
         errors = [message for message in self.check(model) if message.level == messages.ERROR]
         if errors:
