@@ -135,25 +135,7 @@ def preference_values(simulator, preference=None):
             if setting.scope == "preference"}
 
 
-def is_active(setting, values):
-    """Is the setting used, with these values of the other settings? values: {key: value}; a setting that is not in
-    there decides nothing."""
-    if not setting.active_if:
-        return True
-    other, condition, wanted = setting.active_if
-    if other not in values:
-        return True
-    value = values[other]
-    try:
-        if condition == "==":
-            return value == wanted
-        if condition == ">":
-            return value is not None and value > wanted
-        if condition == "contains":
-            return wanted in (value or ())
-    except TypeError:
-        pass
-    return True
+is_active = described.is_active
 
 
 # ---------------------------------------------------------------- the form

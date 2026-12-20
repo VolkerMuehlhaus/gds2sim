@@ -2831,7 +2831,7 @@ class ModelEditorTab(QWidget):
         self.main_layout = QVBoxLayout()
         self.main_layout.setAlignment(Qt.AlignTop)
 
-        self.model_edit = CodeEditor()
+        self.model_edit = CodeEditor(MainWindow)
         self.model_edit.setReadOnly(True)       # except for a script edited in place (_start_preserve_mode())
         self.code_pane = CodePane(self.model_edit)
         self.main_layout.addWidget(self.code_pane)

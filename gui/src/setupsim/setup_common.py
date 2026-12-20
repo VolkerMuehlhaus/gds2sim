@@ -48,11 +48,11 @@ from PySide6.QtWidgets import (
     QGraphicsView, QGraphicsScene, QGraphicsItem, QGraphicsRectItem, QToolTip, QToolBar,
     )
 from PySide6.QtGui import (
-    QAction, QActionGroup, QColor, QTextCharFormat, QFont, QFontMetrics, QSyntaxHighlighter,
+    QAction, QActionGroup, QColor, QFont, QFontMetrics,
     QPainter, QPen, QBrush, QPolygonF, QTextDocument, QShortcut, QKeySequence,
     QPixmap, QIcon,
     )
-from PySide6.QtCore import QEvent, Qt, QRegularExpression, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, Signal
+from PySide6.QtCore import QEvent, Qt, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, Signal
 
 import gds2sim
 from gds2sim.palace import *
@@ -61,7 +61,7 @@ from gds2sim import run as solver_run       # runs the run plan of a model: star
 
 if __package__ in (None, ""):
     import gds_hierarchy_scan
-    from code_editor import CodePane, ScriptEditor, with_line_ends
+    from code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
     from script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from script_probe import probe_script
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
@@ -75,7 +75,7 @@ if __package__ in (None, ""):
                                READ_DEFAULTS)
 else:
     from . import gds_hierarchy_scan
-    from .code_editor import CodePane, ScriptEditor, with_line_ends
+    from .code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
     from .script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from .script_probe import probe_script
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
@@ -1396,81 +1396,14 @@ class FileInputTab(QWidget):
         self.MainWindow.open_popup()
 
 
-# ---- Python Syntax Highlighter ----
-class PythonHighlighter(QSyntaxHighlighter):
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.highlighting_rules = []
-
-        # --- Keyword format ---
-        keyword_format = QTextCharFormat()
-        keyword_format.setForeground(QColor("blue"))
-        keyword_format.setFontWeight(QFont.Bold)
-        keywords = [
-            "and", "as", "assert", "break", "class", "continue", "def",
-            "del", "elif", "else", "except", "False", "finally", "for",
-            "from", "global", "if", "import", "in", "is", "lambda", "None",
-            "nonlocal", "not", "or", "pass", "raise", "return", "True",
-            "try", "while", "with", "yield"
-        ]
-        for keyword in keywords:
-            pattern = QRegularExpression(rf"\b{keyword}\b")
-            self.highlighting_rules.append((pattern, keyword_format))
-
-        # --- Strings format (Blue) ---
-        string_format = QTextCharFormat()
-        string_format.setForeground(QColor("darkGreen"))
-        # Single and double quoted strings
-        self.highlighting_rules.append((QRegularExpression(r'".*?"'), string_format))
-        self.highlighting_rules.append((QRegularExpression(r"'.*?'"), string_format))
-        # Multi-line triple-quoted strings (both """ and ''')
-        self.highlighting_rules.append((QRegularExpression(r'""".*?"""', QRegularExpression.DotMatchesEverythingOption), string_format))
-        self.highlighting_rules.append((QRegularExpression(r"'''.*?'''", QRegularExpression.DotMatchesEverythingOption), string_format))
-
-        # --- Comments format (Green, Italic) ---
-        comment_format = QTextCharFormat()
-        comment_format.setForeground(QColor("gray"))
-        comment_format.setFontItalic(True)
-        self.highlighting_rules.append((QRegularExpression(r"#.*"), comment_format))
-
-        # --- Numbers format (Orange) ---
-        number_format = QTextCharFormat()
-        number_format.setForeground(QColor("darkOrange"))
-        number_regex = QRegularExpression(r"\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b")
-        self.highlighting_rules.append((number_regex, number_format))
-
-        # --- Class name format (Cyan) ---
-        class_format = QTextCharFormat()
-        class_format.setForeground(QColor("darkCyan"))
-        class_format.setFontWeight(QFont.Bold)
-        self.highlighting_rules.append((QRegularExpression(r"\bclass\s+([A-Z]\w*)"), class_format))
-
-        # --- Function name format (Yellow) ---
-        function_format = QTextCharFormat()
-        function_format.setForeground(QColor("darkGoldenrod"))
-        function_format.setFontItalic(True)
-        self.highlighting_rules.append((QRegularExpression(r"\bdef\s+([a-zA-Z_]\w*)"), function_format))
-
-    def highlightBlock(self, text):
-        for pattern, fmt in self.highlighting_rules:
-            it = pattern.globalMatch(text)
-            while it.hasNext():
-                match = it.next()
-                # If there's a capture group, highlight only it (for class/function names)
-                if match.lastCapturedIndex() > 0:
-                    start = match.capturedStart(1)
-                    length = match.capturedLength(1)
-                else:
-                    start = match.capturedStart()
-                    length = match.capturedLength()
-                self.setFormat(start, length, fmt)
-
-
 # Editor widget
 class CodeEditor(ScriptEditor):
-    def __init__(self):
+    """The editor of the Code tab. MainWindow: its simulators and its stackup are what the script is compared with."""
+
+    def __init__(self, MainWindow=None):
         super().__init__()
-        self.highlighter = PythonHighlighter(self.document())
+        if MainWindow is not None:
+            self.read_hints = MainWindow.script_hints
 
 
 # ---------- STACKUP PREVIEW COLOR/LABEL DEFAULTS (EM / permittivity-based) ------------------
@@ -7503,6 +7436,16 @@ class MainWindowBase(QMainWindow):
         line = getattr(site.node, "lineno", None) if site is not None else None
         if line:
             self.modeleditor_tab.model_edit.show_line(line)
+
+    def script_hints(self, text):
+        """What the Code tab shows at the settings and layer names of this text (script_hints.py)."""
+        if __package__ in (None, ""):
+            import script_hints
+        else:
+            from . import script_hints
+        layers = [metal.name for metal in getattr(self.metals_list, "metals", None) or []]
+        return script_hints.read(text, simulator_choice.of_script(text, self.PHYSICS).name, layers,
+                                 os.path.basename(str(self.saved_values.get("SubstrateFile") or "")))
 
     def edit_generated_script(self):
         """The button above the generated script in the Code tab: write it as Create Model does, and go on with it as

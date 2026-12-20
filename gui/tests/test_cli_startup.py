@@ -230,6 +230,7 @@ def test_modules_without_qt_do_not_load_it():
             "import setupsim, setupsim.join_pieces, setupsim.thermal_results, setupsim.palace_results\n"
             "import setupsim.script_model, setupsim.script_probe, setupsim.config_update, setupsim.piece_set\n"
             "import setupsim.cli_common, setupsim.run_with_overrides, setupsim.script_writer\n"
+            "import setupsim.script_hints\n"
             "loaded = sorted(m for m in sys.modules if m.split('.')[0] in ('PySide6', 'shiboken6'))\n"
             "print(loaded)\n"
             "sys.exit(1 if loaded else 0)\n")

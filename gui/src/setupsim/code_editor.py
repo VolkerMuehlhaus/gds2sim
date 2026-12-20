@@ -16,17 +16,20 @@
 #
 ########################################################################
 
-"""The text editor of the Code tab: line numbers, indentation with spaces, search, and a bar for a script that the
-other tabs can't show. It knows no simulator and no model; setup_common.py connects it with the window.
+"""The text editor of the Code tab: line numbers, colors, indentation with spaces, search, and a bar for a script that
+the other tabs can't show. It knows no simulator and no model; setup_common.py connects it with the window, and what
+it shows at the settings of the script comes from script_hints.py (ScriptEditor.read_hints).
 """
 
 import difflib
+import keyword
 import re
 
-from PySide6.QtCore import QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QPainter, QShortcut, QTextCursor, QTextDocument, QTextFormat
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QKeySequence, QPainter, QShortcut, QSyntaxHighlighter,
+                           QTextCharFormat, QTextCursor, QTextDocument, QTextFormat)
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTextEdit,
-                               QVBoxLayout, QWidget)
+                               QToolTip, QVBoxLayout, QWidget)
 
 INDENT = "    "
 
@@ -60,6 +63,98 @@ def with_line_ends(code, shown, typed, newline):
     return "".join(text + end for text, end in lines[:-1]) + lines[-1][0]
 
 
+def _qt_place(text, index):
+    """The place of a character as Qt counts: a character like an emoji counts as two there."""
+    return len(text[:index].encode("utf-16-le")) // 2
+
+
+class PythonHighlighter(QSyntaxHighlighter):
+    """The colors of a Python script, and of the hints at its settings (script_hints.Hint)."""
+
+    # (on a light background, on a dark one)
+    COLORS = {"keyword": ("#0033B3", "#6CA8F0"), "text": ("#1A7F37", "#98C379"), "comment": ("#6E7781", "#8B949E"),
+              "number": ("#B35900", "#D19A66"), "name": ("#00627A", "#DCDCAA"),
+              "setting": ("#8A2BA8", "#D2A8FF"), "unused": ("#8C959F", "#7D8590"), "problem": ("#D00000", "#FF6B6B")}
+
+    _TOKEN = re.compile(r'''(?P<long>[rbfuRBFU]{0,2}(?P<quote>"""|\'\'\'))'''
+                        r'''|(?P<text>[rbfuRBFU]{0,2}(?:"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)))'''
+                        r'''|(?P<comment>\#.*)'''
+                        r'''|(?P<number>\b(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*(?:\.\d*)?(?:[eE][+-]?\d+)?)|(?<![\w.])\.\d+(?:[eE][+-]?\d+)?)'''
+                        r'''|(?P<word>[^\W\d]\w*)''')
+    _LONG = ('"""', "'''")       # the state of a line that ends in such a text: its place here + 1
+
+    def __init__(self, document, dark=False):
+        super().__init__(document)
+        self.hints = {}             # {line: [Hint]}
+        self.set_dark(dark)
+
+    def set_dark(self, dark):
+        self.dark = dark
+        self.formats = {}
+        for name, colors in self.COLORS.items():
+            self.formats[name] = look = QTextCharFormat()
+            look.setForeground(QColor(colors[dark]))
+        self.formats["keyword"].setFontWeight(QFont.Bold)
+        self.formats["name"].setFontWeight(QFont.Bold)
+        self.formats["setting"].setFontWeight(QFont.Bold)
+        self.formats["comment"].setFontItalic(True)
+
+    def set_hints(self, hints):
+        self.hints = {}
+        for hint in hints:
+            self.hints.setdefault(hint.line, []).append(hint)
+
+    def highlightBlock(self, text):
+        astral = any(ord(character) > 0xFFFF for character in text)
+
+        def show(start, end, look):
+            if astral:
+                start, end = _qt_place(text, start), _qt_place(text, end)
+            self.setFormat(start, end - start, self.formats[look])
+
+        place, state, before = 0, self.previousBlockState(), ""
+        self.setCurrentBlockState(0)
+        while place < len(text) or state > 0:
+            if state > 0:           # inside a text over several lines
+                end = text.find(self._LONG[state - 1], place)
+                if end < 0:
+                    show(place, len(text), "text")
+                    self.setCurrentBlockState(state)
+                    break
+                show(place, end + 3, "text")
+                place, state = end + 3, 0
+                continue
+            found = self._TOKEN.search(text, place)
+            if not found:
+                break
+            place = found.end()
+            if found["long"]:
+                show(found.start(), found.end(), "text")
+                state = self._LONG.index(found["quote"]) + 1
+            elif found["word"]:
+                word = found["word"]
+                if before in ("def", "class"):
+                    show(found.start(), found.end(), "name")
+                elif keyword.iskeyword(word):
+                    show(found.start(), found.end(), "keyword")
+                before = word
+            else:
+                show(found.start(), found.end(), found.lastgroup)
+
+        for hint in self.hints.get(self.currentBlock().blockNumber(), ()):
+            if text[hint.start:hint.end] != hint.covers:
+                continue            # typed since the hints were read
+            if hint.look != "problem":
+                show(hint.start, hint.end, hint.look)
+                continue
+            first, last = (_qt_place(text, place) for place in (hint.start, hint.end))
+            for k in range(first, last):
+                look = QTextCharFormat(self.format(k))      # a red line below, the color stays
+                look.setUnderlineStyle(QTextCharFormat.WaveUnderline)
+                look.setUnderlineColor(self.formats["problem"].foreground().color())
+                self.setFormat(k, 1, look)
+
+
 class _LineNumbers(QWidget):
     def __init__(self, editor):
         super().__init__(editor)
@@ -77,9 +172,18 @@ class ScriptEditor(QPlainTextEdit):
 
     focus_in = Signal()
     focus_out = Signal()
+    HINTS_AFTER = 250           # ms without a key: the hints are read again
 
     def __init__(self):
         super().__init__()
+        self.read_hints = None      # function of the text that returns the hints of a script (script_hints.read())
+        self._hints = []
+        self._coloring = False
+        self.highlighter = PythonHighlighter(self.document(), self._is_dark())
+        self._hint_timer = QTimer(self)
+        self._hint_timer.setSingleShot(True)
+        self._hint_timer.timeout.connect(self.update_hints)
+        self.textChanged.connect(self._text_changed)
         self.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))     # indentation needs equal widths
         self.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.setTabStopDistance(8 * self.fontMetrics().horizontalAdvance(" "))      # as Python counts a tab
@@ -89,6 +193,76 @@ class ScriptEditor(QPlainTextEdit):
         self.updateRequest.connect(self._scroll_line_numbers)
         self.cursorPositionChanged.connect(self._end_show_line)
         self._update_margin()
+
+    # ---------- colors and hints ----------
+
+    def _is_dark(self):
+        return self.palette().base().color().lightness() < 128
+
+    def _text_changed(self):
+        if self.read_hints is not None and not self._coloring:      # new colors count as a change of the text, too
+            self._hint_timer.start(self.HINTS_AFTER if self.document().isUndoAvailable() else 0)
+
+    def update_hints(self):
+        """Read the hints again and show them. Not while the tab is hidden: showEvent() does it then."""
+        self._hint_timer.stop()
+        if self.read_hints is None or not self.isVisible():
+            return
+        hints = self.read_hints(self.toPlainText())
+        if hints != self._hints:
+            self._hints = hints
+            self.highlighter.set_hints(hints)
+            self._color_again()
+
+    def _color_again(self):
+        self._coloring = True
+        try:
+            self.highlighter.rehighlight()
+        finally:
+            self._coloring = False
+
+    def hint_at(self, position):
+        """The hint at a place of the view (in pixels), or None. A value that can't be right comes first."""
+        cursor = self.cursorForPosition(position)
+        block = cursor.block()
+        area = self.blockBoundingGeometry(block).translated(self.contentOffset())
+        if not area.top() <= position.y() <= area.bottom():
+            return None             # below the last line
+        found = None
+        text = block.text()
+        for hint in self._hints:
+            if hint.line == block.blockNumber() and text[hint.start:hint.end] == hint.covers:
+                edges = []
+                for place in (hint.start, hint.end):
+                    edge = QTextCursor(block)
+                    edge.setPosition(block.position() + _qt_place(text, place))
+                    edges.append(self.cursorRect(edge).left())
+                if edges[0] <= position.x() <= edges[1] and (found is None or hint.look == "problem"):
+                    found = hint
+        return found
+
+    def viewportEvent(self, event):
+        if event.type() == QEvent.ToolTip:
+            hint = self.hint_at(event.pos())
+            if hint is None:
+                QToolTip.hideText()
+            else:
+                QToolTip.showText(event.globalPos(), f"<div style='width: 420px'>{hint.tooltip}</div>", self.viewport())
+            return True
+        return super().viewportEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.read_hints is not None:
+            self._hint_timer.start(0)       # the stackup or the simulator can have changed
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        # also called while this object is made
+        if event.type() == QEvent.PaletteChange and getattr(self, "highlighter", None) is not None \
+                and self._is_dark() != self.highlighter.dark:
+            self.highlighter.set_dark(self._is_dark())
+            self._color_again()
 
     # ---------- line numbers ----------
 
