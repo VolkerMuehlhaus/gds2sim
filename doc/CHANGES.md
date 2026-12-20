@@ -79,6 +79,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 **Fixes**
 
+- **More accurate S-parameters of openEMS models when all ports are simulated.** What comes back from the ports that are not excited is now taken into account. Before, these ports were taken as perfect loads, but a lumped port has a small capacitance in parallel to its resistor. This needs no additional simulation. Example, a line with via ports of 10 µm height at 100 GHz: S11 -32.8 dB instead of -33.8 dB, S21 unchanged. The same fix is on the way in gds2openEMS.
 - openEMS scripts that add their ports in another order than their numbers got wrong S-, Y- and Z-parameters, without a message. Ports are now found by their number. The same fix is on the way in gds2openEMS. `runOpenEMS()` and the check of an openEMS model stop before the simulation when the ports are not numbered 1 to N, each number once.
 - Stopping or resuming a run that was interrupted, for example by a restart of the computer, could end another program that had got the same process number. Such a number could also make a finished run look as if it were still going on, and the model could not be simulated again. Processes are now recognised by their start time too.
 - A run on a server can be stopped while the server doesn't answer. It then counts as interrupted: stop it again when the server is back, or resume it.
