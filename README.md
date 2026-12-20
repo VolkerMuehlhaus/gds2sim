@@ -22,10 +22,10 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 
 **What you gain**
 
-- **One window for everything.** Palace, Elmer EM, Elmer thermal and openEMS are entries in the same menu. One project file can hold several analyses of a layout, for example EM and thermal.
+- **One window for everything.** Palace, Elmer EM, Elmer thermal and openEMS are entries in the same menu. The EM and thermal models of a layout are in one list, and you change between them in the menu Models.
 - **Fewer surprises.** A mistyped setting gives a warning. Before, gds2palace ignored it without a message.
 - **Improvements arrive everywhere.** A fix in the shared code is there for all simulators at once.
-- **Room to grow.** New simulators are easier to add, and so are analyses that build on each other. The first one planned is an EM simulation at the temperatures of a thermal simulation.
+- **Room to grow.** New simulators are easier to add, and so are simulations that build on each other. The first one planned is an EM simulation at the temperatures of a thermal simulation.
 
 **What it means for you**
 
@@ -40,37 +40,27 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 
 ### Which file is which
 
-One layout can have several files around it. Each has one job:
-
-- **The settings file (`.simcfg`, `.tsimcfg`) is what the layout tool hands over**: the layout, the stackup, the ports or the heat sources. It can also be your whole model, as in setupEM.
-- **The project (`.simproj`) is your model**, as soon as you have more than one analysis of the layout: for example EM and thermal, or a coarse and a fine mesh.
-- **The model script (`.py`) is the result of Create Model.** It is your model only if you edit it in place.
+- **A settings file (`.simcfg`, `.tsimcfg`) is a model.** You open it, change it and save it. The KLayout plug-in writes one next to the layout. For a model without one, setupSim makes it when you create the model.
+- **The model script (`.py`) is the result.** Create Model writes it from the settings file. It is the model only if you open the script itself, to edit it.
 
 | File | Written by | Opened by | At a new export from the layout tool |
 |---|---|---|---|
-| `.simcfg` | KLayout plug-in, EMStudio, setupEM, setupSim | setupEM, setupSim | gets the new ports, and keeps your other settings |
-| `.tsimcfg` | KLayout plug-in, setupThermal, setupSim | setupThermal, setupSim | gets the new heat sources, and keeps powers, fixed temperatures and other settings |
-| `.simproj` | setupSim | setupSim | is not changed. setupSim offers to take the new ports or heat sources |
-| `.py` | Create Model, or you | setupSim, and setupEM if it is a script for gds2palace | is not changed |
+| `.simcfg` (EM) | KLayout plug-in, EMStudio, setupEM, setupSim | setupEM, setupSim | gets the new ports, and keeps your other settings |
+| `.tsimcfg` (thermal) | KLayout plug-in, setupThermal, setupSim | setupThermal, setupSim | gets the new heat sources, and keeps powers, fixed temperatures and other settings |
+| `.py` | Create Model, or you | setupSim, and setupEM if it is a script for gds2palace | is not changed. Create Model writes it again |
 
-**From KLayout to a project**
+**From KLayout to a model**
 
-1. Export from KLayout, and open the `.simcfg` file in setupSim.
-2. File > Save Project As. The project and the settings file now belong together.
-3. For a thermal model too: export it from KLayout, then Analysis > Add from Settings File and choose the `.tsimcfg` file. The thermal analysis keeps its own layout file.
-4. After a change of the layout, export again. setupSim says at the top of the window that there are other ports or heat sources, and takes them over when you click "Update from it". Frequencies, mesh and the other settings stay.
+1. Export from KLayout, and open the `.simcfg` file in setupSim. For a thermal model it is the `.tsimcfg` file.
+2. Set frequencies, mesh and so on. Create Model saves the settings file and writes the script.
+3. After a change of the layout, export again. KLayout writes the new ports into the same settings file and keeps your other settings. If the file is open in setupSim, a bar at the top offers the new ports.
 
-Opening the `.simcfg` or `.tsimcfg` file later opens the project.
+**Several models of one layout**, for example a coarse and a fine mesh, or Palace and openEMS: give the model another name on the Create Model tab, or use File > Save Config under a new name. This makes a new settings file, with its own script and results. The first model stays as it is. You can also copy the settings file in the file manager: setupSim gives the copy a model name of its own.
 
-**An older folder with a settings file, a script and a project.** When you open the settings file, setupSim looks in this order, and the log on the Create Model tab says what it didn't use:
+- The menu **Models** lists the models in the folder with their simulators, and changes between them.
+- A new export from KLayout changes only the settings file that has the name of the layout file. When you open another model of the same layout, a bar at the top says that the ports differ, and takes them over with a click. Its stackup, simulator and all other settings stay.
 
-1. The project, if the settings file is linked to it. Its settings count, not the ones of the script.
-2. The model script that the settings file names: it is edited in place, with the ports of the settings file. If Create Model wrote both together, there is no question; else setupSim asks when their settings differ.
-3. The settings file by itself.
-
-A project that was made before it was linked is not opened this way and doesn't get new ports. The log names it. You can always open a project or a script directly.
-
-Save the project before you export a thermal model again: KLayout takes the powers and fixed temperatures from the `.tsimcfg` file, and File > Save writes them there.
+**If you changed a script by hand**: the settings file doesn't know what you changed. When you open it, a bar says that the script was changed, with a button that opens the script in its place. Create Model asks before it writes the script again, and keeps a copy of yours.
 
 **What doesn't fit together**
 

@@ -19,7 +19,7 @@ The openEMS settings keep the names and defaults of gds2openEMS. The simulator c
 
 | Field | Meaning | Example |
 |---|---|---|
-| `key` | name in scripts and project files | `"meshsize_max"` |
+| `key` | name in scripts and settings files | `"meshsize_max"` |
 | `type` | number, whole number, yes/no, text, list, or a value per box side | `"float"` |
 | `default` | value when the script doesn't set it | `70` |
 | `default_text` | what happens without the setting, if that is not a fixed value | `"as margin"` |
@@ -44,18 +44,18 @@ One more field may come with the next steps: other names for a setting, for `Bou
 
 A script without a setting must give the same result as last year. So the default in the library can't change easily.
 
-setupSim can start a new project with a better value. `fill_factor_correction` is an example: it is off in the library and on in setupEM. Both values are intended, so both are in the description.
+setupSim can start a new model with a better value. `fill_factor_correction` is an example: it is off in the library and on in setupEM. Both values are intended, so both are in the description.
 
 ### Scope
 
 The scope says what a setting is for, and where it is stored.
 
-| Scope | Meaning | In the project file | In the script | Example |
+| Scope | Meaning | In the settings file | In the script | Example |
 |---|---|---|---|---|
 | `model` | changes the result | yes | yes | `refined_cellsize` |
 | `run` | how the solver runs on this computer | yes | yes | `numThreads` |
 | `control` | what the script does | no | yes | `preview_only` |
-| `preference` | the user's choice for all projects | no | yes | `solver_tol` |
+| `preference` | the user's choice for all models | no | yes | `solver_tol` |
 
 ## 2. Rules
 

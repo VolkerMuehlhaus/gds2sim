@@ -113,11 +113,17 @@ Where it belongs:
 
 ## Settings files and model scripts
 
-Programs that write or read settings files (`.simcfg`, `.tsimcfg`) find one more key at the top level of files that setupSim wrote:
+Programs that write or read settings files (`.simcfg`, `.tsimcfg`) find these keys at the top level of files that setupSim wrote. The first two are new, the last one is also in files of setupEM:
 
 | Key | Meaning |
 |---|---|
 | `simulator` | the simulator by its name, only if it is not Palace or Elmer, for example `"openems"`. Without it, `elmer_mode` says Palace or Elmer as before. A program that doesn't have this simulator should say so and not open the file as a Palace model |
+| `script_state` | checksum of the model script, so that setupSim knows whether it was changed by hand |
+| `written_with` | the file name of the model script that was made from this file |
+
+**The settings file is the model**: setupSim opens, changes and saves it, and the script is made from it.
+
+**Name the settings file like the layout file** (`coil.gds`, `coil.simcfg` or `coil.tsimcfg`). setupSim then finds it for every other model of the same layout, and offers the new ports there.
 
 **When you write a file again** that exists already, for example at a new export: keep all keys that you don't know, and change only what comes from the layout. The stackup must fit the simulator that the file names.
 

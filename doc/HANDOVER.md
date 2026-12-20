@@ -1,6 +1,6 @@
 # Handover: gds2sim and setupSim
 
-State of 2026-12-20, after the review of how the project file works together with setupEM, the KLayout plug-in and EMStudio. For whoever continues this work.
+State of 2026-12-20, after the project file was taken out and the settings file became the model. For whoever continues this work.
 
 Read first, in this order: [README.md](../README.md), [CLAUDE.md](../CLAUDE.md) (rules, folders, how fixes come over, tests), [architecture/README.md](architecture/README.md) (design), [architecture/migration.md](architecture/migration.md) (the steps and what each one found), [CHANGES.md](CHANGES.md) (what differs from gds2palace, gds2openEMS and setupEM). This page only says where the work stands and what is open.
 
@@ -33,7 +33,7 @@ Old model scripts keep running: `compat/gds2palace` and `compat/gds2openEMS` are
 | 4 | Folders of the design, `run` and `results` | done |
 | 5 | openEMS in the library | done |
 | 6 | setupSim | done |
-| 7 | Electro-thermal analysis | not started |
+| 7 | Electro-thermal simulation | not started |
 | 8 | Release | not started |
 
 Step 7 and step 8 wait for the user's word. Don't start one without it.
@@ -54,7 +54,15 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 | `23632ad`, `1e2a5b0` | a script edited in place can be typed in the Code tab |
 | the commit after them | "Edit this script in place" above a generated script; links from grey fields to the line in the script |
 
-**2026-12-20, on the branch `export-link`**: a project follows the settings files of the layout tool, an analysis can have its own layout, and the README says which file is which. The review found that a project kept the old ports after a new export. Decided by the user: the project is linked to the export, an analysis may have its own layout, openEMS models stay in the `.simcfg` file, and there will be one stackup for FDTD and FEM in the end (so the KLayout plug-in was not changed for openEMS stackups). Left for the time of the release, because it needs changes in other programs: KLayout's Create Circuit finds only results of Palace, its button says setupEM, and EMStudio takes a short openEMS script for a Palace script.
+**2026-12-20, on the branch `one-file-per-model`**: the project file (`.simproj`) is gone. The review found that a project kept the old ports after a new export. A link between project and settings files solved it (branch `export-link`, not merged, not pushed), but the user found it too complicated and decided: **a settings file is the model, the script is the result, no project file**. Don't propose a project file again. The reasons are in the [design](architecture/README.md#settings-file-and-script), the behaviour in [Settings files in the window](architecture/README.md#settings-files-in-the-window).
+
+Also decided: openEMS models stay in the `.simcfg` file, and there will be one stackup for FDTD and FEM in the end (so the KLayout plug-in is not changed for openEMS stackups).
+
+Next, in the KLayout plug-in, with a pull request of its own: a new export also updates the other settings files in the folder that read the same layout file and still have the ports of the export before. For thermal models it moves the heat sources to their new layers, each model with its own powers. Plan: `C:\Users\volker\.claude\plans\one-file-per-model.md`. Without it, setupSim says when a model has other ports than the export.
+
+Left for the time of the release, because it needs changes in other programs: KLayout's Create Circuit finds only results of Palace, its button says setupEM, and EMStudio takes a short openEMS script for a Palace script.
+
+A folder that was copied: the target folder in a settings file (`sim_path`) is an absolute path, so a copied model is still written into the old folder. As in setupEM, not solved.
 
 ## How to start and test
 
@@ -62,11 +70,11 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 # the GUI
 /d/venv/gds2sim/Scripts/setupSim.exe                       # or: --simulator openems | elmer | elmer_thermal
 
-# library tests, 80 s
+# library tests, 100 s
 cd /d/github-claude/gds2sim
 /d/venv/gds2sim/Scripts/python.exe -m pytest
 
-# setupSim tests, 80 s, no windows on the screen
+# setupSim tests, 2 min, no windows on the screen
 cd gui
 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 /d/venv/gds2sim/Scripts/python.exe -m pytest tests -q -p no:cacheprovider --continue-on-collection-errors
 ```
@@ -75,8 +83,8 @@ Results:
 
 | Tests | Result |
 |---|---|
-| setupSim (`gui/tests`) | 713 passed, 7 skipped |
-| library (`tests`) | 448 passed, 3 skipped |
+| setupSim (`gui/tests`) | 801 passed, 7 skipped |
+| library (`tests`) | 452 passed, 3 skipped |
 | tests of gds2openEMS, run with gds2sim | 169 passed |
 | tests of gds2palace, run with gds2sim | 492 passed, and 26 examples (see `CLAUDE.md`) |
 | tests of setupEM, run on top of gds2sim | 536 passed, 6 skipped |
@@ -104,7 +112,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 |---|---|
 | gds2openEMS pull requests 86 and 87 (port numbers) | bring over with `tools/update_from_gds2openems.py` |
 
-gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.27.0 with its changes up to 2026-12-20 (commit 67c28de of its branch `settings-file-on-disk`).
+gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 and setupEM 0.27.0 with its changes up to 2026-12-20 (commit 74655c9 of its branch `settings-file-on-disk`, not released yet).
 
 The branches `from-gds2palace`, `from-gds2openems` and `from-setupem` exist only in this working copy, not on GitHub. The tools write them. Never commit to them by hand.
 

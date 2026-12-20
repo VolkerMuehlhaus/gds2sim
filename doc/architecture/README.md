@@ -1,6 +1,6 @@
 # gds2sim architecture
 
-Status, 19 December 2026: the structure in this document is built, for Palace, Elmer EM, Elmer thermal and openEMS, with the GUI setupSim. Not built yet: the electro-thermal analysis ([section 13](#13-electro-thermal-analysis)). What else is missing is listed in the sections as "Not there yet". gds2sim is not released.
+Status, 20 December 2026: the structure in this document is built, for Palace, Elmer EM, Elmer thermal and openEMS, with the GUI setupSim. Not built yet: the electro-thermal simulation ([section 13](#13-electro-thermal-simulation)). What else is missing is listed in the sections as "Not there yet". gds2sim is not released.
 
 This document describes the structure of gds2sim and the reasons for it. It is written for the developers of the tools, people and AI coding agents.
 
@@ -17,7 +17,7 @@ The goals, in order of importance:
 1. **Easier maintenance.** A fix is made once, in one place.
 2. **Easier extension.** A new simulator is added to the library. setupSim needs no change for it.
 3. **Existing model scripts keep running**, without changes.
-4. **Analyses can build on each other.** The first case is a thermal analysis followed by an EM analysis at the calculated temperature.
+4. **Simulations can build on each other.** The first case is a thermal simulation followed by an EM simulation at the calculated temperature.
 
 Not planned: a new stackup format, a new script language, or a command line version of setupSim.
 
@@ -65,7 +65,7 @@ Library  gds2sim    simulators   palace | elmer_em | elmer_thermal | openems
                     run          local, WSL, remote: start, progress, stop
                     results      Touchstone, de-embedding, fields, temperatures
                     core         layout, ports, heat sources,
-                                 settings description, project file
+                                 settings description
 
 simstackup                       reader and writer of the XML stackup
 
@@ -128,7 +128,6 @@ gds2sim/
     settings.py     Setting, reading and checking of settings
     messages.py     errors, warnings and notes for the designer
     utilities.py    paths of the stackups, run scripts for the model folder
-    project.py      project file, analyses
   util_stackup_reader.py   forwards to simstackup
   stackups/         the IHP stackup files
 ```
@@ -164,67 +163,36 @@ The released packages keep their copies of the reader under GPL-3.
 - **setupSim**: a package of its own, so that the library can be installed without Qt. It is in the same repository, because library and GUI change together during the development.
 - **MCP server**: will use the library, like setupSim. `gds2palace_mcp` stays with gds2palace until gds2sim is released.
 - **gds_prepare_for_EM**: prepares layouts before any simulator is chosen.
-- **KLayout plug-in**: runs inside KLayout's own Python and can't import the library. The link is the project file.
+- **KLayout plug-in**: runs inside KLayout's own Python and can't import the library. They work together through the settings files, which the plug-in writes and setupSim opens.
 - **Chiplet composer**: uses the stackup package.
 
-## 5. Model, project and analysis
+## 5. Model and settings file
 
-Three terms are used in the whole document.
-
-- A **project** is what the designer works on: one layout with its stackup, and one or more analyses.
-- An **analysis** is one simulation of the project: a name, a simulator, its settings, and its ports or heat sources.
-- A **model** is what a simulator gets: the layout and stackup as read, the ports or heat sources, and the checked settings.
-
-```
-project
-  layout, stackup, cell, stackup variables        once, for all analyses
-  analyses
-    "em"        simulator palace          its own settings, model name and ports
-    "thermal"   simulator elmer_thermal   its own settings, model name and heat sources
-```
-
-Ports and heat sources belong to an analysis, not to the project: two EM analyses can have other ports or other port impedances. A new analysis starts as a copy of the open one, so its ports come along.
-
-**The stackup of an openEMS analysis.** Palace and Elmer use one kind of stackup file, openEMS another one, until there is one stackup for all. So the stackup of the project is the one for Palace and Elmer, and an openEMS analysis keeps its own stackup in its settings. The designer chooses both files.
-
-Most projects have one analysis, and setupSim shows them as setupEM does today. The list is there from the start because a project file format is hard to change later.
+A **model** is one simulation of a layout: the layout and stackup, a simulator, its settings, and the ports or heat sources. The designer has it as a **settings file**, `.simcfg` for an EM model and `.tsimcfg` for a thermal model. The simulator gets it as an object, with the layout as read and the settings checked.
 
 A simulator never changes the model or the user's settings. In gds2palace it does: for a sweep that starts at 0 Hz, `create_model()` adds two frequencies to the user's own `fpoint` list.
 
-### Project file
+### Settings file and script
 
-setupEM's settings file `.simcfg` (format 1.0) has a flat list of values, the ports, and `elmer_mode`. setupThermal has the same with thermal objects, as `.tsimcfg`.
+**The settings file is the model, the model script is what Create Model makes of it.** The exception is a script that the designer opens to edit it: then the script is the model, and the settings file next to it is a copy of the settings, for the layout tool.
 
-The project file is a file type of its own, `.simproj`, in the new format 2.0. It has the layout once, and the list of analyses with the name of the simulator of each. `gds2sim.core.project` reads and writes it.
+The format is the one of setupEM and setupThermal (1.0): a flat list of values, the ports or thermal objects, and `elmer_mode`. The KLayout plug-in, setupEM and EMStudio write and read the same files. setupSim adds two keys:
 
-```json
-{
-    "application": "setupSim",
-    "data_format": "2.0",
-    "layout": {"GdsFile": "chip.gds", "SubstrateFile": "SG13G2_FEM_300um.xml", "cellname": "", "variable_overrides": {}},
-    "current": "em",
-    "analyses": [
-        {"name": "em", "simulator": "palace", "settings": {"fstart": 0.0, "fstop": 50.0, "model_basename": "chip"}, "ports": []},
-        {"name": "thermal", "simulator": "elmer_thermal", "settings": {"model_basename": "chip_thermal"}, "thermal": []}
-    ]
-}
-```
+| Key | Meaning |
+|---|---|
+| `simulator` | the name of the simulator, only if it is not Palace or Elmer (`"openems"`). setupEM up to 0.27.0 doesn't read it and opens such a file as a Palace model; later versions refuse it |
+| `script_state` | checksum of the script in `written_with` as Create Model wrote it, or `"edited in place"`. So setupSim can tell whether the script was changed by hand |
 
-The settings, the ports and the heat sources have the names and the form of format 1.0. So an analysis goes into a `.simcfg` or `.tsimcfg` file and comes back from it without a change (`Project.settings_file()`, `Project.take_settings_file()`), and a tool that knows format 1.0 finds the same names here. Only `elmer_mode` is gone: the simulator has its name.
-
-A `.simcfg` file can name Palace or Elmer only, by `elmer_mode`. For openEMS, setupSim adds the key `"simulator": "openems"` to the file. Files for Palace and Elmer stay exactly as setupEM writes them. setupEM up to 0.27.0 doesn't read the new key and opens such a file as a Palace model; later versions refuse it.
+`written_with`, the file name of the script, is a key of setupEM. The KLayout plug-in uses it for Create Circuit and for its check of old scripts.
 
 The rules:
 
-- **Format 1.0 stays.** `.simcfg` and `.tsimcfg` files are read and written as before. The KLayout plug-in, setupEM and EMStudio use them. setupSim writes a project file only when the designer asks for it.
-- Keys that gds2sim doesn't know are kept when the file is saved, in the project and in each analysis. Other tools store their own data there.
-- A file or folder inside the project folder is stored relative to the file: the layout, the stackup, and the model folder of each analysis. So a project folder can be moved or copied to another computer. A stackup that the file names relative outside of the folder (`../stackup.xml`, one stackup for several projects) stays relative.
-- A file of a later format 2.x is read, and an analysis for a simulator that this version doesn't know stays in the file. A file of another format (3.0) is refused.
-- **An analysis can have its own layout when needed.** The thermal export of a layout is another GDSII file than its EM export. What differs from the layout of the project (file, cell, stackup, stackup variables) is then in the settings of the analysis and wins. One shared layout is the normal case: a value that becomes the same as the one of the project is shared again.
-- **An analysis remembers the settings file that it came from**: `"export": {"file": "chip_em.simcfg", "state": "..."}`. `state` stands for the ports, heat sources and layout settings that the file had (`export_state()`), so a new export is noticed, also after the program was closed. In the other direction, the settings file names the project: `"project": "chip.simproj"`. The layout tools and setupEM keep this key, because they keep all keys that they don't know.
-- A split region is a set of settings files and stays one. It can't be an analysis of a project.
+- Keys that gds2sim doesn't know are kept when the file is saved. Other tools store their own data there.
+- **One model, one name.** The settings file, the script, the model folder and the results have the model name. A new name is a new model. A copied settings file still has the name of the first one, so it gets the name of its file when it is opened.
+- **Several models of one layout** are several settings files in one folder. There is no file above them.
+- A split region is a set of settings files that the layout tool writes. It opens with the file of the region.
 
-Two analyses with the same model name in the same folder would overwrite the model script of each other. `Project.same_models()` finds them, and setupSim gives a new analysis its own model name.
+**Why there is no project file.** For two days in December 2026 there was one (`.simproj`), with one layout and a list of analyses. A project was a second copy of what the layout tool writes: ports, layout, heat sources, powers. So it needed a link to each settings file, a state to notice a new export, and a way back for the powers that the KLayout plug-in reads. A designer had three files for one model and had to know which one counts. The settings file alone needs none of this, because the layout tool writes into the model itself. What the project did better, several models of one layout in view, is the menu Models.
 
 ## 6. Settings
 
@@ -258,7 +226,7 @@ The fields, the rules and the full list are in [settings.md](settings.md).
 
 ```python
 class Simulator:
-    name = "palace"            # in project files and scripts
+    name = "palace"            # in settings files and scripts
     label = "AWS Palace"       # for the designer
     physics = "em"             # "em" or "thermal"
     settings = {...}           # the Setting entries
@@ -552,7 +520,7 @@ setupSim is one program for EM and thermal. It started as a copy of setupEM and 
 
 **Where.** The copy is in the folder `gui/` of this repository, as the package setupsim (step 6 of the [migration plan](migration.md)). It is a package of its own, with its own `pyproject.toml` and tests, and gets the fixes of setupEM by `tools/update_from_setupem.py`. Today's setupEM can still be started on top of gds2sim to try the library, see [CLAUDE.md](../../CLAUDE.md).
 
-**What keeps the name setupEM.** A settings file says which program it is for: `setupEM` in a `.simcfg` file, `setupThermal` in a `.tsimcfg` file. The KLayout plug-in writes such files. setupSim reads and writes them unchanged. The project file (`.simproj`) is a file type of its own and says `setupSim`.
+**What keeps the name setupEM.** A settings file says which program it is for: `setupEM` in a `.simcfg` file, `setupThermal` in a `.tsimcfg` file. The KLayout plug-in writes such files. setupSim reads and writes them with the same names.
 
 | Part | In setupSim |
 |---|---|
@@ -646,22 +614,15 @@ Today this is done with two windows, the one of setupEM and the one of setupTher
 - **What is remembered**: each kind keeps its values while the program runs, with ports or heat sources. Coming back shows them again as long as the layout is the same. A settings file or a script edited in place is opened again.
 - **Questions as for Open**: unsaved changes are offered for saving, a running simulation can go on, and a window in which a model is being built stays.
 
-### Project and analyses in the window
+### Settings files in the window
 
-A project file (`.simproj`, [format 2.0](#project-file)) holds one layout and several analyses, of both kinds. The tabs show one analysis, as they show a settings file, so no tab knows the project (`gui/src/setupsim/project_file.py`).
-
-- **Written on request.** File > Save Project As writes the model of the window as a project. If the designer worked on the EM and the thermal model of the same layout, both go into it. From then on File > Save writes the project. A model that was opened from a `.simcfg` or `.tsimcfg` file is saved to that file, as before.
-- **The menu Analysis** lists the analyses with their simulators. Choosing one shows it, in the window of its kind. Add Analysis makes a copy of the open one under a new name, with its own model name. Rename and Remove are for the open one.
-- **The layout is the one of all analyses.** Another GDSII file, stackup, cell or stackup variable in one analysis is a change for all. An analysis from Add from Settings File keeps what differs as its own.
-- **The project follows the layout tool.** When the settings file of an analysis has other ports, heat sources or layout settings than at the last time, the bar at the top offers them ("Update from it"), also when the window gets the focus again, and Create Model asks. The analysis takes the stackup of the file too, unless the file name is for the other kind of simulator (FEM or FDTD). Boundaries are not taken over: a note says when the port walls are at other sides.
-- **Save writes into the linked settings file**: the name of the project, and for the layout tool the heat sources with their powers, the fixed temperatures and the purposes. Ports are not written, they come from the layout. A file that was exported again, and whose changes are not taken yet, only gets the name of the project. With several analyses of one settings file, the first one counts.
-- **The Simulator menu** changes the simulator of the open analysis. A simulator of the other kind goes to the first analysis of that kind, or starts a new one for the layout of the project.
-- **A copy in format 1.0**: File > Save Config writes the open analysis as a `.simcfg` or `.tsimcfg` file, for setupEM, the KLayout plug-in or EMStudio, and the window stays with the project. Create Model writes the model script and its settings copy as before.
-- **Opening another file** or File > New closes the project, after the question about unsaved changes.
-- An analysis for a simulator that this version doesn't know (a file of a later version) is listed in grey and stays in the file.
-- An openEMS analysis shows its own stackup in the Files tab, the other analyses the one of the project.
-
-Not done: a model script that is edited in place can't be saved as a project, because its settings are in the script. The model script of a thermal analysis has the same lines as the one of its `.tsimcfg` file, with cell and stackup variables at another place: this script has its settings in the order of the file, and a project has the layout first.
+- **Opening a settings file opens it**, also if it has a script. A bar at the top says when the script is not as Create Model wrote it (`script_of_settings()` in `config_update.py`), with a button that opens the script. A settings file of setupEM has no checksum, so the bar leaves it to the designer: "If you changed coil.py by hand, open the script instead".
+- **Create Model and Preview save the settings file** (`model_settings_file()`, `save_model()`). The open one, if the model name is still the one that the file had. Else a new one: next to the open file, or next to the script if the target folder was changed too, or if no file was open. It is the open file from then on.
+- **One question before something is overwritten** (`_may_overwrite()`): a script that is not as Create Model wrote it, or a settings file that is not the open one. A copy of the script is kept. An EM and a thermal model of one layout file have the same model name at first, so the question says whose script it is.
+- **The menu Models** lists the settings files of the folder (`models_in_folder()` in `one_window.py`). It is read each time it opens.
+- **A simulator of the other kind** offers the models of that kind in the folder, or a new one with the layout of the window. Back to the model that was open before for the same layout, there is no question.
+- **A new export** changes the settings file that is open: the bar offers ports, heat sources and layout settings ("Update from it"), also when the window gets the focus again, and Save and Create Model ask. Boundaries are not taken over: a note says when the port walls are at other sides.
+- **A new export and the other models of the layout**: KLayout and EMStudio name the settings file like the layout file. So a model that reads `coil.gds` is compared with `coil.simcfg`, without a link (`variant_differences()`): ports, places of the heat sources, cell, and purposes that the model doesn't read. The update takes only these. The stackup is not compared: a model for openEMS has another one until there is one stackup for all.
 
 ### Changing the simulator
 
@@ -699,7 +660,7 @@ Limits today:
 
 setupSim writes a model script and can edit an existing script in place, as setupEM does. The scripts for Palace and Elmer look as setupEM writes them, but they start with `from gds2sim.palace import *`, and openEMS scripts with `from gds2sim.openems import *`. So a new script says which library it is for. A script with one of the old names, gds2palace or gds2openEMS, is read, edited and run with gds2sim too, and keeps its line when it is edited in place.
 
-**A script that is edited in place can also be changed by typing in the Code tab.** The script is the model there, and the other tabs show what it says. What was typed is read when the Code tab is left, and before Save, Preview and Create Model. The script is only read as text for this, not run. A value that the script computes is grey in the tabs, as after opening. If the text can't be read, for example because of a syntax error, the Code tab stays open and shows the line, and the script can't be saved until it is right. File > Export writes such a text as it is. A change in a tab replaces only its line in the text, and Ctrl+Z also takes that back. The script that setupSim generates from the tabs stays read-only: there the tabs are the model. The button "Edit this script in place" above it changes that: the script is written as Create Model writes it, and from then on the script is the model. It needs at least one port (or heat source), because the tabs can add one only to a script that has one. A project and a split region don't have the button, because their settings are in their own file.
+**A script that is edited in place can also be changed by typing in the Code tab.** The script is the model there, and the other tabs show what it says. What was typed is read when the Code tab is left, and before Save, Preview and Create Model. The script is only read as text for this, not run. A value that the script computes is grey in the tabs, as after opening. If the text can't be read, for example because of a syntax error, the Code tab stays open and shows the line, and the script can't be saved until it is right. File > Export writes such a text as it is. A change in a tab replaces only its line in the text, and Ctrl+Z also takes that back. The script that setupSim generates from the tabs stays read-only: there the tabs are the model. The button "Edit this script in place" above it changes that: the script is written as Create Model writes it, and from then on the script is the model. It needs at least one port (or heat source), because the tabs can add one only to a script that has one. A split region doesn't have the button, because its settings are in its own files.
 
 A field that the script sets itself is grey, and the line above the fields names it as a link to its place in the Code tab.
 
@@ -707,19 +668,13 @@ An openEMS script in the old form, which sets up and runs the simulation itself,
 
 The simulator says what its scripts look like, so the script writer has no table of simulators: the package that the script imports (`script_package`), the function that builds the model (`script_function`), the folder of the models (`model_folder`), and how the script starts the solver (`script_start`). There is one form of the script, for the Code tab, File > Export and Create Model. It runs by itself, and with `start_simulation = True` it also starts the solver. What Preview and Create Mesh need (`preview_only`, `no_preview`) is not in the file: setupSim passes it on when it starts the script. A setting that the model had for another simulator is not written. A setting that the script writer doesn't list comes under the heading of its group in the description.
 
-## 13. Electro-thermal analysis
+## 13. Electro-thermal simulation
 
 Not built yet (step 7 of the [migration plan](migration.md)).
 
-The resistance of a metal line rises with temperature. A thermal analysis gives the temperature, and the EM analysis after it uses the matching conductivity.
+The resistance of a metal line rises with temperature. A thermal simulation gives the temperature, and the EM simulation after it uses the matching conductivity.
 
-In a project this is a link between two analyses:
-
-```
-analyses
-  "thermal"   simulator elmer_thermal
-  "em"        simulator palace          temperature from "thermal"
-```
+The settings file of the EM model names the one of the thermal model, for example `"temperature_from": "amp_thermal.tsimcfg"`. Both are models as any other.
 
 There are two ways to hand the temperature over:
 
@@ -730,10 +685,9 @@ The average per piece comes first, because it doesn't depend on the solver.
 
 What gds2sim needs for this:
 
-- a list of analyses in the project file: there since step 6
-- results that can be read by another analysis: temperatures and fields can be read since step 4
+- results that can be read for another simulation: temperatures and fields can be read since step 4
 - a conductivity per group, not only per layer: open
-- the link between the two analyses, in the library and in setupSim: open
+- the link between the two models, in the library and in setupSim: open
 
 What is missing is data. The change of conductivity with temperature has no source yet for silicon, vias and resistors.
 
