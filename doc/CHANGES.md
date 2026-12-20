@@ -4,7 +4,7 @@ gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds
 
 Includes gds2palace up to: **0.17.1**
 
-Includes gds2openEMS up to: **0.10.0** and its changes up to 2026-12-20 (pull request #88), and a fix that is not there yet: a model with one port writes its `.s1p` file
+Includes gds2openEMS up to: **0.10.0** and its changes up to 2026-12-20 (pull request #89)
 
 setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are not released there yet: a target directory just typed ([setupEM #95](https://github.com/VolkerMuehlhaus/setupEM/pull/95)), a settings file that a new export changed while it is open, and an update from it that keeps what was just typed
 

@@ -58,9 +58,11 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 
 **2026-12-20, on the branch `openems-port-walls`** (merged into `main`): calibrated port walls for openEMS, in the library and in setupSim. Plan: `C:\Users\volker\.claude\plans\openems_port_walls.md`. The accuracy check against Palace is done, results in the plan. One run was also done through the window (two coupled lines: calibration lines, model, Model Fit and Feed lines). Two fixes from this work are also in gds2openEMS, pull request #88: S-parameters from the waves of all ports, and the resonance estimation that could stop too early.
 
+**2026-12-20, later**: the Code tab has colours, tooltips, suggestions while typing, and Ctrl+click on a setting goes to its field. **File > Examples** has 25 examples with model sizes for a notebook with 4 cores (how they were made and rated: the row `gui/src/setupsim/examples/` in [CLAUDE.md](../CLAUDE.md)). The run of all examples found that an openEMS model with one port wrote no `.s1p` file; fixed, also in gds2openEMS (pull request #89).
+
 Also decided: openEMS models stay in the `.simcfg` file, and there will be one stackup for FDTD and FEM in the end (so the KLayout plug-in is not changed for openEMS stackups).
 
-Next, in the KLayout plug-in, with a pull request of its own: a new export also updates the other settings files in the folder that read the same layout file and still have the ports of the export before. For thermal models it moves the heat sources to their new layers, each model with its own powers. Plan: `C:\Users\volker\.claude\plans\one-file-per-model.md`. Without it, setupSim says when a model has other ports than the export.
+In the KLayout plug-in (pull request #26 there, merged 2026-12-20, not released yet): a new export also updates the other settings files in the folder that read the same layout file and still have the ports of the export before. For thermal models it moves the heat sources to their new layers, each model with its own powers. Plan: `C:\Users\volker\.claude\plans\one-file-per-model.md`. Without it, setupSim says when a model has other ports than the export.
 
 Left for the time of the release, because it needs changes in other programs: KLayout's Create Circuit finds only results of Palace, its button says setupEM, and EMStudio takes a short openEMS script for a Palace script.
 
@@ -113,9 +115,9 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 
 | What | Then |
 |---|---|
-| gds2openEMS pull requests 86 and 87 (port numbers) | bring over with `tools/update_from_gds2openems.py` |
+| the release of klayout_em_export after 0.9.1 (pull request #26) | adapt the texts about what a new export writes: `README.md`, `doc/CHANGES.md` |
 
-gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 with its changes up to 2026-12-20 (pull request #88, not released yet) and setupEM 0.27.0 with its changes up to 2026-12-20 (commit 74655c9 of its branch `settings-file-on-disk`, not released yet).
+gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 with its changes up to 2026-12-20 (pull request #89, not released yet) and setupEM 0.27.0 with its changes up to 2026-12-20 (commit 74655c9 of its branch `settings-file-on-disk`, not released yet).
 
 The branches `from-gds2palace`, `from-gds2openems` and `from-setupem` exist only in this working copy, not on GitHub. The tools write them. Never commit to them by hand.
 
