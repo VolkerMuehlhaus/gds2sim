@@ -450,6 +450,50 @@ def is_allowed(setting, value):
     return not setting.choices or value in setting.choices
 
 
+def is_active(setting, values):
+    """Is the setting used, with these values of the other settings? values: {key: value}; a setting that is not in
+    there decides nothing."""
+    if not setting.active_if:
+        return True
+    other, condition, wanted = setting.active_if
+    if other not in values:
+        return True
+    value = values[other]
+    try:
+        if condition == "==":
+            return value == wanted
+        if condition == ">":
+            return value is not None and value > wanted
+        if condition == "contains":
+            return wanted in (value or ())
+    except TypeError:
+        pass
+    return True
+
+
+def closest(name, names):
+    """The one of these names that looks like this one, e.g. a mistyped one, or ''. Capitals don't count."""
+    lower = {other.lower(): other for other in names}
+    found = difflib.get_close_matches(name.lower(), lower, n=1, cutoff=0.7)
+    return lower[found[0]] if found else ""
+
+
+def look_up(name, simulator):
+    """What a name in the settings of a script is, for programs that show a script. Capitals don't count.
+
+    Returns:
+        (kind, key, meant). kind: "setting", "other" (only other simulators have it), "input" (INPUTS), "replaced"
+        (of an older version) or "unknown". key: the name as it is spelled here. meant: for "other" and "unknown",
+        the name that was probably meant, or ''."""
+    own = describe(simulator)
+    others = [key for other in SIMULATORS if other != simulator for key in describe(other) if key not in own]
+    for kind, names in (("setting", own), ("input", INPUTS), ("replaced", REPLACED), ("other", others)):
+        for key in names:
+            if key.lower() == name.lower():
+                return kind, key, closest(name, own) if kind == "other" else ""
+    return "unknown", name, closest(name, own) or closest(name, [*others, *INPUTS, *REPLACED])
+
+
 def _checked(setting, value, report):
     """The value for the model: checked, with lists copied, so that the model never changes the script's own."""
     if setting.on_invalid and not is_allowed(setting, value):
@@ -515,21 +559,19 @@ def _is_default(key, value):
 def _report_names(settings, simulator, own, known, report):
     """A warning for each name that is not known, and one note for the settings of other simulators."""
     names = [*known, *INPUTS, *REPLACED]
-    lower = {name.lower(): name for name in names}
     for key in settings:
         if not isinstance(key, str) or key in names or key.startswith("_"):
             continue
-        close = difflib.get_close_matches(key.lower(), lower, n=1, cutoff=0.7)
-        hint = f" Did you mean settings['{lower[close[0]]}']?" if close else ""
+        meant = closest(key, names)
+        hint = f" Did you mean settings['{meant}']?" if meant else ""
         report(f"WARNING: settings['{key}'] is not a known setting and is ignored.{hint}")
     unused = [key for key in settings if key in known and key not in own and not _is_default(key, settings[key])]
     if unused:
         # the name of another simulator for the same thing, e.g. Boundaries for boundary
-        own_lower = {name.lower(): name for name in own}
         for index, key in enumerate(unused):
-            close = difflib.get_close_matches(key.lower(), own_lower, n=1, cutoff=0.7)
-            if close:
-                unused[index] = f"{key} (did you mean {own_lower[close[0]]}?)"
+            meant = closest(key, own)
+            if meant:
+                unused[index] = f"{key} (did you mean {meant}?)"
         report(f"Note: not used in {SIMULATORS[simulator]} models: {', '.join(unused)}")
 
 

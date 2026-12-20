@@ -388,3 +388,13 @@ def test_the_description_loads_without_gmsh():
             "from gds2sim.core import settings as util_settings; print(len(util_settings.as_data('palace')))")
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
+
+
+def test_look_up():
+    """what a name in a script is, for programs that show a script"""
+    assert util_settings.look_up("Order", "palace") == ("setting", "order", "")
+    assert util_settings.look_up("Boundaries", "palace") == ("other", "Boundaries", "boundary")
+    assert util_settings.look_up("sim_path", "openems") == ("input", "sim_path", "")
+    assert util_settings.look_up("filled_metals", "palace")[0] == "replaced"
+    assert util_settings.look_up("refined_celsize", "palace") == ("unknown", "refined_celsize", "refined_cellsize")
+    assert util_settings.look_up("qqqq", "palace") == ("unknown", "qqqq", "")
