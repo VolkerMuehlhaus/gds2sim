@@ -33,9 +33,10 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 
 __all__ = ["LAYOUT_KEYS", "port_differences", "layout_differences", "newer_configs", "model_scripts",
-           "same_path", "linked_scripts", "text_checksum", "script_of_settings", "EDITED", "objects_differences", "file_differences", "port_wall_note", "is_absolute_path",
+           "same_path", "linked_scripts", "text_checksum", "script_of_settings", "EDITED", "objects_differences", "file_differences", "variant_differences", "port_wall_note", "is_absolute_path",
            "join_path", "FILE_KEYS", "relative_file_paths", "portable_file_paths", "own_stackup_path"]
 
 
@@ -178,14 +179,14 @@ def layout_differences(old_values, new_values, new_base_dir=""):
     return out
 
 
-def objects_differences(old_objects, new_objects):
+def objects_differences(old_objects, new_objects, values=("power", "temp")):
     """Readable differences between two lists of heat sources and temperature boundaries (setupThermal), [] if they
-    match. A changed power counts: a layout tool keeps it, so it was changed on purpose."""
+    match. A changed power counts: a layout tool keeps it, so it was changed on purpose. (values=(): it doesn't.)"""
     def by_layer(objects):
         found = {}
         for entry in objects:
             found.setdefault(str(entry.get("source_layernum")), []).append(
-                tuple(str(entry.get(key) or "") for key in ("target_layername", "type", "power", "temp")))
+                tuple(str(entry.get(key) or "") for key in ("target_layername", "type") + tuple(values)))
         return found
     old, new = by_layer(old_objects), by_layer(new_objects)
     out = []
@@ -205,6 +206,19 @@ def file_differences(old_data, new_data, base_dir=""):
     return (port_differences(old_data.get("ports") or [], new_data.get("ports") or [])
             + objects_differences(old_data.get("thermal") or [], new_data.get("thermal") or [])
             + layout_differences(old_data.get("saved_values") or {}, new_data.get("saved_values") or {}, base_dir))
+
+
+def variant_differences(own, exported):
+    """What a new export changed for a variant, that is another model of the same layout file: readable differences of
+    the ports, the places of the heat sources and boundaries, the cell, and purposes that the variant doesn't read. own,
+    exported: contents of settings files. Not compared: what makes a variant, such as its stackup or its powers."""
+    def purposes(data):
+        return {int(number) for number in re.findall(r"\d+", str((data.get("saved_values") or {}).get("purpose") or ""))}
+    cells = [(data.get("saved_values") or {}).get("cellname") or "" for data in (own, exported)]
+    return (port_differences(own.get("ports") or [], exported.get("ports") or [])
+            + objects_differences(own.get("thermal") or [], exported.get("thermal") or [], values=())
+            + ([f"cell: {cells[0]} -> {cells[1]}"] if all(cells) and cells[0] != cells[1] else [])
+            + [f"purpose {number}: not read by this model" for number in sorted(purposes(exported) - purposes(own))])
 
 
 def port_wall_note(values, new_values):

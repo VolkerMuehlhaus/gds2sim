@@ -67,7 +67,7 @@ if __package__ in (None, ""):
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
                                file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
-                               LAYOUT_KEYS, join_path, file_differences, port_wall_note)
+                               LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
     import simulator_choice
     from run_follower import RunFollower
     from cli_common import named_other_simulator
@@ -81,7 +81,7 @@ else:
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
                                 file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                 portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
-                                LAYOUT_KEYS, join_path, file_differences, port_wall_note)
+                                LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
     from . import simulator_choice
     from .run_follower import RunFollower
     from .cli_common import named_other_simulator
@@ -6310,6 +6310,8 @@ class MainWindowBase(QMainWindow):
                                 log_area.appendPlainText(note)
                         log_area.appendPlainText("")
                         self.show_script_bar(file_path, data, copied=bool(copy_note))
+                        self._variant_notice_shown = None
+                        self._refresh_variant_notice()
                         self.show_stackup_bar()
                     if not quiet and data.get("piece_of"):
                         self.create_model_tab.log_area.appendPlainText(
@@ -7082,6 +7084,10 @@ class MainWindowBase(QMainWindow):
         log.appendPlainText(f"Settings saved: {path}")
         if before is not None and not same_path(before, path):
             log.appendPlainText(f"This is a new model. {os.path.basename(before)} stays as it was last saved.")
+        changes = self._changes_of_the_export()
+        if changes is not None:
+            log.appendPlainText(f"⚠️ {os.path.basename(changes[0])} has the same layout, but differs from this model:\n  "
+                                + "\n  ".join(changes[2][:8]))
         return True
 
     def show_stackup_bar(self):
@@ -7102,6 +7108,7 @@ class MainWindowBase(QMainWindow):
                 and self.script_model is None:
             # back from the layout tool, for example: is there a new export?
             self._refresh_changed_config_notice(again=False)
+            self._refresh_variant_notice()
 
     def _refresh_changed_config_notice(self, again=True):
         """The settings file that is open was written again by another program, e.g. by the next export from the
@@ -7120,11 +7127,59 @@ class MainWindowBase(QMainWindow):
                            f"({len(differences)} difference(s)).", "Update from it",
                            lambda: self._take_config_from_disk(path, data))
 
+    # A variant is another settings file that reads the same layout file. A new export writes only the settings file that
+    # is named like the layout (<layout>.gds, <layout>.simcfg), so the variant still has the ports of the old layout.
+
+    def _changes_of_the_export(self):
+        """(path, content, differences) of the settings file that is named like the layout file, if a variant of it is
+        open that has other ports or heat sources; else None."""
+        config, gds = self._current_config_file(), self.saved_values.get("GdsFile")
+        if not config or not gds:
+            return None
+        path = os.path.splitext(gds)[0] + "." + self.CONFIG_SUFFIX
+        if same_path(path, config) or not os.path.isfile(path):
+            return None
+        data = self._read_config(path)
+        if data is None or data.get("application") != self.APP_NAME or not same_path(
+                (data.get("saved_values") or {}).get("GdsFile"), gds, os.path.dirname(os.path.abspath(path))):
+            return None
+        differences = variant_differences(self._config_struct(), data)
+        return (path, data, differences) if differences else None
+
+    def _refresh_variant_notice(self):
+        """A variant with other ports or heat sources than the export of its layout: say so, with an Update button.
+        Once for the same differences: they can be meant."""
+        if not self.info_bar.isHidden():
+            return
+        found = self._changes_of_the_export()
+        if found is None or found[::2] == getattr(self, "_variant_notice_shown", None):
+            return
+        path, data, differences = found
+        self._variant_notice_shown = (path, differences)
+        more = "; ..." if len(differences) > 2 else ""
+        self.show_info_bar(f"{os.path.basename(path)} has the same layout, but differs from this model, for example after "
+                           f"a new export: {'; '.join(differences[:2])}{more}. The update takes {self.LAYOUT_OBJECTS}, cell "
+                           "and purpose, all other settings stay.", "Update from it",
+                           lambda: self._update_variant(path, data))
+
+    def _update_variant(self, path, data):
+        """Take what comes from the layout out of the settings file of the export; the stackup and all other settings of
+        the variant stay."""
+        saved = data.get("saved_values") or {}
+        self.apply_config_update(dict(data, saved_values={key: saved[key] for key in ("cellname", "purpose")
+                                                          if key in saved}), os.path.dirname(os.path.abspath(path)))
+        note = self._port_wall_text(data)
+        self.create_model_tab.log_area.appendPlainText(
+            f"Taken from {os.path.basename(path)}: {self.LAYOUT_OBJECTS}, cell and purpose.\n" + (note + "\n" if note else ""))
+        if note:
+            self.show_info_bar(note)
+
     def refresh_config_notice(self):
         """Edit-in-place mode: point out a settings file of the same layout that is newer than the script and has
         other ports or layout settings, with an Update button (info bar; only when it shows nothing else)."""
         if self.script_model is None:
             self._refresh_changed_config_notice()
+            self._refresh_variant_notice()
             return
         if not self.config_update_supported() or not self.info_bar.isHidden():
             return
