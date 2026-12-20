@@ -97,6 +97,7 @@ LENGTH = dict(unit="drawing units", gui_unit="µm")
 FREQUENCY = dict(unit="Hz", gui_unit="GHz")
 AMR = ("adaptive_mesh_iterations", ">", 0)
 PORT_WALL = ("boundary", "contains", "PORTWALL")
+OPENEMS_PORT_WALL = {"openems": dict(active_if=("Boundaries", "contains", "PORTWALL"))}
 
 # (simulators, setting, {simulator: fields that are different there})
 _TABLE = []
@@ -183,10 +184,11 @@ _add(FEM, "boundary", "text", default=["ABC"] * 6, per_side=6, one_for_all=False
                             limit_note="Port walls are for the Palace flow, Elmer doesn't support them yet.",
                             help="ABC: open, PEC: metal wall, PMC: symmetry plane. PML is the same as ABC.")})
 _add(OPENEMS, "Boundaries", "text", required=True, gui_default=["PEC"] * 6, per_side=6, one_for_all=False,
-     choices=("PEC", "PMC", "MUR", "PML_8"), label="Boundary conditions", **_group,
-     choice_labels=("PEC", "PMC", "Absorbing (MUR)", "Absorbing (PML_8)"),
+     choices=("PEC", "PMC", "MUR", "PML_8", "PORTWALL"), label="Boundary conditions", **_group,
+     choice_labels=("PEC", "PMC", "Absorbing (MUR)", "Absorbing (PML_8)", "Port wall"),
      help="PEC: metal wall, PMC: symmetry plane, MUR: open, PML_8: open with less reflection, and much slower. "
-          "Antennas and other radiating layouts need open boundaries at some distance.")
+          "Antennas and other radiating layouts need open boundaries at some distance. PORTWALL: ports at this layout "
+          "edge are calibrated.")
 _add(FEM, "wall_extension", "dict", default_text="none", level="advanced", label="Wall extension", **LENGTH, **_group,
      help="Continues the metals at a layout edge outward by this length, e.g. {'xmax': 2000}. For the pieces of a "
           "split layout.")
@@ -194,13 +196,16 @@ _add(FEM, "wall_extension", "dict", default_text="none", level="advanced", label
 # ------------------------------------------------------------------------------------------ port walls, de-embedding
 
 _group = dict(group="Port walls and de-embedding")
-_add(PALACE, "reference_plane_shift", "dict", default_text="no shift", level="advanced", active_if=PORT_WALL,
+_add(PALACE + OPENEMS, "reference_plane_shift", "dict", default_text="no shift", level="advanced", active_if=PORT_WALL,
+     differs=OPENEMS_PORT_WALL,
      label="Reference plane shift", **LENGTH, **_group,
      help="Moves the reference plane of a port wall into the layout, e.g. {'xmin': 60}.")
-_add(PALACE, "port_wall_extension", "dict", default_text="none", level="advanced", active_if=PORT_WALL,
+_add(PALACE + OPENEMS, "port_wall_extension", "dict", default_text="none", level="advanced", active_if=PORT_WALL,
+     differs=OPENEMS_PORT_WALL,
      label="Port wall extension", **LENGTH, **_group,
      help="Moves a port wall outward and continues the feed line, e.g. {'ymin': 'auto'}: 'auto' or a length.")
-_add(PALACE, "deembedding_length", "float", default_text="from the size of the port and the wavelength", minimum=0,
+_add(PALACE + OPENEMS, "deembedding_length", "float", default_text="from the size of the port and the wavelength", minimum=0,
+     differs=OPENEMS_PORT_WALL,
      exclusive=True, level="expert", active_if=PORT_WALL, label="Length of the calibration line", **LENGTH, **_group,
      help="Length of the shorter one of the two calibration lines of a port wall.")
 _add(FEM + OPENEMS, "deembedding", "text", default_text="on", choices=("none",), level="expert", label="De-embedding",

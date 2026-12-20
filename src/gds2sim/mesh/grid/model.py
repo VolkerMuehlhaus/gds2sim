@@ -25,6 +25,16 @@ import dataclasses
 import os
 
 
+class GridLines:
+    """The lines of a grid, with the function of CSXCAD's grid that reads them. Needs no CSXCAD."""
+
+    def __init__ (self, lines):
+        self.lines = lines      # {'x': array, 'y': array, 'z': array}
+
+    def GetLines (self, axis, do_sort=False):
+        return self.lines[axis]
+
+
 @dataclasses.dataclass
 class Model:
     """What a model is built from, as checked by read(). Lengths are in drawing units."""
@@ -41,6 +51,7 @@ class Model:
     simulation_ports: object    # ports, as the settings have them
 
     max_cellsize: float         # largest mesh cell, from the highest frequency
+    port_walls: dict = None     # box sides with calibrated ports, see core/port_walls.py; None without
 
     messages: list = dataclasses.field(default_factory=list)    # the warnings and notes of reading it, see messages.py
 

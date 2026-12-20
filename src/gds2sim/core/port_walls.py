@@ -986,6 +986,11 @@ def apply_port_walls(result, allpolygons, metals_list, simulation_ports):
                 number = int(metals_list.getbylayername(layername).layernum)
                 p = signal.get((layername, v0, v1))
                 u0, u1 = (-E + p['gap'], max(p.get('line_start', 0.0), 0.0)) if p else (-E, 0.0)
+                if u0 >= u1:
+                    # the wall is moved by less than the gap: the gap reaches into the layout, the line is cut there
+                    if u0 > u1:
+                        _subtract(allpolygons, number, _global(shapely_box(-1.0, v0 - TOL / 2, u0, v1 + TOL / 2), side, wall))
+                    continue
                 piece = _global(shapely_box(u0, v0, u1, v1), side, wall)
                 allpolygons.add_polygon([list(c) for c in piece.exterior.coords[:-1]], number)
         for p in g['port_details']:
@@ -1033,14 +1038,15 @@ def _subtract(allpolygons, number, cutter):
 
 def prepare (allpolygons, simulation_ports, metals_list, materials_list, dielectrics_list, boundary, margin, air_around, fmax,
              unit, model_basename, in_place=False, wall_extension=None, reference_plane_shift=None, deembedding_length=None,
-             port_wall_extension=None, adjust=None):
+             port_wall_extension=None, adjust=None, gmsh_standards=True):
     """Everything that port walls change in a model before it is meshed: the derived layers are cut at the layout edge where
     a wall sits on it, walls are moved outward, the ports at port walls are analysed, and their gaps are cut into the lines.
     For all kinds of mesh. Not in gds2palace, where this is part of create_model().
 
     margin: 4 values, air_around: number or 6 values. in_place: change the layout and the ports that are given; otherwise
     they are copied where they change. adjust: called with the result of analyze_port_walls() before the gaps are cut, e.g.
-    to fit them to a grid.
+    to fit them to a grid. gmsh_standards: name the files of the calibration standards now, as Palace models need them;
+    False: the caller does it, because only the grid of the device tells which walls can share their standards.
 
     Returns allpolygons, simulation_ports, margin, air_around, boundary, and the result of analyze_port_walls(), None
     without a port wall. Raises ModelError."""
@@ -1076,7 +1082,8 @@ def prepare (allpolygons, simulation_ports, metals_list, materials_list, dielect
             if adjust is not None:
                 adjust(port_walls)
             apply_port_walls(port_walls, allpolygons, metals_list, simulation_ports)
-            standard_records(port_walls, model_basename, margin, air_around, boundary)
+            if gmsh_standards:
+                standard_records(port_walls, model_basename, margin, air_around, boundary)
             for line in describe(port_walls):
                 messages.tell(line, setting='boundary')
         shorted = via_ports_in_pec_walls(allpolygons, simulation_ports, dielectrics_list, boundary, margin, air_around)

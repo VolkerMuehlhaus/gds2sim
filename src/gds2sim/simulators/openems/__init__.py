@@ -33,10 +33,12 @@ import math
 import os
 
 from ...core import messages
+from ...core import port_walls
 from ...core import settings as util_settings
 from ...core.messages import ModelError
-from ...mesh.grid.model import Model
+from ...mesh.grid.model import GridLines, Model
 from ..base import Simulator, Capabilities, Built, ScriptStart, Step, touchstone_files
+from . import calibration_lines
 
 
 def _run_module():
@@ -97,7 +99,7 @@ class OpenEMS (Simulator):
     mesh_request = None                 # no gmsh model: the grid is a part of the model file
     repair_polygons = False             # the layout is read as drawn, see util_gds_reader.py
     capabilities = Capabilities(
-        ports=True, multielement_ports=True, port_walls=False, port_selection=True, sheet_resistors="yes",
+        ports=True, multielement_ports=True, port_walls=True, port_selection=True, sheet_resistors="yes",
         loss_tangent=False, open_boundaries=("MUR", "PML_8"), wall_boundaries=("PEC", "PMC"),
         field_output="defined in the script")
 
@@ -107,7 +109,8 @@ class OpenEMS (Simulator):
                 for module in self.modules if importlib.util.find_spec(module) is None]
 
     def read (self, settings, *, in_place=False):
-        """Check the settings of a model. The layout, the stackup and the ports are taken as they are.
+        """Check the settings of a model. The layout, the stackup and the ports are taken as they are, except at port
+        walls: there, the gaps are cut into a copy of the layout (also with in_place).
 
         Returns:
             Model (mesh/grid/model.py). Its messages are the warnings and notes of reading it.
@@ -139,9 +142,12 @@ class OpenEMS (Simulator):
             else:
                 raise ModelError("settings['cells_per_wavelength'] is missing: the model needs it, or "
                                  "settings['max_cellsize'].", setting='cells_per_wavelength')
+            port_walls = None
+            if calibration_lines.is_used(values):
+                port_walls = calibration_lines.read(values)
         return Model(values, self.name, values['unit'], values['sim_path'], values['model_basename'],
                      values['materials_list'], values['dielectrics_list'], values['metals_list'], values['allpolygons'],
-                     values['simulation_ports'], max_cellsize, messages=found)
+                     values['simulation_ports'], max_cellsize, port_walls=port_walls, messages=found)
 
     def check (self, model):
         found = []
@@ -211,13 +217,41 @@ class OpenEMS (Simulator):
         errors = [message for message in self.check(model) + self.installed() if message.level == messages.ERROR]
         if errors:
             raise ModelError(errors[0].text, errors[0].setting, errors[0].layer)
-        import numpy as np
         from . import util_simulation_setup as setup
         from . import util_utilities as utilities
 
-        settings = model.settings
         excitations = self._excitations(model, excite_ports)
         setup._printed_once.clear()     # what gds2openEMS prints once per script is a message of every build here
+        files, model_files, mesh_of_device = self._write_models(setup, utilities, model, excitations)
+        information = {**setup.all_port_information_struct, 'name': model.model_basename}
+        # the calibration lines of port walls, each in a folder of its own. Their grid is copied from the device
+        lines = []
+        if model.port_walls is not None:
+            grids = calibration_lines.name_lines(model, mesh_of_device)
+            information['port_walls'] = port_walls.port_information_record(model.port_walls)
+            if mesh and not model.settings.get('preview_only'):
+                for record, line, line_excitations in calibration_lines.line_models(model, grids):
+                    print(f"Writing calibration line {record['name']}, length {record['length']:g}")
+                    _, names, _ = self._write_models(setup, utilities, line, line_excitations)
+                    self._write_port_information(line, {**setup.all_port_information_struct, 'name': record['name']})
+                    _run_module().write_run_file(line, line_excitations, names, stop_on_port_signals=True)
+                    lines.append(record['name'])
+        files['port_information'] = self._write_port_information(model, information)
+        files['run'] = _run_module().write_run_file(model, excitations, model_files, calibration_lines=lines,
+                                                    stop_on_port_signals=model.port_walls is not None)
+        return Built(self.name, model, model.sim_path, model.model_basename, files, excitations)
+
+    @staticmethod
+    def _write_port_information (model, information):
+        path = model.file('port_information.json')
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(information, f, ensure_ascii=False, indent=4)
+        return path
+
+    def _write_models (self, setup, utilities, model, excitations):
+        """The model file for each excitation. Returns {name: path}, the paths, and the grid lines of the model."""
+        import numpy as np
+        settings = model.settings
         ports = self._ports(setup, model.simulation_ports)
 
         # end of the run, excitation pulse and boundaries, as runOpenEMS() sets them
@@ -228,25 +262,27 @@ class OpenEMS (Simulator):
         run_options = {'numThreads': settings['numThreads'], 'verbose': 1}
         run_options.update(setup._engine_options(settings.get('engine'), settings.get('gpu_device'))[0])
 
+        special = {}
+        if model.port_walls is not None:
+            special['xy_mesh_function'] = calibration_lines.mesh_function(model)
         files, model_files = {}, []
         with setup.raising():
             for excitation in excitations:
-                setup.setupSimulation(FDTD=FDTD, settings={**settings, 'simulation_ports': ports,
+                setup.setupSimulation(FDTD=FDTD, settings={**settings, **special, 'simulation_ports': ports,
                                                            'excite_portnumbers': excitation})
                 folder = utilities.get_excitation_path(model.sim_path, excitation)
                 name = os.path.join(folder, model.model_basename + '.xml')
                 setup._write_model_xml(FDTD, FDTD.GetCSX(), name, folder, run_options)
                 files['model_' + '_'.join(str(number) for number in excitation)] = name
                 model_files.append(name)
-        files['port_information'] = model.file('port_information.json')
-        with open(files['port_information'], 'w', encoding='utf-8') as f:
-            json.dump({**setup.all_port_information_struct, 'name': model.model_basename}, f, ensure_ascii=False, indent=4)
-        files['run'] = _run_module().write_run_file(model, excitations, model_files)
-        return Built(self.name, model, model.sim_path, model.model_basename, files, excitations)
+        mesh = FDTD.GetCSX().GetGrid()
+        return files, model_files, GridLines({axis: mesh.GetLines(axis, do_sort=True) for axis in 'xyz'})
 
     def run_plan (self, built):
         """One step: the command of run.py. It solves the ports one after another, each until its energy has decayed
         or its S-parameters have settled (resonance_estimation), and writes the Touchstone file.
+
+        With port walls, it solves their calibration lines first, and also writes the de-embedded Touchstone file.
 
         openEMS runs inside that Python process, so the step runs on this computer, not on a server. A port whose
         results are of the same model file is not solved again.

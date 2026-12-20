@@ -99,7 +99,7 @@ def test_the_command_without_a_model(tmp_path, capsys):
 def test_force_and_the_setting_force_simulation(tmp_path, monkeypatch):
     record = {"name": "line", "excitations": [[1], [2]], "force_simulation": False}
     asked = []
-    monkeypatch.setattr(run_command, "solve_port", lambda run, folder, index, force: asked.append((index, bool(force))) or True)
+    monkeypatch.setattr(run_command, "solve_port", lambda run, folder, index, force, *_: asked.append((index, bool(force))) or True)
     monkeypatch.setattr(run_command, "write_s_parameters", lambda run, folder: None)
     for setting, option, expected in ((False, [], False), (False, ["--force"], True), (True, [], True)):
         record["force_simulation"] = setting
@@ -107,7 +107,7 @@ def test_force_and_the_setting_force_simulation(tmp_path, monkeypatch):
         asked.clear()
         assert run_command.main([str(tmp_path), *option]) == 0
         assert asked == [(0, expected), (1, expected)]
-    monkeypatch.setattr(run_command, "solve_port", lambda run, folder, index, force: asked.append(index) or False)
+    monkeypatch.setattr(run_command, "solve_port", lambda run, folder, index, force, *_: asked.append(index) or False)
     asked.clear()
     assert run_command.main([str(tmp_path)]) == 1 and asked == [0]      # a port that fails ends the run
 

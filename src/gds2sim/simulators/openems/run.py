@@ -27,6 +27,9 @@ sub-N/<name>.xml and runs openEMS, with the resonance estimation if the model as
 S-parameters from the port signals and writes <name>.sNp, and <name>_deembedded.sNp without the estimated inductance of
 the ports (settings['deembedding'] = 'none': only the first).
 
+A model with port walls has calibration lines, each a model of its own in a folder of the device's folder
+(calibration_lines.py). They are solved first, and <name>_deembedded.sNp is then calibrated with them.
+
 A port whose results are of the same model file is not simulated again (--force: simulate anyway). Before another port
 is simulated, the S-parameter file of the earlier model is removed: a run that fails or is stopped must not leave it
 there as if it were of this model. Such a run leaves no mark either, so the port is simulated again next time. --combine only writes the S-parameters, from
@@ -52,9 +55,10 @@ PORT_LINE = "openEMS: port"         # the line that starts a port, for progress(
 HASH_FILE = "simulation_model.hash"     # of gds2openEMS, in the folder of a port: the model that its results are of
 REUSED_LINE = "Data for this model already exists, skipping simulation!"    # as gds2openEMS prints it
 WRITTEN_LINE = "Created S-parameter output file at "
+SETTLED_LINE = "The port signals are over"
 DEEMBEDDED = "_deembedded"          # in the name of the file without the port inductance, as for Palace
 
-_PORT_RE = re.compile(re.escape(PORT_LINE) + r" ([\d, ]+) \((\d+) of (\d+)\), ends at (-?[\d.]+) dB")
+_PORT_RE = re.compile(re.escape(PORT_LINE) + r" ([\d, ]+) \((\d+) of (\d+)\), ends at (-?[\d.]+) dB(?:, calibration line (\S+))?")
 _CELLS_RE = re.compile(r"FDTD simulation size: .*--> *(\d+) FDTD cells")
 _ENERGY_RE = re.compile(r"Energy:[^(]*\(- *([\d.]+) *dB\)")       # openEMS: "|| Energy: ~7.76e-22 (- 0.00dB)"
 
@@ -68,6 +72,8 @@ def read_progress (line, state):
         # the port numbers only where they are not the number of the run: one port alone is solved, or two together
         numbers = found[1].strip()
         state.private["port"] = "" if numbers == found[2] else f"port {numbers} excited: "
+        if found[5]:
+            state.private["port"] = f"calibration line {found[5]}, port {numbers}: "
         state.phase = state.private["port"] + "starting"
         return
     port = state.private.get("port", "")
@@ -81,6 +87,8 @@ def read_progress (line, state):
         state.phase = port + f"energy {level:.1f} dB, ends at {state.private.get('limit', 0):g} dB"
     elif line.startswith(REUSED_LINE):
         state.phase = port + "results are there already"
+    elif line.startswith(SETTLED_LINE):
+        state.phase = port + "port signals are over"
     elif line.startswith("[resonance_estimation] Extrapolated S-parameters converged"):
         state.phase = port + "S-parameters have settled, stopped early"
     elif line.startswith(WRITTEN_LINE):
@@ -97,13 +105,15 @@ def ports_without_own_run (excitations, numbers):
     return [number for number in numbers if number not in alone]
 
 
-def write_run_file (model, excitations, model_files):
+def write_run_file (model, excitations, model_files, calibration_lines=(), stop_on_port_signals=False):
     """For build(): the part of the settings that says how the model is run and what is calculated from it.
 
     Args:
         model (Model)
         excitations: [[1], [2]]
         model_files: the model file of each excitation, in the same order
+        calibration_lines: folders of the calibration lines, in the folder of the model, which are solved first
+        stop_on_port_signals: also end a simulation when the port signals are over, see SignalMonitor
     """
     settings = model.settings
     data = {"name": model.model_basename,
@@ -113,6 +123,10 @@ def write_run_file (model, excitations, model_files):
             "energy_limit": settings["energy_limit"], "resonance_estimation": bool(settings["resonance_estimation"]),
             "numThreads": settings["numThreads"], "engine": settings.get("engine"), "gpu_device": settings.get("gpu_device"),
             "force_simulation": bool(settings.get("force_simulation")), "deembedding": settings.get("deembedding")}
+    if calibration_lines:
+        data["calibration_lines"] = list(calibration_lines)
+    if stop_on_port_signals:
+        data["stop_on_port_signals"] = True
     path = model.file(RUN_FILE)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4)
@@ -195,15 +209,19 @@ def ports_for_results (folder):
     return ports
 
 
-def solve_port (run, folder, index, force=False):
-    """Run openEMS for one excitation. Returns False if openEMS could not be set up."""
+def solve_port (run, folder, index, force=False, number=None, count=None, line="", device=None):
+    """Run openEMS for one excitation. Returns False if openEMS could not be set up.
+
+    number, count: which of the runs this is, for the log (default: of this model). line: the name of a calibration
+    line. device: (run, folder) of the model that the calibration line belongs to, whose S-parameters get old."""
     from . import util_simulation_setup as setup
     from . import util_utilities as utilities
     from . import util_resonance_estimation as estimation
 
     excitation = run["excitations"][index]
     numbers = ", ".join(str(number) for number in excitation)
-    print(f"{PORT_LINE} {numbers} ({index + 1} of {len(run['excitations'])}), ends at {run['energy_limit']:g} dB", flush=True)
+    print(f"{PORT_LINE} {numbers} ({number or index + 1} of {count or len(run['excitations'])}), ends at "
+          f"{run['energy_limit']:g} dB" + (f", calibration line {line}" if line else ""), flush=True)
     path = utilities.get_excitation_path(folder, excitation, create=False)
     model_file = os.path.join(folder, run["models"][index])
     key = model_key(model_file, run["resonance_estimation"])
@@ -212,7 +230,7 @@ def solve_port (run, folder, index, force=False):
         return True
     if os.path.exists(os.path.join(path, HASH_FILE)):
         os.remove(os.path.join(path, HASH_FILE))        # the results in the folder are no longer of one model
-    remove_s_parameters(run, folder)
+    remove_s_parameters(*(device or (run, folder)))
 
     FDTD = setup.openEMS()
     if not hasattr(FDTD, "ReadFromXML"):
@@ -238,6 +256,9 @@ def solve_port (run, folder, index, force=False):
         else:
             monitor = estimation.Monitor(FDTD, folder, path, excitation)
             monitor.start()
+    elif run.get("stop_on_port_signals"):
+        monitor = signal_monitor(FDTD, folder, path, excitation)
+        monitor.start()
 
     print("Starting FDTD simulation for excitation ", str(excitation))
     sys.stdout.flush()      # openEMS writes without Python's buffer
@@ -254,11 +275,12 @@ def solve_port (run, folder, index, force=False):
         print(f"[ERROR] openEMS setup failed for excitation {excitation}, error code {error_code}, see the openEMS "
               "messages above")
         return False
-    if run["resonance_estimation"]:
-        if monitor is not None:
-            monitor.finish()
+    if monitor is not None:
+        monitor.finish()
+    if monitor is not None or run["resonance_estimation"]:
         if os.path.exists(os.path.join(path, "ABORT")):
             os.remove(os.path.join(path, "ABORT"))
+    if run["resonance_estimation"]:
         estimation.finalize(folder, path, excitation, monitor)
     print("FDTD simulation completed successfully for excitation ", str(excitation), flush=True)
     setup.write_hash_to_data_folder(path, key)
@@ -273,6 +295,73 @@ def solve_port (run, folder, index, force=False):
         f.write(f"Host name: {socket.gethostname()} \n")
         f.write(f"openEMS solve time for this excitation: {seconds} seconds\n")
     return True
+
+
+def signal_monitor (FDTD, folder, path, excitation):
+    """A monitor that ends a simulation when its port signals are over, whatever energy is left in the box. With
+    absorbing sides, a static field can stay there for ever: the energy then never falls to the limit, but the ports
+    don't see it. On silicon, the last slow currents take very long and don't change the S-parameters either."""
+    from . import util_resonance_estimation as estimation
+
+    class SignalMonitor (estimation.Monitor):
+        def run (self):
+            try:
+                impedances = estimation.read_port_information(self.sim_path)
+                elements = estimation.read_port_elements(self.sim_path)
+                excitation_signal, last = None, 0
+                while not self.done.wait(SIGNAL_INTERVAL):
+                    excitation_signal = excitation_signal or estimation.read_excitation(self.excitation_path)
+                    signals = excitation_signal and estimation.read_signals(self.excitation_path, sorted(impedances), elements)
+                    if not signals:
+                        continue
+                    signals = estimation.combine_elements(signals)
+                    n = min(len(t) for t, _ in signals.values())
+                    if n == last:
+                        continue
+                    last = n
+                    if signals_are_over(signals, n, *excitation_signal, self.excited, impedances):
+                        t = next(iter(signals.values()))[0]
+                        self.stop_reason = f"port signals over after {t[n - 1] * 1e12:.1f} ps"
+                        print(f"{SETTLED_LINE} after {t[n - 1] * 1e12:.1f} ps, stopping openEMS", flush=True)
+                        self._stop_openEMS()
+                        return
+            except Exception as error:      # the monitor must never break the simulation itself
+                self.error = repr(error)
+                print("[ERROR] The port signals could not be followed, openEMS continues to its energy limit:", error,
+                      flush=True)
+
+    return SignalMonitor(FDTD, folder, path, excitation)
+
+
+SIGNAL_INTERVAL = 1.0       # seconds between two looks at the port signals
+SIGNAL_LEVEL = 1e-4         # they are over when the last fifth of the record is this small against their peak,
+SIGNAL_CHANGE = 2e-5        # and the S-parameters without the last fifth differ by less than this.
+LOW_SIGNAL_CHANGE = 5e-4    # Below a fifth of the highest frequency the limit rises with 1/f, up to this value: a static
+                            # field that leaves the box slowly gives the ports a tail of 1e-6 that falls only with 1/t.
+                            # It changes nothing but the lowest frequencies, and kept a short line with MUR sides
+                            # running for minutes (2026-12-20)
+
+
+def signals_are_over (signals, n, te, e, excited, impedances):
+    """Have the port signals decayed, so that the rest of them doesn't change the S-parameters?
+
+    signals: {(port, 'u' or 'i'): (t, x)}, n: samples that all of them have, te, e: the excitation signal"""
+    import numpy as np
+    from . import util_resonance_estimation as estimation
+    t = signals[(excited, "u")][0]
+    end_of_pulse = te[np.flatnonzero(abs(e) > abs(e).max() * 1e-3)[-1]]
+    early = int(0.8 * n)
+    if n < 30 or t[early - 1] < end_of_pulse:
+        return False
+    for quantity in "ui":
+        peak = abs(signals[(excited, quantity)][1][:n]).max()
+        if any(abs(x[early:n]).max() > SIGNAL_LEVEL * peak for (_, q), (_, x) in signals.items() if q == quantity):
+            return False
+    freqs, band = estimation._band(te, e, t[1] - t[0])
+    now, before = (estimation._column(estimation.truncate(signals, m), excited, impedances, freqs, band) for m in (n, early))
+    change = abs(now - before).max(axis=0)
+    f = np.maximum(freqs[band] / freqs[band].max(), 1e-6)
+    return bool(np.all(change < np.clip(SIGNAL_CHANGE * 0.2 / f, SIGNAL_CHANGE, LOW_SIGNAL_CHANGE)))
 
 
 def remove_s_parameters (run, folder):
@@ -320,6 +409,8 @@ def write_deembedded (run, folder, f, s_params, z0):
 
     with open(os.path.join(folder, "port_information.json"), encoding="utf-8") as file:
         information = json.load(file)
+    if information.get("port_walls"):
+        return write_calibrated(run, folder, f, s_params, z0, information)
     inductances = deembedding.port_inductances(information["ports"], information.get("unit", 1e-6))
     numbers = range(1, len(s_params) + 1)
     for number in numbers:
@@ -338,6 +429,53 @@ def write_deembedded (run, folder, f, s_params, z0):
     with open(name, "w", encoding="utf-8") as file:
         file.write(f"! De-embedded: estimated port inductance removed, {removed}\n{text}")
     print(f"Estimated port inductance removed, {removed}")
+    print(f"Created de-embedded S-parameter file at {name}", flush=True)
+    return name
+
+
+def write_calibrated (run, folder, f, s_params, z0, information):
+    """<name>_deembedded.sNp of a model with port walls: calibrated at the walls, without the estimated inductance of the
+    other ports, and <name>_deembedding.json with what was found. Returns the path, or None if it is not possible."""
+    import numpy as np
+    from ...results import deembedding
+    from ...results import port_calibration as calibration
+    from . import calibration_lines
+    from . import util_utilities as utilities
+
+    path = os.path.join(folder, f"{run['name']}_deembedding.json")
+    if os.path.exists(path):
+        os.remove(path)
+    problems = []
+    try:
+        for line in calibration_lines.line_names(information):
+            problems += [f"{line}: {text}" for text in missing_results(read_run(os.path.join(folder, line)),
+                                                                        os.path.join(folder, line))]
+        if not problems:
+            walls = calibration_lines.calibrate(information, folder, f, run["fstart"], run["fstop"])
+    except (OSError, ValueError, np.linalg.LinAlgError) as error:
+        problems.append(str(error))
+    if problems:
+        messages.tell("WARNING: no de-embedded S-parameter file, the calibration of the port walls is not possible: "
+                      + "; ".join(problems))
+        sys.stdout.flush()
+        return None
+    s, lines = calibration.deembed(f, np.moveaxis(s_params.astype(complex), 2, 0), z0, walls,
+                                   deembedding.port_inductances(information["ports"], information.get("unit", 1e-6)),
+                                   information.get("unit", 1e-6))
+    name = os.path.join(folder, f"{run['name']}{DEEMBEDDED}.s{len(s_params)}p")
+    utilities.write_snp(np.moveaxis(s, 0, 2), f, name, z0=z0)
+    with open(name, encoding="utf-8") as file:
+        text = file.read()
+    with open(name, "w", encoding="utf-8") as file:
+        file.write("".join(f"! {line}\n" for line in lines) + text)
+    calibration_lines.write_json(path, os.path.basename(name), walls, lines)
+    print("\n".join(lines))
+    for group, found in walls:
+        for line in calibration.describe(group, found):
+            if line.startswith("WARNING"):
+                messages.tell(line)
+            else:
+                print(line)
     print(f"Created de-embedded S-parameter file at {name}", flush=True)
     return name
 
@@ -379,22 +517,46 @@ def combine (run, folder):
     return 0 if write_s_parameters(run, folder) else 1
 
 
+def read_run (folder):
+    """The run file of a model"""
+    with open(os.path.join(folder, RUN_FILE), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def port_numbers (folder):
+    with open(os.path.join(folder, "port_information.json"), encoding="utf-8") as f:
+        return sorted({record["portnumber"] for record in json.load(f)["ports"]})
+
+
 def solve (folder, force=False, only_combine=False):
     """Solve all ports of the model in a folder and write its S-parameters, or only the second (only_combine).
     Returns the exit code."""
     folder = os.path.abspath(folder)
     try:
-        with open(os.path.join(folder, RUN_FILE), encoding="utf-8") as f:
-            run = json.load(f)
+        run = read_run(folder)
     except OSError:
         print(f"[ERROR] {os.path.join(folder, RUN_FILE)} not found: build the model with the openEMS simulator of "
               "gds2sim first.")
         return 2
     if only_combine:
         return combine(run, folder)
-    for index in range(len(run["excitations"])):
-        if not solve_port(run, folder, index, force or run.get("force_simulation")):
-            return 1
+    models = []
+    incomplete = ports_without_own_run(run["excitations"], port_numbers(folder)) if run.get("calibration_lines") else []
+    if incomplete:
+        messages.tell("Note: the calibration lines of the port walls are not simulated. They need every port excited "
+                      "alone, and these are not: port " + ", ".join(str(number) for number in incomplete))
+    elif run.get("deembedding") != "none":
+        models = [(read_run(os.path.join(folder, line)), os.path.join(folder, line), line)
+                  for line in run.get("calibration_lines", [])]
+    models.append((run, folder, ""))
+    count = sum(len(model["excitations"]) for model, _, _ in models)
+    number = 0
+    for model, path, line in models:
+        for index in range(len(model["excitations"])):
+            number += 1
+            if not solve_port(model, path, index, force or run.get("force_simulation"), number, count, line,
+                              (run, folder)):
+                return 1
     write_s_parameters(run, folder)
     return 0
 
