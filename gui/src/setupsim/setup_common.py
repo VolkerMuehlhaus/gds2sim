@@ -6249,6 +6249,8 @@ class MainWindowBase(QMainWindow):
                                 self.user_inputs_file = file_path   # Create Model keeps the link (model_script)
                                 self.hide_info_bar()
                                 self._update_script_from_config(file_path, data)
+                                if project_note:
+                                    self.create_model_tab.log_area.appendPlainText(project_note + "\n")
                             return
                 leave_current_script()
                 self.user_inputs_file = file_path

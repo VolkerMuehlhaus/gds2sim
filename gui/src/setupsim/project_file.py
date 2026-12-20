@@ -42,6 +42,7 @@ The project that is open is kept here, not in a window, because a window is repl
 """
 
 import copy
+import glob
 import json
 import os
 
@@ -52,12 +53,12 @@ from gds2sim.core.messages import ModelError
 if __package__ in (None, ""):
     import one_window
     import simulator_choice
-    from config_update import FILE_KEYS, file_differences, join_path, same_path
+    from config_update import FILE_KEYS, file_differences, join_path, linked_scripts, same_path
     from setup_common import RECENT_PROJECT_KEY, resolve_missing_file_paths, shorten_path_for_display
 else:
     from . import one_window
     from . import simulator_choice
-    from .config_update import FILE_KEYS, file_differences, join_path, same_path
+    from .config_update import FILE_KEYS, file_differences, join_path, linked_scripts, same_path
     from .setup_common import RECENT_PROJECT_KEY, resolve_missing_file_paths, shorten_path_for_display
 
 SUFFIX = project_io.SUFFIX
@@ -547,7 +548,7 @@ def open_linked(window, file_path, data):
     this file. Returns (the window that shows it or None, a line for the log if the project can't be used)."""
     name = data.get("project")
     if not name or not isinstance(name, str):
-        return None, ""
+        return None, _other_projects_note(file_path, data)
     project_path = os.path.normpath(join_path(os.path.dirname(os.path.abspath(file_path)), name))
     shown = shorten_path_for_display(project_path)
     if not os.path.isfile(project_path):
@@ -563,8 +564,34 @@ def open_linked(window, file_path, data):
     first = next((analysis for analysis in found if project_io._same_name(analysis.name, project.current)), found[0])
     new = open_project(window, project_path, first.name)
     if new is not None:
-        _log(new, f"{os.path.basename(file_path)} belongs to this project: analysis '{first.name}' came from it.\n")
+        _log(new, f"{os.path.basename(file_path)} belongs to this project: analysis '{first.name}' came from it.")
+        scripts = [os.path.basename(script) for script, _written_with in linked_scripts(file_path, data)]
+        if scripts:
+            _log(new, f"The settings are the ones of the project, not of the model script {scripts[0]}. To work on the "
+                      "script: File > Edit *.py model in place.")
+        _log(new, "")
     return new, ""
+
+
+def _other_projects_note(file_path, data):
+    """A line for the log if projects in the folder of a settings file use the same layout file, but the settings file
+    names no project: it is opened without them."""
+    folder = os.path.dirname(os.path.abspath(file_path))
+    gds = (data.get("saved_values") or {}).get("GdsFile")
+    names = []
+    for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*." + SUFFIX))) if gds else ():
+        try:
+            project = project_io.read(path)
+        except ModelError:
+            continue
+        files = [project.layout.get("GdsFile")] + [analysis.own_layout for analysis in project.analyses]
+        if any(file and same_path(file, gds, folder) for file in files):
+            names.append(os.path.basename(path))
+    if not names:
+        return ""
+    return (f"{', '.join(names)} in this folder {'use' if len(names) > 1 else 'uses'} the same layout file, but "
+            f"{'they are' if len(names) > 1 else 'it is'} not linked to {os.path.basename(file_path)} and "
+            f"{'do' if len(names) > 1 else 'does'} not get its new ports or heat sources.")
 
 
 # ---------------------------------------------------------------- the list of analyses

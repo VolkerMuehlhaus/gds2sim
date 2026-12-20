@@ -9,9 +9,9 @@ import json
 import os
 
 from PySide6.QtCore import QEvent
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from setupsim import one_window, project_file, setupEM, setupThermal
+from setupsim import one_window, project_file, script_writer, setupEM, setupThermal
 from test_one_window import PORT, SOURCE, STACKUP, heat_sources, layout, ports, same, settings_file
 from test_openems_window import FDTD_STACKUP
 from test_port_walls import answer
@@ -254,6 +254,57 @@ def test_the_command_line_can_ask_for_the_settings_file(program, tmp_path):  # n
     project_file.close()
     em = program("-simcfg", export, "--start-from-config")
     assert not project_file.is_open() and same(em.config_file, export)
+
+
+# ---------------------------------------------------------------- a folder with a settings file, a script and a project
+
+def old_folder(program, folder, monkeypatch, key="written_with"):  # noqa: F811
+    """chip_em.simcfg, chip_em.py (stop frequency 33) and chip.simproj (77)"""
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Discard))
+    em, export, path = project_of_export(program, folder)
+    em.frequencies_tab.stop_edit.setText("33")
+    em.save_all_tabs()
+    (folder / "chip_em.py").write_text(
+        script_writer.em_script_text(setupEM.saved_values, setupEM.simulation_ports, em.simulator), encoding="utf-8")
+    data = content(export)
+    data[key] = "chip_em.py"
+    with open(export, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    return export, path
+
+
+def test_the_project_comes_before_the_script_and_says_so(program, monkeypatch, tmp_path):  # noqa: F811
+    export, _path = old_folder(program, tmp_path, monkeypatch)
+    em = reopened(program, export)
+    assert project_file.is_open() and float(em.frequencies_tab.stop_edit.text()) == 77
+    assert "not of the model script chip_em.py" in log(em) and em.script_model is None
+
+
+def test_the_script_without_its_project_says_so(program, monkeypatch, tmp_path):  # noqa: F811
+    export, path = old_folder(program, tmp_path, monkeypatch)
+    os.remove(path)
+    em = reopened(program, export)
+    assert em.script_model is not None and float(em.frequencies_tab.stop_edit.text()) == 33
+    assert "The project of this file" in log(em) and "is not there" in log(em)
+
+
+def test_a_project_that_is_not_linked_is_named(program, monkeypatch, tmp_path):  # noqa: F811
+    export, path = old_folder(program, tmp_path, monkeypatch)
+    for file in (export, path):
+        data = content(file)
+        data.pop("project", None)
+        for analysis in data.get("analyses", []):
+            del analysis["export"]
+        with open(file, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    note = "chip.simproj in this folder uses the same layout file, but it is not linked to chip_em.simcfg"
+    em = reopened(program, export)
+    assert not project_file.is_open() and em.script_model is not None and note in log(em)
+    os.remove(tmp_path / "chip_em.py")
+    em = reopened(program, export)
+    assert em.script_model is None and note in log(em)
+    other = settings_file(tmp_path, "other.simcfg", layout(tmp_path, "other.gds"))
+    assert "simproj" not in log(reopened(program, other))
 
 
 # ---------------------------------------------------------------- an analysis with its own layout

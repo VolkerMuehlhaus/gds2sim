@@ -60,7 +60,17 @@ One layout can have several files around it. Each has one job:
 3. For a thermal model too: export it from KLayout, then Analysis > Add from Settings File and choose the `.tsimcfg` file. The thermal analysis keeps its own layout file.
 4. After a change of the layout, export again. setupSim says at the top of the window that there are other ports or heat sources, and takes them over when you click "Update from it". Frequencies, mesh and the other settings stay.
 
-Opening the `.simcfg` or `.tsimcfg` file later opens the project. Save the project before you export a thermal model again: KLayout takes the powers and fixed temperatures from the `.tsimcfg` file, and File > Save writes them there.
+Opening the `.simcfg` or `.tsimcfg` file later opens the project.
+
+**An older folder with a settings file, a script and a project.** When you open the settings file, setupSim looks in this order, and the log on the Create Model tab says what it didn't use:
+
+1. The project, if the settings file is linked to it. Its settings count, not the ones of the script.
+2. The model script that the settings file names: it is edited in place, with the ports of the settings file. If Create Model wrote both together, there is no question; else setupSim asks when their settings differ.
+3. The settings file by itself.
+
+A project that was made before it was linked is not opened this way and doesn't get new ports. The log names it. You can always open a project or a script directly.
+
+Save the project before you export a thermal model again: KLayout takes the powers and fixed temperatures from the `.tsimcfg` file, and File > Save writes them there.
 
 **What doesn't fit together**
 
