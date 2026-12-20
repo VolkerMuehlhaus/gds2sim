@@ -67,7 +67,7 @@ if __package__ in (None, ""):
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, model_settings_snapshot,
                                settings_differences, is_absolute_path, FILE_KEYS, relative_file_paths,
                                portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
-                               LAYOUT_KEYS, join_path, file_differences)
+                               LAYOUT_KEYS, join_path, file_differences, port_wall_note)
     import simulator_choice
     from run_follower import RunFollower
     from cli_common import named_other_simulator
@@ -81,7 +81,7 @@ else:
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, model_settings_snapshot,
                                 settings_differences, is_absolute_path, FILE_KEYS, relative_file_paths,
                                 portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
-                                LAYOUT_KEYS, join_path, file_differences)
+                                LAYOUT_KEYS, join_path, file_differences, port_wall_note)
     from . import simulator_choice
     from .run_follower import RunFollower
     from .cli_common import named_other_simulator
@@ -6772,6 +6772,7 @@ class MainWindowBase(QMainWindow):
         self.show_info_bar(f"Ports and layout settings taken from {os.path.basename(file_path)}. "
                            + ("Create Model or File > Save writes them into the script." if dirty
                               else "The script already had them.")
+                           + " " + self._port_wall_text(data)
                            + " " + simulator_choice.stackup_bar(self.simulator, self.saved_values.get("SubstrateFile")))
 
     def _ask_update_script_from_config(self, file_path, data):
@@ -7898,12 +7899,18 @@ class MainWindowBase(QMainWindow):
     def _take_config_from_disk(self, path, data):
         self.apply_config_update(data, os.path.dirname(os.path.abspath(path)))
         self._config_changes_seen(path, data)
+        note = self._port_wall_text(data)
         self.create_model_tab.log_area.appendPlainText(
-            f"Ports and layout settings taken from {shorten_path_for_display(path)}\n")
-        note = simulator_choice.export_note(self.simulator, data)
+            f"Ports and layout settings taken from {shorten_path_for_display(path)}\n" + (note + "\n" if note else ""))
         if note:
-            self.create_model_tab.log_area.appendPlainText(note + "\n")
+            self.show_info_bar(note)
         self.show_stackup_bar()
+
+    def _port_wall_text(self, data):
+        """Port walls of a settings file whose ports were taken, if the model has others or can't have any, else ""."""
+        if self.simulator.capabilities.port_walls:
+            return port_wall_note(self.saved_values, data.get("saved_values") or {})
+        return simulator_choice.export_note(self.simulator, data)
 
     def check_config_on_disk(self, title):
         """Before the settings file that is open is saved, and before a model is made of it: if another program has
