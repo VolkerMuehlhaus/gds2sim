@@ -289,7 +289,7 @@ The limits of each simulator are data too. setupSim uses them to offer only what
 |---|---|---|---|---|
 | In-plane ports and via ports | yes | yes | | yes |
 | Several shapes on one port layer | yes | no | | yes |
-| Port walls (calibrated ports) | yes | no | | no |
+| Port walls (calibrated ports) | yes | no | | yes |
 | Solve only some ports | yes | no, always all | | yes |
 | Heat sources, fixed temperatures | | | yes | |
 | Sheet resistors | yes | no | left out | yes |
@@ -550,7 +550,7 @@ The window has one simulator, an object of the library, and the tabs ask it what
 | frequency step, single frequencies | the simulator has these settings |
 | number of Elmer processes | the simulator has this setting |
 | the fields and the window for the box sides | the simulator has `margin`, `air_around` and a setting with one choice per box side: `boundary` (Palace, Elmer) or `Boundaries` (openEMS). The lists show the choices of that setting, with their `choice_labels` |
-| Port wall as the boundary of a side | capability |
+| Port wall as the boundary of a side | capability. It is never in the list for all sides |
 
 Any other setting of a simulator gets a generated row: in the Mesh tab, or in the Frequencies tab for a setting of the group "Frequencies" (the number of frequency points of openEMS).
 
@@ -652,11 +652,13 @@ openEMS is one of the simulators of the Simulator menu (step 6, item 7).
 - **Scripts.** A script in the short form is read back and can be edited in place. An openEMS script that sets up the simulation itself (`setupSimulation()`, `runSimulation()`) can't be written back in its form: its settings give a new openEMS model next to it, and the script is not changed.
 - **Check Solver Installation** says what `installed()` of the simulator misses. No test model is solved.
 
+**Port walls belong to the layout**, not to the simulator. They go along when the simulator of the window is changed, the other boundaries don't. A layout tool writes them into `boundary`, also in the file of an openEMS model, which has its own boundaries in `Boundaries`. So `boundary` counts where a file has both, and saving keeps the port walls of both the same (`simulator_choice.port_wall_sides()`, `same_port_walls()`).
+
 Limits today:
 
 - The Python modules of openEMS must be in the Python environment of setupSim (open question 5).
 - No field output from the window: in openEMS it is defined in a script.
-- Port walls and the split of a region are for Palace only.
+- The split of a region is for Palace only.
 - No easyMesh: the mesher is not in gds2sim. Its settings are left out when a file is opened, with one line in the log of Create Model if it was switched on.
 - Only the EM window offers openEMS.
 

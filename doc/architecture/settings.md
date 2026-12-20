@@ -103,9 +103,9 @@ The different defaults stay, because old scripts depend on them. The description
 | Metal wall | `PEC` | `PEC` | `PEC` |
 | Symmetry | `PMC` | `PMC` | `PMC` |
 | Open | `ABC`, `PML` (the same) | `ABC`, `PML` (the same) | `MUR`, `PML_8` |
-| Calibrated ports | `PORTWALL` | | |
+| Calibrated ports | `PORTWALL` | | `PORTWALL` |
 
-When the designer changes the simulator, `PEC` and `PMC` stay. An open side becomes the open side of the new simulator. A port wall has no counterpart, so setupSim asks.
+When the designer changes the simulator, `PEC` and `PMC` stay. An open side becomes the open side of the new simulator. A port wall stays a port wall; Elmer has none, and the model says so.
 
 ### Different start values
 

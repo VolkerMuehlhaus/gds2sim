@@ -56,7 +56,7 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 
 **2026-12-20, on the branch `one-file-per-model`**: the project file (`.simproj`) is gone. The review found that a project kept the old ports after a new export. A link between project and settings files solved it (branch `export-link`, not merged, not pushed), but the user found it too complicated and decided: **a settings file is the model, the script is the result, no project file**. Don't propose a project file again. The reasons are in the [design](architecture/README.md#settings-file-and-script), the behaviour in [Settings files in the window](architecture/README.md#settings-files-in-the-window).
 
-**2026-12-20, on the branch `openems-port-walls`** (local, not pushed): calibrated port walls for openEMS, in the library. Plan: `C:\Users\volker\.claude\plans\openems_port_walls.md`. The accuracy check against Palace is done, results in the plan. Next, after the user's word: setupSim. Until then 5 tests of setupSim fail (`test_new_export.py`, `test_openems_window.py`, `test_variant_of_an_export.py`), because openEMS offers port walls now. Two fixes from this work are also in gds2openEMS, on its local branch `s-parameters-all-ports`: S-parameters from the waves of all ports, and the resonance estimation that could stop too early.
+**2026-12-20, on the branch `openems-port-walls`** (local, not pushed): calibrated port walls for openEMS, in the library and in setupSim. Plan: `C:\Users\volker\.claude\plans\openems_port_walls.md`. The accuracy check against Palace is done, results in the plan. One run was also done through the window (two coupled lines: calibration lines, model, Model Fit and Feed lines). Two fixes from this work are also in gds2openEMS, on its local branch `s-parameters-all-ports`: S-parameters from the waves of all ports, and the resonance estimation that could stop too early.
 
 Also decided: openEMS models stay in the `.simcfg` file, and there will be one stackup for FDTD and FEM in the end (so the KLayout plug-in is not changed for openEMS stackups).
 
@@ -101,7 +101,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 - **Not tried on screen.** The openEMS box sides, the new Preferences window and Preview with AppCSXCAD from setupSim were tried off screen or not at all. A real openEMS run from the window was done off screen (line example, two ports).
 - **openEMS must be in setupSim's Python environment** (design open question 5).
 - **The window of `convert2settings`** is still in the library. It was planned for setupSim.
-- **No field output for openEMS** from the window. The split of a region is for Palace only, and so are port walls in the window until setupSim is adapted.
+- **No field output for openEMS** from the window. The split of a region is for Palace only.
 - **`PML_8` sides can make openEMS unstable** next to silicon, with and without port walls. Such a run now ends with an error. Not looked into further.
 - **The via array correction starts as "on" for openEMS**, as for the others in the window. Not decided by the user.
 - **A Palace script with `start_simulation = True` starts nothing on Windows**: its run command is for Linux (`./run_sim`), with a line for WSL next to it as a comment, as in setupEM. Start Simulation in setupSim works. Elmer and openEMS scripts start on both.
