@@ -32,7 +32,7 @@ CONFIG_APPS = {"simcfg": "setupEM", "tsimcfg": "setupThermal"}
 # a project file of setupSim: one layout, several analyses of both kinds (gds2sim.core.project)
 PROJECT_SUFFIX = "simproj"
 # the simulators that the settings files of an application can be for (the ones of simulator_choice.OFFERED); a file
-# names its simulator ("simulator") only if it is not Palace or Elmer, which "elmer_mode" tells apart
+# names its simulator ("simulator") only if "elmer_mode" can not tell it
 APP_SIMULATORS = {"setupEM": ("palace", "elmer", "openems"), "setupThermal": ("elmer_thermal",)}
 
 
