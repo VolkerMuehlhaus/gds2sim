@@ -62,6 +62,8 @@ def test_the_list_for_people(capsys):
 def test_the_document_has_every_field():
     with open(DOCUMENT, encoding="utf-8") as f:
         text = f.read()
+    text, files = text.split("\n## Settings files and model scripts\n")       # the rest is not about the JSON data
+    assert "`simulator`" in files and "`project`" in files
     named = {name for row in re.findall(r"^\| ((?:`\w+`(?:, )?)+) \|", text, re.M) for name in re.findall(r"`(\w+)`", row)}
     fields = {field.name for kind in (util_settings.Setting, simulators.Capabilities) for field in dataclasses.fields(kind)}
     fields |= set(simulators.as_data()["simulators"][0]) | {"format", "gds2sim"}
