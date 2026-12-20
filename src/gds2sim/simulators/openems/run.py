@@ -56,6 +56,8 @@ HASH_FILE = "simulation_model.hash"     # of gds2openEMS, in the folder of a por
 REUSED_LINE = "Data for this model already exists, skipping simulation!"    # as gds2openEMS prints it
 WRITTEN_LINE = "Created S-parameter output file at "
 SETTLED_LINE = "The port signals are over"
+ENGINE_OF_COMPUTER_LINE = "Engine chosen for this computer: "
+_failed_engines = set()             # chosen for this computer, but openEMS could not start them in this run
 DEEMBEDDED = "_deembedded"          # in the name of the file without the port inductance, as for Palace
 
 _PORT_RE = re.compile(re.escape(PORT_LINE) + r" ([\d, ]+) \((\d+) of (\d+)\), ends (?:at (-?[\d.]+) dB|"
@@ -216,6 +218,16 @@ def ports_for_results (folder):
     return ports
 
 
+def engine_of_this_computer (run):
+    """The engine that the designer chose for this computer (engines.py), "" if it doesn't count: the model or
+    OPENEMS_ENGINE names one, or it did not start for a port before."""
+    if run["engine"] or os.environ.get("OPENEMS_ENGINE"):
+        return ""
+    from . import engines
+    engine = engines.chosen()
+    return "" if engine in _failed_engines else engine
+
+
 def solve_port (run, folder, index, force=False, number=None, count=None, line="", device=None):
     """Run openEMS for one excitation. Returns False if openEMS could not be set up.
 
@@ -249,8 +261,11 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
         return False
 
     options = {"numThreads": run["numThreads"], "verbose": 1}
-    engine_options, used_engine = setup._engine_options(run["engine"], run["gpu_device"])
+    own_choice = engine_of_this_computer(run)
+    engine_options, used_engine = setup._engine_options(run["engine"] or own_choice, run["gpu_device"])
     options.update(engine_options)
+    if own_choice:
+        print(f"{ENGINE_OF_COMPUTER_LINE}{own_choice}", flush=True)
 
     estimation.remove_results(path)     # extended signals of an earlier run would be used for the new data
     monitor = None
@@ -279,6 +294,13 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
     if error_code:
         if monitor is not None:
             monitor.finish()
+        if own_choice:
+            # the model didn't ask for this engine, so it must not fail because of it
+            messages.tell(f"WARNING: openEMS could not start the engine '{own_choice}', which is chosen for this computer. "
+                          "The default engine of openEMS is used. See the openEMS messages above for the reason.")
+            sys.stdout.flush()
+            _failed_engines.add(own_choice)
+            return solve_port(run, folder, index, force, number, count, line, device)
         print(f"[ERROR] openEMS setup failed for excitation {excitation}, error code {error_code}, see the openEMS "
               "messages above")
         return False

@@ -103,6 +103,11 @@ class OpenEMS (Simulator):
         loss_tangent=False, open_boundaries=("MUR", "PML_8"), wall_boundaries=("PEC", "PMC"),
         field_output="defined in the script")
 
+    @property
+    def engines (self):
+        from . import engines       # not loaded with the package, see _run_module()
+        return engines
+
     def installed (self):
         return [messages.error(f"The Python module {module} is not installed in this Python environment. It comes "
                                "with openEMS and builds the model.")

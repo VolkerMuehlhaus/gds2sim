@@ -276,16 +276,18 @@ def test_no_field_viewer_button_and_the_via_correction_for_openems(program):  # 
 
 def test_check_solver_installation_says_what_openems_misses(program, monkeypatch):  # noqa: F811
     window = program("--simulator", "openems")
+    shown_engines = []
+    monkeypatch.setattr(type(window), "choose_engine", lambda self, *a, **k: shown_engines.append(a))
+    monkeypatch.setattr(type(window.simulator), "installed", lambda self: ["The Python module CSXCAD is not installed"])
     started = []
     monkeypatch.setattr(type(window), "check_solver_installation", lambda self, *a, **k: started.append(a))
     window.check_solver_action.trigger()
     assert not started, "no test models of gds2palace for openEMS"
     title, text = program.boxes[-1]
-    assert title == "Check Solver Installation" and "openEMS" in text
-    missing = [module for module in ("CSXCAD", "openEMS") if importlib.util.find_spec(module) is None]
-    assert all(module in text for module in missing)
-    if not missing:
-        assert "No test model was solved" in text
+    assert title == "Check Solver Installation" and "openEMS" in text and "CSXCAD" in text and not shown_engines
+    monkeypatch.setattr(type(window.simulator), "installed", lambda self: [])
+    window.check_solver_action.trigger()
+    assert len(shown_engines) == 1 and not started, "nothing is missing: the window with the engines"
     window.set_simulator("palace")
     window.check_solver_action.trigger()
     assert started == [("Palace",)]
@@ -766,7 +768,7 @@ def test_the_engine_is_a_list_that_can_be_left_open(program):  # noqa: F811
     box = field.widget
     assert isinstance(box, QComboBox)
     assert [(box.itemText(i), box.itemData(i)) for i in range(box.count())] == [
-        ("the default of openEMS", None), ("cpu: the new CPU engine", "cpu"), ("gpu: the GPU engine", "gpu")]
+        ("the one chosen for this computer", None), ("cpu: the new CPU engine", "cpu"), ("gpu: the GPU engine", "gpu")]
     # left open: no setting in the file and in the script, so openEMS takes its own engine
     assert field.value() is None
     window.save_all_tabs()

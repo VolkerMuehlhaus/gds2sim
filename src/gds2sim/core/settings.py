@@ -327,10 +327,11 @@ _add(ELMER, "ELMER_MPI_THREADS", "int", default_text="1", minimum=1, scope="run"
 _add(OPENEMS, "numThreads", "int", default=0, default_text="automatic", minimum=0, scope="run", label="Threads",
      group="Running", help="Number of threads of openEMS. 0: openEMS decides.")
 # not checked (no on_invalid): a script can name any engine that its openEMS has, the value is passed on as it is
-_add(OPENEMS, "engine", "text", default_text="the default of openEMS", scope="run", level="advanced",
+_add(OPENEMS, "engine", "text", default_text="the one chosen for this computer", scope="run", level="advanced",
      choices=("cpu", "gpu"), choice_labels=("cpu: the new CPU engine", "gpu: the GPU engine"),
      label="openEMS engine", group="Running",
-     help="'gpu' for the GPU engine, 'cpu' for the new CPU engine. Both need an openEMS that is newer than 0.37.0.")
+     help="'gpu' for the GPU engine, 'cpu' for the new CPU engine. Both need an openEMS that is newer than 0.37.0. "
+          "Without this setting, the engine chosen for the computer is used, or the default engine of openEMS.")
 _add(OPENEMS, "gpu_device", "int", default_text="the best GPU", minimum=0, scope="run", level="expert",
      active_if=("engine", "==", "gpu"), label="GPU number", group="Running",
      help="Which GPU the GPU engine uses.")

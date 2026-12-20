@@ -3280,6 +3280,7 @@ class MainWindow(MainWindowBase):
         self.create_model_tab.update_action_buttons()
         self.file_tab.show_fill_factor_correction()
         self.create_model_tab.apply_preference_visibility()
+        self.look_for_engines()
 
     # The two simulators by name, as setupEM has them. New code asks self.simulator, see simulator_choice.py: these
     # are for the Create Model tab, which gets the run plan of the library (step 6, item 4), and for code and tests

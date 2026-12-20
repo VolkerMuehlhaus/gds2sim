@@ -48,11 +48,11 @@ from PySide6.QtWidgets import (
     QGraphicsView, QGraphicsScene, QGraphicsItem, QGraphicsRectItem, QToolTip, QToolBar, QSplitter,
     )
 from PySide6.QtGui import (
-    QAction, QActionGroup, QColor, QFont, QFontMetrics,
+    QDesktopServices, QAction, QActionGroup, QColor, QFont, QFontMetrics,
     QPainter, QPen, QBrush, QPolygonF, QTextDocument, QShortcut, QKeySequence,
     QPixmap, QIcon,
     )
-from PySide6.QtCore import QEvent, Qt, QPoint, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, Signal
+from PySide6.QtCore import QEvent, Qt, QPoint, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, QUrl, Signal
 
 import gds2sim
 from gds2sim.palace import *
@@ -5773,14 +5773,16 @@ class MainWindowBase(QMainWindow):
         self.simulator_menu.addSeparator()
         self.check_solver_action = QAction("Check Solver Installation...", self)
         self.check_solver_action.setToolTip(
-            "Solve small test models with the selected solver (Palace or Elmer) and compare with stored results. "
-            "Without the solver, it says how to install it.")
+            "Palace, Elmer: solve small test models with the selected solver and compare with stored results. "
+            "Without the solver, it says how to install it.\n"
+            "openEMS: which engines (CPU, GPU) work on this computer, how fast they are, and which one is used.")
         self.check_solver_action.triggered.connect(self.check_selected_solver)
         self.simulator_menu.addAction(self.check_solver_action)
 
     def check_selected_solver(self):
         """Simulator > Check Solver Installation, for the simulator of the window. Palace and Elmer solve small test
-        models. Another simulator says what it misses on this computer (Simulator.installed() of gds2sim)."""
+        models. Another simulator says what it misses on this computer (Simulator.installed() of gds2sim), or shows its
+        engines."""
         solver = simulator_choice.SOLVER_CHECKS.get(self.simulator.name)
         if solver is not None:
             self.check_solver_installation(solver, thermal_only=self.PHYSICS == "thermal")
@@ -5790,10 +5792,72 @@ class MainWindowBase(QMainWindow):
         if found:
             QMessageBox.warning(self, "Check Solver Installation",
                                 f"{label} on this computer:\n\n" + "\n\n".join(str(message) for message in found))
+        elif self.simulator.engines is not None:
+            self.choose_engine()
         else:
             QMessageBox.information(self, "Check Solver Installation",
                                     f"{label}: what setupSim needs to build and run models was found in this "
                                     "Python environment. No test model was solved.")
+
+    # ---------- the engine of the solver for this computer, see engine_window.py ----------
+    def _engine_window_module(self):
+        if __package__ in (None, ""):
+            import engine_window
+        else:
+            from . import engine_window
+        return engine_window
+
+    def look_for_engines(self):
+        """A simulator with several engines (openEMS) is chosen for the first time, or its version is new: find out in the
+        background which engines work here. Not for a window that is not shown, e.g. for a command line option."""
+        engines = self.simulator.engines
+        if engines is None or not self.isVisible() or getattr(self, "_engine_probe", None) is not None \
+                or not engines.is_new():
+            return
+        self._engine_probe = self._engine_window_module().Command(engines.probe_command(), self)
+        self._engine_probe.done.connect(lambda output: self._engines_are_known(engines, engines.read_probe(output)))
+
+    def _engines_are_known(self, engines, found):
+        if found.engines:       # else openEMS didn't answer: ask again next time
+            self._engine_notice = (engines, found, self._engine_window_module().notice(engines, found))
+            self._refresh_engine_notice()
+
+    def _refresh_engine_notice(self):
+        """Say once that this computer has a faster engine. Once it was answered or closed, it is not shown again until
+        another version of openEMS is installed."""
+        engines, found, notice = getattr(self, "_engine_notice", None) or (None, None, None)
+        if engines is None or self.simulator.engines is not engines or not self.info_bar.isHidden():
+            return
+        self._engine_notice = None
+
+        def answered():
+            engines.store(seen=engines.installed_version())
+
+        if notice is None:
+            answered()
+            return
+        text, buttons = notice
+
+        def do(action):
+            answered()
+            if action == "use gpu":
+                engines.store(engine=engines.GPU)
+                self.show_info_bar("openEMS models run on the GPU now, unless a model names another engine. To change "
+                                   "this: Simulator > Check Solver Installation.")
+            elif action == "compare":
+                self.choose_engine(found)
+            elif action == "guide":
+                QDesktopServices.openUrl(QUrl(self._engine_window_module().GPU_GUIDE))
+
+        self.show_info_bar(text, *(part for label, action in buttons
+                                   for part in (label, lambda action=action: do(action))), closed=answered)
+
+    def choose_engine(self, found=None):
+        """The window that compares the engines of the solver and stores the one for this computer"""
+        engines = self.simulator.engines
+        window = self._engine_window_module().EngineWindow(self, engines, found)
+        if window.exec() == QDialog.Accepted:
+            engines.store(engine=window.engine(), seen=engines.installed_version())
 
     # ---------- Models menu: the settings files in the folder of this one ----------
     def create_models_menu(self, menu_bar):
@@ -5851,6 +5915,11 @@ class MainWindowBase(QMainWindow):
         self.simulator = simulator_choice.get(name)
         if hasattr(self, "simulator_actions"):
             self.simulator_actions[name].setChecked(True)
+        self.look_for_engines()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.look_for_engines()
 
     def open_in_window_of(self, kind, file_path, **open_options):
         """A file of the other kind of model: the window of that kind takes the place of this one and opens it."""
@@ -7089,6 +7158,8 @@ class MainWindowBase(QMainWindow):
 
     def changeEvent(self, event):
         super().changeEvent(event)
+        if event.type() == QEvent.ActivationChange and self.isActiveWindow() and hasattr(self, "info_bar"):
+            self._refresh_engine_notice()       # the bar can have been in use before
         if event.type() == QEvent.ActivationChange and self.isActiveWindow() \
                 and getattr(self, "replaced_by", None) is None and hasattr(self, "info_bar") \
                 and self.script_model is None:
@@ -7315,31 +7386,44 @@ class MainWindowBase(QMainWindow):
         self.info_bar_label.setWordWrap(True)
         self.info_bar_button = QPushButton()
         self.info_bar_button.clicked.connect(self._info_bar_action_clicked)
+        self.info_bar_button2 = QPushButton()
+        self.info_bar_button2.clicked.connect(lambda: self._info_bar_action_clicked(second=True))
         close_button = QPushButton("\u2715")
         close_button.setObjectName("infoBarClose")
         close_button.setToolTip("Close")
-        close_button.clicked.connect(self.hide_info_bar)
+        close_button.clicked.connect(self._info_bar_closed)
         layout.addWidget(self.info_bar_label, 1)
         layout.addWidget(self.info_bar_button)
+        layout.addWidget(self.info_bar_button2)
         layout.addWidget(close_button)
         self.info_bar.addWidget(frame)
         self.addToolBar(Qt.TopToolBarArea, self.info_bar)
-        self._info_bar_action = None
+        self._info_bar_action = self._info_bar_action2 = self._info_bar_on_close = None
         self.info_bar.hide()
 
-    def show_info_bar(self, text, action_text="", action=None):
+    def show_info_bar(self, text, action_text="", action=None, action2_text="", action2=None, closed=None):
+        """closed: called when the designer closes the bar without one of the actions"""
         self.info_bar_label.setText(text)
+        self.info_bar_button2.setText(action2_text)
+        self.info_bar_button2.setVisible(action2 is not None)
+        self._info_bar_action2, self._info_bar_on_close = action2, closed
         self.info_bar_button.setText(action_text)
         self.info_bar_button.setVisible(bool(action_text) and action is not None)
         self._info_bar_action = action
         self.info_bar.show()
 
     def hide_info_bar(self):
-        self._info_bar_action = None
+        self._info_bar_action = self._info_bar_action2 = self._info_bar_on_close = None
         self.info_bar.hide()
 
-    def _info_bar_action_clicked(self):
-        action = self._info_bar_action
+    def _info_bar_closed(self):
+        closed = self._info_bar_on_close
+        self.hide_info_bar()
+        if closed is not None:
+            closed()
+
+    def _info_bar_action_clicked(self, _checked=False, second=False):
+        action = self._info_bar_action2 if second else self._info_bar_action
         self.hide_info_bar()
         if action is not None:
             action()

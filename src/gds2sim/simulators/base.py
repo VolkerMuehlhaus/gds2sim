@@ -178,6 +178,9 @@ class Simulator:
     # True: a run solves only what has changed since the last one, and removes the results that are no longer of the
     # model by itself, so that a program needn't ask about old results before it starts a run
     reuses_results = False
+    # A module that says which engines of the solver work on this computer, how fast they are, and which one is chosen
+    # for it: simulators/openems/engines.py. None: there is nothing to choose
+    engines = None
 
     @property
     def settings (self):
