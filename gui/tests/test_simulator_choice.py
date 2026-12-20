@@ -290,7 +290,6 @@ KEPT_IN_THE_WINDOW = ["PalaceMode = property(", "ElmerMode = property(", "option
 # Where the old names are still used, and until when.
 STILL_THERE = {
     "simulator_choice.py": "the flag of a settings file of format 1.0",
-    "config_update.py": "compares the flag of two settings files, until the format 2.0 (step 6, item 6)",
 }
 
 

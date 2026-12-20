@@ -29,13 +29,13 @@ No Qt in here, so the module can be tested on its own.
 
 import ast
 import glob
+import hashlib
 import json
-import math
 import os
 import pathlib
 
 __all__ = ["LAYOUT_KEYS", "port_differences", "layout_differences", "newer_configs", "model_scripts",
-           "same_path", "linked_scripts", "objects_differences", "file_differences", "port_wall_note", "model_settings_snapshot", "settings_differences", "is_absolute_path",
+           "same_path", "linked_scripts", "text_checksum", "script_of_settings", "EDITED", "objects_differences", "file_differences", "port_wall_note", "is_absolute_path",
            "join_path", "FILE_KEYS", "relative_file_paths", "portable_file_paths", "own_stackup_path"]
 
 
@@ -279,9 +279,7 @@ def _reads_gds(script_path, gds_path):
 
 def model_scripts(gds_path, folders):
     """Model scripts (*.py) in folders that read gds_path, newest first. Their age says nothing against a settings
-    file of the same layout: a layout tool writes that file again on every export, also after the script was made.
-    The script is the model; Create Model also writes the settings to <model>.simcfg, but another settings file of
-    the layout (or one saved before) does not have the settings made in setupEM since."""
+    file of the same layout: a layout tool writes that file again on every export, also after the script was made."""
     seen, out = set(), []
     for folder in folders:
         if not folder or not os.path.isdir(folder):
@@ -299,17 +297,51 @@ def model_scripts(gds_path, folders):
 
 # ---------- Which model script a settings file belongs to ----------
 #
-# A layout tool's export (e.g. <layout>.simcfg of the KLayout plug-in) and the model script made from it in setupEM
-# are linked in the settings file:
-#   "written_with": "<model>.py"   Create Model wrote this settings file together with the script (same folder)
-#   "model_script": "<path>.py"    Create Model wrote the script for a model opened from this settings file under
+# The settings file is the model, the script is what Create Model makes of it:
+#   "written_with": "<model>.py"   the script that Create Model wrote from this settings file (its file name)
+#   "script_state": "<checksum>"   the text of that script, or EDITED if the script itself is edited in place
+#   "model_script": "<path>.py"    setupEM only: the script of a model that was opened from this settings file and got
 #                                  another name; the path is relative to the settings file's folder
-# The layout tool keeps both keys when it writes the file again. A script that only reads the same GDS file is not
+# The layout tool keeps these keys when it writes the file again. A script that only reads the same GDS file is not
 # linked: it can be any script (an older copy, a hand-written one).
 
-# settings that are not part of the model's setup, or that the GUI takes from the preferences either way
-SETTINGS_NOT_COMPARED = ("unit", "model_basename", "sim_path", "preview_only", "no_preview",
-                         "solver_maxits", "solver_tol", "fdump_enabled")
+EDITED = "edited in place"
+
+
+def text_checksum(text):
+    """The checksum of a script for "script_state", the same with the line endings of every system."""
+    return "sha256:" + hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+
+
+def file_checksum(path):
+    """text_checksum() of a file, None if it can't be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return text_checksum(f.read())
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def script_of_settings(config_path, data):
+    """(script, state) for the model in a settings file (data: its content). state:
+        "created"   the script is as Create Model wrote it from this settings file
+        "changed"   it was changed since then, by hand or by another program, or it is edited in place
+        "unknown"   this settings file was saved with it, but without a checksum (by setupEM)
+        "other"     setupEM made the script from this settings file, under another name
+        None        there is no script"""
+    folder = os.path.dirname(os.path.abspath(config_path))
+    name = data.get("written_with")
+    if isinstance(name, str) and name.lower().endswith(".py") and os.path.basename(name) == name:
+        target = (data.get("saved_values") or {}).get("sim_path")
+        for place in ([join_path(folder, target)] if target else []) + [folder]:
+            path = os.path.normpath(os.path.join(place, name))
+            if os.path.isfile(path):
+                state = data.get("script_state")
+                return path, ("unknown" if not state else "created" if state == file_checksum(path) else "changed")
+    for path, written_with in linked_scripts(config_path, data):
+        if not written_with:
+            return path, "other"
+    return None, None
 
 
 def linked_scripts(config_path, data):
@@ -326,67 +358,3 @@ def linked_scripts(config_path, data):
         if os.path.isfile(path) and not any(_same_path(path, p) for p, _ in out):
             out.append((path, key == "written_with"))
     return out
-
-
-def model_settings_snapshot(script_path, suffix=".simcfg", application="setupEM"):
-    """The settings Create Model wrote with the script (<model>.simcfg, "written_with" the script), if the script was
-    not changed after it; else None (then they say nothing about the script)."""
-    path = os.path.splitext(script_path)[0] + suffix
-    try:
-        if os.path.getmtime(path) < os.path.getmtime(script_path):
-            return None
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return None
-    if not isinstance(data, dict) or data.get("application") != application or \
-            data.get("written_with") != os.path.basename(script_path):
-        return None
-    return data
-
-
-def _is_number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
-def _same_setting(a, b):
-    """Two values of a setting as saved in settings files: numbers to rounding, a list and a scalar alike if every
-    element is the scalar (the oversize, one value or one per side), lists and dicts element by element."""
-    if _is_number(a) and _is_number(b):
-        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-15)
-    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
-        return len(a) == len(b) and all(_same_setting(x, y) for x, y in zip(a, b))
-    if isinstance(a, (list, tuple)) and _is_number(b):
-        return len(a) > 0 and all(_same_setting(x, b) for x in a)
-    if _is_number(a) and isinstance(b, (list, tuple)):
-        return _same_setting(b, a)
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_same_setting(a[k], b[k]) for k in a)
-    return a == b
-
-
-def _show(value):
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value)) if abs(value) < 1e15 else str(value)
-    return str(value)
-
-
-def settings_differences(script_data, config_data):
-    """Readable differences between the settings of a model script (script_data: the settings file Create Model
-    wrote with it) and a settings file of the same layout (config_data), [] if none. Compared: the settings both
-    files have, except the layout settings and ports (they come from the settings file either way) and
-    SETTINGS_NOT_COMPARED; and the solver (Palace or Elmer)."""
-    script_values = script_data.get("saved_values") or {}
-    config_values = config_data.get("saved_values") or {}
-    out = []
-    if "elmer_mode" in config_data and \
-            bool(script_data.get("elmer_mode", False)) != bool(config_data.get("elmer_mode", False)):
-        solver = lambda data: "Elmer" if data.get("elmer_mode") else "Palace"
-        out.append(f"solver: {solver(script_data)} in the script, {solver(config_data)} in the config")
-    for key in sorted(config_values):
-        if key in LAYOUT_KEYS or key in SETTINGS_NOT_COMPARED or key not in script_values:
-            continue
-        if not _same_setting(script_values[key], config_values[key]):
-            out.append(f"{key}: {_show(script_values[key])} in the script, {_show(config_values[key])} in the config")
-    return out
-

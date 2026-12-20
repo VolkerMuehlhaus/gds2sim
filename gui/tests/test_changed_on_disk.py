@@ -88,8 +88,8 @@ def test_no_question_without_a_change_of_ports_or_layout(monkeypatch, opened):
     window, path = opened
     asked = answer(monkeypatch, "Cancel")
     window.saved_values.update(preview_only=False, no_preview=True)
-    window.create_model_tab.create_model()                      # writes the link to the script into the file
-    assert "model_script" in json.load(open(path))
+    window.create_model_tab.create_model()                      # saves the file, with the name of its script
+    assert json.load(open(path))["written_with"] == "line_model.py"
     export(path, lambda data: data["saved_values"].update(fstop=12))
     assert window.save_current_file() and not asked
 

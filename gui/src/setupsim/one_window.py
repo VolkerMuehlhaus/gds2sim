@@ -175,7 +175,7 @@ def change_window(window, kind, simulator=None, open_path=None, then=None, ask_u
             window go over, and what the kind had before is shown again
         then: called with the new window, to open something there in another way than open_path
         ask_unsaved: offer to save changes of this window first (False: the caller has asked)
-        open_options: for load_configuration_from_file() of the new window (in_place, quiet, script_choice)
+        open_options: for load_configuration_from_file() of the new window (in_place, quiet)
 
     Returns:
         the new window, or None if this one stays (a model is being built, or the designer cancelled)

@@ -64,8 +64,8 @@ if __package__ in (None, ""):
     from code_editor import CodePane, ScriptEditor, with_line_ends
     from script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from script_probe import probe_script
-    from config_update import (model_scripts, newer_configs, same_path, linked_scripts, model_settings_snapshot,
-                               settings_differences, is_absolute_path, FILE_KEYS, relative_file_paths,
+    from config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
+                               file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
                                LAYOUT_KEYS, join_path, file_differences, port_wall_note)
     import simulator_choice
@@ -78,8 +78,8 @@ else:
     from .code_editor import CodePane, ScriptEditor, with_line_ends
     from .script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from .script_probe import probe_script
-    from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, model_settings_snapshot,
-                                settings_differences, is_absolute_path, FILE_KEYS, relative_file_paths,
+    from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
+                                file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                 portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
                                 LAYOUT_KEYS, join_path, file_differences, port_wall_note)
     from . import simulator_choice
@@ -4738,29 +4738,67 @@ class CreateModelTabBase(QWidget):
             QMessageBox.warning(self, "Create Model", protected_script_message(pymodel_filename))
             return False
 
-        # General overwrite protection: ask once per session before clobbering a
-        # pre-existing file we haven't already confirmed/written ourselves. Always
-        # on (not a preference) - once confirmed (or written), later Create Model
-        # clicks to the same path in this session don't ask again, so normal
-        # iterative tuning (tweak -> Create Model -> tweak -> Create Model ...)
-        # isn't interrupted every time.
-        normalized_path = os.path.normcase(pymodel_filename)
-        confirmed_paths = self.MainWindow.confirmed_overwrite_paths
-        if normalized_path not in confirmed_paths and os.path.exists(pymodel_filename):
-            overwrite = QMessageBox.question(
-                self, "Create Model",
-                f"This will overwrite the existing file:\n\n{pymodel_filename}\n\nContinue?",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
-            ) == QMessageBox.Yes
-            if not overwrite:
+        main = self.MainWindow
+        if main.script_model is not None:
+            settings_file = None        # the script is the model, its settings file only a copy
+        elif main.piece_set is not None:
+            settings_file = None        # a piece: its settings are in the files of the split region
+            if not self._may_overwrite(pymodel_filename, None):
+                return False
+        else:
+            settings_file = main.model_settings_file(pymodel_filename)
+            if not self._may_overwrite(pymodel_filename, settings_file):
                 return False
 
         self.write_model_code(pymodel_filename, code)
-        confirmed_paths.add(normalized_path)
-        # the settings also as <model>.simcfg / .tsimcfg next to it (write_model_config)
-        config_path = self.MainWindow.write_model_config(pymodel_filename)
+        if main.script_model is None:
+            main.written_scripts[os.path.normcase(os.path.abspath(pymodel_filename))] = file_checksum(pymodel_filename)
+        if settings_file is not None:
+            return main.save_model(settings_file, pymodel_filename)
+        config_path = main.write_model_config(pymodel_filename)
         if config_path:
             self.log_area.appendPlainText(f"Settings saved with it: {config_path}")
+        return True
+
+    def _may_overwrite(self, script, settings_file):
+        """Before Create Model writes a script and the settings file of its model (settings_file, None for a piece of a
+        split region): ask if it would write over something else than its own files as it left them. Returns False to
+        stop. A script that is still as Create Model wrote it, also in an earlier session, is overwritten without a
+        question (script_state in the settings file)."""
+        main = self.MainWindow
+        key = os.path.normcase(os.path.abspath(script))
+        found, changed = [], False
+        if settings_file is not None and os.path.exists(settings_file):
+            data = main._read_config(settings_file)
+            if data is None or data.get("application") != main.APP_NAME:
+                QMessageBox.warning(self, "Create Model",
+                                    f"{settings_file}\n\nis not a settings file for this kind of model, so it is not "
+                                    "overwritten. Give the model another name on the Create Model tab.")
+                return False
+            if not same_path(settings_file, main._current_config_file() or ""):
+                found.append(settings_file)
+        if os.path.exists(script):
+            written = main.written_scripts.get(key)
+            if written is not None:
+                changed = written != file_checksum(script)
+            elif key not in main.confirmed_overwrite_paths:
+                found.append(script)
+        if not found and not changed:
+            return True
+        texts = []
+        if found:
+            texts.append("This will overwrite the existing file" + ("s" if len(found) > 1 else "") + ":\n\n"
+                         + "\n".join(found))
+            texts += [note for note in [main.other_owner_of_script(script)] if note and script in found]
+        if changed:
+            texts.append(f"{os.path.basename(script)} was changed after Create Model wrote it, for example by hand. "
+                         "It will be written again from the settings of this window, and a copy of the changed script "
+                         "is kept.\n\nTo go on with the script instead: File > Edit *.py model in place.")
+        if QMessageBox.question(self, "Create Model", "\n\n".join(texts + ["Continue?"]),
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return False
+        if changed:
+            main.backup_before_overwrite = os.path.abspath(script)
         return True
 
     def _backup_before_first_overwrite(self, pymodel_filename):
@@ -5573,6 +5611,10 @@ class MainWindowBase(QMainWindow):
         # (tweak -> Create Model -> tweak -> Create Model ...) against the same output
         # file only prompts once, not on every click. Session-only, not persisted.
         self.confirmed_overwrite_paths = set()
+        # {script: its checksum} of the scripts that Create Model wrote, in this session or before (script_state in
+        # the settings file that was opened): a script that is still the same is overwritten without a question
+        self.written_scripts = {}
+        self._config_model = (None, None)       # model name and target folder that the open settings file has
         # preserve mode: an imported *.py model is edited in place on Create Model,
         # only values changed in the GUI are written (see script_model.py).
         # script_model is the parsed script, preserve_baseline the GUI state it
@@ -6103,18 +6145,14 @@ class MainWindowBase(QMainWindow):
             f"{MODEL_KIND_DESCRIPTIONS[owner_kind]}.\n\n"
             "Give it the file name ending of its kind to open it.")
 
-    def load_configuration_from_file(self, file_path, in_place=False, ask_unsaved=True, quiet=False,
-                                     script_choice=None):
+    def load_configuration_from_file(self, file_path, in_place=False, ask_unsaved=True, quiet=False):
         # in_place: *.py only, from edit_py_model() - edit this script in
         # place (preserve mode) instead of importing its values for a new script.
         # ask_unsaved: offer to save a script edited in place first (False for Revert / Reload)
-        # quiet: a piece of a split region (piece_set.py): no "Loaded" message, no question which model to continue
-        # with (its own script if Create Model wrote the file with it, else the file), the set stays open
-        # script_choice: "script" or "config" answers the question whether to continue with the model script
-        # linked to the settings file (command line --continue-with-script / --start-from-config); None: setupEM
-        # decides, and asks only if the two have other settings
+        # quiet: a piece of a split region (piece_set.py): no "Loaded" message, its own script is edited in place if
+        # Create Model wrote one for it, the set stays open
+        # A settings file is the model: it is opened as it is, also if there is a script that Create Model made of it.
         saved_values = self.saved_values
-        unlinked_note = ""
         if file_path:
             if not os.path.isfile(file_path):
                 # e.g. a recent file that was moved; said as that, not as "Unknown data format" further down
@@ -6140,7 +6178,7 @@ class MainWindowBase(QMainWindow):
             if extension.upper() in other_app_suffixes:
                 owner_app = other_app_suffixes[extension.upper()]
                 self.open_in_window_of(next(kind for kind, app in MODEL_KIND_APPS.items() if app == owner_app),
-                                       file_path, quiet=quiet, script_choice=script_choice)
+                                       file_path, quiet=quiet)
             elif self.CONFIG_SUFFIX.upper() in extension.upper():
                 # regular data storage
                 data = self.load_user_inputs(file_path)
@@ -6170,39 +6208,23 @@ class MainWindowBase(QMainWindow):
                 if quiet and self.script_model is not None:
                     leave_current_script()          # another piece: its own script, if it has one
                 if data.get("application", "") == self.APP_NAME and self.config_update_supported():
-                    if self.script_model is not None:
-                        # a script is edited in place: update it from this config, or open the config instead
+                    if self.script_model is not None and same_path(
+                            (data.get("saved_values") or {}).get("GdsFile"), self.saved_values.get("GdsFile"),
+                            os.path.dirname(os.path.abspath(file_path))):
+                        # a script of the same layout is edited in place: update it from this settings file, or open
+                        # the settings file instead
                         choice = self._ask_update_script_from_config(file_path, data)
                         if choice == "cancel":
                             return
                         if choice == "update":
                             self._update_script_from_config(file_path, data)
                             return
-                    else:
-                        # the model script linked to this settings file has the settings made in setupEM since
-                        script, written_with = self._model_script_for_config(file_path, data)
-                        if script is None:
-                            choice = "config"
-                            if not quiet:
-                                unlinked_note = self._unlinked_scripts_note(file_path, data)
-                        elif script_choice in ("script", "config"):
-                            choice = script_choice
-                        elif written_with:
-                            choice = "script"       # Create Model wrote the config with this script: no question
-                        elif quiet:
-                            choice = "config"
-                        else:
-                            differences = self._script_config_differences(file_path, data, script)
-                            if differences == []:
-                                choice = "script"   # the same settings: continuing with the script loses nothing
-                            else:
-                                choice = self._ask_continue_with_script(file_path, script, differences)
-                        if choice == "cancel":
-                            return
-                        if choice == "script":
+                    elif quiet:
+                        script = self._script_of_piece(file_path, data)
+                        if script is not None:
                             self.load_configuration_from_file(script, in_place=True, ask_unsaved=False, quiet=quiet)
                             if self.script_model is not None:
-                                self.user_inputs_file = file_path   # Create Model keeps the link (model_script)
+                                self.user_inputs_file = file_path
                                 self.hide_info_bar()
                                 self._update_script_from_config(file_path, data)
                             return
@@ -6221,6 +6243,7 @@ class MainWindowBase(QMainWindow):
                     path_messages = resolve_missing_file_paths(saved_values, folder)
                     self._relative_file_paths = relative_file_paths(stored, saved_values, folder)
                     path_messages += simulator_choice.drop_unsupported(saved_values)
+                    copy_note = "" if quiet else self._name_a_copy(file_path, data)
                     # update ports/thermal objects, separate from the other internal data
                     self.apply_native_config_data(data)
                     self.load_all_tabs()
@@ -6235,10 +6258,12 @@ class MainWindowBase(QMainWindow):
                         log_area.appendPlainText(f"Config loaded from {shorten_path_for_display(file_path)}")
                         for message in path_messages:
                             log_area.appendPlainText(message)
-                        for note in (unlinked_note, simulator_choice.export_note(self.simulator, data)):
+                        for note in (copy_note, self._unlinked_scripts_note(file_path, data),
+                                     simulator_choice.export_note(self.simulator, data)):
                             if note:
                                 log_area.appendPlainText(note)
                         log_area.appendPlainText("")
+                        self.show_script_bar(file_path, data, copied=bool(copy_note))
                         self.show_stackup_bar()
                     if not quiet and data.get("piece_of"):
                         self.create_model_tab.log_area.appendPlainText(
@@ -6369,13 +6394,13 @@ class MainWindowBase(QMainWindow):
                 # cases, so its relative GDS / XML paths still work.
                 saved_values['sim_path'] = os.path.dirname(file_path).replace('\\', '/')
                 if in_place:
-                    # edit-in-place mode: the output is always this script itself;
-                    # trusted right away, so Create Model doesn't also ask "this will
-                    # overwrite an existing file" for the very file being edited
+                    # edit-in-place mode: the output is always this script itself, and Create Model asks nothing. A
+                    # generated script that shall replace it later is another matter (_may_overwrite()).
                     saved_values['model_basename'] = pathlib.Path(file_path).stem
                     self.protected_source_model_path = None
                     self.backup_before_overwrite = None
-                    self.confirmed_overwrite_paths.add(os.path.normcase(os.path.abspath(file_path)))
+                    self.confirmed_overwrite_paths.discard(os.path.normcase(os.path.abspath(file_path)))
+                    self.written_scripts[os.path.normcase(os.path.abspath(file_path))] = EDITED
                 else:
                     # a new model from the script's settings: as setupEM always did,
                     # Create Model writes it back into the opened script - unless the
@@ -6396,6 +6421,7 @@ class MainWindowBase(QMainWindow):
                         saved_values['model_basename'] = pathlib.Path(file_path).stem
                         self.protected_source_model_path = None
                         self.confirmed_overwrite_paths.add(os.path.normcase(os.path.abspath(file_path)))
+                        self.written_scripts.pop(os.path.normcase(os.path.abspath(file_path)), None)
                         self.backup_before_overwrite = (None if is_setupem_generated(file_path)
                                                         else os.path.abspath(file_path))
                     else:
@@ -6758,23 +6784,59 @@ class MainWindowBase(QMainWindow):
         clicked = box.clickedButton()
         return "update" if clicked is update else "new" if clicked is new else "cancel"
 
-    def _model_script_for_config(self, file_path, data):
-        """(script, written_with) of the model script the settings file is linked to and that can be edited in place,
-        else (None, False). written_with: Create Model wrote the settings file together with the script; else the
-        file names the script as "model_script" (Create Model of a model opened from it, see
-        _link_config_to_script). The script holds the settings made in setupEM after the settings file was last
-        saved; the settings file itself is written again by the layout tool on every export, so it is usually the
-        newer file and its age says nothing. A script that only reads the same GDS file is not linked (see
-        _unlinked_scripts_note)."""
+    def _script_of_piece(self, file_path, data):
+        """The script that Create Model wrote for a piece of a split region (file_path: its settings file) and that
+        can be edited in place, else None."""
         for script, written_with in linked_scripts(file_path, data):
-            if not self._in_place_problem(script):
-                return script, written_with
-        return None, False
+            if written_with and not self._in_place_problem(script):
+                return script
+        return None
+
+    def show_script_bar(self, file_path, data, copied=False):
+        """A settings file was opened, and the script that Create Model made of it is not the same any more (or that
+        can't be told): say so at the top of the window, with a button that opens the script. copied: the file is a
+        copy of another settings file, and the script in it belongs to that one."""
+        script, state = script_of_settings(file_path, data)
+        if copied and state != "other":
+            return
+        if state in ("created", "changed"):
+            self.written_scripts[os.path.normcase(os.path.abspath(script))] = data["script_state"]
+        if state in (None, "created"):
+            return
+        name, config = os.path.basename(script), os.path.basename(file_path)
+        own = os.path.splitext(script)[0] + "." + self.CONFIG_SUFFIX
+        if state == "other" and os.path.isfile(own) and not same_path(own, file_path):
+            self.show_info_bar(f"{name} was made from this file, with the settings in {os.path.basename(own)}.",
+                               f"Open {os.path.basename(own)}", lambda: self.load_configuration_from_file(own))
+            return
+        text = {"changed": f"{name} was changed after Create Model wrote it, for example by hand. This window shows "
+                           f"the settings in {config}.",
+                "unknown": f"This window shows the settings in {config}. If you changed {name} by hand, open the "
+                           "script instead.",
+                "other": f"{name} was made from this file and can have other settings."}[state]
+        if self._in_place_problem(script):
+            self.show_info_bar(text)
+        else:
+            self.show_info_bar(text, "Open the script", lambda: self.edit_py_model(script))
+
+    def _name_a_copy(self, file_path, data):
+        """A settings file that was copied, e.g. as the start of a variant, still has the model name of the file that
+        it was copied from: Create Model would write over the script and the results of that model. So the copy gets
+        the model name of its own file. Returns a line for the log, "" if nothing was changed."""
+        folder, name = os.path.split(os.path.abspath(file_path))
+        name = os.path.splitext(name)[0]
+        values = self.saved_values
+        before = values.get("model_basename") or os.path.splitext(os.path.basename(values.get("GdsFile") or ""))[0]
+        first = os.path.join(folder, f"{before}.{self.CONFIG_SUFFIX}")
+        if not before or before.lower() == name.lower() or not os.path.isfile(first) or data.get("piece_of"):
+            return ""
+        values["model_basename"] = name
+        return (f"The model name is {name} now, as the settings file. It was {before}, the name of the model in "
+                f"{os.path.basename(first)}: Create Model would have written over its script and results.")
 
     def _unlinked_scripts_note(self, file_path, data):
-        """A line for the log about model scripts that read the settings file's GDS file but are not linked to it
-        (e.g. made before setupEM 0.18.1 under another name), "" if there are none: setupEM no longer guesses that
-        such a script is the model."""
+        """A line for the log about model scripts that read the settings file's GDS file, but don't belong to it or to
+        another settings file, "" if there are none."""
         saved = data.get("saved_values") or {}
         gds = saved.get("GdsFile")
         if not gds:
@@ -6784,58 +6846,26 @@ class MainWindowBase(QMainWindow):
         folders = [base, os.path.dirname(os.path.abspath(gds))]
         if saved.get("sim_path"):
             folders.append(os.path.join(base, saved["sim_path"]))
-        names = [os.path.basename(s) for s in model_scripts(gds, folders) if not self._in_place_problem(s)]
+        own = script_of_settings(file_path, data)[0]
+        names = [os.path.basename(s) for s in model_scripts(gds, folders)
+                 if not same_path(s, own) and not os.path.isfile(os.path.splitext(s)[0] + "." + self.CONFIG_SUFFIX)
+                 and not self._in_place_problem(s)]
         if not names:
             return ""
         listed = ", ".join(names[:3]) + (", ..." if len(names) > 3 else "")
-        return (f"{listed} also read{'s' if len(names) == 1 else ''} this layout. To continue with "
-                f"{'it' if len(names) == 1 else 'one of them'}: File > Edit *.py model in place. Create Model links "
-                f"the script it writes to {os.path.basename(file_path)}, so that it is opened with it next time.")
+        return (f"{listed} also read{'s' if len(names) == 1 else ''} this layout. To work with "
+                f"{'it' if len(names) == 1 else 'one of them'}: File > Edit *.py model in place.")
 
-    def _script_config_differences(self, file_path, data, script):
-        """The settings in which the script and the settings file differ (settings_differences), [] if none, None if
-        that can't be told (the script was changed after Create Model saved its settings with it)."""
-        snapshot = model_settings_snapshot(script, "." + self.CONFIG_SUFFIX, self.APP_NAME)
-        if snapshot is None:
-            return None
-        return settings_differences(snapshot, data)
-
-    def _link_config_to_script(self, script_path, model_config_path):
-        """Create Model of a model opened from a settings file of another name, e.g. a layout tool's
-        <layout>.simcfg: name the script in that file ("model_script", relative to its folder), so that opening it
-        again (e.g. after the next export, which keeps the key) continues with the script. Only a settings file of
-        this application for the same GDS file; not for a piece of a split region (its file is the piece's own)."""
-        source = getattr(self, "user_inputs_file", None)
-        if not source or not self.config_update_supported() or getattr(self, "piece_set", None) is not None:
-            return
-        if not source.lower().endswith("." + self.CONFIG_SUFFIX.lower()) or not os.path.isfile(source):
-            return
-        if same_path(source, model_config_path or ""):
-            return                                      # the settings file Create Model writes (written_with)
-        try:
-            with open(source, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            return
-        if not isinstance(data, dict) or data.get("application") != self.APP_NAME:
-            return
-        folder = os.path.dirname(os.path.abspath(source))
-        gds = (data.get("saved_values") or {}).get("GdsFile")
-        if not gds or not same_path(gds, self.saved_values.get("GdsFile") or "", folder):
-            return                                      # the model is not of this layout (any more)
-        try:
-            link = os.path.relpath(os.path.abspath(script_path), folder)
-        except ValueError:                              # another drive (Windows)
-            link = os.path.abspath(script_path)
-        link = link.replace("\\", "/")
-        if data.get("model_script") == link:
-            return
-        data["model_script"] = link
-        try:
-            with open(source, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4)
-        except OSError:
-            pass
+    def other_owner_of_script(self, script):
+        """A sentence for the question before a script is overwritten: which model of the other kind it belongs to. An
+        EM and a thermal model of one layout file get the same model name at first, and so the same script. "" if none."""
+        for suffix in _one_window().config_suffixes():
+            path = os.path.splitext(script)[0] + "." + suffix
+            if suffix != self.CONFIG_SUFFIX and \
+                    (self._read_config(path) or {}).get("written_with") == os.path.basename(script):
+                return (f"It is the script of the model in {os.path.basename(path)}. To keep both, give this model "
+                        "another name on the Create Model tab.")
+        return ""
 
     def _open_piece_set(self, file_path, data):
         """Open a split region: its pieces in the Models list, the first one's settings in the tabs."""
@@ -6952,11 +6982,11 @@ class MainWindowBase(QMainWindow):
             self.load_all_tabs()
 
     def write_model_config(self, script_path):
-        """Write <model>.simcfg / .tsimcfg next to the model script Create Model wrote, with the settings of Save
-        Config, so that a layout tool's next export keeps them and the KLayout plug-in finds the stackup, datatypes
-        and thermal objects of the layout. The script stays the model; the file is a copy of the settings. Overwrites
-        only a settings file of this application (its own, or the layout tool's export file of the same name), never
-        another file. Returns the path written, or None."""
+        """For a script that is edited in place, and for a piece of a split region: write <model>.simcfg / .tsimcfg
+        next to it, a copy of the settings, so that a layout tool's next export keeps them and the KLayout plug-in
+        finds the stackup, datatypes and thermal objects of the layout. (Any other model is saved in its settings file,
+        save_model().) Overwrites only a settings file of this application (its own, or the layout tool's export file
+        of the same name), never another file. Returns the path written, or None."""
         path = os.path.splitext(script_path)[0] + "." + self.CONFIG_SUFFIX
         if os.path.exists(path):
             try:
@@ -6967,7 +6997,8 @@ class MainWindowBase(QMainWindow):
             if not isinstance(existing, dict) or existing.get("application") != self.APP_NAME:
                 return None
         struct = {"application": self.APP_NAME, "data_format": "1.0", "saved_values": self._portable_values(path),
-                  "written_with": os.path.basename(script_path)}
+                  "written_with": os.path.basename(script_path),
+                  "script_state": EDITED if self.script_model is not None else file_checksum(script_path)}
         struct.update(self.native_config_extra_struct())
         if os.path.exists(path):
             # a layout tool's own keys stay (a split region's piece name, fingerprint and pieces section)
@@ -6978,49 +7009,45 @@ class MainWindowBase(QMainWindow):
                 json.dump(struct, f, indent=4)
         except OSError:
             return None
-        if same_path(path, self._current_config_file() or ""):
-            self._remember_config_on_disk()         # written here, not by another program
-        self._link_config_to_script(script_path, path)
         return path
 
-    def _ask_continue_with_script(self, file_path, script, differences=None):
-        """The model script linked to the settings file has other settings than the file (differences, readable),
-        or that can't be told (None): "script", "config" or "cancel"."""
-        box = QMessageBox(self)
-        box.setWindowTitle("Load Config")
-        box.setIcon(QMessageBox.Question)
-        def when(path):
-            stamp = time.localtime(os.path.getmtime(path))
-            return time.strftime("%H:%M" if stamp[:3] == time.localtime()[:3] else "%Y-%m-%d %H:%M", stamp)
-        # the newer file has your latest settings: it is the default
-        config_newer = os.path.getmtime(file_path) > os.path.getmtime(script)
-        if differences:
-            found = ("They have other settings:\n  " + "\n  ".join(differences[:8])
-                     + ("\n  ..." if len(differences) > 8 else "") + "\n\n")
-        else:
-            found = "The script was changed after Create Model saved its settings, so they can't be compared.\n\n"
-        box.setText(f"{os.path.basename(script)} (changed {when(script)}) is the model script for this layout, "
-                    f"{os.path.basename(file_path)} was saved {when(file_path)}.\n\n" + found +
-                    "Continue with the script: its settings (frequencies, mesh, boundaries, ...) and your own code "
-                    "stay; ports and layout settings come from the config. Right when you set up the model in "
-                    "setupEM after the config was written.\n\n"
-                    "Start from the config: all settings from the config. Right when the config has settings the "
-                    "script lacks, e.g. because it is newer" + (" (as here)." if config_newer else "."))
-        script_button = box.addButton("Continue with the script", QMessageBox.AcceptRole)
-        config_button = box.addButton("Start from the config", QMessageBox.ActionRole)
-        cancel = box.addButton(QMessageBox.Cancel)
-        box.setDefaultButton(config_button if config_newer else script_button)
-        box.setEscapeButton(cancel)
-        box.exec()
-        clicked = box.clickedButton()
-        return "script" if clicked is script_button else "config" if clicked is config_button else "cancel"
+    # ---------- Create Model saves the model ----------
+
+    def model_settings_file(self, script_path):
+        """The settings file that Create Model saves with the script: the one that is open, or a new one if the model
+        got another name on the Create Model tab (as Save Config under that name), or if none is open."""
+        current = self._current_config_file()
+        if current is not None and self.saved_values.get("model_basename") == self._config_model[0]:
+            return current
+        name = os.path.splitext(os.path.basename(script_path))[0] + "." + self.CONFIG_SUFFIX
+        # a new name: next to the open settings file, if the model is written to the same folder as before
+        beside = current if current is not None and same_path(self.saved_values.get("sim_path") or "",
+                                                              self._config_model[1] or "") else script_path
+        return os.path.join(os.path.dirname(os.path.abspath(beside)), name)
+
+    def save_model(self, path, script_path):
+        """Create Model has written the script: save its settings file (path, from model_settings_file()), which is the
+        open one from now on. Returns True when written."""
+        before = self._current_config_file()
+        if not self._write_config(path, keep_other_keys=True, script_path=script_path):
+            return False
+        self.user_inputs_file = path
+        log = self.create_model_tab.log_area
+        log.appendPlainText(f"Settings saved: {path}")
+        if before is not None and not same_path(before, path):
+            log.appendPlainText(f"This is a new model. {os.path.basename(before)} stays as it was last saved.")
+        return True
 
     def show_stackup_bar(self):
         """A model was opened whose stackup file is named for another kind of simulator: say so at the top of the
         window, not only in the log of Create Model. Nothing is changed or asked."""
         text = simulator_choice.stackup_bar(self.simulator, self.saved_values.get("SubstrateFile"))
-        if text and self.info_bar.isHidden():
+        if not text:
+            return
+        if self.info_bar.isHidden():
             self.show_info_bar(text)
+        else:
+            self.info_bar_label.setText(self.info_bar_label.text() + " " + text)
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -7403,12 +7430,6 @@ class MainWindowBase(QMainWindow):
         if problem:
             QMessageBox.warning(self, title, f"This script can't be edited in place: {problem}.")
             return
-        # the settings file next to the script is written with it; another one, that was opened, is left here
-        own = os.path.splitext(path)[0] + "." + self.CONFIG_SUFFIX
-        config = self._current_config_file()
-        if config and os.path.normcase(os.path.abspath(config)) != os.path.normcase(own) \
-                and not self.confirm_unsaved_script():
-            return
         if not tab.write_script(path, code):
             return
         self.load_configuration_from_file(path, in_place=True, ask_unsaved=False)
@@ -7763,8 +7784,8 @@ class MainWindowBase(QMainWindow):
     def _current_config_file(self):
         """The settings file (*.simcfg / *.tsimcfg) the tabs were loaded from or last saved to, if it still exists;
         None for a script edited in place, a split region (its pieces save themselves), or a model from a script or
-        File > New. (Not user_inputs_file: that stays set while a script is edited in place, for Create Model's link
-        from a layout tool's settings file to the script.)"""
+        File > New. (Not user_inputs_file: that stays set while a script is edited in place, for the folder where the
+        file dialogs start.)"""
         if getattr(self, "script_model", None) is not None or getattr(self, "piece_set", None) is not None:
             return None
         path = getattr(self, "config_file", None)
@@ -7775,7 +7796,9 @@ class MainWindowBase(QMainWindow):
     def _config_struct(self):
         """The settings as a settings file holds them (Save Config)."""
         struct = {"application": self.APP_NAME, "data_format": "1.0"}
-        struct["saved_values"] = self.saved_values
+        # not how the model is run just now (Preview)
+        struct["saved_values"] = {key: value for key, value in self.saved_values.items()
+                                  if key not in ("preview_only", "no_preview")}
         struct.update(self.native_config_extra_struct())
         return struct
 
@@ -7795,6 +7818,7 @@ class MainWindowBase(QMainWindow):
     def _mark_config_saved(self):
         """The tabs hold what the settings file holds (just loaded or saved): the baseline for unsaved changes."""
         self._config_baseline = self._config_fingerprint() if self._current_config_file() else None
+        self._config_model = (self.saved_values.get("model_basename"), self.saved_values.get("sim_path"))
         self._remember_config_on_disk()
         self._update_in_place_menu()
 
@@ -7885,13 +7909,13 @@ class MainWindowBase(QMainWindow):
         """saved_values as the settings file filename gets them: a GdsFile/SubstrateFile that the loaded settings
         file named relative to its folder is written relative to filename's folder (the tabs keep the absolute
         path)."""
-        return portable_file_paths(self.saved_values, getattr(self, "_relative_file_paths", {}),
+        return portable_file_paths(self._config_struct()["saved_values"], getattr(self, "_relative_file_paths", {}),
                                    os.path.dirname(os.path.abspath(filename)))
 
-    def _write_config(self, filename, keep_other_keys):
-        """Write the settings file; keep_other_keys: keep the file's other top-level keys (e.g. a layout tool's
-        model_script link or pieces). Returns True when written. A tab with invalid input says so (its warning) and
-        keeps its last valid values, as Save Config always did."""
+    def _write_config(self, filename, keep_other_keys, script_path=None):
+        """Write the settings file; keep_other_keys: keep the file's other top-level keys (e.g. pieces of a layout
+        tool). script_path: the script that Create Model has just made of these settings. Returns True when written. A
+        tab with invalid input says so (its warning) and keeps its last valid values, as Save Config always did."""
         self.save_all_tabs()
         if same_path(filename, self._current_config_file() or "") and not self.check_config_on_disk("Save"):
             return False
@@ -7906,6 +7930,8 @@ class MainWindowBase(QMainWindow):
                 data = {}
         data.update(self._config_struct())
         data["saved_values"] = self._portable_values(filename)
+        if script_path is not None:
+            data.update(written_with=os.path.basename(script_path), script_state=file_checksum(script_path))
         try:
             with open(filename, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=4)
@@ -8107,9 +8133,15 @@ class MainWindowBase(QMainWindow):
 
     def save_user_inputs_to_file(self, filename):
         # Save Config: the file becomes the one File > Save (Ctrl+S) writes; saved over the file the model was
-        # opened from, that file's other keys (e.g. a layout tool's) are kept
+        # opened from, that file's other keys (e.g. a layout tool's) are kept. A new file is a model of its own: it
+        # gets the model name of the file, else Create Model would write over the script and results of the first one.
         current = self._current_config_file()
         keep = bool(current) and same_path(filename, current)
+        tab, name = self.create_model_tab, os.path.splitext(os.path.basename(filename))[0]
+        if not keep and getattr(self, "piece_set", None) is None and tab.modelname_edit.text() != name:
+            tab.modelname_edit.setText(name)
+            tab.save_values()
+            tab.log_area.appendPlainText(f"The model name is {name} now, as the settings file.\n")
         try:
             if self._write_config(filename, keep_other_keys=keep):
                 QMessageBox.information(self, "Saved", f"Config saved to {filename}")
@@ -8124,9 +8156,11 @@ class MainWindowBase(QMainWindow):
 
     def save_ask_filenamefile(self):
         # make sure all tabs save their values
-        # set gds filename as default for saving config
-        gds_name = self.saved_values.get("GdsFile")
-        default_config = gds_name.replace('.gds', '.' + self.CONFIG_SUFFIX)
+        # proposed: the model name, next to the settings file that is open or the GDSII file
+        gds_name = self.saved_values.get("GdsFile") or ""
+        name = self.create_model_tab.modelname_edit.text() or os.path.splitext(os.path.basename(gds_name))[0]
+        default_config = os.path.join(os.path.dirname(self._current_config_file() or gds_name),
+                                      name + '.' + self.CONFIG_SUFFIX)
         file_path, _ = QFileDialog.getSaveFileName(self, "Select Config File", default_config, filter=f"{self.APP_NAME} (*.{self.CONFIG_SUFFIX})")
         # Ensure filename ends with CONFIG_SUFFIX
         if file_path:

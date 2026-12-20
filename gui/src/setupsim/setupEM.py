@@ -3574,22 +3574,12 @@ def parse_arguments(argv=None):
     parser.add_argument("--simulator", choices=one_window.simulator_names(), default=None,
                         help="the simulator to start with (default: %s, or the one of the settings file)"
                              % simulator_choice.OFFERED[MainWindow.PHYSICS][0])
-    choice = parser.add_mutually_exclusive_group()
-    choice.add_argument("--continue-with-script", dest="script_choice", action="store_const", const="script",
-                        help="with -simcfg: if the settings file is linked to a model script (Create Model wrote "
-                             "it), edit that script in place, with the ports and layout settings of the settings "
-                             "file, without asking")
-    choice.add_argument("--start-from-config", dest="script_choice", action="store_const", const="config",
-                        help="with -simcfg: a new model from the settings file, also if it is linked to a model "
-                             "script")
     add_version_argument(parser)
     args = parser.parse_args(argv)
     if args.elmer:
         if args.simulator not in (None, "elmer"):
             parser.error("--elmer and --simulator %s don't go together" % args.simulator)
         args.simulator = "elmer"
-    if args.script_choice and not args.simcfg.lower().endswith(".simcfg"):
-        parser.error("--continue-with-script and --start-from-config need a -simcfg settings file")
     # a settings file of the other kind of model is opened by its own window (one_window.py)
     errors = start_file_errors(app_of_start_file(args.simcfg, APP_NAME), args.simcfg, args.gdsfile, args.xmlfile)
     if errors:
@@ -3606,7 +3596,7 @@ def open_main_window(args):
     if args.simcfg != '':
         # read configuration first, before reading the other files
         win.set_simulator(default_simulator)  # the file's own simulator is set by the load
-        win.load_configuration_from_file(args.simcfg, script_choice=args.script_choice)
+        win.load_configuration_from_file(args.simcfg)
         win = one_window.current(win)       # a file of a thermal model has opened the thermal window in its place
 
     if args.xmlfile !=  '':
