@@ -176,7 +176,7 @@ Note: Palace and Elmer need `fstart` and `fstop`, or `fpoint`, or `fdump`. openE
 | `reference_plane_shift` | none | x | | | | Move the reference plane into the layout, per port wall |
 | `port_wall_extension` | none | x | | | | Move the port wall outward, per port wall |
 | `deembedding_length` | calculated | x | | | | Length of the shorter calibration line. Not in setupEM |
-| `deembedding` | on | x | x | | | `'none'`: no de-embedded file. Not in setupEM |
+| `deembedding` | on | x | x | | x | `'none'`: no de-embedded file. Not in setupEM |
 
 ### Mesh
 

@@ -84,7 +84,7 @@ Results:
 | Tests | Result |
 |---|---|
 | setupSim (`gui/tests`) | 801 passed, 7 skipped |
-| library (`tests`) | 452 passed, 3 skipped |
+| library (`tests`) | 460 passed, 3 skipped |
 | tests of gds2openEMS, run with gds2sim | 169 passed |
 | tests of gds2palace, run with gds2sim | 492 passed, and 26 examples (see `CLAUDE.md`) |
 | tests of setupEM, run on top of gds2sim | 536 passed, 6 skipped |

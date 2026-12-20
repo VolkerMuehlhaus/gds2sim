@@ -203,7 +203,8 @@ _add(PALACE, "port_wall_extension", "dict", default_text="none", level="advanced
 _add(PALACE, "deembedding_length", "float", default_text="from the size of the port and the wavelength", minimum=0,
      exclusive=True, level="expert", active_if=PORT_WALL, label="Length of the calibration line", **LENGTH, **_group,
      help="Length of the shorter one of the two calibration lines of a port wall.")
-_add(FEM, "deembedding", "text", default_text="on", choices=("none",), level="expert", label="De-embedding", **_group,
+_add(FEM + OPENEMS, "deembedding", "text", default_text="on", choices=("none",), level="expert", label="De-embedding",
+     **_group,
      help="'none': only the raw S-parameters, no de-embedded file.")
 
 # -------------------------------------------------------------------------------------------------------------- mesh

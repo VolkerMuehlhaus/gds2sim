@@ -24,6 +24,24 @@ message and end the script.
 
 from .messages import ModelError
 
+VIA_PORT_TUBE_RATIO = 0.1   # short side / long side of a via port shape above which the port is a tube
+
+
+def via_port_is_tube (size_x, size_y):
+    """A via port shape drawn as a line gives one vertical port sheet. A shape with area, whose short
+    side is more than VIA_PORT_TUBE_RATIO of its long side, gives a tube: the four side walls of its
+    bounding box as one multielement port.
+
+    Args:
+        size_x (float): size of the shape's bounding box in x
+        size_y (float): size of the shape's bounding box in y
+
+    Returns:
+        bool: True for a tube port
+    """
+    long_side = max(size_x, size_y)
+    return long_side > 0 and min(size_x, size_y) > VIA_PORT_TUBE_RATIO * long_side
+
 
 class simulation_port:
   """

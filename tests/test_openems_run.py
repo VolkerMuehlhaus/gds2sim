@@ -63,7 +63,8 @@ def test_the_run_plan_is_one_step_on_this_computer(tmp_path, setup):
         record = json.load(f)
     assert record == {"name": "line", "excitations": [[1], [2]], "models": ["sub-1/line.xml", "sub-2/line.xml"],
                       "fstart": 0, "fstop": 50e9, "numfreq": 401, "energy_limit": -40, "resonance_estimation": False,
-                      "numThreads": 0, "engine": None, "gpu_device": None, "force_simulation": False}
+                      "numThreads": 0, "engine": None, "gpu_device": None, "force_simulation": False,
+                      "deembedding": None}
 
 
 def test_a_model_with_a_port_that_is_not_excited_gets_no_s_parameter_file(tmp_path, setup, capsys):
@@ -116,8 +117,9 @@ def test_no_old_s_parameter_file_after_a_run_that_failed(tmp_path, setup, monkey
     it simulates a port, and leaves them alone when no port is simulated."""
     built = openems.build(openems.read(openems_inputs(tmp_path)))
     old = os.path.join(built.folder, "line.s2p")
+    old_deembedded = os.path.join(built.folder, "line_deembedded.s2p")
     others = [os.path.join(built.folder, name) for name in ("line.simcfg_p", "line_2.s2p", "other.s2p")]
-    for path in (old, *others):
+    for path in (old, old_deembedded, *others):
         with open(path, "w") as f:
             f.write("old")
 
@@ -132,7 +134,7 @@ def test_no_old_s_parameter_file_after_a_run_that_failed(tmp_path, setup, monkey
                                         run_command.model_key(built.files[f"model_{port}"]))
     assert run_command.main([built.folder]) == 0 and os.path.isfile(old)        # both ports reused
     setup.write_hash_to_data_folder(os.path.dirname(built.files["model_2"]), "another model")
-    assert run_command.main([built.folder]) == 1 and not os.path.exists(old)
+    assert run_command.main([built.folder]) == 1 and not os.path.exists(old) and not os.path.exists(old_deembedded)
     assert all(os.path.isfile(path) for path in others)
 
 
@@ -242,7 +244,8 @@ def test_the_run_solves_all_ports_and_writes_the_s_parameters(solved):
             assert "openEMS solve time for this excitation" in f.read()
     assert os.path.isfile(solved.file("sub-1", "e2_port_ut_2"))      # port 2 has two elements, each with its signals
     results = openems.results(solved.folder)
-    assert [(result.kind, os.path.basename(result.path)) for result in results] == [("S-parameters", "line.s2p")]
+    assert [(os.path.basename(result.path), result.note) for result in results] == [("line.s2p", ""),
+                                                                                    ("line_deembedded.s2p", "de-embedded")]
     data = results[0].read()
     assert data.s.shape == (401, 2, 2) and data.z0 == 50
     assert abs(data.s[:, 1, 0] - data.s[:, 0, 1]).max() < 0.02      # the same line in both directions
@@ -276,6 +279,51 @@ def test_the_s_parameters_are_what_a_script_calculates_from_the_same_signals(sol
         for j in (1, 2):
             expected = utilities.calculate_Sij(i, j, f, solved.folder, ports)
             assert np.allclose(data.s[:, i - 1, j - 1], expected, rtol=0, atol=1e-6), (i, j)   # the digits of the file
+
+
+def test_the_deembedded_file_has_less_inductance(solved):
+    """The ports are 20 um wide, port 2 has two elements of 8 um in parallel. Input at port 1, port 2 shorted: what is
+    missing is the inductance of both ports, at a low frequency, where the line is an inductance too."""
+    import numpy as np
+    from gds2sim.results import deembedding
+    raw, clean = (result.read() for result in openems.results(solved.folder))
+
+    def inductance (data, index=40):
+        s = data.s[index]
+        reflection = s[0, 0] - s[0, 1] * s[1, 0] / (1 + s[1, 1])        # port 2 shorted
+        return (50 * (1 + reflection) / (1 - reflection)).imag / (2 * np.pi * data.frequencies[index])
+
+    with open(solved.file("port_information.json"), encoding="utf-8") as f:
+        ports = deembedding.port_inductances(json.load(f)["ports"])
+    assert sorted(ports) == [1, 2] and all(ports.values())
+    assert inductance(raw) - inductance(clean) == pytest.approx(sum(ports.values()), rel=0.05)
+    assert np.allclose(raw.frequencies, clean.frequencies) and clean.z0 == 50 and np.isfinite(clean.s).all()
+    with open(solved.file("line_deembedded.s2p")) as f:
+        assert f.readline().startswith("! De-embedded: estimated port inductance removed, port 1: ")
+
+
+def test_no_deembedded_file_when_the_script_says_none(solved, tmp_path):
+    import shutil
+    folder = shutil.copytree(solved.folder, tmp_path / "copy")
+    path = folder / run_command.RUN_FILE
+    record = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**record, "deembedding": "none"}), encoding="utf-8")
+    assert run_command.main([str(folder), "--combine"]) == 0
+    assert (folder / "line.s2p").is_file() and not (folder / "line_deembedded.s2p").exists()
+
+
+def test_no_deembedded_file_for_ports_that_stand_for_conductors(solved, tmp_path, capsys):
+    import shutil
+    folder = shutil.copytree(solved.folder, tmp_path / "copy")
+    path = folder / "port_information.json"
+    information = json.loads(path.read_text(encoding="utf-8"))
+    for port in information["ports"]:
+        port["xmax"] = port["xmin"] + port["width"]
+    path.write_text(json.dumps(information), encoding="utf-8")
+    assert run_command.main([str(folder), "--combine"]) == 0
+    assert (folder / "line.s2p").is_file() and not (folder / "line_deembedded.s2p").exists()
+    text = capsys.readouterr().out
+    assert "Port 1: inductance not removed, a via port drawn with area" in text and "No de-embedded S-parameter file" in text
 
 
 def test_the_run_script_writes_the_s_parameters_again(solved):

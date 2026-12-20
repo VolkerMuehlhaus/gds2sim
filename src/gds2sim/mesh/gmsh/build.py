@@ -72,6 +72,7 @@ from . import repair as util_mesh_repair
 from ...core import settings as util_settings
 from ...core import messages
 from ...core.messages import ModelError
+from ...core.ports import VIA_PORT_TUBE_RATIO, via_port_is_tube
 from ...core.thermal.objects import all_thermal_objects, heatsource, _thermal_setup_error
 from .model import Frequencies, Model, Geometry, Group, Groups
 from ...util_stackup_reader import PEC_MATERIAL_NAME, layer_text, thermal_conductivity_spec
@@ -1040,25 +1041,6 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
 def port_number_from_group (groupname):
     """Port number from a port's physical group name: P4 (single shape), P4_2, P4_3 (more elements of port 4)."""
     return int(groupname[1:].split('_')[0])
-
-
-VIA_PORT_TUBE_RATIO = 0.1   # short side / long side of a via port shape above which the port is a tube
-
-
-def via_port_is_tube (size_x, size_y):
-    """A via port shape drawn as a line gives one vertical port sheet. A shape with area, whose short
-    side is more than VIA_PORT_TUBE_RATIO of its long side, gives a tube: the four side walls of its
-    bounding box as one multielement port.
-
-    Args:
-        size_x (float): size of the shape's bounding box in x
-        size_y (float): size of the shape's bounding box in y
-
-    Returns:
-        bool: True for a tube port
-    """
-    long_side = max(size_x, size_y)
-    return long_side > 0 and min(size_x, size_y) > VIA_PORT_TUBE_RATIO * long_side
 
 
 def port_elements (allpolygons, simulation_ports):

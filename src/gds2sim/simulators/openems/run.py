@@ -24,7 +24,8 @@ In the folder of a model, run_openems (Windows: run_openems.bat) starts this com
 The run plan of the simulator is this command (run_plan() in __init__.py). It does what runSimulation() and the end of
 a model script do in gds2openEMS, with the same functions: for each port that is excited it loads the model file
 sub-N/<name>.xml and runs openEMS, with the resonance estimation if the model asks for it. Then it calculates the
-S-parameters from the port signals and writes <name>.sNp.
+S-parameters from the port signals and writes <name>.sNp, and <name>_deembedded.sNp without the estimated inductance of
+the ports (settings['deembedding'] = 'none': only the first).
 
 A port whose results are of the same model file is not simulated again (--force: simulate anyway). Before another port
 is simulated, the S-parameter file of the earlier model is removed: a run that fails or is stopped must not leave it
@@ -51,6 +52,7 @@ PORT_LINE = "openEMS: port"         # the line that starts a port, for progress(
 HASH_FILE = "simulation_model.hash"     # of gds2openEMS, in the folder of a port: the model that its results are of
 REUSED_LINE = "Data for this model already exists, skipping simulation!"    # as gds2openEMS prints it
 WRITTEN_LINE = "Created S-parameter output file at "
+DEEMBEDDED = "_deembedded"          # in the name of the file without the port inductance, as for Palace
 
 _PORT_RE = re.compile(re.escape(PORT_LINE) + r" ([\d, ]+) \((\d+) of (\d+)\), ends at (-?[\d.]+) dB")
 _CELLS_RE = re.compile(r"FDTD simulation size: .*--> *(\d+) FDTD cells")
@@ -110,7 +112,7 @@ def write_run_file (model, excitations, model_files):
             "fstart": settings["fstart"], "fstop": settings["fstop"], "numfreq": settings["numfreq"],
             "energy_limit": settings["energy_limit"], "resonance_estimation": bool(settings["resonance_estimation"]),
             "numThreads": settings["numThreads"], "engine": settings.get("engine"), "gpu_device": settings.get("gpu_device"),
-            "force_simulation": bool(settings.get("force_simulation"))}
+            "force_simulation": bool(settings.get("force_simulation")), "deembedding": settings.get("deembedding")}
     path = model.file(RUN_FILE)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4)
@@ -274,14 +276,16 @@ def solve_port (run, folder, index, force=False):
 
 
 def remove_s_parameters (run, folder):
-    """Remove the Touchstone file that write_s_parameters() wrote for an earlier model."""
-    for path in glob.glob(os.path.join(glob.escape(folder), glob.escape(run["name"]) + ".s*p")):
-        if re.fullmatch(r"\.s\d+p", os.path.splitext(path)[1], re.IGNORECASE):
-            os.remove(path)
+    """Remove the Touchstone files that write_s_parameters() wrote for an earlier model."""
+    for name in (run["name"], run["name"] + DEEMBEDDED):
+        for path in glob.glob(os.path.join(glob.escape(folder), glob.escape(name) + ".s*p")):
+            if re.fullmatch(r"\.s\d+p", os.path.splitext(path)[1], re.IGNORECASE):
+                os.remove(path)
 
 
 def write_s_parameters (run, folder):
-    """The Touchstone file from the signals of all ports. Returns its path, or None if not every port was excited."""
+    """The Touchstone file from the signals of all ports, and the de-embedded one. Returns the path of the first, or
+    None if not every port was excited."""
     import numpy as np
     from . import util_utilities as utilities
 
@@ -299,8 +303,42 @@ def write_s_parameters (run, folder):
         for j in range(1, count + 1):
             s_params[i - 1, j - 1] = utilities.calculate_Sij(i, j, f, folder, ports)
     name = os.path.join(folder, f"{run['name']}.s{count}p")
+    remove_s_parameters(run, folder)        # no de-embedded file of an earlier run next to the new one
     utilities.write_snp(s_params, f, name, z0=ports.get_reference_impedance())
     print(WRITTEN_LINE + name, flush=True)
+    if run.get("deembedding") != "none":
+        write_deembedded(run, folder, f, s_params, ports.get_reference_impedance())
+    return name
+
+
+def write_deembedded (run, folder, f, s_params, z0):
+    """<name>_deembedded.sNp: the S-parameters without the estimated inductance of the ports, as for Palace and Elmer
+    models. Returns its path, or None if there is no port with an inductance to remove."""
+    import numpy as np
+    from ...results import deembedding
+    from . import util_utilities as utilities
+
+    with open(os.path.join(folder, "port_information.json"), encoding="utf-8") as file:
+        information = json.load(file)
+    inductances = deembedding.port_inductances(information["ports"], information.get("unit", 1e-6))
+    numbers = range(1, len(s_params) + 1)
+    for number in numbers:
+        if inductances.get(number) is None:
+            print(f"Port {number}: inductance not removed, a via port drawn with area stands for a conductor")
+    if not any(inductances.values()):
+        print("No de-embedded S-parameter file: there is no port inductance to remove")
+        return None
+    values = [inductances.get(number) or 0.0 for number in numbers]
+    s = deembedding.remove_series_inductance(np.moveaxis(s_params.astype(complex), 2, 0), f, values, z0)
+    name = os.path.join(folder, f"{run['name']}{DEEMBEDDED}.s{len(values)}p")
+    utilities.write_snp(np.moveaxis(s, 0, 2), f, name, z0=z0)
+    removed = ", ".join(f"port {number}: {value * 1e12:.2f} pH" for number, value in zip(numbers, values) if value)
+    with open(name, encoding="utf-8") as file:
+        text = file.read()
+    with open(name, "w", encoding="utf-8") as file:
+        file.write(f"! De-embedded: estimated port inductance removed, {removed}\n{text}")
+    print(f"Estimated port inductance removed, {removed}")
+    print(f"Created de-embedded S-parameter file at {name}", flush=True)
     return name
 
 

@@ -120,6 +120,7 @@ gds2sim/
   results/
     data.py         Result, and what reading returns: SParameters, Fields, RunSummary, Temperatures ...
     touchstone.py   reads S-parameter files
+    deembedding.py  takes the estimated port inductance out of S-parameters
     vtk.py          reads the files for ParaView: steps, names of the values, points
   core/
     layout/         GDSII reader, via merging, derived layers, polygon repair
@@ -506,7 +507,7 @@ setupSim opens the matching viewer for the kind. The viewers are part of setupSi
 **Not there yet**
 
 - A run summary for Elmer. Elmer writes these numbers into its log only.
-- Converting results is still done by the script `combine_extend_snp.py`, as a step of the run plan: Touchstone files from the solver output, de-embedding, the DC point.
+- Converting the results of Palace and Elmer is still done by the script `combine_extend_snp.py`, as a step of the run plan: Touchstone files from the solver output, de-embedding, the DC point. For openEMS, the run command writes both Touchstone files, the raw and the de-embedded one (`results/deembedding.py`, the estimated port inductance). There is no DC point and there are no port walls for openEMS.
 - The scripts `palace_summary.py` and `thermal_summary.py` keep their own readers. They also run by themselves on a server, and fixes from gds2palace merge into them.
 - Tables and plots as text or picture. They belong to the programs that show results.
 
