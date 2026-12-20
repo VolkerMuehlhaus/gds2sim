@@ -265,3 +265,160 @@ def test_the_code_tab_of_the_window(code):  # noqa: F811
     assert "'fstopp'" in [hint.covers for hint in wrong] and len(wrong) >= 2, wrong
     assert any("has no layer TapMetal" in hint.tooltip for hint in wrong)
     assert window.script_has_unsaved_changes()
+
+
+# ---------------------------------------------------------------- suggestions
+
+def suggested(text, simulator="palace", **kwargs):
+    """(names in the list, the line after the first one is taken) with the cursor at |, or None"""
+    before, after = text.split("|")
+    line = before.count("\n")
+    column = len(before.split("\n")[-1])
+    text = before + after
+    found = script_hints.suggest(text, line, column, simulator, **kwargs)
+    if found is None:
+        return None
+    old = text.split("\n")[line]
+    return [item.shown for item in found.items], old[:found.start] + found.items[0].text + old[found.end:]
+
+
+def test_suggested_names():
+    names, line = suggested("settings['|")
+    assert len(names) == len(script_hints.describe("palace")) and "Boundaries" not in names
+    assert suggested("settings['refined_|") == (["refined_cellsize", "refined_cellsize_override"],
+                                                "settings['refined_cellsize'] = ")
+    assert suggested('settings["refined|"] = 2')[1] == 'settings["refined_cellsize"] = 2', "the rest of the line stays"
+    assert suggested("settings['ord|xyz']")[1] == "settings['order'] = "
+    assert suggested("print(settings['ord|")[1] == "print(settings['order']"
+    assert "adaptive_mesh_iterations" in suggested("settings['iterations|")[0], "also in the middle"
+    assert "amr_tol" in suggested("settings['goal|")[0], "by the name of the field in the window"
+    assert suggested("para['fstop'] = 1\npara['ord|")[1] == "para['order'] = "
+    # the ones that are set already come last
+    assert suggested("settings['refined_cellsize'] = 2\nsettings['refined_|")[0] == ["refined_cellsize_override",
+                                                                                     "refined_cellsize"]
+    for nothing in ("other['ord|", "# settings['ord|", "x = 'settings' # ['|", "settings['order|']", "settings['qqq|",
+                    "settings[|", "|"):
+        assert suggested(nothing) is None, nothing
+
+
+def test_suggested_values():
+    assert suggested("settings['order'] = |")[0] == ["1", "2", "3"]
+    assert suggested("settings['order'] = |", "elmer")[0] == ["1", "2"]
+    assert suggested("settings['no_gui'] = F|") == (["False"], "settings['no_gui'] = False")
+    assert suggested("settings['conductor_model'] = \"solve|\"  # x") == (
+        ['"solve_inside"', '"solve_inside_skin"'], "settings['conductor_model'] = \"solve_inside\"  # x")
+    assert suggested("settings['Boundaries'] = |", "openems")[1] == f"settings['Boundaries'] = {['PEC'] * 6}"
+    assert suggested("settings['Boundaries'] = ['PEC', 'M|]", "openems") == (
+        ["'MUR'"], "settings['Boundaries'] = ['PEC', 'MUR']")
+    # a port wall is for the sides where a line can end
+    assert "'PORTWALL'" in suggested("settings['boundary'] = [|")[0]
+    assert "'PORTWALL'" not in suggested("settings['boundary'] = ['ABC', 'ABC', 'ABC', 'ABC', |")[0]
+    for nothing in ("settings['fstop'] = |", "settings['order'] = 2|", "settings['order'] = 2 |", "x = |",
+                    "settings['boundary'] = ['ABC'] * 6|", "settings['order'] == |", "settings['Boundaries'] = |",
+                    "settings['boundary'] = ['ABC', 'ABC', 'ABC', 'ABC', 'ABC', 'ABC', |"):
+        assert suggested(nothing) is None, nothing
+
+
+def test_suggested_layers():
+    layers = ["Metal1", "TopMetal1", "TopMetal2"]
+    assert suggested("port(1, target_layername='top|')", layers=layers) == (
+        ["TopMetal1", "TopMetal2"], "port(1, target_layername='TopMetal1')")
+    assert suggested("port(1, from_layername='|", layers=layers)[0] == layers
+    assert suggested("port(1, target_layername='|") is None, "no stackup is loaded"
+
+
+@pytest.fixture
+def typing(editor):
+    """the editor with a new last line, and a function that types"""
+    from PySide6.QtTest import QTest
+    editor.read_suggestions = lambda text, line, column: script_hints.suggest(text, line, column, "palace",
+                                                                              ["TopMetal2"])
+    editor.setPlainText("x = '\U0001f600'\n")
+    editor.moveCursor(QTextCursor.End)
+
+    def press(*keys):
+        for key in keys:
+            if isinstance(key, str):
+                QTest.keyClicks(editor, key)
+            else:
+                QTest.keyClick(editor, key)
+        return editor.toPlainText().split("\n", 1)[1]
+    editor.press = press
+    return editor
+
+
+def test_typing_with_suggestions(typing):
+    from PySide6.QtCore import Qt
+    assert typing.press("sett") == "sett" and not typing.suggestions_open()
+    typing.press("ings['")
+    assert typing.suggestions_open() and typing._suggestions.chosen() == -1, "nothing typed: nothing is chosen"
+    typing.press("ord")
+    assert typing.suggestions_open() and typing._suggestions.chosen() == 0
+    assert "<b>order</b>" in typing._suggestions.info.text()
+    # the name, then the list of its values. Enter there is a new line as long as none is chosen
+    assert typing.press(Qt.Key_Return) == "settings['order'] = " and typing.suggestions_open()
+    assert typing.press(Qt.Key_Down, Qt.Key_Down, Qt.Key_Return) == "settings['order'] = 2"
+    assert not typing.suggestions_open()
+    assert typing.press(Qt.Key_Return, "settings['no_gui'] = ") and typing.suggestions_open()
+    assert typing.press(Qt.Key_Return).endswith("settings['no_gui'] = \n") and not typing.suggestions_open()
+    typing.undo()
+    typing.undo()
+    assert typing.toPlainText().startswith("x = ")
+
+
+def test_the_list_closes(typing):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    typing.press("settings['or")
+    for close in (Qt.Key_Escape, Qt.Key_Left, Qt.Key_Home, Qt.Key_F5):
+        typing.moveCursor(QTextCursor.End)
+        typing.suggest()
+        assert typing.suggestions_open()
+        assert typing.press(close) == "settings['or" and not typing.suggestions_open(), close
+    typing.moveCursor(QTextCursor.End)
+    QTest.keyClick(typing, Qt.Key_Space, Qt.ControlModifier)
+    assert typing.suggestions_open() and typing.toPlainText().endswith("['or"), "Ctrl+Space types no space"
+    assert typing.press(Qt.Key_Backspace).endswith("['o") and typing.suggestions_open(), "it follows"
+    QTest.mouseClick(typing.viewport(), Qt.LeftButton)
+    assert not typing.suggestions_open()
+    # taken with the mouse
+    typing.moveCursor(QTextCursor.End)
+    typing.press("rder")
+    typing.press(Qt.Key_Backspace)
+    row = typing._suggestions.list.topLevelItem(0)
+    typing._suggestions.list.itemClicked.emit(row, 0)
+    assert typing.toPlainText().endswith("settings['order'] = ")
+    typing.close_suggestions()
+    typing.setReadOnly(True)
+    typing.suggest(asked=True)
+    assert not typing.suggestions_open(), "a script that can't be typed in"
+
+
+def test_the_list_stays_in_the_editor(typing):
+    for size in ((700, 300), (300, 120)):
+        typing.resize(*size)
+        typing.setPlainText("\n" * 40 + "settings['")
+        typing.moveCursor(QTextCursor.End)
+        QApplication.processEvents()
+        typing.suggest(asked=True)
+        assert typing.suggestions_open() and typing.rect().contains(typing._suggestions.geometry()), size
+        assert typing._suggestions.list.height() > 20
+        assert not typing._suggestions.geometry().contains(typing.cursorRect().center())
+
+
+def test_suggestions_in_the_window(code):  # noqa: F811
+    window, editor = code.window, code.editor
+    line = code.line("settings['fstop']")
+    code.type(line, line + "\nsettings['amr_t")
+    place = editor.document().find("settings['amr_t")
+    place.setPosition(place.selectionEnd())
+    editor.setTextCursor(place)
+    window.show()
+    editor.suggest()
+    assert [item.shown for item in editor._suggestions.found.items] == ["amr_tol"]
+    editor.take_suggestion()
+    assert "settings['amr_tol'] = " in code.text() and not editor.suggestions_open(), "no list of values for a number"
+    text, layers = code.text(), [metal.name for metal in window.metals_list.metals]
+    found = window.script_suggestions(text + "\np(target_layername='", text.count("\n") + 1, 20)
+    assert {item.shown for item in found.items} == set(layers)
+    assert not window.metals_list.getbylayername(found.items[0].shown).is_via, "vias come last"

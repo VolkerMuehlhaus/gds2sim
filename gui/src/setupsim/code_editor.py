@@ -18,7 +18,8 @@
 
 """The text editor of the Code tab: line numbers, colors, indentation with spaces, search, and a bar for a script that
 the other tabs can't show. It knows no simulator and no model; setup_common.py connects it with the window, and what
-it shows at the settings of the script comes from script_hints.py (ScriptEditor.read_hints).
+it shows at the settings of the script and suggests while somebody types comes from script_hints.py
+(ScriptEditor.read_hints and .read_suggestions).
 """
 
 import difflib
@@ -28,8 +29,8 @@ import re
 from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QKeySequence, QPainter, QShortcut, QSyntaxHighlighter,
                            QTextCharFormat, QTextCursor, QTextDocument, QTextFormat)
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTextEdit,
-                               QToolTip, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
+                               QTextEdit, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 INDENT = "    "
 
@@ -66,6 +67,11 @@ def with_line_ends(code, shown, typed, newline):
 def _qt_place(text, index):
     """The place of a character as Qt counts: a character like an emoji counts as two there."""
     return len(text[:index].encode("utf-16-le")) // 2
+
+
+def _python_place(text, place):
+    """The other way round."""
+    return len(text.encode("utf-16-le")[:2 * place].decode("utf-16-le", "ignore"))
 
 
 class PythonHighlighter(QSyntaxHighlighter):
@@ -167,6 +173,93 @@ class _LineNumbers(QWidget):
         self.editor.paint_line_numbers(event)
 
 
+class SuggestionList(QFrame):
+    """What can be typed at the cursor, with the text of the chosen one below. It lies on the editor and never gets
+    the focus: the editor keeps the keys."""
+
+    ROWS = 10
+    WIDTH = 560
+
+    def __init__(self, editor):
+        super().__init__(editor)
+        self.editor = editor
+        self.found = None           # script_hints.Suggestions
+        self.setObjectName("suggestions")
+        self.setFrameShape(QFrame.Box)
+        self.setAutoFillBackground(True)
+        self.list = QTreeWidget()
+        self.list.setColumnCount(2)
+        self.list.setHeaderHidden(True)
+        self.list.setRootIsDecorated(False)
+        self.list.setUniformRowHeights(True)
+        self.list.setFrameShape(QFrame.NoFrame)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.info = QLabel()
+        self.info.setWordWrap(True)
+        self.info.setTextFormat(Qt.RichText)
+        self.info.setAlignment(Qt.AlignTop)
+        self.info.setContentsMargins(6, 4, 6, 4)
+        self.info.setAutoFillBackground(True)
+        for part in (self, self.list, self.info):
+            part.setFocusPolicy(Qt.NoFocus)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(1, 1, 1, 1)
+        layout.setSpacing(0)
+        layout.addWidget(self.list)
+        layout.addWidget(self.info)
+        self.list.currentItemChanged.connect(lambda *_: self._show_info())
+        self.list.itemClicked.connect(lambda _item: self.editor.take_suggestion())
+        self.hide()
+
+    def show_at_cursor(self, found, choose):
+        """choose: the first one is chosen, so that Enter takes it. Else Enter is a new line, as without the list."""
+        self.found = found
+        self.list.clear()
+        grey = self.palette().placeholderText()
+        for item in found.items:
+            row = QTreeWidgetItem([item.shown, item.note])
+            row.setFont(0, self.editor.font())
+            row.setForeground(1, grey)
+            self.list.addTopLevelItem(row)
+        self.list.setCurrentItem(self.list.topLevelItem(0) if choose else None)
+        self._show_info()
+        # below the line of the cursor, or above it where there is more room
+        editor = self.editor
+        area = editor.viewport().geometry()
+        cursor = editor.cursorRect().translated(area.topLeft())
+        row = max(self.list.sizeHintForRow(0), 1)
+        room = max(area.bottom() - cursor.bottom(), cursor.top() - area.top()) - 4
+        width = min(self.WIDTH, area.width() - 4)
+        info = self.info.heightForWidth(width - 2)
+        height = row * min(self.ROWS, len(found.items)) + 4
+        self.info.setVisible(height + info + 2 <= room)         # a low window: the list is more important
+        height = min(height + (info if not self.info.isHidden() else 0) + 2, max(room, 3 * row))
+        top = cursor.bottom() + 2
+        if top + height > area.bottom() and cursor.top() - area.top() > area.bottom() - cursor.bottom():
+            top = cursor.top() - height - 2
+        left = max(area.left(), min(cursor.left(), area.right() - width))
+        self.setGeometry(left, top, width, height)
+        self.show()
+        self.raise_()
+
+    def chosen(self):
+        """The index of the chosen one, -1 if none is"""
+        return self.list.indexOfTopLevelItem(self.list.currentItem()) if self.list.currentItem() else -1
+
+    def move(self, step):
+        count = self.list.topLevelItemCount()
+        now = self.chosen()
+        new = (0 if step > 0 else count - 1) if now < 0 else now + step
+        if abs(step) == 1:
+            new %= count            # from the last one to the first
+        self.list.setCurrentItem(self.list.topLevelItem(max(0, min(count - 1, new))))
+
+    def _show_info(self):
+        if self.found is not None and self.list.topLevelItemCount() == len(self.found.items):
+            self.info.setText(self.found.items[max(0, self.chosen())].info)
+
+
 class ScriptEditor(QPlainTextEdit):
     """A text editor for Python scripts."""
 
@@ -177,6 +270,8 @@ class ScriptEditor(QPlainTextEdit):
     def __init__(self):
         super().__init__()
         self.read_hints = None      # function of the text that returns the hints of a script (script_hints.read())
+        self.read_suggestions = None    # function of (text, line, column) that returns script_hints.Suggestions
+        self._suggestions = None        # the list, made when it is needed
         self._hints = []
         self._coloring = False
         self.highlighter = PythonHighlighter(self.document(), self._is_dark())
@@ -264,6 +359,69 @@ class ScriptEditor(QPlainTextEdit):
             self.highlighter.set_dark(self._is_dark())
             self._color_again()
 
+    # ---------- suggestions ----------
+
+    def suggestions_open(self):
+        return self._suggestions is not None and not self._suggestions.isHidden()
+
+    def close_suggestions(self):
+        if self.suggestions_open():
+            self._suggestions.hide()
+
+    def suggest(self, asked=False):
+        """Open, change or close the list of what can be typed at the cursor. asked: Ctrl+Space, not just typing."""
+        cursor = self.textCursor()
+        found = None
+        if self.read_suggestions is not None and not self.isReadOnly() and not cursor.hasSelection():
+            block = cursor.block()
+            found = self.read_suggestions(self.toPlainText(), block.blockNumber(),
+                                          _python_place(block.text(), cursor.positionInBlock()))
+        if found is None:
+            self.close_suggestions()
+            return
+        if self._suggestions is None:
+            self._suggestions = SuggestionList(self)
+        self._suggestions.show_at_cursor(found, choose=asked or bool(found.typed.strip("'\"")))
+
+    def take_suggestion(self):
+        """Type the chosen one, or the first one if none is chosen."""
+        found = self._suggestions.found
+        item = found.items[max(0, self._suggestions.chosen())]
+        self.close_suggestions()
+        cursor = self.textCursor()
+        block, text = cursor.block(), cursor.block().text()
+        cursor.setPosition(block.position() + _qt_place(text, found.start))
+        cursor.setPosition(block.position() + _qt_place(text, found.end), QTextCursor.KeepAnchor)
+        cursor.insertText(item.text)            # one step for Undo
+        self.setTextCursor(cursor)
+        self.ensureCursorVisible()
+        if found.more:
+            self.suggest()
+
+    def _key_for_suggestions(self, event):
+        """The keys of the open list. Returns True if the key was for it."""
+        steps = {Qt.Key_Down: 1, Qt.Key_Up: -1, Qt.Key_PageDown: SuggestionList.ROWS, Qt.Key_PageUp: -SuggestionList.ROWS}
+        key = event.key()
+        if event.modifiers() & ~Qt.KeypadModifier:
+            return False
+        if key in steps:
+            self._suggestions.move(steps[key])
+        elif key == Qt.Key_Tab or key in (Qt.Key_Return, Qt.Key_Enter) and self._suggestions.chosen() >= 0:
+            self.take_suggestion()
+        elif key == Qt.Key_Escape:
+            self.close_suggestions()
+        else:
+            return False
+        return True
+
+    def mousePressEvent(self, event):
+        self.close_suggestions()
+        super().mousePressEvent(event)
+
+    def scrollContentsBy(self, dx, dy):
+        super().scrollContentsBy(dx, dy)
+        self.close_suggestions()
+
     # ---------- line numbers ----------
 
     def line_numbers_width(self):
@@ -309,6 +467,7 @@ class ScriptEditor(QPlainTextEdit):
         before, after = self.toPlainText().split("\n"), text.split("\n")
         if before == after:
             return
+        self.close_suggestions()
         document = self.document()
         cursor = QTextCursor(document)
         cursor.beginEditBlock()
@@ -372,6 +531,20 @@ class ScriptEditor(QPlainTextEdit):
         if self.isReadOnly():
             super().keyPressEvent(event)
             return
+        if self.suggestions_open() and self._key_for_suggestions(event):
+            return
+        if event.key() == Qt.Key_Space and event.modifiers() == Qt.ControlModifier:
+            self.suggest(asked=True)
+            return
+        was_open = self.suggestions_open()
+        self._type(event)
+        typed = event.text()
+        if typed and (typed.isprintable() or was_open and event.key() in (Qt.Key_Backspace, Qt.Key_Delete)):
+            self.suggest()
+        elif event.key() not in (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Meta, Qt.Key_CapsLock):
+            self.close_suggestions()
+
+    def _type(self, event):
         plain = not event.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
         if event.key() == Qt.Key_Tab and plain:
             if self._selects_several_lines():
@@ -437,6 +610,7 @@ class ScriptEditor(QPlainTextEdit):
 
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
+        self.close_suggestions()
         self.focus_out.emit()
 
 

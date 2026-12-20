@@ -68,6 +68,7 @@ if __package__ in (None, ""):
                                file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
                                LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
+    import script_hints
     import simulator_choice
     from run_follower import RunFollower
     from cli_common import named_other_simulator
@@ -82,6 +83,7 @@ else:
                                 file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                 portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
                                 LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
+    from . import script_hints
     from . import simulator_choice
     from .run_follower import RunFollower
     from .cli_common import named_other_simulator
@@ -1404,6 +1406,7 @@ class CodeEditor(ScriptEditor):
         super().__init__()
         if MainWindow is not None:
             self.read_hints = MainWindow.script_hints
+            self.read_suggestions = MainWindow.script_suggestions
 
 
 # ---------- STACKUP PREVIEW COLOR/LABEL DEFAULTS (EM / permittivity-based) ------------------
@@ -7439,13 +7442,18 @@ class MainWindowBase(QMainWindow):
 
     def script_hints(self, text):
         """What the Code tab shows at the settings and layer names of this text (script_hints.py)."""
-        if __package__ in (None, ""):
-            import script_hints
-        else:
-            from . import script_hints
-        layers = [metal.name for metal in getattr(self.metals_list, "metals", None) or []]
-        return script_hints.read(text, simulator_choice.of_script(text, self.PHYSICS).name, layers,
-                                 os.path.basename(str(self.saved_values.get("SubstrateFile") or "")))
+        return script_hints.read(text, *self._script_environment(text))
+
+    def script_suggestions(self, text, line, column):
+        """What can be typed at a place of this text."""
+        return script_hints.suggest(text, line, column, *self._script_environment(text))
+
+    def _script_environment(self, text):
+        """(simulator, layers, stackup) that the names and values of a script are compared with"""
+        metals = getattr(self.metals_list, "metals", None) or []
+        layers = dict.fromkeys(metal.name for metal in sorted(metals, key=lambda metal: bool(metal.is_via)))
+        return (simulator_choice.of_script(text, self.PHYSICS).name, list(layers),
+                os.path.basename(str(self.saved_values.get("SubstrateFile") or "")))
 
     def edit_generated_script(self):
         """The button above the generated script in the Code tab: write it as Create Model does, and go on with it as
