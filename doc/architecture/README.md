@@ -670,7 +670,7 @@ setupSim writes a model script and can edit an existing script in place, as setu
 
 **Colours and tooltips** come from the description of the settings, so a new setting needs nothing in the Code tab. `script_hints.py` (no Qt) reads the text and gives each setting, value and layer name a look and a tooltip; `code_editor.py` draws them a moment after the last key. A line that is not valid yet is left out, so the other hints stay while somebody types. What can't be known without running the script gets no hint: a wrong warning is worse than none. Checked with the example scripts of gds2palace and gds2openEMS: none of them gets a red line. The same module says what can be typed at a place (`suggest()`): names, values and layers. Nothing is chosen in the list until something was typed or asked for, so Enter stays a new line.
 
-A field that the script sets itself is grey, and the line above the fields names it as a link to its place in the Code tab.
+A field that the script sets itself is grey, and the line above the fields names it as a link to its place in the Code tab. The other way is Ctrl+click on the name of a setting, also in a generated script (`show_field_of_setting()`). It finds generated rows by itself; a setting with a field of its own needs its entry in `SETTING_WIDGETS`, or in `OTHER_FIELDS` if the script can't grey it out.
 
 An openEMS script in the old form, which sets up and runs the simulation itself, is only read: importing it must not start a simulation. Its settings and ports give a new model, its own code is not taken over.
 

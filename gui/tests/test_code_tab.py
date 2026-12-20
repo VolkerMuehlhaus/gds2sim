@@ -13,8 +13,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EXAMPLE = os.path.join(HERE, "..", "src", "examples", "sg13_octagon_500pH_40GHz")
 NAME = "inductor_500pH_2port.py"
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QTextCursor  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+from setupsim.setup_common import FieldMark  # noqa: E402
 
 
 @pytest.fixture
@@ -421,6 +425,107 @@ def test_a_grey_field_leads_to_its_line(code):
     code.editor.moveCursor(QTextCursor.Up)              # the mark goes with the first key
     assert not code.editor.extraSelections()
     window.show_setting_in_script("no_such_setting")    # nothing to show: only the Code tab
+
+
+# ---------- Ctrl+click on a setting: to its field ----------
+
+def ctrl_click(editor, part, modifiers=Qt.ControlModifier):
+    """Click into the text of the Code tab, at a part of it that is there once."""
+    assert editor.toPlainText().count(part) == 1, part
+    cursor = editor.textCursor()
+    cursor.setPosition(editor.toPlainText().index(part) + 2)
+    editor.setTextCursor(cursor)
+    editor.ensureCursorVisible()
+    editor.update_hints()
+    QTest.mouseClick(editor.viewport(), Qt.LeftButton, modifiers, editor.cursorRect(cursor).center())
+    QApplication.processEvents()
+
+
+def marked(window):
+    """The fields' places with a frame"""
+    return window.findChildren(FieldMark)
+
+
+def test_ctrl_click_goes_to_the_field(code):
+    window = code.window
+    window.show()
+    ctrl_click(code.editor, "'fstop'", Qt.NoModifier)
+    assert window.tabs_widget.currentWidget() is window.modeleditor_tab
+    code.type(code.line("settings['fstop']"), "settings['fstop'] = 77e9")
+    ctrl_click(code.editor, "'fstop'")
+    field = window.frequencies_tab.stop_edit
+    assert window.tabs_widget.currentWidget() is window.frequencies_tab
+    assert field.text().startswith("77") and field.selectedText() == field.text(), "typed, taken over, selected"
+    [mark] = marked(window)
+    assert mark.geometry().contains(field.geometry().center()) and mark.parentWidget() is field.parentWidget()
+    window.show_field_of_setting("margin")
+    [mark] = marked(window)         # the first one is gone
+    mark.leave()
+    assert not marked(window)
+
+
+def test_ctrl_click_with_a_text_that_cannot_be_read(code):
+    code.window.show()
+    code.type(code.line("settings['fstop']"), SYNTAX_ERROR)
+    ctrl_click(code.editor, "'fstop'")
+    assert code.window.tabs_widget.currentWidget() is code.window.modeleditor_tab
+    assert not marked(code.window)
+
+
+def test_ctrl_click_in_a_generated_script(generated):
+    window, path, pane = generated
+    window.show()
+    ctrl_click(pane.editor, "'fstop'")
+    assert window.tabs_widget.currentWidget() is window.frequencies_tab and len(marked(window)) == 1
+
+
+def test_an_advanced_field_is_shown(window):
+    window.show()
+    window.setPalaceMode()
+    tab = window.mesh_tab
+    tab.show_advanced_check.setChecked(False)
+    field = tab.form.widget("complex_coarse_solve")
+    assert not field.isVisibleTo(tab)
+    window.show_field_of_setting("complex_coarse_solve")
+    assert tab.show_advanced_check.isChecked() and field.isVisible() and len(marked(window)) == 1
+
+
+@pytest.mark.parametrize("key, said", [("mesh_random_seed", "only be set in a script"),
+                                       ("solver_tol", "File > Preferences")])
+def test_a_setting_without_a_field(window, key, said):
+    before = window.tabs_widget.currentWidget()
+    window.show_field_of_setting(key)
+    assert said in window.statusBar().currentMessage()
+    assert window.tabs_widget.currentWidget() is before and not marked(window)
+
+
+@pytest.mark.parametrize("simulator, only_in_a_script", [
+    ("palace", {"wall_extension"}), ("elmer", {"wall_extension", "conductor_model"}), ("openems", set()),
+    ("elmer_thermal", set())])
+def test_every_setting_with_a_field_is_reached(window, simulator, only_in_a_script):
+    from setupsim import setupThermal
+    if simulator == "elmer_thermal":
+        window = setupThermal.MainWindow()
+    else:
+        window.set_simulator(simulator)
+    window.show()
+    QApplication.processEvents()
+    without = set()
+    for key, setting in window.simulator.settings.items():
+        panes = window.ports_tab.lists_splitter.count() if hasattr(window, "ports_tab") else 0
+        has_field = window.modeleditor_tab.model_edit.has_field(key)
+        window.show_field_of_setting(key)
+        # the table of the variables is only there when the stackup has some
+        assert bool(marked(window)) == has_field or key == "variable_overrides", key
+        if not has_field and setting.level != "expert" and setting.scope == "model":
+            without.add(key)
+        for mark in marked(window):
+            mark.leave()
+        assert not hasattr(window, "ports_tab") or window.ports_tab.lists_splitter.count() == panes
+    assert without == only_in_a_script | {"preprocess_gds"}      # its box is always hidden
+    if simulator == "elmer_thermal":
+        window._config_baseline = None
+        window.close()
 
 
 @pytest.fixture

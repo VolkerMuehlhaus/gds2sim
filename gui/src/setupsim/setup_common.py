@@ -45,14 +45,14 @@ from PySide6.QtWidgets import (
     QPushButton, QFileDialog, QMessageBox, QGroupBox,
     QCheckBox, QPlainTextEdit, QDialog, QSizePolicy, QFrame, QRadioButton, QDialogButtonBox,
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
-    QGraphicsView, QGraphicsScene, QGraphicsItem, QGraphicsRectItem, QToolTip, QToolBar,
+    QGraphicsView, QGraphicsScene, QGraphicsItem, QGraphicsRectItem, QToolTip, QToolBar, QSplitter,
     )
 from PySide6.QtGui import (
     QAction, QActionGroup, QColor, QFont, QFontMetrics,
     QPainter, QPen, QBrush, QPolygonF, QTextDocument, QShortcut, QKeySequence,
     QPixmap, QIcon,
     )
-from PySide6.QtCore import QEvent, Qt, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, Signal
+from PySide6.QtCore import QEvent, Qt, QPoint, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, Signal
 
 import gds2sim
 from gds2sim.palace import *
@@ -1398,6 +1398,33 @@ class FileInputTab(QWidget):
         self.MainWindow.open_popup()
 
 
+class FieldMark(QFrame):
+    """A frame around a field, for a moment"""
+    MS = 2500
+
+    def __init__(self, widget):
+        parent = widget.parentWidget()      # so it scrolls with the field
+        while isinstance(parent, QSplitter):
+            parent = parent.parentWidget()  # a splitter would make a pane of it
+        super().__init__(parent)
+        self.setObjectName("fieldMark")
+        self.setStyleSheet("QFrame#fieldMark { border: 3px solid #FFB000; border-radius: 5px; background: transparent; }")
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        place = QRect(widget.mapTo(parent, QPoint(0, 0)), widget.size())
+        self.setGeometry(place.adjusted(-4, -4, 4, 4).intersected(parent.rect()))
+        self.show()
+        self.raise_()
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.timeout.connect(self.leave)
+        timer.start(self.MS)
+
+    def leave(self):
+        self.hide()
+        self.setParent(None)
+        self.deleteLater()
+
+
 # Editor widget
 class CodeEditor(ScriptEditor):
     """The editor of the Code tab. MainWindow: its simulators and its stackup are what the script is compared with."""
@@ -1407,6 +1434,9 @@ class CodeEditor(ScriptEditor):
         if MainWindow is not None:
             self.read_hints = MainWindow.script_hints
             self.read_suggestions = MainWindow.script_suggestions
+            self.has_field = lambda key: bool(MainWindow.fields_of_setting(key)[1])
+            # queued: the window can give the editor another text, which must not happen inside its mouse click
+            self.setting_clicked.connect(MainWindow.show_field_of_setting, Qt.QueuedConnection)
 
 
 # ---------- STACKUP PREVIEW COLOR/LABEL DEFAULTS (EM / permittivity-based) ------------------
@@ -7330,6 +7360,56 @@ class MainWindowBase(QMainWindow):
             if widgets:
                 return tab, widgets
         return None, []
+
+    # settings with a field that the script can't take over, so that they are not in SETTING_WIDGETS
+    OTHER_FIELDS = {}
+
+    def fields_of_setting(self, key):
+        """(tab, [widgets]) that show a setting, (None, []) if none does."""
+        tab_name, names = self.SETTING_WIDGETS.get(key) or self.OTHER_FIELDS.get(key) or (None, [])
+        tab = getattr(self, tab_name, None) if tab_name else None
+        widgets = [widget for widget in (getattr(tab, name, None) for name in names) if widget is not None
+                   and not (widget.isHidden() and widget.testAttribute(Qt.WA_WState_ExplicitShowHide))]
+        return (tab, widgets) if widgets else self.generated_setting_widgets(key)
+
+    def show_field_of_setting(self, key):
+        """From a setting in the Code tab to its field: the tab, scrolled to the field, which has a frame for a
+        moment. What was typed in the Code tab is taken over before, as when the tab is clicked."""
+        tab, widgets = self.fields_of_setting(key)
+        if tab is None:
+            preference = getattr(self.simulator.settings.get(key), "scope", "") == "preference"
+            self.statusBar().showMessage(f"{key} is set in File > Preferences, for all models" if preference else
+                                         f"{key} has no field in the window, it can only be set in a script", 8000)
+            return
+        self.tabs_widget.setCurrentWidget(tab)
+        if self.tabs_widget.currentWidget() is not tab:
+            return          # the typed text can't be read: the Code tab says why
+        tab, widgets = self.fields_of_setting(key)      # the typed text can have changed the simulator
+        if not widgets:
+            return
+
+        def shown():
+            return next((widget for widget in widgets if widget.isVisibleTo(tab)), None)
+
+        advanced = getattr(tab, "show_advanced_check", None)
+        widget = shown()
+        if widget is None and advanced is not None and not advanced.isChecked():
+            advanced.setChecked(True)
+            widget = shown()
+            if widget is None:
+                advanced.setChecked(False)
+        if widget is None:
+            self.statusBar().showMessage(f"The field of {key} is not shown with the present settings", 8000)
+            return
+        if hasattr(tab, "rows_area") and tab.rows_area.isAncestorOf(widget):
+            tab.rows_area.show_widget(widget)
+        if widget.isEnabled():
+            widget.setFocus()
+            if isinstance(widget, QLineEdit):
+                widget.selectAll()
+        for mark in self.findChildren(FieldMark):
+            mark.leave()
+        FieldMark(widget)
 
     # names for the "set by the script" info line at the top of a tab
     SETTING_LABELS = {

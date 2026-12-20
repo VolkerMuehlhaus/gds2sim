@@ -9,8 +9,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QPoint  # noqa: E402
-from PySide6.QtGui import QColor, QHelpEvent, QPalette, QTextCharFormat, QTextCursor  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QHelpEvent, QMouseEvent, QPalette, QTextCharFormat, QTextCursor  # noqa: E402
 from PySide6.QtWidgets import QApplication, QToolTip  # noqa: E402
 
 from setupsim import code_editor, script_hints, simulator_choice  # noqa: E402
@@ -168,6 +168,41 @@ def editor():
     yield editor
     editor.close()
     app.processEvents()
+
+
+def test_which_names_lead_to_a_field():
+    text = ("settings['order'] = 2\nsettings['amr_tol'] = 0.01\nsettings['refined_celsize'] = 2\n"
+            "settings['Boundaries'] = sides\nprint(settings['fstop'])\n")
+    assert [(hint.covers, hint.key) for hint in script_hints.read(text, "palace") if hint.key] == [
+        ("'order'", "order"), ("'amr_tol'", "amr_tol"), ("'fstop'", "fstop")]
+
+
+def test_the_hand_and_the_tooltip(editor, monkeypatch):
+    def move(place, modifiers):
+        event = QMouseEvent(QEvent.MouseMove, QPointF(place), QPointF(editor.viewport().mapToGlobal(place)),
+                            Qt.NoButton, Qt.NoButton, modifiers)
+        QApplication.sendEvent(editor.viewport(), event)
+        return editor.viewport().cursor().shape()
+
+    hint = next(hint for hint in editor._hints if hint.key)
+    block = editor.document().findBlockByNumber(hint.line)
+    cursor = QTextCursor(block)
+    cursor.setPosition(block.position() + hint.start + 2)
+    place = editor.cursorRect(cursor).center()
+    assert editor.hint_at(place) == hint
+    shown = []
+    monkeypatch.setattr(QToolTip, "showText", lambda place, text, *more: shown.append(text))
+
+    def tip():
+        QApplication.sendEvent(editor.viewport(), QHelpEvent(QEvent.ToolTip, place, editor.mapToGlobal(place)))
+        return shown[-1]
+
+    assert move(place, Qt.ControlModifier) == Qt.IBeamCursor and "Ctrl+click" not in tip(), "no field"
+    editor.has_field = lambda key: key == hint.key
+    assert "Ctrl+click: go to its field" in tip()
+    assert move(place, Qt.NoModifier) == Qt.IBeamCursor
+    assert move(place, Qt.ControlModifier) == Qt.PointingHandCursor
+    assert move(QPoint(690, 290), Qt.ControlModifier) == Qt.IBeamCursor
 
 
 def color_at(editor, part, look=None):

@@ -50,6 +50,7 @@ class Hint:
     covers: str         # the text there, so that a hint is not drawn at a line that has changed since
     look: str           # "setting", "unused" (no effect) or "problem"
     tooltip: str        # HTML
+    key: str = ""       # at the name of a setting of the simulator: the setting
 
 
 @dataclasses.dataclass(frozen=True)
@@ -142,7 +143,7 @@ class _Reader:
         self.stackup = stackup
         self.hints = []
 
-    def mark(self, node, look, tooltip):
+    def mark(self, node, look, tooltip, key=""):
         for number in range(node.lineno - 1, node.end_lineno):
             line = self.lines[number]
             data = line.encode("utf-8")         # the places in the tree are bytes
@@ -151,7 +152,7 @@ class _Reader:
             end = len(data[:node.end_col_offset].decode("utf-8")) if number == node.end_lineno - 1 else \
                 len(line.rstrip())
             if start < end:
-                self.hints.append(Hint(number, start, end, line[start:end], look, tooltip))
+                self.hints.append(Hint(number, start, end, line[start:end], look, tooltip, key))
 
     def read(self, tree):
         constants = _module_constants(tree)
@@ -246,9 +247,9 @@ class _Reader:
             if kind == "setting":
                 setting = self.own[key]
                 if described.is_active(setting, values):
-                    self.mark(node, "setting", setting_text(setting))
+                    self.mark(node, "setting", setting_text(setting), key)
                 else:
-                    self.mark(node, "unused", setting_text(setting, f"No effect here: it needs {_needs(setting)}."))
+                    self.mark(node, "unused", setting_text(setting, f"No effect here: it needs {_needs(setting)}."), key)
             elif kind == "other":
                 having = [name for name in described.SIMULATORS if key in describe(name)]
                 text = f"No effect here: a setting for {', '.join(described.SIMULATORS[n] for n in having)}, and " \

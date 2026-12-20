@@ -372,6 +372,11 @@ class FrequenciesTab(QWidget):
         self.fdump_edit.setVisible(not at_all)
         self.fdump_enabled_checkbox.setVisible(at_all)
 
+    def setting_widgets(self, key):
+        """The fields that show a setting which has a generated row, for the main window."""
+        widget = self.more_form.widget(key) if self.more_form is not None else None
+        return [] if widget is None else [widget]
+
     def save_values(self):
         # fstart/fstop may be left empty only if fpoint or fdump supplies at least
         # one frequency instead (gds2palace treats fstart/fstop as fully optional)
@@ -3382,6 +3387,11 @@ class MainWindow(MainWindowBase):
 
     # ---------- Preserve mode hooks (see MainWindowBase) ----------
     PRESERVE_TOOLS = ("palace", "elmer", "openems")
+
+    # for a click on them in the Code tab: their values are in a table with a row for each port wall, which is only
+    # there when the model has one
+    OTHER_FIELDS = {"reference_plane_shift": ("ports_tab", ["portwall_table", "portwall_group"]),
+                    "port_wall_extension": ("ports_tab", ["portwall_table", "portwall_group"])}
 
     # fields to grey out when the script edited in place computes the setting
     SETTING_WIDGETS = {

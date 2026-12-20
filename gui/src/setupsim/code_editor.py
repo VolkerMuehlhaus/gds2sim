@@ -27,7 +27,7 @@ import keyword
 import re
 
 from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QKeySequence, QPainter, QShortcut, QSyntaxHighlighter,
+from PySide6.QtGui import (QColor, QCursor, QFont, QFontDatabase, QKeySequence, QPainter, QShortcut, QSyntaxHighlighter,
                            QTextCharFormat, QTextCursor, QTextDocument, QTextFormat)
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
                                QTextEdit, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -265,11 +265,14 @@ class ScriptEditor(QPlainTextEdit):
 
     focus_in = Signal()
     focus_out = Signal()
+    setting_clicked = Signal(str)       # Ctrl+click on a setting that has a field in the window
     HINTS_AFTER = 250           # ms without a key: the hints are read again
 
     def __init__(self):
         super().__init__()
         self.read_hints = None      # function of the text that returns the hints of a script (script_hints.read())
+        self.has_field = lambda key: False      # is there a field for this setting in the window?
+        self.viewport().setMouseTracking(True)  # the hand over such a setting, with Ctrl
         self.read_suggestions = None    # function of (text, line, column) that returns script_hints.Suggestions
         self._suggestions = None        # the list, made when it is needed
         self._hints = []
@@ -342,9 +345,28 @@ class ScriptEditor(QPlainTextEdit):
             if hint is None:
                 QToolTip.hideText()
             else:
-                QToolTip.showText(event.globalPos(), f"<div style='width: 420px'>{hint.tooltip}</div>", self.viewport())
+                more = "<p style='margin: 0'><i>Ctrl+click: go to its field</i></p>" if self.leads_to_field(hint) else ""
+                QToolTip.showText(event.globalPos(), f"<div style='width: 420px'>{hint.tooltip}{more}</div>",
+                                  self.viewport())
             return True
         return super().viewportEvent(event)
+
+    def leads_to_field(self, hint):
+        return hint is not None and bool(hint.key) and self.has_field(hint.key)
+
+    def _show_hand(self, position, modifiers):
+        """The hand over a setting that a click with Ctrl leads from to its field"""
+        hand = modifiers == Qt.ControlModifier and self.leads_to_field(self.hint_at(position))
+        self.viewport().setCursor(Qt.PointingHandCursor if hand else Qt.IBeamCursor)
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        self._show_hand(event.position().toPoint(), event.modifiers())
+
+    def keyReleaseEvent(self, event):
+        super().keyReleaseEvent(event)
+        if event.key() == Qt.Key_Control:
+            self.viewport().setCursor(Qt.IBeamCursor)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -416,6 +438,12 @@ class ScriptEditor(QPlainTextEdit):
 
     def mousePressEvent(self, event):
         self.close_suggestions()
+        if event.button() == Qt.LeftButton and event.modifiers() == Qt.ControlModifier:
+            hint = self.hint_at(event.position().toPoint())
+            if hint is not None and hint.key:
+                self.viewport().setCursor(Qt.IBeamCursor)
+                self.setting_clicked.emit(hint.key)
+                return
         super().mousePressEvent(event)
 
     def scrollContentsBy(self, dx, dy):
@@ -528,6 +556,8 @@ class ScriptEditor(QPlainTextEdit):
     # ---------- keys ----------
 
     def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Control:
+            self._show_hand(self.viewport().mapFromGlobal(QCursor.pos()), Qt.ControlModifier)
         if self.isReadOnly():
             super().keyPressEvent(event)
             return
