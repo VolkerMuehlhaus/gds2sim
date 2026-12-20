@@ -494,20 +494,6 @@ def test_a_model_without_ports_or_folder_stays_generated(generated, boxes):
     assert window.script_model is None and "ports" in boxes[-1][1] and not os.path.exists(path)
 
 
-def test_a_project_has_no_button(generated, tmp_path):
-    from setupsim import project_file
-    window, path, pane = generated
-    project_file.save_as(window, str(tmp_path / "coil.simproj"))
-    try:
-        assert project_file.is_open() and pane.generated_bar.isHidden()
-        window.edit_generated_script()
-        assert window.script_model is None and not os.path.exists(path)
-    finally:
-        project_file.close(window)
-    window.on_tab_change(window.tabs_widget.currentIndex())
-    assert not pane.generated_bar.isHidden()
-
-
 # ---------- the editor alone ----------
 
 @pytest.fixture

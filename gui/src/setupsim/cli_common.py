@@ -29,8 +29,6 @@ import re
 
 # file suffix of a settings file -> the application it belongs to
 CONFIG_APPS = {"simcfg": "setupEM", "tsimcfg": "setupThermal"}
-# a project file of setupSim: one layout, several analyses of both kinds (gds2sim.core.project)
-PROJECT_SUFFIX = "simproj"
 # the simulators that the settings files of an application can be for (the ones of simulator_choice.OFFERED); a file
 # names its simulator ("simulator") only if setupEM has no flag for it
 APP_SIMULATORS = {"setupEM": ("palace", "elmer", "openems"), "setupThermal": ("elmer_thermal",)}
@@ -66,8 +64,6 @@ def config_file_error(path, app_name):
     suffix = os.path.splitext(path)[1].lower().lstrip(".")
     if suffix == "py":
         return None
-    if suffix == PROJECT_SUFFIX:
-        return project_file_error(path)
     own_suffix = next(s for s, app in CONFIG_APPS.items() if app == app_name)
     owner = CONFIG_APPS.get(suffix)
     if owner is not None and owner != app_name:
@@ -86,17 +82,6 @@ def config_file_error(path, app_name):
     if application in CONFIG_APPS.values():
         return f"{path} is a {application} settings file, open it with {application}"
     return f"{path} is not a {app_name} settings file (no \"application\": \"{app_name}\" in it)"
-
-
-def project_file_error(path):
-    """Why a project file (*.simproj) cannot be opened; None if it can."""
-    from gds2sim.core import project
-    from gds2sim.core.messages import ModelError
-    try:
-        project.read(path)
-    except ModelError as error:
-        return str(error)
-    return None
 
 
 def app_of_start_file(path, app_name):

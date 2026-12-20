@@ -3567,9 +3567,8 @@ def parse_arguments(argv=None):
                                      "models (Elmer) with gds2sim")
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
-    parser.add_argument("-simcfg",   type=str, default = '', help="*.simcfg file (EM model), *.tsimcfg file (thermal "
-                                                                  "model) or *.simproj file (project) that is loaded "
-                                                                  "prior to reading files")
+    parser.add_argument("-simcfg",   type=str, default = '', help="*.simcfg file (EM model) or *.tsimcfg file "
+                                                                  "(thermal model) that is loaded prior to reading files")
     # Optional argument --elmer to enable menu with solver choices
     parser.add_argument("--elmer",   action="store_true", help="Set Elmer as default simulator, the same as --simulator elmer")
     parser.add_argument("--simulator", choices=one_window.simulator_names(), default=None,

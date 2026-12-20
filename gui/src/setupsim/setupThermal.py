@@ -1973,8 +1973,7 @@ def parse_arguments(argv=None):
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
     parser.add_argument("-simcfg",   type=str, default = '', help="*.tsimcfg file that is loaded prior to reading files "
-                                                                  "(a *.simcfg file opens as an EM model, a "
-                                                                  "*.simproj file as the project that it is)")
+                                                                  "(a *.simcfg file opens as an EM model)")
     add_version_argument(parser)
     args = parser.parse_args(argv)
     # a settings file of the other kind of model is opened by its own window (one_window.py)

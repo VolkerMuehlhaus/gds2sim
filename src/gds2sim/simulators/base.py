@@ -154,7 +154,7 @@ def touchstone_files (folder):
 class Simulator:
     """One simulator. The base class holds the interface and what is the same for all."""
 
-    name = ""               # in project files and scripts
+    name = ""               # in settings files and scripts
     label = ""              # for the designer
     physics = ""            # "em" or "thermal"
     capabilities = Capabilities()

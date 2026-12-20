@@ -113,12 +113,11 @@ Where it belongs:
 
 ## Settings files and model scripts
 
-Programs that write or read settings files (`.simcfg`, `.tsimcfg`) find two more keys at the top level of files that setupSim wrote:
+Programs that write or read settings files (`.simcfg`, `.tsimcfg`) find one more key at the top level of files that setupSim wrote:
 
 | Key | Meaning |
 |---|---|
 | `simulator` | the simulator by its name, only if it is not Palace or Elmer, for example `"openems"`. Without it, `elmer_mode` says Palace or Elmer as before. A program that doesn't have this simulator should say so and not open the file as a Palace model |
-| `project` | the project file (`.simproj`) that has the model, relative to the folder of the settings file. setupSim opens the project when the settings file is opened |
 
 **When you write a file again** that exists already, for example at a new export: keep all keys that you don't know, and change only what comes from the layout. The stackup must fit the simulator that the file names.
 

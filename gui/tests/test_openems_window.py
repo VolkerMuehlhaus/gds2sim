@@ -753,44 +753,7 @@ def test_palace_and_elmer_run_the_model_that_was_created(small_model, monkeypatc
         assert "Click 'Create mesh and simulation settings file' first." in tab.log_area.toPlainText()
 
 
-# ---------------------------------------------------------------- in a project
-
-def test_an_openems_analysis_of_a_project_has_its_own_stackup(program, tmp_path):  # noqa: F811
-    """The stackup of the project is the one for Palace and Elmer. An openEMS analysis keeps the one that the
-    designer chose for it, and the other analyses keep theirs."""
-    from setupsim import project_file
-    project_file.close()
-    em = program("-gdsfile", layout(tmp_path), "-xmlfile", STACKUP)
-    em.ports_tab.update_port_from_import([PORT])
-    path = str(tmp_path / "chip.simproj")
-    assert project_file.save_as(em, path)
-    try:
-        window = project_file.add_analysis(em, "fdtd")
-        window.choose_simulator("openems")
-        window = one_window.current(window)
-        assert window.simulator.name == "openems"
-        window.file_tab.XML_file_edit.setText(FDTD_STACKUP)
-        window.mesh_tab.form.fields["energy_limit"].widget.setText("-45")
-        assert window.save_current_file()
-        with open(path, encoding="utf-8") as f:
-            written = json.load(f)
-        fdtd = next(a for a in written["analyses"] if a["name"] == "fdtd")
-        first = next(a for a in written["analyses"] if a["name"] != "fdtd")
-        assert fdtd["simulator"] == "openems" and fdtd["settings"]["energy_limit"] == -45
-        assert os.path.basename(fdtd["settings"]["SubstrateFile"]) == os.path.basename(FDTD_STACKUP)
-        assert os.path.basename(written["layout"]["SubstrateFile"]) == os.path.basename(STACKUP)
-        assert first["simulator"] == "palace" and "SubstrateFile" not in first["settings"]
-        # each analysis shows its own stackup
-        window = project_file.show(window, first["name"])
-        assert window.simulator.name == "palace"
-        assert os.path.basename(window.file_tab.XML_file_edit.text()) == os.path.basename(STACKUP)
-        window = project_file.show(window, "fdtd")
-        assert window.simulator.name == "openems"
-        assert os.path.basename(window.file_tab.XML_file_edit.text()) == os.path.basename(FDTD_STACKUP)
-        assert window.mesh_tab.form.fields["energy_limit"].value() == -45
-    finally:
-        project_file.close()
-
+# ---------------------------------------------------------------- engine, layout preview
 
 def test_the_engine_is_a_list_that_can_be_left_open(program):  # noqa: F811
     window = program("--simulator", "openems")
@@ -842,31 +805,6 @@ def test_no_row_for_easymesh_and_its_entries_are_dropped_when_a_file_is_opened(p
     window = one_window.current(window)
     assert "easyMesh" not in window.create_model_tab.log_area.toPlainText()
     assert "easyMesh" not in setupEM.saved_values and "mesh_resolution" not in setupEM.saved_values
-
-
-def test_easymesh_entries_of_a_project_analysis_are_dropped(program, tmp_path):  # noqa: F811
-    from setupsim import project_file
-    project_file.close()
-    gds = layout(tmp_path)
-    path = str(tmp_path / "chip.simproj")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump({"application": "setupSim", "data_format": "2.0",
-                   "layout": {"GdsFile": gds, "SubstrateFile": STACKUP, "cellname": "", "variable_overrides": {}},
-                   "current": "fdtd",
-                   "analyses": [{"name": "fdtd", "simulator": "openems", "ports": [PORT],
-                                 "settings": {"SubstrateFile": FDTD_STACKUP, "easyMesh": True, "use_circle_detection": True,
-                                              "purpose": "0", "energy_limit": -45}}]}, f)
-    try:
-        window = program("-simcfg", path)
-        assert window.simulator.name == "openems" and project_file.is_open()
-        assert "easyMesh" not in setupEM.saved_values and "use_circle_detection" not in setupEM.saved_values
-        assert "easyMesh switched on, which is no longer supported" in window.create_model_tab.log_area.toPlainText()
-        assert window.save_current_file()
-        with open(path, encoding="utf-8") as f:
-            settings = json.load(f)["analyses"][0]["settings"]
-        assert "easyMesh" not in settings and "use_circle_detection" not in settings and settings["energy_limit"] == -45
-    finally:
-        project_file.close()
 
 
 def test_the_layout_preview_draws_the_box_of_openems(program, tmp_path):  # noqa: F811

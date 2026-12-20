@@ -141,16 +141,6 @@ def _one_window():
     return one_window
 
 
-def _project_file():
-    """The module project_file (the project file *.simproj in the window), which loads this one: loaded when it is
-    needed."""
-    if __package__ in (None, ""):
-        import project_file
-    else:
-        from . import project_file
-    return project_file
-
-RECENT_PROJECT_KEY = "recentProjectFiles"
 RECENT_SETTINGS_KEY = "recentSettingsFiles"
 RECENT_MODEL_KEY = "recentModelFiles"
 RECENT_EDIT_KEY = "recentEditedScripts"
@@ -5612,8 +5602,7 @@ class MainWindowBase(QMainWindow):
         file_tab = getattr(self, "file_tab", None)
         if tabs_widget is None or file_tab is None or tabs_widget.currentWidget() is not file_tab:
             return None
-        valid_suffixes = {"." + suffix.upper() for suffix in _one_window().config_suffixes()} | \
-            {".PY", "." + _project_file().SUFFIX.upper()}
+        valid_suffixes = {"." + suffix.upper() for suffix in _one_window().config_suffixes()} | {".PY"}
         for url in event.mimeData().urls():
             path = url.toLocalFile()
             if path and pathlib.Path(path).suffix.upper() in valid_suffixes:
@@ -5650,8 +5639,6 @@ class MainWindowBase(QMainWindow):
         self.new_action.setShortcut(QKeySequence.New)
         self.load_settings_action = QAction("Load Config ...", self)
         self.save_action = QAction("Save Config ...", self)
-        # the model as a project file (*.simproj): one layout, several analyses (project_file.py)
-        self.save_project_action = QAction("Save Project As ...", self)
         # a *.py model: its settings for a new, generated model (Import), or the
         # script itself, with only the changed values written back (Edit in place)
         self.import_model_action = QAction("Import from *.py model ...", self)
@@ -5670,7 +5657,6 @@ class MainWindowBase(QMainWindow):
         self.new_action.triggered.connect(lambda: self.new_configuration())
         self.load_settings_action.triggered.connect(lambda: self.load_configuration_dialog())
         self.save_action.triggered.connect(lambda: self.save_ask_filenamefile())
-        self.save_project_action.triggered.connect(lambda: _project_file().save_as(self))
 
         self.import_model_action.triggered.connect(lambda: self.import_py_model())
         self.edit_model_action.triggered.connect(lambda: self.edit_py_model())
@@ -5689,7 +5675,6 @@ class MainWindowBase(QMainWindow):
         self.recent_menu = file_menu.addMenu("Open Recent")
         file_menu.addSeparator()
         file_menu.addAction(self.save_action)
-        file_menu.addAction(self.save_project_action)
         file_menu.addAction(self.save_script_action)
         file_menu.addAction(self.revert_script_action)
         file_menu.addAction(self.export_model_action)
@@ -5700,10 +5685,6 @@ class MainWindowBase(QMainWindow):
         file_menu.addAction(exit_action)
         self._populate_recent_menus()
         self._create_info_bar()
-
-        # the analyses of the open project (project_file.py)
-        self.analysis_menu = menu_bar.addMenu("&Analysis")
-        _project_file().fill_menu(self)
 
         # hook for app-specific menus (e.g. setupEM's Simulator menu); no-op by default.
         # Placed before Tools so the menu order reads File, Simulator, Tools, Help.
@@ -5807,10 +5788,6 @@ class MainWindowBase(QMainWindow):
         kind = one_window.kind_of_simulator(name)
         if kind == self.MODEL_KIND:
             self.set_simulator(name)
-        elif _project_file().is_open():
-            # the analysis of that kind in the open project, or a new one for its layout
-            if _project_file().choose_simulator(self, name) is None:
-                self.simulator_actions[self.simulator.name].setChecked(True)
         elif one_window.change_window(self, kind, simulator=name) is None:
             self.simulator_actions[self.simulator.name].setChecked(True)    # this window stays
 
@@ -6067,7 +6044,6 @@ class MainWindowBase(QMainWindow):
         """
         if not self.confirm_unsaved_script():
             return
-        _project_file().close(self)
         self.hide_info_bar()
         self._stop_preserve_mode()
         self.protected_source_model_path = None
@@ -6109,8 +6085,7 @@ class MainWindowBase(QMainWindow):
         return ""
 
     def load_configuration_dialog(self):
-        suffixes = " ".join("*." + suffix for suffix in
-                            _one_window().config_suffixes(self.CONFIG_SUFFIX) + [_project_file().SUFFIX])
+        suffixes = " ".join("*." + suffix for suffix in _one_window().config_suffixes(self.CONFIG_SUFFIX))
         file_path, _ = QFileDialog.getOpenFileName(self, "Select Config File", self._open_dialog_folder(),
                                                    filter=f"{suffixes};;Python model code *.py")
         # we can load JSON or Python models, decide which suffix we have
@@ -6147,15 +6122,10 @@ class MainWindowBase(QMainWindow):
                 return
             if ask_unsaved and not self.confirm_unsaved_script():
                 return
-            if file_path.lower().endswith("." + _project_file().SUFFIX):
-                # a project file: one of its analyses goes into the tabs, in the window of its kind
-                _project_file().open_project(self, file_path)
-                return
 
             def leave_current_script():
                 # only once the file is accepted - a wrong-app file that's refused
                 # leaves a script edited in place as it was
-                _project_file().close(self)         # the window gets another model than the open project
                 self.hide_info_bar()
                 self._stop_preserve_mode()
                 self.protected_source_model_path = None
@@ -6199,18 +6169,6 @@ class MainWindowBase(QMainWindow):
                         self.create_model_tab.refresh_runs_table()
                 if quiet and self.script_model is not None:
                     leave_current_script()          # another piece: its own script, if it has one
-                project_note = ""
-
-                def open_its_project():
-                    # a settings file that an analysis of a project came from: the project has the model
-                    nonlocal project_note
-                    if quiet or script_choice is not None:
-                        return False
-                    opened, project_note = _project_file().open_linked(self, file_path, data)
-                    return opened is not None
-
-                if self.script_model is None and open_its_project():
-                    return
                 if data.get("application", "") == self.APP_NAME and self.config_update_supported():
                     if self.script_model is not None:
                         # a script is edited in place: update it from this config, or open the config instead
@@ -6219,8 +6177,6 @@ class MainWindowBase(QMainWindow):
                             return
                         if choice == "update":
                             self._update_script_from_config(file_path, data)
-                            return
-                        if open_its_project():
                             return
                     else:
                         # the model script linked to this settings file has the settings made in setupEM since
@@ -6249,8 +6205,6 @@ class MainWindowBase(QMainWindow):
                                 self.user_inputs_file = file_path   # Create Model keeps the link (model_script)
                                 self.hide_info_bar()
                                 self._update_script_from_config(file_path, data)
-                                if project_note:
-                                    self.create_model_tab.log_area.appendPlainText(project_note + "\n")
                             return
                 leave_current_script()
                 self.user_inputs_file = file_path
@@ -6281,8 +6235,7 @@ class MainWindowBase(QMainWindow):
                         log_area.appendPlainText(f"Config loaded from {shorten_path_for_display(file_path)}")
                         for message in path_messages:
                             log_area.appendPlainText(message)
-                        for note in (unlinked_note, project_note,
-                                     simulator_choice.export_note(self.simulator, data)):
+                        for note in (unlinked_note, simulator_choice.export_note(self.simulator, data)):
                             if note:
                                 log_area.appendPlainText(note)
                         log_area.appendPlainText("")
@@ -6850,9 +6803,8 @@ class MainWindowBase(QMainWindow):
         """Create Model of a model opened from a settings file of another name, e.g. a layout tool's
         <layout>.simcfg: name the script in that file ("model_script", relative to its folder), so that opening it
         again (e.g. after the next export, which keeps the key) continues with the script. Only a settings file of
-        this application for the same GDS file; not for a piece of a split region (its file is the piece's own). In a
-        project: the file that the analysis came from, where the layout tool finds the model of its layout."""
-        source = _project_file().export_path() or getattr(self, "user_inputs_file", None)
+        this application for the same GDS file; not for a piece of a split region (its file is the piece's own)."""
+        source = getattr(self, "user_inputs_file", None)
         if not source or not self.config_update_supported() or getattr(self, "piece_set", None) is not None:
             return
         if not source.lower().endswith("." + self.CONFIG_SUFFIX.lower()) or not os.path.isfile(source):
@@ -6890,7 +6842,6 @@ class MainWindowBase(QMainWindow):
             from piece_set import PieceSet
         else:
             from .piece_set import PieceSet
-        _project_file().close(self)
         self.hide_info_bar()
         self._stop_preserve_mode()
         self.piece_set = PieceSet(file_path, data)
@@ -7014,8 +6965,6 @@ class MainWindowBase(QMainWindow):
                 return None
             if not isinstance(existing, dict) or existing.get("application") != self.APP_NAME:
                 return None
-        else:
-            existing = None
         struct = {"application": self.APP_NAME, "data_format": "1.0", "saved_values": self._portable_values(path),
                   "written_with": os.path.basename(script_path)}
         struct.update(self.native_config_extra_struct())
@@ -7030,7 +6979,6 @@ class MainWindowBase(QMainWindow):
             return None
         if same_path(path, self._current_config_file() or ""):
             self._remember_config_on_disk()         # written here, not by another program
-        _project_file().config_written(path, existing)
         self._link_config_to_script(script_path, path)
         return path
 
@@ -7082,15 +7030,14 @@ class MainWindowBase(QMainWindow):
             self._refresh_changed_config_notice(again=False)
 
     def _refresh_changed_config_notice(self, again=True):
-        """The settings file that is open, or the one that the analysis in the tabs came from, was written again by
-        another program, e.g. by the next export from the layout tool, with other ports or layout settings: say so,
-        with an Update button. again=False: not if the designer has closed the bar for the same change."""
+        """The settings file that is open was written again by another program, e.g. by the next export from the
+        layout tool, with other ports or layout settings: say so, with an Update button. again=False: not if the designer has closed the bar for the same change."""
         if not self.info_bar.isHidden():
             return
         data, differences = self._config_changes_on_disk()
         if not differences:
             return
-        path = self._watched_config_file()
+        path = self._current_config_file()
         shown = (path, differences)
         if not again and shown == getattr(self, "_config_notice_shown", None):
             return
@@ -7295,18 +7242,14 @@ class MainWindowBase(QMainWindow):
             self.revert_script_action.setText(f"Revert {name}")
         elif getattr(self, "piece_set", None) is not None and getattr(self, "current_piece", None) is not None:
             self.save_script_action.setText(f"Save {self.current_piece['piece']}")
-        elif _project_file().is_open():
-            self.save_script_action.setText(f"Save {os.path.basename(_project_file().path())}")
         else:
             config = self._current_config_file()
             self.save_script_action.setText(f"Save {os.path.basename(config)}" if config else "Save ...")
         if hasattr(self, "modeleditor_tab"):
-            # a project and a split region keep their settings in their own file, not in a script
+            # a split region keeps its settings in its own files, not in a script
             self.modeleditor_tab.code_pane.generated_bar.setVisible(
-                not in_place and not _project_file().is_open() and getattr(self, "piece_set", None) is None)
+                not in_place and getattr(self, "piece_set", None) is None)
         self.save_action.setVisible(not in_place)
-        self.save_action.setText("Save Config (copy of this analysis) ..." if _project_file().is_open()
-                                 else "Save Config ...")
 
     # saved_values key -> (tab attribute, [widget attributes]) of the fields that
     # show it; set by the subclass. Used to mark settings a script computes.
@@ -7435,7 +7378,7 @@ class MainWindowBase(QMainWindow):
         """The button above the generated script in the Code tab: write it as Create Model does, and go on with it as
         a script edited in place."""
         title = "Edit this script in place"
-        if self.script_model is not None or _project_file().is_open() or self.piece_set is not None:
+        if self.script_model is not None or self.piece_set is not None:
             return
         if not self.save_all_tabs() or not self.check_config_on_disk(title):
             return
@@ -7544,8 +7487,6 @@ class MainWindowBase(QMainWindow):
         if model is not None and model.path:
             unsaved = "*" if getattr(self, "_script_dirty", False) else ""
             title = f"{title} - {os.path.basename(model.path)}{unsaved}"
-        elif _project_file().title_part():
-            title = f"{title} - {_project_file().title_part()}"     # the open project and its analysis
         super().setWindowTitle(title)
 
     def _refresh_title(self):
@@ -7875,10 +7816,7 @@ class MainWindowBase(QMainWindow):
 
     def _config_changes_on_disk(self):
         """(content, differences) of the settings file that is open, if another program has changed its ports, heat
-        sources or layout settings since it was loaded or saved here; else (None, []). In a project: of the file that
-        the analysis in the tabs came from."""
-        if _project_file().is_open():
-            return _project_file().export_changes(self)
+        sources or layout settings since it was loaded or saved here; else (None, [])."""
         path, known = getattr(self, "_config_on_disk", None) or (None, None)
         if known is None or not same_path(path, self._current_config_file() or ""):
             return None, []
@@ -7888,19 +7826,9 @@ class MainWindowBase(QMainWindow):
         differences = file_differences(known, data, os.path.dirname(os.path.abspath(path)))
         return (data, differences) if differences else (None, [])
 
-    def _watched_config_file(self):
-        return _project_file().export_path() if _project_file().is_open() else self._current_config_file()
-
-    def _config_changes_seen(self, path, data):
-        """The designer has decided about these changes of the file: they are not offered again."""
-        if _project_file().is_open():
-            _project_file().export_taken(data)
-        else:
-            self._config_on_disk = (path, data)
-
     def _take_config_from_disk(self, path, data):
         self.apply_config_update(data, os.path.dirname(os.path.abspath(path)))
-        self._config_changes_seen(path, data)
+        self._config_on_disk = (path, data)
         note = self._port_wall_text(data)
         self.create_model_tab.log_area.appendPlainText(
             f"Ports and layout settings taken from {shorten_path_for_display(path)}\n" + (note + "\n" if note else ""))
@@ -7920,7 +7848,7 @@ class MainWindowBase(QMainWindow):
         data, differences = self._config_changes_on_disk()
         if not differences:
             return True
-        path = self._watched_config_file()
+        path = self._current_config_file()
         name = os.path.basename(path)
         box = QMessageBox(self)
         box.setWindowTitle(title)
@@ -7943,13 +7871,11 @@ class MainWindowBase(QMainWindow):
             return True
         if clicked is keep:
             self.hide_info_bar()
-            self._config_changes_seen(path, data)       # asked once for this change
+            self._config_on_disk = (path, data)         # asked once for this change
             return True
         return False
 
     def config_has_unsaved_changes(self):
-        if _project_file().is_open():
-            return _project_file().has_unsaved_changes(self)
         if self._current_config_file() is None or getattr(self, "_config_baseline", None) is None:
             return False
         return self._config_fingerprint() != self._config_baseline
@@ -7994,8 +7920,6 @@ class MainWindowBase(QMainWindow):
         """File > Save (Ctrl+S): the script edited in place, the current piece of a split region, or the settings
         file the model was opened from (an export of a layout tool too); with none of them, Save Config's dialog.
         Returns True when saved."""
-        if _project_file().is_open():
-            return _project_file().save(self)       # the open project, with the tabs as its analysis
         if self.script_model is not None:
             return self.save_script_in_place()
         if getattr(self, "piece_set", None) is not None and getattr(self, "current_piece", None) is not None:
@@ -8014,8 +7938,6 @@ class MainWindowBase(QMainWindow):
     def confirm_unsaved_config(self):
         """Before New, Load, Import, Open or Exit: offer to save changes to the settings file the model was opened
         from. Returns False to stay."""
-        if _project_file().is_open():
-            return _project_file().confirm_unsaved(self)
         if not self.config_has_unsaved_changes():
             return True
         path = self._current_config_file()
@@ -8123,8 +8045,7 @@ class MainWindowBase(QMainWindow):
         self._populate_recent_menus()
 
     # File > Open Recent: (stored list, section heading), in menu order
-    RECENT_SECTIONS = ((RECENT_PROJECT_KEY, "Projects"),
-                       (RECENT_SETTINGS_KEY, "Configs"),
+    RECENT_SECTIONS = ((RECENT_SETTINGS_KEY, "Configs"),
                        (RECENT_MODEL_KEY, "Imported *.py models"),
                        (RECENT_EDIT_KEY, "*.py models edited in place"))
 
@@ -8186,10 +8107,6 @@ class MainWindowBase(QMainWindow):
     def save_user_inputs_to_file(self, filename):
         # Save Config: the file becomes the one File > Save (Ctrl+S) writes; saved over the file the model was
         # opened from, that file's other keys (e.g. a layout tool's) are kept
-        if _project_file().is_open():
-            # a copy of the open analysis, for setupEM or a layout tool: the window stays with the project
-            _project_file().export_settings_file(self, filename)
-            return
         current = self._current_config_file()
         keep = bool(current) and same_path(filename, current)
         try:
