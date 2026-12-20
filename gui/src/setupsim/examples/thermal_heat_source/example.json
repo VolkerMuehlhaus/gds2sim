@@ -1,0 +1,23 @@
+{
+    "title": "Heat source on a chip",
+    "simulator": "elmer_thermal",
+    "order": 25,
+    "ports": 0,
+    "frequency": "",
+    "size": "small",
+    "run": "less than a minute, less than 1 GB of memory, 130,000 tetrahedra",
+    "text": "One heat source of 0.65 W in a thin film resistor, and the backside of the chip at 298 K. The simplest thermal model.",
+    "keywords": [
+        "thermal",
+        "temperature",
+        "heat source",
+        "heat sink",
+        "thin film resistor",
+        "TFR",
+        "interposer",
+        "IntM4TM2",
+        "beginner"
+    ],
+    "source": "gds2palace:more_examples/thermal_simulation_using_Elmer/elmer_thermal_simplest_typicalvalues.py",
+    "more": "gds2palace:more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md"
+}

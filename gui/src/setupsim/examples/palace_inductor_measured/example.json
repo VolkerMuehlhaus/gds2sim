@@ -1,0 +1,28 @@
+{
+    "title": "Inductor 5 nH, compared with measurement",
+    "simulator": "palace",
+    "order": 6,
+    "ports": 2,
+    "frequency": "0-14 GHz",
+    "size": "large",
+    "run": "about 6 minutes, about 13 GB of memory, 1.6 million unknowns",
+    "text": "A four-turn inductor with the settings that matter for accuracy: conductors meshed as volumes, corrected via resistance, passivation as on the chip and a simulation boundary far away. The measured S-parameters (de-embedded) are in the folder.",
+    "keywords": [
+        "inductor",
+        "coil",
+        "octagon",
+        "spiral",
+        "Q factor",
+        "SRF",
+        "self resonance",
+        "measurement",
+        "accuracy",
+        "volume conductor",
+        "solve_inside",
+        "passivation",
+        "via resistance",
+        "SG13G2"
+    ],
+    "source": "gds2palace:more_examples/measured_vs_simulated/more_accurate_models_L6n2_v5/L6n2_with_ports_2um_passicut.py",
+    "more": "gds2palace:more_examples/measured_vs_simulated/more_accurate_models_L6n2_v5/README.md"
+}

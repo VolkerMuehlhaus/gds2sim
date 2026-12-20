@@ -1,0 +1,20 @@
+{
+    "title": "RF MIM capacitor with feed lines",
+    "simulator": "palace",
+    "order": 10,
+    "ports": 2,
+    "frequency": "0-100 GHz",
+    "size": "small",
+    "run": "less than a minute, about 1 GB of memory, 140,000 unknowns",
+    "text": "The RF MIM capacitor of the PDK with a feed line on each side, all in one model. The fast surface model of the conductors gives a MIM capacitor too much series resistance: for the loss, see the example with port walls.",
+    "keywords": [
+        "capacitor",
+        "MIM",
+        "rfcmim",
+        "feed line",
+        "via port",
+        "SG13G2"
+    ],
+    "source": "gds2palace:workflow/palace_rfcmim.py",
+    "more": "gds2palace:more_examples/accurate_MIM_modelling/README.md"
+}

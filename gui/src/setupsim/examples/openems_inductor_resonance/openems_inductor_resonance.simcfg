@@ -1,0 +1,60 @@
+{
+    "application": "setupEM",
+    "data_format": "1.0",
+    "saved_values": {
+        "unit": 1e-06,
+        "purpose": [
+            0
+        ],
+        "fill_factor_correction": true,
+        "Boundaries": [
+            "PEC",
+            "PEC",
+            "PEC",
+            "PEC",
+            "PEC",
+            "PEC"
+        ],
+        "GdsFile": "L6n2_with_ports.gds",
+        "SubstrateFile": "openEMS_SG13G2_200um.xml",
+        "cells_per_wavelength": 20.0,
+        "fstart": 0.0,
+        "fstop": 14.0,
+        "margin": 250.0,
+        "merge_polygon_size": 2.0,
+        "numThreads": 0,
+        "numfreq": 401,
+        "preprocess_gds": false,
+        "refined_cellsize": 2.0,
+        "model_basename": "openems_inductor_resonance",
+        "cellname": "",
+        "variable_overrides": {},
+        "energy_limit": -60.0,
+        "resonance_estimation": true,
+        "air_around": 0.0
+    },
+    "ports": [
+        {
+            "portnumber": 1,
+            "source_layernum": 201,
+            "target_layername": null,
+            "from_layername": "SUBGND",
+            "to_layername": "TopMetal1",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 2,
+            "source_layernum": 202,
+            "target_layername": null,
+            "from_layername": "SUBGND",
+            "to_layername": "TopMetal1",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        }
+    ],
+    "elmer_mode": false,
+    "simulator": "openems"
+}

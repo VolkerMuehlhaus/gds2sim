@@ -1,0 +1,23 @@
+{
+    "title": "Inductor with ground frame, square",
+    "simulator": "palace",
+    "order": 5,
+    "ports": 2,
+    "frequency": "0-20 GHz",
+    "size": "small",
+    "run": "less than a minute, about 2 GB of memory, 290,000 unknowns",
+    "text": "A square inductor inside a ground frame on the same metal layer. The ports lie in the metal plane, between the coil and the frame.",
+    "keywords": [
+        "inductor",
+        "coil",
+        "square",
+        "spiral",
+        "ground frame",
+        "ground ring",
+        "in-plane port",
+        "Q factor",
+        "SG13G2"
+    ],
+    "source": "gds2palace:workflow/palace_ind_frame.py",
+    "more": "gds2palace:more_examples/mesh_convergence/mesh_convergence_inductor/README.md"
+}

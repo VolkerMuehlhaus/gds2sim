@@ -1,0 +1,20 @@
+{
+    "title": "RF MIM capacitor with feed lines",
+    "simulator": "openems",
+    "order": 21,
+    "ports": 2,
+    "frequency": "0-100 GHz",
+    "size": "medium",
+    "run": "about 11 minutes, less than 1 GB of memory, 560,000 mesh cells",
+    "text": "The RF MIM capacitor of the PDK with a feed line on each side, all in one model. A capacitor needs a low energy limit (-60 dB here), because its charge decays slowly.",
+    "keywords": [
+        "capacitor",
+        "MIM",
+        "rfcmim",
+        "feed line",
+        "via port",
+        "SG13G2"
+    ],
+    "source": "gds2openEMS:workflow/run_rfcmim_2port_full.py",
+    "more": "gds2openEMS:more_examples/accurate_MIM_modelling/README.md"
+}

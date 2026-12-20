@@ -1,0 +1,25 @@
+{
+    "title": "Inductor 5 nH with resonance estimation",
+    "simulator": "openems",
+    "order": 20,
+    "ports": 2,
+    "frequency": "0-14 GHz",
+    "size": "small",
+    "run": "about 5 minutes, less than 1 GB of memory, 420,000 mesh cells",
+    "text": "A four-turn inductor rings for a long time after the pulse. Resonance estimation stops the simulation as soon as the S-parameters no longer change, so it is faster and still right at low frequency.",
+    "keywords": [
+        "inductor",
+        "coil",
+        "octagon",
+        "spiral",
+        "Q factor",
+        "SRF",
+        "self resonance",
+        "resonance estimation",
+        "low frequency",
+        "run time",
+        "SG13G2"
+    ],
+    "source": "gds2openEMS:more_examples/resonance_estimation/run_L6n2_energy_limit.py",
+    "more": "gds2openEMS:more_examples/resonance_estimation/README.md"
+}

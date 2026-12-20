@@ -1,0 +1,127 @@
+{
+    "application": "setupEM",
+    "data_format": "1.0",
+    "saved_values": {
+        "unit": 1e-06,
+        "purpose": [
+            0
+        ],
+        "fill_factor_correction": false,
+        "GdsFile": "BM_Ardavan_Rahimian_with_ports.gds",
+        "SubstrateFile": "SG13G2_nosub.xml",
+        "adaptive_mesh_iterations": 0,
+        "cells_per_wavelength": 10.0,
+        "fstart": 85.0,
+        "fstep": 0.5,
+        "fstop": 105.0,
+        "margin": 50.0,
+        "merge_polygon_size": 0.0,
+        "meshsize_max": 70.0,
+        "preprocess_gds": true,
+        "refined_cellsize": 5.0,
+        "model_basename": "palace_butler_matrix",
+        "cellname": "",
+        "variable_overrides": {},
+        "conductor_model": "surface",
+        "order": 2,
+        "amr_tol": 0.01,
+        "amr_max_dof": 2000000,
+        "adaptive_mesh_conformal": false,
+        "complex_coarse_solve": true,
+        "refined_cellsize_override": [],
+        "solver_maxits": 400,
+        "solver_tol": 1e-06,
+        "boundary": [
+            "ABC",
+            "ABC",
+            "ABC",
+            "ABC",
+            "ABC",
+            "ABC"
+        ],
+        "air_around": 50.0
+    },
+    "ports": [
+        {
+            "portnumber": 1,
+            "source_layernum": 201,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 2,
+            "source_layernum": 202,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 0.0
+        },
+        {
+            "portnumber": 3,
+            "source_layernum": 203,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 0.0
+        },
+        {
+            "portnumber": 4,
+            "source_layernum": 204,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 0.0
+        },
+        {
+            "portnumber": 5,
+            "source_layernum": 205,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 0.0
+        },
+        {
+            "portnumber": 6,
+            "source_layernum": 206,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 0.0
+        },
+        {
+            "portnumber": 7,
+            "source_layernum": 207,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 0.0
+        },
+        {
+            "portnumber": 8,
+            "source_layernum": 208,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 0.0
+        }
+    ],
+    "elmer_mode": false
+}

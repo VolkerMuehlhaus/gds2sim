@@ -1,0 +1,22 @@
+{
+    "title": "Transistor core with B, C and E ports",
+    "simulator": "palace",
+    "order": 14,
+    "ports": 5,
+    "frequency": "0-350 GHz",
+    "size": "small",
+    "run": "about 1 minute, about 2 GB of memory, 240,000 unknowns",
+    "text": "The metals around the transistors of a 50 GHz power amplifier. Three ports are at base, collector and emitter, to connect the transistor model in the circuit simulator, and two at the signal lines.",
+    "keywords": [
+        "transistor",
+        "HBT",
+        "parasitics",
+        "power amplifier",
+        "PA core",
+        "extraction",
+        "mm-wave",
+        "SG13G2"
+    ],
+    "source": "gds2palace:more_examples/core_transistor_3port_bce/50_ghz_mpa_core_bce_ports.py",
+    "more": "gds2palace:more_examples/core_transistor_3port_bce/README.md"
+}

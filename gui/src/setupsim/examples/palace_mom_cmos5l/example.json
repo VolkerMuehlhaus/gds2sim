@@ -1,0 +1,21 @@
+{
+    "title": "MOM capacitor in SG13CMOS5L",
+    "simulator": "palace",
+    "order": 12,
+    "ports": 2,
+    "frequency": "0-50 GHz",
+    "size": "medium",
+    "run": "about 1 minute, about 5 GB of memory, 600,000 unknowns",
+    "text": "A finger capacitor with narrow gaps, with the stackup of SG13CMOS5L. The small mesh cells make the model larger than its size suggests.",
+    "keywords": [
+        "capacitor",
+        "MOM",
+        "finger capacitor",
+        "interdigitated",
+        "CMOS",
+        "small gaps",
+        "SG13CMOS5L"
+    ],
+    "source": "gds2palace:more_examples/mesh_convergence/mesh_convergence_mom_cmos5l/c4_frame_ports_mesh200nm_sweep.py",
+    "more": "gds2palace:more_examples/mesh_convergence/mesh_convergence_mom_cmos5l/README.md"
+}

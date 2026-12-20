@@ -1,0 +1,22 @@
+{
+    "title": "Inductor 2 nH",
+    "simulator": "openems",
+    "order": 19,
+    "ports": 2,
+    "frequency": "0-30 GHz",
+    "size": "medium",
+    "run": "about 11 minutes, less than 1 GB of memory, 1.9 million mesh cells",
+    "text": "An octagon inductor without a ground frame: the ports go down to a ground plane below the substrate.",
+    "keywords": [
+        "inductor",
+        "coil",
+        "octagon",
+        "spiral",
+        "Q factor",
+        "SRF",
+        "self resonance",
+        "substrate ground",
+        "SG13G2"
+    ],
+    "source": "gds2openEMS:workflow/run_inductor_2port.py"
+}

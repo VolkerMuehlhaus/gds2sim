@@ -1,0 +1,37 @@
+{
+    "application": "setupThermal",
+    "data_format": "1.0",
+    "saved_values": {
+        "unit": 1e-06,
+        "purpose": [
+            0
+        ],
+        "fill_factor_correction": false,
+        "GdsFile": "simplest_with_source.gds",
+        "SubstrateFile": "IntM4TM2_FEM_300um.xml",
+        "cellname": "0_INT_T595_HeatSpreader",
+        "margin": 100.0,
+        "merge_polygon_size": 0.5,
+        "meshsize_max": 100.0,
+        "refined_cellsize": 5.0,
+        "model_basename": "thermal_heat_source",
+        "preprocess_gds": true,
+        "variable_overrides": {},
+        "iterative": true,
+        "device_heat_sources": "detailed"
+    },
+    "thermal": [
+        {
+            "source_layernum": 201,
+            "target_layername": "TFR",
+            "type": "source",
+            "power": 0.65
+        },
+        {
+            "source_layernum": 202,
+            "target_layername": "BACKSIDEGND",
+            "type": "constanttemp",
+            "temp": 298.0
+        }
+    ]
+}

@@ -1,0 +1,22 @@
+{
+    "title": "Balun with MIM capacitors, 17-22 GHz",
+    "simulator": "palace",
+    "order": 8,
+    "ports": 3,
+    "frequency": "17-22 GHz",
+    "size": "medium",
+    "run": "about 7 minutes, about 7 GB of memory, 960,000 unknowns",
+    "text": "A matching balun from 100 ohm differential to 80 ohm single-ended, with its MIM capacitors in the same model. The ground plane has a coarser mesh than the other metals.",
+    "keywords": [
+        "balun",
+        "transformer",
+        "MIM",
+        "capacitor",
+        "matching network",
+        "K-band",
+        "differential",
+        "SG13G2"
+    ],
+    "source": "gds2palace:more_examples/mesh_convergence/mesh_convergence_balun_mim/trans_100diff_to_80se_ports_mesh2.py",
+    "more": "gds2palace:more_examples/mesh_convergence/mesh_convergence_balun_mim/README.md"
+}

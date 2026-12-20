@@ -1,0 +1,22 @@
+{
+    "title": "Balun for 140-170 GHz",
+    "simulator": "palace",
+    "order": 7,
+    "ports": 3,
+    "frequency": "100-200 GHz",
+    "size": "small",
+    "run": "about 1 minute, about 3 GB of memory, 410,000 unknowns",
+    "text": "A balun of two tightly coupled lines over a Metal3 ground plane. The gap between the lines is narrow, so the mesh size matters here.",
+    "keywords": [
+        "balun",
+        "transformer",
+        "coupled lines",
+        "D-band",
+        "mm-wave",
+        "millimeter wave",
+        "differential",
+        "SG13G2"
+    ],
+    "source": "setupEM:src/examples/sg13_balun_140-170/palace_balun_mesh2.py",
+    "more": "gds2palace:more_examples/mesh_convergence/mesh_convergence_D-band_balun/README.md"
+}

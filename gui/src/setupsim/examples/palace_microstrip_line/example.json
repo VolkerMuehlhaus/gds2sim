@@ -1,0 +1,20 @@
+{
+    "title": "Microstrip line, quick start",
+    "simulator": "palace",
+    "order": 1,
+    "ports": 2,
+    "frequency": "0-50 GHz",
+    "size": "small",
+    "run": "less than a minute, about 1 GB of memory, 220,000 unknowns",
+    "text": "A short TopMetal2 line over a Metal1 ground plane, with a via port at each end. The fastest way to see all steps, from the layout to the S-parameters.",
+    "keywords": [
+        "line",
+        "transmission line",
+        "via port",
+        "beginner",
+        "fast",
+        "first model",
+        "SG13G2"
+    ],
+    "source": "setupEM:src/examples/sg13_microstrip_fast/palace_demo_line.py"
+}

@@ -1,0 +1,90 @@
+{
+    "application": "setupEM",
+    "data_format": "1.0",
+    "saved_values": {
+        "unit": 1e-06,
+        "purpose": [
+            0
+        ],
+        "fill_factor_correction": false,
+        "Boundaries": [
+            "PEC",
+            "PEC",
+            "PEC",
+            "PEC",
+            "PEC",
+            "MUR"
+        ],
+        "GdsFile": "50_ghz_mpa_core_bce_ports.gds",
+        "SubstrateFile": "SG13G2_100um_bce_ports.xml",
+        "cells_per_wavelength": 20.0,
+        "energy_limit": -50.0,
+        "fstart": 0.0,
+        "fstop": 350.0,
+        "margin": 20.0,
+        "merge_polygon_size": 0.5,
+        "numfreq": 401,
+        "preprocess_gds": false,
+        "refined_cellsize": 0.5,
+        "model_basename": "openems_transistor_core",
+        "cellname": "",
+        "variable_overrides": {},
+        "resonance_estimation": false,
+        "numThreads": 0,
+        "air_around": 0.0
+    },
+    "ports": [
+        {
+            "portnumber": 1,
+            "source_layernum": 201,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 2,
+            "source_layernum": 202,
+            "target_layername": null,
+            "from_layername": "Metal3",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 3,
+            "source_layernum": 203,
+            "target_layername": null,
+            "from_layername": "Metal2",
+            "to_layername": "REF_FOR_TRANSISTOR",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 4,
+            "source_layernum": 204,
+            "target_layername": null,
+            "from_layername": "Metal2",
+            "to_layername": "REF_FOR_TRANSISTOR",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 5,
+            "source_layernum": 205,
+            "target_layername": null,
+            "from_layername": "Metal2",
+            "to_layername": "REF_FOR_TRANSISTOR",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        }
+    ],
+    "elmer_mode": false,
+    "simulator": "openems"
+}

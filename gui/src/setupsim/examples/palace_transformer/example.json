@@ -1,0 +1,23 @@
+{
+    "title": "Transformer with center tap",
+    "simulator": "palace",
+    "order": 9,
+    "ports": 5,
+    "frequency": "0-200 GHz",
+    "size": "small",
+    "run": "about 2 minutes, about 3 GB of memory, 320,000 unknowns",
+    "text": "A transformer for an input matching network at 30 GHz. The fifth port is at the center tap. The ground plane has a coarser mesh than the coils.",
+    "keywords": [
+        "transformer",
+        "coil",
+        "inductor",
+        "center tap",
+        "matching network",
+        "coupling",
+        "mm-wave",
+        "differential",
+        "SG13G2"
+    ],
+    "source": "gds2palace:more_examples/mesh_convergence/mesh_convergence_transformer/palace_transformer_imn_mesh2.py",
+    "more": "gds2palace:more_examples/mesh_convergence/mesh_convergence_transformer/README.md"
+}

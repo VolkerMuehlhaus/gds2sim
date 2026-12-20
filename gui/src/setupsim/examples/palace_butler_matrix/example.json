@@ -1,0 +1,22 @@
+{
+    "title": "Butler matrix, 85-105 GHz",
+    "simulator": "palace",
+    "order": 15,
+    "ports": 8,
+    "frequency": "85-105 GHz",
+    "size": "large",
+    "run": "about 4 minutes, about 10 GB of memory, 1.5 million unknowns",
+    "text": "A complete passive circuit with eight ports: couplers, crossovers and phase shifters for beamforming. Only ports with a voltage are excited: here port 1, so the result is one column of the S-matrix.",
+    "keywords": [
+        "Butler matrix",
+        "beamforming",
+        "coupler",
+        "hybrid",
+        "phase shifter",
+        "W-band",
+        "mm-wave",
+        "passive circuit",
+        "SG13G2"
+    ],
+    "source": "gds2palace:workflow/palace_butlermatrix.py"
+}

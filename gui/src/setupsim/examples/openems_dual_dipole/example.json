@@ -1,0 +1,21 @@
+{
+    "title": "Dual dipole antenna, 245 GHz",
+    "simulator": "openems",
+    "order": 24,
+    "ports": 1,
+    "frequency": "200-300 GHz",
+    "size": "large",
+    "run": "about 52 minutes, less than 1 GB of memory, 7.6 million mesh cells",
+    "text": "An antenna on the chip, with absorbing boundaries and half a wavelength of air around it. The result is the matching at the port; the radiation pattern needs the original script (link below). A model for the GPU engine, if the computer has one.",
+    "keywords": [
+        "antenna",
+        "dipole",
+        "radiation",
+        "absorbing boundary",
+        "mm-wave",
+        "GPU",
+        "SG13G2"
+    ],
+    "source": "gds2openEMS:workflow/run_dual_dipole.py",
+    "more": "gds2openEMS:more_examples/gpu_test/dual_dipole/README.md"
+}

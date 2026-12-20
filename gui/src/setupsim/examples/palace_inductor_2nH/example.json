@@ -1,0 +1,23 @@
+{
+    "title": "Inductor 2 nH, field output at 15 GHz",
+    "simulator": "palace",
+    "order": 4,
+    "ports": 2,
+    "frequency": "0-50 GHz",
+    "size": "small",
+    "run": "about 1 minute, about 2 GB of memory, 250,000 unknowns",
+    "text": "An octagon inductor without a ground frame: the ports go down to a ground plane below the substrate. Also writes the fields at 15 GHz.",
+    "keywords": [
+        "inductor",
+        "coil",
+        "octagon",
+        "spiral",
+        "Q factor",
+        "SRF",
+        "self resonance",
+        "field plot",
+        "substrate ground",
+        "SG13G2"
+    ],
+    "source": "gds2palace:workflow/palace_L2n0.py"
+}

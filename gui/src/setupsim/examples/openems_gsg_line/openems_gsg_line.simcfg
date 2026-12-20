@@ -1,0 +1,80 @@
+{
+    "application": "setupEM",
+    "data_format": "1.0",
+    "saved_values": {
+        "unit": 1e-06,
+        "purpose": [
+            0
+        ],
+        "fill_factor_correction": false,
+        "Boundaries": [
+            "PEC",
+            "PEC",
+            "PEC",
+            "PEC",
+            "PEC",
+            "MUR"
+        ],
+        "GdsFile": "gsg_through_50ohm.gds",
+        "SubstrateFile": "SG13G2.xml",
+        "cells_per_wavelength": 20.0,
+        "energy_limit": -40.0,
+        "fstart": 0.0,
+        "fstop": 350.0,
+        "margin": 100.0,
+        "merge_polygon_size": 0.0,
+        "numfreq": 401,
+        "preprocess_gds": true,
+        "refined_cellsize": 1.5,
+        "model_basename": "openems_gsg_line",
+        "cellname": "",
+        "variable_overrides": {},
+        "resonance_estimation": false,
+        "numThreads": 0,
+        "air_around": 0.0
+    },
+    "ports": [
+        {
+            "portnumber": 1,
+            "source_layernum": 201,
+            "target_layername": "TopMetal2",
+            "from_layername": null,
+            "to_layername": null,
+            "direction": "Y",
+            "port_Z0": 100.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 2,
+            "source_layernum": 202,
+            "target_layername": "TopMetal2",
+            "from_layername": null,
+            "to_layername": null,
+            "direction": "-Y",
+            "port_Z0": 100.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 3,
+            "source_layernum": 203,
+            "target_layername": "TopMetal2",
+            "from_layername": null,
+            "to_layername": null,
+            "direction": "Y",
+            "port_Z0": 100.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 4,
+            "source_layernum": 204,
+            "target_layername": "TopMetal2",
+            "from_layername": null,
+            "to_layername": null,
+            "direction": "-Y",
+            "port_Z0": 100.0,
+            "voltage": 1.0
+        }
+    ],
+    "elmer_mode": false,
+    "simulator": "openems"
+}

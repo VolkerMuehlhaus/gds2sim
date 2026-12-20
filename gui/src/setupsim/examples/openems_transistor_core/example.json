@@ -1,0 +1,22 @@
+{
+    "title": "Transistor core with B, C and E ports",
+    "simulator": "openems",
+    "order": 23,
+    "ports": 5,
+    "frequency": "0-350 GHz",
+    "size": "small",
+    "run": "about 3 minutes, less than 1 GB of memory, 510,000 mesh cells",
+    "text": "The metals around the transistors of a 50 GHz power amplifier. Three ports are at base, collector and emitter, to connect the transistor model in the circuit simulator, and two at the signal lines.",
+    "keywords": [
+        "transistor",
+        "HBT",
+        "parasitics",
+        "power amplifier",
+        "PA core",
+        "extraction",
+        "mm-wave",
+        "SG13G2"
+    ],
+    "source": "gds2openEMS:more_examples/core_transistor_3port_bce/openems_core_bce_ports.py",
+    "more": "gds2openEMS:more_examples/core_transistor_3port_bce/README.md"
+}

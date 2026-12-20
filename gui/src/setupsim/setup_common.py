@@ -5682,6 +5682,9 @@ class MainWindowBase(QMainWindow):
         file_menu.addAction(self.edit_model_action)
         # one list for all three, in sections: a file reopens the way it was opened
         self.recent_menu = file_menu.addMenu("Open Recent")
+        self.examples_action = QAction("Examples ...", self)
+        self.examples_action.triggered.connect(lambda: self.open_examples())
+        file_menu.addAction(self.examples_action)
         file_menu.addSeparator()
         file_menu.addAction(self.save_action)
         file_menu.addAction(self.save_script_action)
@@ -5729,12 +5732,12 @@ class MainWindowBase(QMainWindow):
         self.web_manual1_action = QAction("Documentation gds2palace", self)
         self.web_gds2palace_action = QAction("github gds2palace", self)
         self.web_manual2_action = QAction("github setupEM", self)
-        self.web_examples_action = QAction("Examples", self)
+        self.web_examples_action = QAction("Examples ...", self)
         self.version_action = QAction("Version information...", self)
         self.web_gds2palace_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2"))
         self.web_manual1_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/gds2palace_workflow_userguide.pdf"))
         self.web_manual2_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/setupEM"))
-        self.web_examples_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/workflow"))
+        self.web_examples_action.triggered.connect(lambda: self.open_examples())
         self.version_action.triggered.connect(lambda: self.show_version())
         help_menu.addAction(self.web_manual1_action)
         help_menu.addAction(self.web_gds2palace_action)
@@ -6143,6 +6146,22 @@ class MainWindowBase(QMainWindow):
         # we can load JSON or Python models, decide which suffix we have
         if file_path:
             self.open_file(file_path)
+
+    def open_examples(self):
+        """File > Examples: choose one in a table, and open a copy of it in the folder that the designer chooses."""
+        if __package__ in (None, ""):
+            from examples_browser import ExamplesBrowser, default_folder
+        else:
+            from .examples_browser import ExamplesBrowser, default_folder
+        store = QSettings(RECENT_FILES_ORG, PROGRAM_SETTINGS)
+        browser = ExamplesBrowser(self, store.value("examples_folder", "") or default_folder())
+        if browser.exec() != QDialog.Accepted or not browser.model:
+            return
+        store.setValue("examples_folder", os.path.abspath(browser.folder_edit.text().strip()))
+        if browser.model.endswith(".py"):
+            self.edit_py_model(browser.model)
+        else:
+            self.load_configuration_from_file(browser.model)
 
     def _warn_wrong_app_file(self, file_path, owner_app):
         owner_kind = next(kind for kind, app in MODEL_KIND_APPS.items() if app == owner_app)

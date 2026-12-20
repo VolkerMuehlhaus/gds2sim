@@ -1,0 +1,25 @@
+{
+    "title": "RF MIM capacitor with port walls",
+    "simulator": "palace",
+    "order": 11,
+    "ports": 2,
+    "frequency": "0-180 GHz",
+    "size": "medium",
+    "run": "about 8 minutes, about 7 GB of memory, 860,000 unknowns",
+    "text": "The same capacitor without its feed lines: calibrated ports at the sides of the simulation box, with the reference planes moved to the pins. The conductors are meshed as volumes, which is needed for the series resistance.",
+    "keywords": [
+        "capacitor",
+        "MIM",
+        "rfcmim",
+        "calibrated port",
+        "port wall",
+        "de-embedding",
+        "reference plane",
+        "volume conductor",
+        "solve_inside",
+        "accuracy",
+        "SG13G2"
+    ],
+    "source": "gds2palace:more_examples/calibrated_boxwall_ports/rfcmim_boxwall.py",
+    "more": "gds2palace:more_examples/calibrated_boxwall_ports/README.md"
+}

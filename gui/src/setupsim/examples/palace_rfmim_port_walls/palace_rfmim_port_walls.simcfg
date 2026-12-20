@@ -1,0 +1,70 @@
+{
+    "application": "setupEM",
+    "data_format": "1.0",
+    "saved_values": {
+        "unit": 1e-06,
+        "purpose": [
+            0
+        ],
+        "fill_factor_correction": false,
+        "GdsFile": "rfcmim_boxwall.gds",
+        "SubstrateFile": "SG13G2_FEM_200um.xml",
+        "adaptive_mesh_iterations": 0,
+        "air_around": 20.0,
+        "boundary": [
+            "PORTWALL",
+            "PORTWALL",
+            "ABC",
+            "ABC",
+            "ABC",
+            "ABC"
+        ],
+        "cellname": "rfcmim",
+        "cells_per_wavelength": 10.0,
+        "conductor_model": "solve_inside",
+        "fstart": 0.0,
+        "fstop": 180.0,
+        "margin": 20.0,
+        "merge_polygon_size": 2.0,
+        "meshsize_max": 100.0,
+        "order": 2,
+        "reference_plane_shift": {
+            "xmin": 35.0,
+            "xmax": 35.0
+        },
+        "refined_cellsize": 0.5,
+        "model_basename": "palace_rfmim_port_walls",
+        "preprocess_gds": true,
+        "variable_overrides": {},
+        "amr_tol": 0.01,
+        "amr_max_dof": 2000000,
+        "adaptive_mesh_conformal": false,
+        "complex_coarse_solve": true,
+        "refined_cellsize_override": [],
+        "solver_maxits": 400,
+        "solver_tol": 1e-06
+    },
+    "ports": [
+        {
+            "portnumber": 1,
+            "source_layernum": 201,
+            "target_layername": "TopMetal1",
+            "from_layername": null,
+            "to_layername": null,
+            "direction": "X",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 2,
+            "source_layernum": 202,
+            "target_layername": "Metal5",
+            "from_layername": null,
+            "to_layername": null,
+            "direction": "-X",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        }
+    ],
+    "elmer_mode": false
+}

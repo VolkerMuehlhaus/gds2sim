@@ -1,0 +1,67 @@
+{
+    "application": "setupEM",
+    "data_format": "1.0",
+    "saved_values": {
+        "unit": 1e-06,
+        "purpose": [
+            0
+        ],
+        "fill_factor_correction": false,
+        "GdsFile": "ind_frame_with_ports.gds",
+        "SubstrateFile": "SG13G2_200um.xml",
+        "adaptive_mesh_iterations": 0,
+        "cells_per_wavelength": 10.0,
+        "fstart": 0.0,
+        "fstep": 0.5,
+        "fstop": 20.0,
+        "margin": 20.0,
+        "merge_polygon_size": 0.0,
+        "meshsize_max": 70.0,
+        "preprocess_gds": false,
+        "refined_cellsize": 3.0,
+        "model_basename": "palace_inductor_frame",
+        "cellname": "",
+        "variable_overrides": {},
+        "conductor_model": "surface",
+        "order": 2,
+        "amr_tol": 0.01,
+        "amr_max_dof": 2000000,
+        "adaptive_mesh_conformal": false,
+        "complex_coarse_solve": true,
+        "refined_cellsize_override": [],
+        "solver_maxits": 400,
+        "solver_tol": 1e-06,
+        "boundary": [
+            "ABC",
+            "ABC",
+            "ABC",
+            "ABC",
+            "ABC",
+            "ABC"
+        ],
+        "air_around": 20.0
+    },
+    "ports": [
+        {
+            "portnumber": 1,
+            "source_layernum": 201,
+            "target_layername": "TopMetal2",
+            "from_layername": null,
+            "to_layername": null,
+            "direction": "Y",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 2,
+            "source_layernum": 202,
+            "target_layername": "TopMetal2",
+            "from_layername": null,
+            "to_layername": null,
+            "direction": "-Y",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        }
+    ],
+    "elmer_mode": false
+}

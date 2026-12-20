@@ -1,0 +1,22 @@
+{
+    "title": "Line pair with port walls",
+    "simulator": "palace",
+    "order": 2,
+    "ports": 4,
+    "frequency": "0-100 GHz",
+    "size": "medium",
+    "run": "about 6 minutes, about 4 GB of memory, 410,000 unknowns",
+    "text": "A line pair between ground strips, all in TopMetal2, with calibrated ports at two sides of the simulation box. The parasitics of the ports are measured with two extra lines of different length and removed from the result.",
+    "keywords": [
+        "line",
+        "transmission line",
+        "differential",
+        "coplanar",
+        "calibrated port",
+        "port wall",
+        "de-embedding",
+        "reference plane",
+        "SG13G2"
+    ],
+    "source": "gds2palace:workflow/palace_line_portwall.py"
+}

@@ -1,0 +1,21 @@
+{
+    "title": "Inductor 500 pH with center tap pin",
+    "simulator": "palace",
+    "order": 3,
+    "ports": 2,
+    "frequency": "0-100 GHz",
+    "size": "small",
+    "run": "less than a minute, about 2 GB of memory, 230,000 unknowns",
+    "text": "A two-turn octagon inductor with a Metal1 ground frame. The ports go from the ground frame up to the two pins.",
+    "keywords": [
+        "inductor",
+        "coil",
+        "octagon",
+        "spiral",
+        "Q factor",
+        "center tap",
+        "beginner",
+        "SG13G2"
+    ],
+    "source": "gds2palace:workflow/inductor_500pH_2port.py"
+}

@@ -1,0 +1,22 @@
+{
+    "title": "Microstrip line with field output",
+    "simulator": "openems",
+    "order": 17,
+    "ports": 2,
+    "frequency": "0-110 GHz",
+    "size": "small",
+    "run": "about 2 minutes, less than 1 GB of memory, 620,000 mesh cells",
+    "text": "Writes the current density on the line at 30 GHz, and the electric field over time. The areas of the field output are drawn in the layout on two extra layers.",
+    "keywords": [
+        "line",
+        "transmission line",
+        "field plot",
+        "current density",
+        "E field",
+        "animation",
+        "ParaView",
+        "script",
+        "SG13G2"
+    ],
+    "source": "gds2openEMS:workflow/run_line_viaport_fielddump.py"
+}

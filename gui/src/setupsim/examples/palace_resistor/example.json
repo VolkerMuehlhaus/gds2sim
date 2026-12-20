@@ -1,0 +1,21 @@
+{
+    "title": "Rsil resistor",
+    "simulator": "palace",
+    "order": 13,
+    "ports": 2,
+    "frequency": "0-10 GHz",
+    "size": "small",
+    "run": "less than a minute, less than 1 GB of memory, 70,000 unknowns",
+    "text": "A resistor that is found in the layout by rules for its layers (derived layers of the stackup). Also shows how to change variables of the stackup: the thickness of the substrate and of the air.",
+    "keywords": [
+        "resistor",
+        "Rsil",
+        "polysilicon",
+        "derived layers",
+        "stackup variables",
+        "sheet resistance",
+        "SG13G2"
+    ],
+    "source": "gds2palace:more_examples/derived_layers_and_resistors/palace_resistors_rsil.py",
+    "more": "gds2palace:more_examples/derived_layers_and_resistors/README.md"
+}
