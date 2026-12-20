@@ -6,7 +6,7 @@ Includes gds2palace up to: **0.17.1**
 
 Includes gds2openEMS up to: **0.10.0**
 
-setupSim (`gui/`) includes setupEM up to: **0.27.0**
+setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the fix for a target directory just typed ([setupEM #95](https://github.com/VolkerMuehlhaus/setupEM/pull/95), not released yet)
 
 ## 0.1.0 (in development)
 

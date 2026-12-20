@@ -482,7 +482,7 @@ def test_a_model_without_ports_or_folder_stays_generated(generated, boxes):
     window.create_model_tab.targetdir_edit.setText(path + "_gone")
     window.tabs_widget.setCurrentWidget(window.modeleditor_tab)
     pane.edit_button.click()
-    assert window.script_model is None and "folder" in boxes[-1][1]
+    assert window.script_model is None and "does not exist" in boxes[-1][1]
     config = path.replace(".py", ".simcfg")
     data = json.loads(read(config))
     data["ports"] = []
