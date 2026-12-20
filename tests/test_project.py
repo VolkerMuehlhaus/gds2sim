@@ -354,3 +354,88 @@ def test_a_project_that_can_not_be_written_leaves_the_file_as_it_was(tmp_path, m
     assert [entry.name for entry in tmp_path.iterdir()] == ["coil.simproj"]
     project.write(made, path)
     assert project.read(path).analyses[0].settings["fstop"] == 60.0
+
+
+# ------------------------------------------------------------ the settings file that an analysis came from
+
+def exports(folder):
+    """What klayout_em_export writes: an EM and a thermal export are two GDSII files."""
+    em, thermal = em_file(folder), thermal_file(folder)
+    em["saved_values"].update(GdsFile=str(folder).replace("\\", "/") + "/coil_em.gds")
+    thermal["saved_values"].update(GdsFile=str(folder).replace("\\", "/") + "/coil_thermal.gds", cellname="top_thermal")
+    return em, thermal
+
+
+def test_an_analysis_with_its_own_layout_leaves_the_others_alone(tmp_path):
+    em, thermal = exports(tmp_path)
+    made = project.from_settings_file(em)
+    added = made.take_settings_file(thermal, own_layout=True)
+    assert made.settings_file("em") == em and made.settings_file("thermal") == thermal
+    assert added.own_layout.endswith("coil_thermal.gds") and made.analysis("em").own_layout is None
+    assert added.settings["cellname"] == "top_thermal"
+    assert "SubstrateFile" not in added.settings and "variable_overrides" not in added.settings, "shared: the same"
+
+    # the tabs go back into the project: its own stays its own
+    thermal["saved_values"].update(cellname="top", refined_cellsize=1.0)
+    made.take_settings_file(thermal, "thermal")
+    assert made.settings_file("em") == em and made.settings_file("thermal") == thermal
+    # a stackup that is shared is still the one of all
+    thermal["saved_values"]["SubstrateFile"] = em["saved_values"]["SubstrateFile"].replace("SG13G2", "other")
+    made.take_settings_file(thermal, "thermal")
+    assert made.settings_file("em")["saved_values"]["SubstrateFile"].endswith("other.xml")
+
+    path = tmp_path / "coil.simproj"
+    project.write(made, path)
+    content = json.loads(path.read_text(encoding="utf-8"))
+    assert content["layout"]["GdsFile"] == "coil_em.gds"
+    assert content["analyses"][1]["settings"]["GdsFile"] == "coil_thermal.gds"
+    assert project.read(path) == made
+
+    # the file of the project chosen for it: one layout again
+    thermal["saved_values"]["GdsFile"] = em["saved_values"]["GdsFile"]
+    assert made.take_settings_file(thermal, "thermal").own_layout is None
+
+
+def test_a_cell_of_its_own_in_the_shared_file_stays_its_own(tmp_path):
+    made = project.from_settings_file(em_file(tmp_path))
+    other = em_file(tmp_path)
+    other["saved_values"].update(cellname="core", variable_overrides={})
+    for _ in range(2):
+        made.take_settings_file(other, "core", own_layout=True)
+        assert made.settings_file("em") == em_file(tmp_path) and made.settings_file("core") == other
+
+
+def test_the_first_settings_file_gives_the_layout_of_the_project(tmp_path):
+    made = project.Project()
+    made.take_settings_file(em_file(tmp_path), own_layout=True)
+    assert made == project.from_settings_file(em_file(tmp_path))
+
+
+def test_an_analysis_remembers_its_settings_file(tmp_path):
+    em = dict(em_file(tmp_path), project="old.simproj")
+    made = project.from_settings_file(em)
+    analysis = made.analysis()
+    assert "project" not in analysis.more and analysis.export is None
+    analysis.export, analysis.export_state = str(tmp_path / "coil.simcfg").replace("\\", "/"), project.export_state(em)
+    assert analysis.copy("fine").export == analysis.export
+
+    path = tmp_path / "coil.simproj"
+    project.write(made, path)
+    entry = json.loads(path.read_text(encoding="utf-8"))["analyses"][0]
+    assert entry["export"] == {"file": "coil.simcfg", "state": project.export_state(em)}
+    assert project.read(path) == made
+    assert "export" not in made.settings_file()
+
+
+def test_the_state_of_an_export_is_its_ports_and_layout(tmp_path):
+    em, thermal = em_file(tmp_path), thermal_file(tmp_path)
+    state = project.export_state(em)
+    other = copy.deepcopy(em)
+    other["saved_values"].update(fstop=1.0, refined_cellsize=1.0)
+    other.update(project="x.simproj", model_script="x.py", elmer_mode=True)
+    assert project.export_state(json.loads(json.dumps(other))) == state, "the other settings and the links"
+    other["ports"] = []
+    assert project.export_state(other) != state
+    other = copy.deepcopy(thermal)
+    other["thermal"][0]["power"] = 0.2
+    assert project.export_state(other) != project.export_state(thermal)

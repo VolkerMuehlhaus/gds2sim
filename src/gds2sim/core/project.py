@@ -39,7 +39,14 @@ The settings, the ports and the heat sources are written as a settings file of s
 without a change: Project.settings_file() and Project.take_settings_file(). The files in format 1.0 stay what the
 KLayout plug-in, setupEM and EMStudio read and write.
 
-Three rules:
+An analysis that came from a settings file, e.g. from the export of a layout tool, remembers that file:
+
+    "export": {"file": "chip_em.simcfg", "state": "..."}
+
+state stands for the ports, heat sources and layout settings that the file had when the analysis took them
+(export_state()), so that a new export is noticed. The settings file names the project as "project", in turn.
+
+The rules:
 
 - A key that this module doesn't know is kept when the file is written, in the project and in each analysis.
 - A file or folder inside the folder of the project file is written relative to it, so that the folder can be moved
@@ -47,6 +54,8 @@ Three rules:
 - The stackup is the one of the project for the simulators that can share it (Palace, Elmer EM, Elmer thermal). An
   openEMS model needs a stackup file of its own kind, so an openEMS analysis keeps its stackup in its settings, as
   "SubstrateFile". This rule goes away when there is one stackup file for all simulators.
+- An analysis can have its own layout when needed (a thermal export is another GDSII file than the EM export): the
+  LAYOUT_KEYS that differ are in its settings, and win over the ones of the project.
 - A file of a later 2.x format is read. A file of another format (3.0) is refused.
 
 Reading raises ModelError. Only Python's standard library is used here.
@@ -54,6 +63,7 @@ Reading raises ModelError. Only Python's standard library is used here.
 
 import copy
 import dataclasses
+import hashlib
 import json
 import os
 import pathlib
@@ -78,7 +88,10 @@ OLD_PROGRAMS = {"em": ("setupEM", "simcfg"), "thermal": ("setupThermal", "tsimcf
 # keys of a settings file in format 1.0 that don't go into an analysis: its head, the values (they are split into
 # layout and settings), the simulator, and the links to the model script next to that file
 _OLD_FILE_KEYS = ("application", "data_format", "saved_values", "elmer_mode", "simulator", "written_with",
-                  "model_script")
+                  "model_script", "project")
+# what a layout tool writes into a settings file at each export
+_EXPORT_OBJECTS = ("ports", "thermal")
+_EXPORT_VALUES = ("GdsFile", "SubstrateFile", "cellname", "purpose")
 # the simulators that a settings file of setupEM or setupThermal can name: by its kind and by "elmer_mode". setupSim
 # writes the name of any other simulator as "simulator"
 _OLD_SIMULATORS = ("palace", "elmer", "elmer_thermal")
@@ -99,13 +112,21 @@ class Analysis:
     simulator: str                  # "palace", "elmer", "elmer_thermal", "openems"
     settings: dict = dataclasses.field(default_factory=dict)    # as in a settings file, without the layout
     more: dict = dataclasses.field(default_factory=dict)        # "ports" or "thermal", and keys of other tools
+    export: str = None              # the settings file that it came from, None: none
+    export_state: str = None        # export_state() of that file when its ports and layout were taken
 
     @property
     def physics(self):
         return physics_of(self.simulator)
 
+    @property
+    def own_layout(self):
+        """The GDSII file of this analysis if it has one of its own, None if it has the one of the project."""
+        return self.settings.get("GdsFile") or None
+
     def copy(self, name):
-        return Analysis(name, self.simulator, copy.deepcopy(self.settings), copy.deepcopy(self.more))
+        return dataclasses.replace(self, name=name, settings=copy.deepcopy(self.settings),
+                                   more=copy.deepcopy(self.more))
 
 
 @dataclasses.dataclass
@@ -209,15 +230,18 @@ class Project:
             data["simulator"] = analysis.simulator
         return data
 
-    def take_settings_file(self, data, name=None, simulator=None):
+    def take_settings_file(self, data, name=None, simulator=None, own_layout=False):
         """Put the content of a settings file in format 1.0 into the analysis name: its layout becomes the layout of
         the project, the other values the settings of the analysis. An analysis that the project doesn't have is
-        added.
+        added. What an analysis has of its own (GDSII file and cell, stackup) stays its own, and is shared again
+        when it is the one of the project.
 
         Args:
             data: the content of a *.simcfg or *.tsimcfg file
             name: the analysis. None: "em" or "thermal", by the kind of file
             simulator: its simulator, if the caller knows it. None: what the file says ("simulator", "elmer_mode")
+            own_layout: the layout of the project stays as it is, for the other analyses: what differs from it
+                becomes the analysis's own
 
         Returns:
             the analysis
@@ -231,9 +255,17 @@ class Project:
         if physics_of(simulator) != physics:
             raise ModelError(f"The settings are for {_kind_text(physics)}, not for the simulator '{simulator}'.")
         values = copy.deepcopy(data.get("saved_values") or {})
+        own = set(LAYOUT_KEYS) if own_layout and self.layout else self._own_layout_keys(name or physics)
+        other_file = "GdsFile" in own and not _same_value("GdsFile", values, self.layout)
         for key in LAYOUT_KEYS:
-            if key in values and not (key == STACKUP and simulator in OWN_STACKUP):
+            if key not in values or (key == STACKUP and simulator in OWN_STACKUP):
+                continue
+            if key == "cellname" and other_file:
+                continue                # a cell of the analysis's own file, also if it has the same name
+            if key not in own:
                 self.layout[key] = values.pop(key)
+            elif _same_value(key, values, self.layout):
+                del values[key]         # the one of the project
         more = {key: copy.deepcopy(value) for key, value in data.items() if key not in _OLD_FILE_KEYS}
         if name is None:
             name = physics
@@ -245,6 +277,15 @@ class Project:
         else:
             analysis = self.add(Analysis(name, simulator, values, more))
         return analysis
+
+    def _own_layout_keys(self, name):
+        """The LAYOUT_KEYS that an analysis has of its own already. The stackup of an openEMS analysis is no choice
+        of the designer: with another simulator, the analysis has the one of the project."""
+        if not self.has(name):
+            return set()
+        analysis = self.analysis(name)
+        return {key for key in LAYOUT_KEYS if key in analysis.settings
+                and not (key == STACKUP and analysis.simulator in OWN_STACKUP)}
 
     # ------------------------------------------------------------ the file
 
@@ -260,13 +301,17 @@ class Project:
         data["analyses"] = []
         for analysis in self.analyses:
             settings = copy.deepcopy(analysis.settings)
-            for key in SETTINGS_FOLDERS + (STACKUP,):
+            for key in SETTINGS_FOLDERS + LAYOUT_FILES:
                 if settings.get(key):
                     settings[key] = _path_for_file(settings[key], folder)
             entry = copy.deepcopy(analysis.more)
             entry.update({"name": analysis.name, "simulator": analysis.simulator, "settings": settings})
+            first = ["name", "simulator", "settings"]
+            if analysis.export:
+                entry["export"] = {"file": _path_for_file(analysis.export, folder), "state": analysis.export_state}
+                first.insert(2, "export")
             # name, simulator and settings first: easier to read
-            ordered = {key: entry[key] for key in ("name", "simulator", "settings")}
+            ordered = {key: entry[key] for key in first}
             ordered.update(entry)
             data["analyses"].append(ordered)
         for key, value in self.more.items():
@@ -290,6 +335,15 @@ def old_simulator(data):
     if isinstance(named, str) and physics_of(named) == physics:
         return named
     return "elmer_thermal" if physics == "thermal" else "elmer" if data.get("elmer_mode") else "palace"
+
+
+def export_state(data):
+    """A short text that stands for what a layout tool writes into a settings file: ports, heat sources, layout file,
+    stackup, cell and purposes. It is another one after an export with other ports. The other settings and the links
+    don't count."""
+    values = data.get("saved_values") or {}
+    part = [[key, data.get(key)] for key in _EXPORT_OBJECTS] + [[key, values.get(key)] for key in _EXPORT_VALUES]
+    return hashlib.sha256(json.dumps(part, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
 
 
 def is_project(data):
@@ -326,12 +380,19 @@ def from_data(data, folder=None):
                              "needs a name, a simulator and its settings.")
         settings = copy.deepcopy(entry.get("settings", {}))
         if folder is not None:
-            for key in SETTINGS_FOLDERS + (STACKUP,):
+            for key in SETTINGS_FOLDERS + LAYOUT_FILES:
                 if settings.get(key) and isinstance(settings[key], str):
                     settings[key] = _path_from_file(settings[key], folder)
+        known, export, state = ["name", "simulator", "settings"], entry.get("export"), None
+        if isinstance(export, dict) and isinstance(export.get("file"), str) and export["file"]:
+            known.append("export")
+            export, state = export["file"], export.get("state")
+            export = export if folder is None else _path_from_file(export, folder)
+        else:
+            export = None
         project.add(Analysis(entry["name"], entry["simulator"], settings,
-                             {key: copy.deepcopy(value) for key, value in entry.items()
-                              if key not in ("name", "simulator", "settings")}))
+                             {key: copy.deepcopy(value) for key, value in entry.items() if key not in known},
+                             export, state))
     if not project.analyses:
         raise ModelError("The project file has no analysis.")
     current = data.get("current")
@@ -390,6 +451,14 @@ def from_settings_file(data, name=None, simulator=None):
 
 def _same_name(a, b):
     return str(a).strip().lower() == str(b).strip().lower()
+
+
+def _same_value(key, values, others):
+    """True if a layout key has the same value in both, or none in both."""
+    a, b = values.get(key) or None, others.get(key) or None
+    if key in LAYOUT_FILES and a and b:
+        a, b = (os.path.normcase(os.path.normpath(str(path).replace("\\", "/"))) for path in (a, b))
+    return a == b
 
 
 def _checked_name(name):
