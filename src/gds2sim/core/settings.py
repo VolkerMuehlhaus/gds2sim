@@ -181,7 +181,7 @@ _add(FEM, "boundary", "text", default=["ABC"] * 6, per_side=6, one_for_all=False
      help="ABC: open, PEC: metal wall, PMC: symmetry plane, PORTWALL: ports at this layout edge are calibrated. "
           "PML is the same as ABC.",
      differs={"elmer": dict(choices=("ABC", "PML", "PEC", "PMC"),
-                            limit_note="Port walls are for the Palace flow, Elmer doesn't support them yet.",
+                            limit_note="Port walls are for Palace and openEMS, Elmer doesn't support them yet.",
                             help="ABC: open, PEC: metal wall, PMC: symmetry plane. PML is the same as ABC.")})
 _add(OPENEMS, "Boundaries", "text", required=True, gui_default=["PEC"] * 6, per_side=6, one_for_all=False,
      choices=("PEC", "PMC", "MUR", "PML_8", "PORTWALL"), label="Boundary conditions", **_group,

@@ -108,13 +108,14 @@ class Progress:
     refinement: int = None      # adaptive mesh refinement: how often the mesh of this solve was refined
     warnings: list = dataclasses.field(default_factory=list)    # texts for the designer, e.g. a solve that did not
     #                                                             converge. They stay for the whole run
-    private: dict = dataclasses.field(default_factory=dict)     # what the simulator keeps between two lines
+    private: dict = dataclasses.field(default_factory=dict)     # what the simulator keeps between two lines, and
+    #                                                             "counted": the word for `port` if it isn't "port"
 
     def text (self):
         """One line for a status bar"""
         parts = [self.step, self.phase]
         if self.port:
-            parts.append(f"port {self.port[0]}" + (f"/{self.port[1]}" if self.port[1] else ""))
+            parts.append(f"{self.private.get('counted', 'port')} {self.port[0]}" + (f"/{self.port[1]}" if self.port[1] else ""))
         if self.frequency:
             parts.append(f"frequency {self.frequency[0]}/{self.frequency[1]}"
                          + (f" ({self.frequency_hz / 1e9:g} GHz)" if self.frequency_hz is not None else ""))

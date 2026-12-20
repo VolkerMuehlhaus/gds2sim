@@ -207,8 +207,11 @@ def test_progress_names_the_calibration_line():
     assert state.port == (2, 6) and state.phase == "calibration line cal_xmin_2L, port 1: starting"
     run_command.read_progress("The port signals are over after 85.3 ps, stopping openEMS", state)
     assert state.phase == "calibration line cal_xmin_2L, port 1: port signals are over"
-    run_command.read_progress("openEMS: port 2 (6 of 6), ends at -40 dB", state)
-    assert state.phase == "port 2 excited: starting" or state.port == (6, 6)
+    run_command.read_progress("FDTD simulation size: 38x63x43 --> 104139 FDTD cells", state)
+    assert state.text().endswith(" · simulation 2/6 · 104,139 cells")
+    # the model: "port 6/6" would be wrong for two ports, and it has another number of cells
+    run_command.read_progress("openEMS: port 2 (6 of 6), ends when the port signals are over", state)
+    assert state.text() == "port 2 excited: starting · simulation 6/6"
 
 
 def test_when_port_signals_are_over():

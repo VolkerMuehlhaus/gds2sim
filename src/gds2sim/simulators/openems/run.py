@@ -72,7 +72,13 @@ def read_progress (line, state):
         state.private["limit"] = f", ends at {float(found[4]):g} dB" if found[4] else ""
         # the port numbers only where they are not the number of the run: one port alone is solved, or two together
         numbers = found[1].strip()
-        state.private["port"] = "" if numbers == found[2] else f"port {numbers} excited: "
+        if found[5]:
+            # "port 5/6" would be wrong for a model with two ports: the calibration lines count too
+            state.private["counted"] = "simulation"
+        if found[5] != state.private.get("line"):
+            state.private["line"], state.cells = found[5], None     # another model
+        state.private["port"] = "" if numbers == found[2] and "counted" not in state.private else \
+            f"port {numbers} excited: "
         if found[5]:
             state.private["port"] = f"calibration line {found[5]}, port {numbers}: "
         state.phase = state.private["port"] + "starting"

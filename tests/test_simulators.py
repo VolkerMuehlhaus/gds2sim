@@ -302,7 +302,7 @@ def test_a_model_with_port_walls_is_built_with_its_calibration_standards(tmp_pat
                     model_basename="lines")
 
     elmer = simulators.get("elmer")
-    with pytest.raises(ModelError, match="Port walls are for the Palace flow") as error:
+    with pytest.raises(ModelError, match="Port walls are for Palace and openEMS") as error:
         elmer.read(settings)
     assert error.value.message.setting == "boundary"
 
