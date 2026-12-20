@@ -172,6 +172,7 @@ def drop_unsupported(values):
 # ---------------------------------------------------------------- the stackup file
 # The designer chooses the stackup file for each simulator. setupSim never changes it: it only says so when the name
 # of the file is for the other kind of simulator. The word in the file name, by the kind of mesh of the simulator.
+BOX_SIDES = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
 STACKUP_NAME_WORDS = {"gmsh": ("FEM", "Palace and Elmer"), "grid": ("FDTD", "openEMS")}
 
 
@@ -186,6 +187,27 @@ def stackup_note(simulator, path):
                     "different ways, and the wrong one can give wrong results. If this is not what you want, "
                     "choose the stackup for this simulator on the Input Files tab.\n")
     return ""
+
+
+def stackup_bar(simulator, path):
+    """The same in one sentence, for the bar at the top of the window."""
+    if not stackup_note(simulator, path):
+        return ""
+    return (f"The stackup {os.path.basename(str(path))} is named for another kind of simulator than "
+            f"{simulator.label}. Choose the stackup for this simulator on the Input Files tab.")
+
+
+def export_note(simulator, data):
+    """A line for the designer if a settings file, e.g. the export of a layout tool, has port walls and the
+    simulator has none, else ""."""
+    boundary = (data.get("saved_values") or {}).get("boundary")
+    if simulator.capabilities.port_walls or not isinstance(boundary, (list, tuple)):
+        return ""
+    walls = [side for side, value in zip(BOX_SIDES, boundary) if str(value).upper() == "PORTWALL"]
+    if not walls:
+        return ""
+    return (f"⚠️ The file has port walls ({', '.join(walls)}), which {simulator.label} doesn't have. Check the ports "
+            "at these sides of the layout, and the boundaries on the Mesh tab.")
 
 
 # ---------------------------------------------------------------- settings files of format 1.0

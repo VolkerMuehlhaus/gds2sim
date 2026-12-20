@@ -343,7 +343,8 @@ def test_an_analysis_is_added_renamed_and_removed(program, monkeypatch, tmp_path
     project_file.add_analysis(em)                               # Analysis > Add Analysis ...
     assert project_file.current() == "fine" and em.windowTitle().endswith("chip.simproj: fine")
     assert [text for text, _c, _e in analysis_menu(em)] == \
-        ["em   (Palace)", "fine   (Palace)", "", "Add Analysis ...", "Rename Analysis ...", "Remove Analysis ..."]
+        ["em   (Palace)", "fine   (Palace)", "", "Add Analysis ...",
+             "Add from Settings File ...", "Rename Analysis ...", "Remove Analysis ..."]
     assert [port["source_layernum"] for port in ports(em)] == [201] and float(em.frequencies_tab.stop_edit.text()) == 77
     em.create_model_tab.save_values()
     assert setupEM.saved_values["model_basename"] == model + "_fine", "its own model script"

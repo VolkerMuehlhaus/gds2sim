@@ -79,6 +79,7 @@ SUFFIX = "simproj"
 LAYOUT_KEYS = ("GdsFile", "SubstrateFile", "cellname", "variable_overrides")
 LAYOUT_FILES = ("GdsFile", "SubstrateFile")
 SETTINGS_FOLDERS = ("sim_path",)
+LAYOUT = "GdsFile"
 STACKUP = "SubstrateFile"
 # simulators whose stackup files are of another kind than the ones of the project: their analyses keep their own
 OWN_STACKUP = settings_description.OPENEMS
@@ -122,7 +123,7 @@ class Analysis:
     @property
     def own_layout(self):
         """The GDSII file of this analysis if it has one of its own, None if it has the one of the project."""
-        return self.settings.get("GdsFile") or None
+        return self.settings.get(LAYOUT) or None
 
     def copy(self, name):
         return dataclasses.replace(self, name=name, settings=copy.deepcopy(self.settings),

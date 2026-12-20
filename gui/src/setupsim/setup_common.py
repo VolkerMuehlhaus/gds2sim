@@ -52,7 +52,7 @@ from PySide6.QtGui import (
     QPainter, QPen, QBrush, QPolygonF, QTextDocument, QShortcut, QKeySequence,
     QPixmap, QIcon,
     )
-from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, Signal
+from PySide6.QtCore import QEvent, Qt, QRegularExpression, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, Signal
 
 import gds2sim
 from gds2sim.palace import *
@@ -6199,6 +6199,18 @@ class MainWindowBase(QMainWindow):
                         self.create_model_tab.refresh_runs_table()
                 if quiet and self.script_model is not None:
                     leave_current_script()          # another piece: its own script, if it has one
+                project_note = ""
+
+                def open_its_project():
+                    # a settings file that an analysis of a project came from: the project has the model
+                    nonlocal project_note
+                    if quiet or script_choice is not None:
+                        return False
+                    opened, project_note = _project_file().open_linked(self, file_path, data)
+                    return opened is not None
+
+                if self.script_model is None and open_its_project():
+                    return
                 if data.get("application", "") == self.APP_NAME and self.config_update_supported():
                     if self.script_model is not None:
                         # a script is edited in place: update it from this config, or open the config instead
@@ -6207,6 +6219,8 @@ class MainWindowBase(QMainWindow):
                             return
                         if choice == "update":
                             self._update_script_from_config(file_path, data)
+                            return
+                        if open_its_project():
                             return
                     else:
                         # the model script linked to this settings file has the settings made in setupEM since
@@ -6265,9 +6279,12 @@ class MainWindowBase(QMainWindow):
                         log_area.appendPlainText(f"Config loaded from {shorten_path_for_display(file_path)}")
                         for message in path_messages:
                             log_area.appendPlainText(message)
-                        if unlinked_note:
-                            log_area.appendPlainText(unlinked_note)
+                        for note in (unlinked_note, project_note,
+                                     simulator_choice.export_note(self.simulator, data)):
+                            if note:
+                                log_area.appendPlainText(note)
                         log_area.appendPlainText("")
+                        self.show_stackup_bar()
                     if not quiet and data.get("piece_of"):
                         self.create_model_tab.log_area.appendPlainText(
                             f"This is piece {data.get('piece')} of a split region. Open {data['piece_of']} to run "
@@ -6754,7 +6771,8 @@ class MainWindowBase(QMainWindow):
             self.show_preserve_preview(self.modeleditor_tab.model_edit)
         self.show_info_bar(f"Ports and layout settings taken from {os.path.basename(file_path)}. "
                            + ("Create Model or File > Save writes them into the script." if dirty
-                              else "The script already had them."))
+                              else "The script already had them.")
+                           + " " + simulator_choice.stackup_bar(self.simulator, self.saved_values.get("SubstrateFile")))
 
     def _ask_update_script_from_config(self, file_path, data):
         """Loading a settings file while a script is edited in place: "update", "new" or "cancel"."""
@@ -6829,8 +6847,9 @@ class MainWindowBase(QMainWindow):
         """Create Model of a model opened from a settings file of another name, e.g. a layout tool's
         <layout>.simcfg: name the script in that file ("model_script", relative to its folder), so that opening it
         again (e.g. after the next export, which keeps the key) continues with the script. Only a settings file of
-        this application for the same GDS file; not for a piece of a split region (its file is the piece's own)."""
-        source = getattr(self, "user_inputs_file", None)
+        this application for the same GDS file; not for a piece of a split region (its file is the piece's own). In a
+        project: the file that the analysis came from, where the layout tool finds the model of its layout."""
+        source = _project_file().export_path() or getattr(self, "user_inputs_file", None)
         if not source or not self.config_update_supported() or getattr(self, "piece_set", None) is not None:
             return
         if not source.lower().endswith("." + self.CONFIG_SUFFIX.lower()) or not os.path.isfile(source):
@@ -6886,6 +6905,10 @@ class MainWindowBase(QMainWindow):
         pieces = [r["piece"] for r in rows if not r.get("full")]
         for message in self.piece_set.path_messages:
             tab.log_area.appendPlainText("Written on another machine: " + message)
+        named = simulator_choice.from_config(data, self.PHYSICS)
+        if named.name != self.simulator.name and not named.capabilities.port_walls:
+            tab.log_area.appendPlainText(f"⚠️ The settings file is for {named.label}, which can't join the pieces of a "
+                                         f"split region. The pieces are models for {self.simulator.label}.\n")
         if self.piece_set.stacked:
             tab.log_area.appendPlainText(
                 f"Assembly {self.piece_set.name}, split at the bumps: {len(pieces)} pieces ({', '.join(pieces)}), "
@@ -6988,6 +7011,8 @@ class MainWindowBase(QMainWindow):
                 return None
             if not isinstance(existing, dict) or existing.get("application") != self.APP_NAME:
                 return None
+        else:
+            existing = None
         struct = {"application": self.APP_NAME, "data_format": "1.0", "saved_values": self._portable_values(path),
                   "written_with": os.path.basename(script_path)}
         struct.update(self.native_config_extra_struct())
@@ -7002,6 +7027,7 @@ class MainWindowBase(QMainWindow):
             return None
         if same_path(path, self._current_config_file() or ""):
             self._remember_config_on_disk()         # written here, not by another program
+        _project_file().config_written(path, existing)
         self._link_config_to_script(script_path, path)
         return path
 
@@ -7037,13 +7063,35 @@ class MainWindowBase(QMainWindow):
         clicked = box.clickedButton()
         return "script" if clicked is script_button else "config" if clicked is config_button else "cancel"
 
-    def _refresh_changed_config_notice(self):
-        """The settings file that is open was written again by another program, e.g. by the next export from the
-        layout tool, with other ports or layout settings: say so, with an Update button."""
-        data, differences = self._config_changes_on_disk()
-        if not differences or not self.info_bar.isHidden():
+    def show_stackup_bar(self):
+        """A model was opened whose stackup file is named for another kind of simulator: say so at the top of the
+        window, not only in the log of Create Model. Nothing is changed or asked."""
+        text = simulator_choice.stackup_bar(self.simulator, self.saved_values.get("SubstrateFile"))
+        if text and self.info_bar.isHidden():
+            self.show_info_bar(text)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.ActivationChange and self.isActiveWindow() \
+                and getattr(self, "replaced_by", None) is None and hasattr(self, "info_bar") \
+                and self.script_model is None:
+            # back from the layout tool, for example: is there a new export?
+            self._refresh_changed_config_notice(again=False)
+
+    def _refresh_changed_config_notice(self, again=True):
+        """The settings file that is open, or the one that the analysis in the tabs came from, was written again by
+        another program, e.g. by the next export from the layout tool, with other ports or layout settings: say so,
+        with an Update button. again=False: not if the designer has closed the bar for the same change."""
+        if not self.info_bar.isHidden():
             return
-        path = self._current_config_file()
+        data, differences = self._config_changes_on_disk()
+        if not differences:
+            return
+        path = self._watched_config_file()
+        shown = (path, differences)
+        if not again and shown == getattr(self, "_config_notice_shown", None):
+            return
+        self._config_notice_shown = shown
         self.show_info_bar(f"{os.path.basename(path)} was changed outside this window: other ports or layout settings "
                            f"({len(differences)} difference(s)).", "Update from it",
                            lambda: self._take_config_from_disk(path, data))
@@ -7824,7 +7872,10 @@ class MainWindowBase(QMainWindow):
 
     def _config_changes_on_disk(self):
         """(content, differences) of the settings file that is open, if another program has changed its ports, heat
-        sources or layout settings since it was loaded or saved here; else (None, [])."""
+        sources or layout settings since it was loaded or saved here; else (None, []). In a project: of the file that
+        the analysis in the tabs came from."""
+        if _project_file().is_open():
+            return _project_file().export_changes(self)
         path, known = getattr(self, "_config_on_disk", None) or (None, None)
         if known is None or not same_path(path, self._current_config_file() or ""):
             return None, []
@@ -7834,11 +7885,25 @@ class MainWindowBase(QMainWindow):
         differences = file_differences(known, data, os.path.dirname(os.path.abspath(path)))
         return (data, differences) if differences else (None, [])
 
+    def _watched_config_file(self):
+        return _project_file().export_path() if _project_file().is_open() else self._current_config_file()
+
+    def _config_changes_seen(self, path, data):
+        """The designer has decided about these changes of the file: they are not offered again."""
+        if _project_file().is_open():
+            _project_file().export_taken(data)
+        else:
+            self._config_on_disk = (path, data)
+
     def _take_config_from_disk(self, path, data):
         self.apply_config_update(data, os.path.dirname(os.path.abspath(path)))
-        self._config_on_disk = (path, data)
+        self._config_changes_seen(path, data)
         self.create_model_tab.log_area.appendPlainText(
             f"Ports and layout settings taken from {shorten_path_for_display(path)}\n")
+        note = simulator_choice.export_note(self.simulator, data)
+        if note:
+            self.create_model_tab.log_area.appendPlainText(note + "\n")
+        self.show_stackup_bar()
 
     def check_config_on_disk(self, title):
         """Before the settings file that is open is saved, and before a model is made of it: if another program has
@@ -7846,7 +7911,7 @@ class MainWindowBase(QMainWindow):
         data, differences = self._config_changes_on_disk()
         if not differences:
             return True
-        path = self._current_config_file()
+        path = self._watched_config_file()
         name = os.path.basename(path)
         box = QMessageBox(self)
         box.setWindowTitle(title)
@@ -7869,7 +7934,7 @@ class MainWindowBase(QMainWindow):
             return True
         if clicked is keep:
             self.hide_info_bar()
-            self._config_on_disk = (path, data)         # asked once for this change
+            self._config_changes_seen(path, data)       # asked once for this change
             return True
         return False
 
