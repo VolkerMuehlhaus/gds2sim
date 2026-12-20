@@ -302,6 +302,25 @@ def test_the_deembedded_file_has_less_inductance(solved):
         assert f.readline().startswith("! De-embedded: estimated port inductance removed, port 1: ")
 
 
+def test_a_model_with_one_port_gets_its_files(tmp_path, setup, monkeypatch):
+    import numpy as np
+    from gds2sim.simulators.openems import util_utilities as utilities
+    built = openems.build(openems.read(openems_inputs(tmp_path, setup)))
+    folder = built.folder
+    path = os.path.join(folder, "port_information.json")
+    with open(path, encoding="utf-8") as f:
+        information = json.load(f)
+    information["ports"] = information["ports"][:1]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(information, f)
+    monkeypatch.setattr(utilities, "calculate_Sij", lambda i, j, f, *rest: np.full(len(f), 0.3 + 0.1j))
+    record = {**run_command.read_run(folder), "excitations": [[1]]}
+    name = run_command.write_s_parameters(record, folder)
+    raw, clean = (result.read() for result in openems.results(folder))
+    assert name.endswith("line.s1p") and raw.s.shape[1:] == (1, 1) and np.allclose(raw.s, 0.3 + 0.1j)
+    assert clean.s.shape == raw.s.shape and abs(clean.s - raw.s).max() > 1e-3
+
+
 def test_no_deembedded_file_when_the_script_says_none(solved, tmp_path):
     import shutil
     folder = shutil.copytree(solved.folder, tmp_path / "copy")
