@@ -104,6 +104,69 @@ def config_suffixes(own=None):
     return sorted(CONFIG_APPS, key=lambda suffix: suffix != own)
 
 
+def models_in_folder(folder):
+    """The models in a folder, for the Models menu: its settings files, as [(path, simulator, GDSII file)] by name.
+    The pieces of a split region are not listed, they open with the file of the region."""
+    found = []
+    try:
+        names = sorted(os.listdir(folder), key=str.lower) if folder else []
+    except OSError:
+        names = []
+    for name in names:
+        app = CONFIG_APPS.get(os.path.splitext(name)[1].lower().lstrip("."))
+        if app is None:
+            continue
+        path = os.path.join(folder, name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("application") != app or data.get("piece_of"):
+            continue
+        kind = next(kind for kind, its_app in MODEL_KIND_APPS.items() if its_app == app)
+        physics = next(physics for physics, its_kind in KIND_OF_PHYSICS.items() if its_kind == kind)
+        gds = (data.get("saved_values") or {}).get("GdsFile") or ""
+        found.append((path, simulator_choice.from_config(data, physics), os.path.join(folder, gds) if gds else ""))
+    return found
+
+
+def model_label(path, simulator):
+    """One model in a list: its file and its simulator"""
+    return f"{os.path.basename(path)}   ({simulator.label})"
+
+
+NEW_MODEL = "New model of the layout in this window"
+
+
+def choose_model(window, kind, simulator):
+    """The designer has chosen a simulator of the other kind of model, e.g. thermal in an EM window: which model?
+
+    Returns:
+        the path of a settings file of that kind in the folder of this model, "" for a new model with the layout of this
+        window, or for the one that was open before for the same layout, None if the designer cancelled
+    """
+    from PySide6.QtWidgets import QInputDialog
+    gds = window.saved_values.get("GdsFile")
+    before = _left.get(kind, {})
+    if _same_file(gds, before.get("gds")):
+        return ""                       # back to the model that was open before: change_window() has it
+    models = [model for model in models_in_folder(window.model_folder_path())
+              if kind_of_simulator(model[1].name) == kind]
+    if not models:
+        return ""
+    # first the one that was open before, then those of the same layout and of the chosen simulator
+    models.sort(key=lambda model: (not _same_file(model[0], before.get("config")), not _same_file(model[2], gds),
+                                   model[1].name != simulator))
+    labels = [model_label(path, its_simulator) for path, its_simulator, _gds in models] + [NEW_MODEL]
+    label, ok = QInputDialog.getItem(window, "Open a model",
+                                     "There are models of this kind in the same folder. Open one of them, or start a "
+                                     "new one:", labels, 0, False)
+    if not ok:
+        return None
+    return "" if label == NEW_MODEL else models[labels.index(label)][0]
+
+
 def current(window):
     """The window that is open now, for a caller that still has the one it started with."""
     while getattr(window, "replaced_by", None) is not None:

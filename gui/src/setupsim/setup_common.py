@@ -5731,6 +5731,7 @@ class MainWindowBase(QMainWindow):
         # hook for app-specific menus (e.g. setupEM's Simulator menu); no-op by default.
         # Placed before Tools so the menu order reads File, Simulator, Tools, Help.
         self.create_additional_menus(menu_bar)
+        self.create_models_menu(menu_bar)
 
         # Tools menu: shared between setupEM and setupThermal since the stackup XML
         # format (and its Materials list) is common to both, not app-specific
@@ -5790,7 +5791,8 @@ class MainWindowBase(QMainWindow):
                 self.simulator_menu.addSeparator()
             for simulator in simulator_choice.offered(physics):
                 action = QAction(simulator.label, self, checkable=True)
-                action.triggered.connect(lambda checked=False, name=simulator.name: self.choose_simulator(name))
+                action.triggered.connect(lambda checked=False, name=simulator.name:
+                                         self.choose_simulator(name, ask=True))
                 simulator_group.addAction(action)
                 self.simulator_menu.addAction(action)
                 self.simulator_actions[simulator.name] = action
@@ -5823,14 +5825,55 @@ class MainWindowBase(QMainWindow):
                                     f"{label}: what setupSim needs to build and run models was found in this "
                                     "Python environment. No test model was solved.")
 
-    def choose_simulator(self, name):
+    # ---------- Models menu: the settings files in the folder of this one ----------
+    def create_models_menu(self, menu_bar):
+        self.models_menu = menu_bar.addMenu("&Models")
+        self.models_menu.aboutToShow.connect(self.update_models_menu)
+        self.update_models_menu()
+
+    def model_folder_path(self):
+        """The folder of the settings file or script that is open, else the one of the GDSII file; "" if none."""
+        script = getattr(self, "script_model", None)
+        piece_set = getattr(self, "piece_set", None)
+        path = script.path if script is not None else piece_set.path if piece_set is not None \
+            else self._current_config_file() or self.saved_values.get("GdsFile")
+        return os.path.dirname(os.path.abspath(path)) if path else ""
+
+    def update_models_menu(self):
+        """The menu is read from the folder each time it opens: another program can have written a model there."""
+        menu, one_window, folder = self.models_menu, _one_window(), self.model_folder_path()
+        menu.clear()
+        models = one_window.models_in_folder(folder)
+        heading = QAction(f"In {shorten_path_for_display(folder)}:" if models else "No model is open" if not folder
+                          else f"No settings files in {shorten_path_for_display(folder)}", self)
+        heading.setEnabled(False)
+        menu.addAction(heading)
+        piece_set = getattr(self, "piece_set", None)
+        is_open = piece_set.path if piece_set is not None else self._current_config_file()
+        for path, simulator, _gds in models:
+            action = QAction(one_window.model_label(path, simulator), self, checkable=True)
+            action.setChecked(bool(is_open) and same_path(path, is_open))
+            action.triggered.connect(lambda checked=False, path=path: self.open_model(path))
+            menu.addAction(action)
+
+    def open_model(self, path):
+        """Models menu: open a settings file, unless it is the one that is open."""
+        is_open = self._current_config_file()
+        if not (is_open and same_path(path, is_open)):
+            self.load_configuration_from_file(path, offer_update=False)
+
+    def choose_simulator(self, name, ask=False):
         """Simulator menu: a simulator of this kind of model changes the tabs, one of the other kind (thermal in an
-        EM window) opens the window of that kind in place of this one."""
+        EM window) opens the window of that kind in place of this one. ask: which model to open there, if the folder
+        has settings files of that kind."""
         one_window = _one_window()
         kind = one_window.kind_of_simulator(name)
         if kind == self.MODEL_KIND:
             self.set_simulator(name)
-        elif one_window.change_window(self, kind, simulator=name) is None:
+            return
+        path = one_window.choose_model(self, kind, name) if ask else ""
+        if path is None or one_window.change_window(self, kind, simulator=None if path else name,
+                                                    open_path=path or None) is None:
             self.simulator_actions[self.simulator.name].setChecked(True)    # this window stays
 
     def set_simulator(self, name):
@@ -6145,13 +6188,16 @@ class MainWindowBase(QMainWindow):
             f"{MODEL_KIND_DESCRIPTIONS[owner_kind]}.\n\n"
             "Give it the file name ending of its kind to open it.")
 
-    def load_configuration_from_file(self, file_path, in_place=False, ask_unsaved=True, quiet=False):
+    def load_configuration_from_file(self, file_path, in_place=False, ask_unsaved=True, quiet=False,
+                                     offer_update=True):
         # in_place: *.py only, from edit_py_model() - edit this script in
         # place (preserve mode) instead of importing its values for a new script.
         # ask_unsaved: offer to save a script edited in place first (False for Revert / Reload)
         # quiet: a piece of a split region (piece_set.py): no "Loaded" message, its own script is edited in place if
         # Create Model wrote one for it, the set stays open
         # A settings file is the model: it is opened as it is, also if there is a script that Create Model made of it.
+        # offer_update: while a script of the same layout is edited in place, ask whether to update it from the settings
+        # file (its ports, its layout) instead of opening the file
         saved_values = self.saved_values
         if file_path:
             if not os.path.isfile(file_path):
@@ -6208,7 +6254,7 @@ class MainWindowBase(QMainWindow):
                 if quiet and self.script_model is not None:
                     leave_current_script()          # another piece: its own script, if it has one
                 if data.get("application", "") == self.APP_NAME and self.config_update_supported():
-                    if self.script_model is not None and same_path(
+                    if offer_update and self.script_model is not None and same_path(
                             (data.get("saved_values") or {}).get("GdsFile"), self.saved_values.get("GdsFile"),
                             os.path.dirname(os.path.abspath(file_path))):
                         # a script of the same layout is edited in place: update it from this settings file, or open
