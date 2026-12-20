@@ -31,6 +31,9 @@ import re
 CONFIG_APPS = {"simcfg": "setupEM", "tsimcfg": "setupThermal"}
 # a project file of setupSim: one layout, several analyses of both kinds (gds2sim.core.project)
 PROJECT_SUFFIX = "simproj"
+# the simulators that the settings files of an application can be for (the ones of simulator_choice.OFFERED); a file
+# names its simulator ("simulator") only if it is not Palace or Elmer, which "elmer_mode" tells apart
+APP_SIMULATORS = {"setupEM": ("palace", "elmer", "openems"), "setupThermal": ("elmer_thermal",)}
 
 
 def package_version():
@@ -47,6 +50,13 @@ def package_version():
 
 def add_version_argument(parser):
     parser.add_argument("--version", action="version", version=f"%(prog)s {package_version()}")
+
+
+def named_other_simulator(data, app_name):
+    """The simulator a settings file names that app_name doesn't have, "" if there is none. Such a file must not be
+    opened as if it were for Palace or Elmer: its stackup and settings are made for the other simulator."""
+    named = data.get("simulator") if isinstance(data, dict) else None
+    return named if isinstance(named, str) and named and named not in APP_SIMULATORS[app_name] else ""
 
 
 def config_file_error(path, app_name):
@@ -71,7 +81,8 @@ def config_file_error(path, app_name):
         return f"{path} cannot be read: {e}"
     application = data.get("application", "") if isinstance(data, dict) else ""
     if application == app_name:
-        return None
+        other = named_other_simulator(data, app_name)
+        return f"{path} is for the simulator {other}, which {app_name} doesn't support" if other else None
     if application in CONFIG_APPS.values():
         return f"{path} is a {application} settings file, open it with {application}"
     return f"{path} is not a {app_name} settings file (no \"application\": \"{app_name}\" in it)"
