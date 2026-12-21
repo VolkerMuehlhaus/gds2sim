@@ -1773,6 +1773,9 @@ class MainWindow(MainWindowBase):
     PHYSICS = "thermal"
     simulator = simulator_choice.offered(PHYSICS)[0]
 
+    def stackup_simulator(self):
+        return "FEM_thermal"
+
     def __init__(self):
         super().__init__()
 

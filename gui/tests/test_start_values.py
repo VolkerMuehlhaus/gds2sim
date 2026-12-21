@@ -65,7 +65,7 @@ def test_one_tab_of_start_values_per_simulator(store):
     dialog = dialog_of(window)
     titles = [dialog.tabs.tabText(index) for index in range(dialog.tabs.count())]
     assert titles == ["Files", "Ports", "Frequencies", "AWS Palace", "Elmer EM", "openEMS", "Run", "Viewer",
-                      "Simplify GDS"]
+                      "Units", "Simplify GDS"]
     palace, elmer, openems = (tab_of(dialog, name) for name in ("palace", "elmer", "openems"))
     # every row of the Mesh tab, also the advanced ones, and the solver settings that are preferences
     mesh_rows = set(window.mesh_tab.form.fields)

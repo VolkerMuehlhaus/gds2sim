@@ -32,6 +32,7 @@ import ast
 import numbers
 import textwrap
 
+from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QScrollArea,
                                QVBoxLayout, QWidget)
 
@@ -168,9 +169,15 @@ class RowsArea(QScrollArea):
         self.viewport().setAutoFillBackground(False)
 
     def show_widget(self, widget):
-        """Scroll until a field is in view."""
+        """Scroll until a field is in view, all of it: Qt takes a line edit as visible when its text cursor is."""
         self.widget().layout().activate()
         self.ensureWidgetVisible(widget)
+        top = widget.mapTo(self.viewport(), QPoint(0, 0)).y()
+        bar = self.verticalScrollBar()
+        if top < 0:
+            bar.setValue(bar.value() + top)
+        elif top + widget.height() > self.viewport().height():
+            bar.setValue(bar.value() + top + widget.height() - self.viewport().height())
 
 
 class SideChoices(QWidget):

@@ -328,16 +328,16 @@ def test_the_fields_have_the_names_of_setupem(window):
 
 def test_the_rows_of_palace_and_of_elmer(window):
     mesh = window.mesh_tab
-    assert list(mesh.form.boxes) == ["Mesh", "Adaptive mesh refinement", "Solver"]
+    assert list(mesh.form.boxes) == ["Mesh", "Adaptive mesh refinement", "Solver", "Temperature"]
     assert list(mesh.form.fields) == ["conductor_model", "refined_cellsize", "cells_per_wavelength",
                                       "meshsize_max", "order", "adaptive_mesh_iterations", "amr_tol", "amr_max_dof",
-                                      "adaptive_mesh_conformal", "complex_coarse_solve"]
+                                      "adaptive_mesh_conformal", "complex_coarse_solve", "temperature"]
     assert mesh.amr_ram_note.parentWidget() is mesh.form.fields["amr_max_dof"].row
     assert not mesh.show_advanced_check.isHidden()
     window.set_simulator("elmer")
-    assert list(mesh.form.boxes) == ["Mesh", "Solver", "Running"]
+    assert list(mesh.form.boxes) == ["Mesh", "Solver", "Temperature", "Running"]
     assert list(mesh.form.fields) == ["refined_cellsize", "cells_per_wavelength", "meshsize_max",
-                                      "order", "iterative", "ELMER_MPI_THREADS"]
+                                      "order", "iterative", "temperature", "ELMER_MPI_THREADS"]
     assert mesh.amr_ram_note.parentWidget() is None
     # the box sides keep their own fields and window, for every simulator that has the three settings
     assert not mesh.boundary_box.isHidden() and not mesh.margins_edit.isHidden()

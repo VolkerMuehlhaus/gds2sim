@@ -18,7 +18,31 @@ Each dated section below lists the new features first, then changed behaviour, t
 
 # What's New - not released yet
 
+## New
+
+**Layers for thermal models only.** In the Stackup Editor, a layer can now have the Type **thermal** (stackup format 4.0). setupThermal builds it as a body that can take a heat source; setupEM leaves it out, also in the Stackup Preview and the port layers. It can share its GDSII layer number with an EM layer: a thin film resistor can be a resistive sheet for EM and a body with a heat source for thermal simulations. The previews of setupThermal and the Stackup Editor mark it "thermal only". Needs gds2palace 0.18.0. See [Layers tab](setupEM_userguide.md#layers-tab).
+
+**A stackup for another kind of simulation.** A stackup can name the kinds of simulation it is made for (stackup format 4.0, `Simulators="FDTD FEM_EM FEM_thermal"`): FDTD, FEM for EM models, FEM for thermal models. If it doesn't name the kind of the window, FEM (EM) in setupEM, FEM (thermal) in setupThermal, a note under the stackup file says so. The model can still be created. Needs gds2palace 0.18.0.
+
+**Temperature coefficients in the Stackup Editor.** The Materials tab has a column **Temp. Coeff.** for Conductor and Resistor materials, with a dialog for TC1, TC2, the nominal temperature and the valid range (°C). Cells that don't apply to a material's type are grey. **Thermal Cond.** and **Thermal Table** are now one column: type a number or a table name, or use **…** for values per direction; headers are on two lines, so the tab needs less width. On the Layers tab, Priority now follows Datatype, and its headers are on two lines too. See [Materials tab](setupEM_userguide.md#materials-tab).
+
+**Thermal tables in °C.** On the Stackup Editor's Thermal Tables tab, each table has a **Temperature unit**, °C or K (stackup format 4.0). New tables are in °C; tables from older files stay in K. Changing the unit can convert the points, so the table keeps its meaning. See [Thermal Tables tab](setupEM_userguide.md#thermal-tables-tab).
+
+**Simulators in the Stackup Editor.** The File Description tab has checkboxes for the kinds of simulation a stackup is made for: FDTD, FEM (EM), FEM (thermal).
+
+**Stackup format 4.0 when saving.** The Stackup Editor writes format 4.0 when a file has thermal-only layers, temperature coefficients of materials (`TC1`, `TC2`) or names its simulators, with a comment that says which reader version is needed. Tools > Convert to legacy format removes these.
+
+**Temperature unit in the preferences.** File > Preferences has a Units tab: temperatures in °C (the default) or K. setupThermal shows and takes the constant-temperature boundaries, the results in the log and the field viewer in it, and the Stackup Editor gives new thermal tables this unit. Settings files, model scripts and result files stay in kelvin. See [Preferences](setupEM_userguide.md#file-menu).
+
+**Field viewer: the temperature unit for the whole view.** The K / °C / ΔT choice moved from the Markers list to the Field panel and now also sets the color scale and the Min/Max fields. On its own, `fieldViewer --temp-unit K|C|dT` chooses it.
+
+## Changed
+
+**Breaking: setupThermal and the field viewer show temperatures in °C.** The constant-temperature boundaries, the temperatures in the log and the color scale of the field viewer were in kelvin; now they are in °C unless Preferences > Units says K. A boundary of 300 K shows as 26.85 °C. Files don't change: `.tsimcfg` files, model scripts, result files and `<model>_temperatures.csv` are in kelvin as before, and a file saved with either setting is the same. `fieldViewer --screenshot` of a thermal result now has a °C scale; `--temp-unit K` gives the former picture.
+
 ## Fixes
+
+**Stackup Editor: points of a thermal table were not sorted on save.** The Thermal Tables tab promised that the points are sorted by temperature when the file is saved, but an unsorted table was saved in a mixed-up order. Results were not affected: gds2palace sorts the points when it reads them.
 
 **Create Model: a target directory just typed was ignored.** When you typed a target directory and pressed Create Model, Preview or Ctrl+S right away, setupEM went back to the old directory without a message, and the model was written there. Typed text is now always used, also for the model name. The same in setupThermal. If the directory does not exist, a message says so.
 
