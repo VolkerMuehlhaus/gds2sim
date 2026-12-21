@@ -50,7 +50,7 @@ def _run_module():
 
 RUN_MODULE = __name__ + ".run"
 
-__version__ = "0.10.0"   # version of gds2openEMS
+__version__ = "0.11.0"   # version of gds2openEMS
 
 # the short names of gds2openEMS, as "from gds2openEMS import *" gives them: loaded when they are asked for
 _SHORT_NAMES = {"stackup_reader": "...util_stackup_reader",    # the stackup reader for all simulators
