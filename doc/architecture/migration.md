@@ -232,12 +232,18 @@ Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_F
 
 `LBE` as `dielectric`, as in the Palace file, works in openEMS: the air volume is the same as with `via`. The mesh lines around it differ, and a trial model with an LBE shape has 720 thousand cells in place of 615 thousand.
 
-To decide before the file goes into `stackups`:
+Decided by the user on 2026-12-21, and done in gds2sim (in `src/gds2sim/stackups/` and `gui/src/setupsim/data`):
 
-1. The thermal conductivity of `MIM_equiv`, with its source.
-2. Elmer EM: decided, sheet resistors for Elmer are added in gds2palace (0.17.1, [pull request 154](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/154)). They are in gds2sim since 2026-12-19. Not tried with this layout yet.
-3. `LBE` as `dielectric` for openEMS too, with the other mesh.
-4. The name of the file, and whether the files with FEM and FDTD in the name stay next to it.
+1. The files `SG13G2_FEM_FDTD_300um.xml`, `SG13G2_FEM_FDTD_300um_passicut.xml` and `SG13G2_FEM_FDTD_300um_passi3D.xml`; no 200 µm file. The FEM and FDTD files stay next to them for now. The other technologies (IntM4TM2, CMOS5L) come next.
+2. Heights as in the PDK (`ihp-sg13g2/libs.tech/parasitics/itf/sg13g2_typ.itf`), rounded: SiO2 15.73, TopVia1 0.85, Vmim 0.75, no more 0.0003. All metal, via and oxide heights match the ITF file.
+3. SiO2 thermal conductivity 1.1 W/(m K) as the variable `k_SiO2` (Kleiner, Kühn, Weber 1996, doi:10.1109/16.535354), and `MIM_equiv` `=k_SiO2*100/24.3` (4.527 W/(m K)): the thermal resistance of the 24.3 nm SiO2 between Metal5 and the plate in the FEM file.
+4. `LBE` as `dielectric`.
+
+The rfcmim capacitor builds with all three files in Palace (`surface` and `solve_inside`), Elmer EM, Elmer thermal and openEMS, with meshes within about 1 % of the FEM file. Still to do: gds2palace, gds2openEMS (issue 152) and the IHP repositories, after the files are proven.
+
+At the bottom of the stack, the stackup has the heights of the ITF file too. In the ITF file a conductor sits at the bottom of the dielectric listed above it, so `Activ` is in `fox`, on top of the `Trench` layer. What differs is below Activ (ITF: 0.4 µm Trench, εr 8.85; stackup: EPI silicon) and the permittivity beside Activ and poly (ITF: fox 3.95 and 50 nm nitride 6.5; stackup: SiO2 4.1).
+
+![The bottom of the stack: ITF file and unified stackup, to scale in height](unified_stackup/activ_itf_vs_stackup.png)
 
 ### Step 6: setupSim
 
