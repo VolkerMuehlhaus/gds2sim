@@ -101,6 +101,29 @@ def test_copy(tmp_path):
     assert example_files.free_place_for(example, str(tmp_path / "new" / "folder")) == place + "_2"
 
 
+def test_copy_with_readme(tmp_path):
+    """An example with a README: it and the layout picture that it shows go with the copy, and the README of the
+    copy is the one that opens."""
+    example = by_name("palace_line_temperature")
+    assert example.readme == os.path.join(example.folder, "README.md")
+    assert not by_name("palace_inductor_measured").readme
+    model = example_files.copy_example(example, str(tmp_path / "copy"))
+    names = os.listdir(tmp_path / "copy")
+    assert "README.md" in names and "layout.png" in names and "example.json" not in names
+    assert "line_three_temperatures.py" in names
+    assert example_files.readme_of_copy(example, model) == str(tmp_path / "copy" / "README.md")
+    os.remove(tmp_path / "copy" / "README.md")
+    assert example_files.readme_of_copy(example, model) == example.readme
+    assert example_files.readme_of_copy(by_name("palace_inductor_measured"), model) == ""
+
+
+def test_the_readme_text():
+    """The README names the menu entry as it is, and the script that builds all three temperatures."""
+    text = open(by_name("palace_line_temperature").readme, encoding="utf-8").read()
+    assert "File > Edit \\*.py model in place ..." in text and "line_three_temperatures.py" in text
+    assert "Models (3)" in text
+
+
 # ---------------------------------------------------------------- the window
 
 @pytest.fixture
@@ -163,6 +186,22 @@ def test_open(browser, tmp_path, monkeypatch):
     assert not browser.open_button.isEnabled()
 
 
+def test_open_with_readme(browser, tmp_path):
+    choose(browser, "palace_line_temperature")
+    assert "README opens with it" in browser.text_label.text()
+    browser.open_example()
+    assert browser.readme == str(tmp_path / "copies" / "palace_line_temperature" / "README.md")
+    window = examples_browser.ReadmeWindow(browser.readme)
+    text = window.text.toPlainText()
+    assert "A line at three temperatures" in text and "Models (3)" in text
+    assert window.windowTitle() == "palace_line_temperature - README"
+    window.close()
+    choose(browser, "openems_resistor")
+    assert "README opens" not in browser.text_label.text()
+    browser.open_example()
+    assert browser.readme == ""
+
+
 def test_a_folder_that_cannot_be_written(browser, tmp_path):
     (tmp_path / "file").write_text("no folder")
     browser.folder_edit.setText(str(tmp_path / "file"))
@@ -199,6 +238,12 @@ def test_open_in_the_program(program, monkeypatch, tmp_path, name):
     window = one_window.current(window)
     example = by_name(name)
     assert window.simulator.name == example.simulator and not program.boxes
+    readme = getattr(window, "readme_window", None)
+    assert (readme is not None) == bool(example.readme)
+    if readme is not None:
+        assert readme.isVisible() and readme.path == str(tmp_path / name / "README.md")
+        assert "README of the example" in window.create_model_tab.log_area.toPlainText()
+        readme.close()
     values = window.saved_values
     assert os.path.dirname(os.path.abspath(values["GdsFile"])) == str(tmp_path / name)
     assert os.path.isfile(values["GdsFile"]) and os.path.isfile(values["SubstrateFile"])

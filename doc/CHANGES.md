@@ -77,6 +77,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 **Changed**
 
+- **An example with a README opens it** in a window of its own next to the model (File > Examples), and the copy keeps it with the layout picture. The example "Line at three temperatures" shows there how to build all three temperatures in setupSim: File > Edit \*.py model in place with its script.
 - **"Start frequency changed from DC" is a note**, not a warning: a sweep from 0 Hz starts at a low frequency on purpose, as the solver doesn't run at 0 Hz. The line says so, and programs that collect the messages get it as a note.
 - The modules are in the package `gds2sim`, in folders: `core`, `mesh`, `simulators` and `scripting`. Scripts that import `gds2palace` work with the stand-in in `compat/gds2palace`, with the module names of gds2palace. The [migration plan](architecture/migration.md#step-4-new-folders-run-and-results) has a table of where each module is now.
 - The mesh lines of openEMS models are in `gds2sim.mesh.grid.meshlines`, next to the gmsh meshes. Scripts that import `gds2openEMS.util_meshlines` work as before, and the models are the same.

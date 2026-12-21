@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "examples")
 ABOUT = "example.json"
 PICTURE = "layout.png"
+README = "README.md"        # if an example has one, it opens with the example (its pictures are copied with it)
 
 # the groups of the table, by simulator
 GROUPS = {"palace": "FEM EM (AWS Palace)", "elmer": "FEM EM (Elmer)", "openems": "FDTD (openEMS)",
@@ -78,6 +79,12 @@ class Example:
     @property
     def picture(self):
         return os.path.join(self.folder, PICTURE)
+
+    @property
+    def readme(self):
+        """README.md of the example, or "" if it has none"""
+        path = os.path.join(self.folder, README)
+        return path if os.path.isfile(path) else ""
 
     @property
     def link(self):
@@ -127,11 +134,21 @@ def copied_model(example, place):
     return path if os.path.isfile(path) else None
 
 
+def readme_of_copy(example, model):
+    """The README to show with an opened example: the one of the copy (model: its file), else the example's own, or
+    "" if it has none"""
+    if not example.readme:
+        return ""
+    copied = os.path.join(os.path.dirname(model), README)
+    return copied if os.path.isfile(copied) else example.readme
+
+
 def copy_example(example, place):
     """Copy an example to the new folder place. Returns the file to open. OSError if that is not possible."""
     os.makedirs(place)
+    left_out = (ABOUT,) if example.readme else (ABOUT, PICTURE)       # a README shows the layout picture
     for name in os.listdir(example.folder):
         source = os.path.join(example.folder, name)
-        if name not in (ABOUT, PICTURE) and os.path.isfile(source):
+        if name not in left_out and os.path.isfile(source):
             shutil.copyfile(source, os.path.join(place, name))      # not the rights: an installation can be read-only
     return copied_model(example, place)

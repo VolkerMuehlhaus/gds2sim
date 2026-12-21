@@ -3,6 +3,23 @@
 The resistance of a metal line rises with temperature. This example shows how a Palace model gets the conductivity
 of the metals at the temperature you choose, from the temperature coefficients in the stackup.
 
+## One temperature, or all three
+
+**The settings file is one model at one temperature**: setupSim opens it at 125 °C. **Model temperature** in the
+Mesh tab is that temperature.
+
+**All three temperatures** (−40, 25 and 125 °C) come from the script `line_three_temperatures.py` in this folder. It
+builds the same model three times. In setupSim:
+
+1. **File > Edit \*.py model in place ...**, and choose `line_three_temperatures.py` in this folder.
+2. **Create mesh and simulation settings file** builds the three models. The list **Models (3)** above the log
+   names them: `line_three_temperatures_m40C`, `..._25C` and `..._125C`.
+3. **Start Simulation** runs the ticked models one after the other.
+4. **View S-Parameters...** compares the results.
+
+Without setupSim: `python line_three_temperatures.py` in the Python where gds2sim is installed, then `run_sim` in
+each of the three model folders under `palace_model`.
+
 ## The model
 
 A TopMetal2 line, 880 µm long and 15 µm wide, over a Metal1 ground plane, with a via port from Metal1 to TopMetal2
