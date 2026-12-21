@@ -60,6 +60,8 @@ Step 7 and step 8 wait for the user's word. Don't start one without it.
 
 **2026-12-20, later**: the Code tab has colours, tooltips, suggestions while typing, and Ctrl+click on a setting goes to its field. **File > Examples** has 25 examples with model sizes for a notebook with 4 cores (how they were made and rated: the row `gui/src/setupsim/examples/` in [CLAUDE.md](../CLAUDE.md)). The run of all examples found that an openEMS model with one port wrote no `.s1p` file; fixed, also in gds2openEMS (pull request #89).
 
+**2026-12-21**: the speed test of the openEMS engines has a small and a large model (a rough guide only, user). **Field output for openEMS** (plan: `C:\Users\volker\.claude\plans\openems-field-dump.md`): `fdump` and `fdump_fields` as settings, check boxes in setupSim, VTK files for 1 W incident per excited port, shown by the field viewer (`--source openems`). The scaling uses the incident voltage that openEMS measures at the port (`CalcPort`), not 1/port length: the pulse spectrum and the port feed make the voltage at the port several times what 1 V/m times the length gives.
+
 Also decided: openEMS models stay in the `.simcfg` file, and there will be one stackup for FDTD and FEM in the end (so the KLayout plug-in is not changed for openEMS stackups).
 
 In the KLayout plug-in (pull request #26 there, merged 2026-12-20, not released yet): a new export also updates the other settings files in the folder that read the same layout file and still have the ports of the export before. For thermal models it moves the heat sources to their new layers, each model with its own powers. Plan: `C:\Users\volker\.claude\plans\one-file-per-model.md`. Without it, setupSim says when a model has other ports than the export.
@@ -103,7 +105,8 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 - **Not tried on screen.** The openEMS box sides, the new Preferences window and Preview with AppCSXCAD from setupSim were tried off screen or not at all. A real openEMS run from the window was done off screen (line example, two ports).
 - **openEMS must be in setupSim's Python environment** (design open question 5).
 - **The window of `convert2settings`** is still in the library. It was planned for setupSim.
-- **No field output for openEMS** from the window. The split of a region is for Palace only.
+- **openEMS field values at metal edges.** The field output has the values on the mesh points (`DUMP_MODE` 1 in `simulators/openems/fields.py`): across a port gap, a voltage from the field was 13 % low in the line example, because the points at the metal surfaces are averages. The values on the cell edges (mode 0) gave the voltage within 1.4 %, but half a cell off. Not decided by the user.
+- **`runOpenEMS()` opens AppCSXCAD also with `settings['no_gui']`**, as in gds2openEMS: to be fixed there first. The split of a region is for Palace only.
 - **`PML_8` sides can make openEMS unstable** next to silicon, with and without port walls. Such a run now ends with an error. Not looked into further.
 - **The via array correction starts as "on" for openEMS**, as for the others in the window. Not decided by the user.
 - **A Palace script with `start_simulation = True` starts nothing on Windows**: its run command is for Linux (`./run_sim`), with a line for WSL next to it as a comment, as in setupEM. Start Simulation in setupSim works. Elmer and openEMS scripts start on both.

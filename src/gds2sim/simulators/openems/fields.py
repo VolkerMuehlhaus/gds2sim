@@ -20,7 +20,7 @@
 openEMS writes each field over the whole simulation box as an HDF5 file in the folder of the port that was excited
 (add_to_model()). After the port is solved, convert() writes them as VTK files that the field viewer reads, as Palace
 does: fields/excitation_<port>/fields.pvd, one rectilinear grid (.vtr) per frequency, with the arrays E_real, E_imag,
-H_real, ... in SI units, coordinates in drawing units. Then the HDF5 files are removed.
+H_real, ... in SI units, coordinates in um as in the field files of Palace. Then the HDF5 files are removed.
 
 openEMS writes the Fourier transform of the field over time, for its excitation pulse. convert() divides it by the
 incident voltage of the excited port, which the port probes measured with the same transform (checked on 2026-12-21:
@@ -146,10 +146,10 @@ def read_raw (path):
     return lines, data
 
 
-def convert (model_folder, excitation, data_path, port, unit):
+def convert (model_folder, excitation, data_path, port):
     """The HDF5 files in data_path, the folder of one excitation, as VTK files for 1 W incident at the first excited
-    port. port: its simulation_port, with CSXport. unit: drawing unit in m. Returns the .pvd, None if there were no
-    field files. The HDF5 files are removed when all is written."""
+    port. port: its simulation_port, with CSXport. Returns the .pvd, None if there were no field files. The HDF5 files
+    are removed when all is written."""
     import numpy as np
     files = raw_files(data_path)
     if not files:
@@ -167,7 +167,7 @@ def convert (model_folder, excitation, data_path, port, unit):
     folder = output_folder(model_folder, excitation)
     os.makedirs(folder, exist_ok=True)
     remove(model_folder, excitation)
-    coordinates = [np.asarray(line) / unit for line in lines]
+    coordinates = [np.asarray(line) * 1e6 for line in lines]     # openEMS writes the mesh in m
     written = []
     for f, factor in zip(found, scale):
         arrays = {}

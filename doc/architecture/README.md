@@ -583,12 +583,13 @@ What a row takes from the description:
 |---|---|
 | label, with the unit | `label`, `gui_unit` |
 | a text field, a list or a No / Yes list | `type`, `choices`, and `choice_labels` for the texts of the choices |
+| check boxes, one for each choice | a setting of `type` "list" with `choices` (for example `fdump_fields`) |
 | one list for each box side | `per_side` with `choices`. setupSim doesn't use it for the boundary conditions: they have the fields for the box sides |
 | tool tip | `help` |
 | yellow field | `required` |
 | start value | the stored preference, else `gui_default`, else `default` |
 | which values are refused, and the message | `minimum`, `maximum`, `choices`, `limit_note` |
-| greyed when another setting makes it unused | `active_if` |
+| greyed when another setting makes it unused | `active_if`; the condition "set" for a setting that must have a value, such as `fdump`, also when that setting is a field outside the form (`set_outside()`) |
 | hidden until "Show advanced settings" | `level` |
 
 Not in a form: settings of the level "expert" (they are for model scripts), settings that are preferences of the user (`scope` "preference": the tab takes them from the Preferences), and settings that the program sets itself when it builds a model (`scope` "control").
@@ -658,7 +659,7 @@ openEMS is one of the simulators of the Simulator menu (step 6, item 7).
 Limits today:
 
 - The Python modules of openEMS must be in the Python environment of setupSim (open question 5).
-- No field output from the window: in openEMS it is defined in a script.
+- Field output of openEMS: the frequencies in `fdump`, as for Palace, and the fields in `fdump_fields`, check boxes under them, in the group "Field output", which the Frequencies tab hosts. Always over the whole simulation box, for each excited port; `simulators/openems/fields.py` adds the dumps to the model and converts the files of openEMS after each port into VTK files for 1 W incident (`fields/excitation_<port>/fields.pvd`), which the field viewer opens with the source "openems".
 - The split of a region is for Palace only.
 - No easyMesh: the mesher is not in gds2sim. Its settings are left out when a file is opened, with one line in the log of Create Model if it was switched on.
 - Only the EM window offers openEMS.

@@ -156,6 +156,11 @@ COLOR_SCHEMES = {"plasma": "Plasma (blue to yellow)", "hot": "Hot (black, red, y
 _PALACE = "palace"
 _ELMER_EM = "elmer_em"
 _ELMER_THERMAL = "elmer_thermal"
+# openEMS, converted by gds2sim (simulators/openems/fields.py): rectilinear grids in um, the arrays <field>_real and
+# <field>_imag for the fields E, H, J and rotH that the model asked for, one dataset per frequency (timestep in GHz)
+_OPENEMS = "openems"
+_OPENEMS_FIELDS = ("E", "H", "J", "rotH")
+_OPENEMS_UNITS = {"E": "V/m", "H": "A/m", "J": "A/m²", "rotH": "A/m²"}
 
 # Multiplier to convert a mesh's native point coordinates to um, for DISPLAY only
 # (the clip plane's own math stays in native coordinates - only the position
@@ -172,7 +177,7 @@ _ELMER_THERMAL = "elmer_thermal"
 #  - Elmer thermal: writes real SI meters (same convention thermal_results.py's
 #    own _METERS_TO_UM constant already documents and corrects for elsewhere
 #    in this package), so this needs the 1e6 m->um factor.
-_POSITION_SCALE_TO_UM = {_PALACE: 1.0, _ELMER_EM: 1.0, _ELMER_THERMAL: 1e6}
+_POSITION_SCALE_TO_UM = {_PALACE: 1.0, _ELMER_EM: 1.0, _ELMER_THERMAL: 1e6, _OPENEMS: 1.0}
 
 # Point-data array names for the complex E-field, per source - not a shared
 # convention between Palace and Elmer-as-EM-solver despite both being a
@@ -183,6 +188,7 @@ _POSITION_SCALE_TO_UM = {_PALACE: 1.0, _ELMER_EM: 1.0, _ELMER_THERMAL: 1e6}
 _E_FIELD_COMPLEX_KEYS = {
     _PALACE: ("E_real", "E_imag"),
     _ELMER_EM: ("electric field re", "electric field im"),
+    _OPENEMS: ("E_real", "E_imag"),
 }
 
 # Real-part array name per source, for the CLI's --field e/b/s shorthand (see
@@ -193,9 +199,11 @@ _E_FIELD_COMPLEX_KEYS = {
 # "temp" isn't here at all - Elmer thermal's temperature array is found by
 # thermal_results.temperature_key(), as in _pick_default_array().
 _FIELD_REAL_KEY = {
-    "e": {_PALACE: "E_real", _ELMER_EM: "electric field re"},
+    "e": {_PALACE: "E_real", _ELMER_EM: "electric field re", _OPENEMS: "E_real"},
     "b": {_PALACE: "B_real", _ELMER_EM: "magnetic flux density re"},
     "s": {_PALACE: "S"},
+    "h": {_OPENEMS: "H_real"},
+    "j": {_OPENEMS: "J_real"},
 }
 
 # Arrays where a dB range means 20*log10(ratio) (field/amplitude convention)
@@ -208,6 +216,7 @@ _FIELD_AMPLITUDE_ARRAYS = {
     "electric field re", "electric field im",
     "magnetic flux density re", "magnetic flux density im",
     "magnetic field strength re", "magnetic field strength im",
+    *(f"{name}_{part}" for name in _OPENEMS_FIELDS for part in ("real", "imag", "magnitude")),
 }
 
 # Vector-arrow (glyph) overlay auto-sizing: the largest arrow is scaled to span
@@ -497,7 +506,7 @@ def _describe_pvd_cycles(file_path, source):
             labels.append(f"geometry ({number})")
         elif arrays and arrays <= _ERROR_INDICATOR_ARRAYS:
             labels.append(f"error indicator ({number})")
-        elif source == _PALACE:
+        elif source in (_PALACE, _OPENEMS):
             labels.append(f"{t:g} GHz ({number})")
         elif source == _ELMER_EM and float(t).is_integer() and int(t) in elmer_frequencies:
             labels.append(f"{_format_ghz(elmer_frequencies[int(t)])} ({number})")
@@ -524,6 +533,17 @@ def _attach_complex_e_magnitude(mesh, source):
         return
     per_component = np.sqrt(mesh[real_key] ** 2 + mesh[imag_key] ** 2)
     mesh["E_magnitude"] = np.linalg.norm(per_component, axis=1)
+
+
+def _attach_complex_magnitudes(mesh, source):
+    """The magnitude of the other complex fields of an openEMS result (H_magnitude, J_magnitude, rotH_magnitude), as
+    _attach_complex_e_magnitude() makes E_magnitude. No-op for the other sources."""
+    if source != _OPENEMS:
+        return
+    for name in _OPENEMS_FIELDS[1:]:
+        real_key, imag_key = name + "_real", name + "_imag"
+        if real_key in mesh.point_data and imag_key in mesh.point_data:
+            mesh[name + "_magnitude"] = np.linalg.norm(np.sqrt(mesh[real_key] ** 2 + mesh[imag_key] ** 2), axis=1)
 
 
 def _exact_clip_by_axis(mesh, axis, position, sign, slice_only=False):
@@ -691,8 +711,12 @@ def _pick_default_array(mesh, source):
     stays linear.
     """
     available = list(mesh.point_data.keys())
-    if source in (_PALACE, _ELMER_EM) and "E_magnitude" in available:
+    if source in (_PALACE, _ELMER_EM, _OPENEMS) and "E_magnitude" in available:
         return "E_magnitude", "turbo", True
+    if source == _OPENEMS:
+        found = next((name + "_magnitude" for name in _OPENEMS_FIELDS if name + "_magnitude" in available), None)
+        if found:
+            return found, "turbo", True
     if source == _ELMER_THERMAL:
         temp_key = temperature_key(available)
         if temp_key is not None:
@@ -759,8 +783,11 @@ def _db_range_to_clim(mesh, array_name, db_range):
 
 
 def _array_unit(array_name, source):
-    """SI unit of a result array, or "" where it is not known. Only Elmer thermal results have known units
-    (the model is solved in meters): temperature in K, heat flux in W/m², temperature gradient in K/m."""
+    """SI unit of a result array, or "" where it is not known. Elmer thermal results (the model is solved in
+    meters): temperature in K, heat flux in W/m², temperature gradient in K/m. openEMS results: the fields that
+    gds2sim converted, in SI units."""
+    if source == _OPENEMS and array_name:
+        return _OPENEMS_UNITS.get(array_name.rsplit("_", 1)[0], "")
     if source != _ELMER_THERMAL or not array_name:
         return ""
     if is_temperature_array(array_name):
@@ -2160,6 +2187,7 @@ class FieldViewerWindow(QDialog):
         self.warning_label.setText("")
 
         _attach_complex_e_magnitude(self._full_mesh, self.source)
+        _attach_complex_magnitudes(self._full_mesh, self.source)
         self._refresh_layers()
 
         available = list(self._full_mesh.point_data.keys())
@@ -2997,7 +3025,7 @@ def main():
     parser.add_argument("--run-path",
                          help="a *_data run directory to search for field-result files "
                               "in, instead of passing file_path directly")
-    parser.add_argument("--source", choices=[_PALACE, _ELMER_EM, _ELMER_THERMAL], default=_PALACE,
+    parser.add_argument("--source", choices=[_PALACE, _ELMER_EM, _ELMER_THERMAL, _OPENEMS], default=_PALACE,
                          help="which default array/colormap preset to use (default: palace)")
     parser.add_argument("--cycle", type=int,
                          help="1-based index of which solved cycle to display, for a "
@@ -3010,9 +3038,10 @@ def main():
     # --- Scripted/agentic use: everything below sets up the view without a
     # human touching the GUI, by driving the same widgets a click would - see
     # _redraw()'s docstring for why that's safe/correct to do programmatically.
-    parser.add_argument("--field", choices=["e", "b", "s", "temp"],
+    parser.add_argument("--field", choices=["e", "b", "s", "h", "j", "temp"],
                          help="shorthand array selection: e=E-field real, b=B-field real, "
-                              "s=Poynting vector (Palace only), temp=temperature (Elmer "
+                              "s=Poynting vector (Palace only), h=H-field real and "
+                              "j=current density real (openEMS only), temp=temperature (Elmer "
                               "thermal only). Ignored if --array is also given.")
     parser.add_argument("--array", help="exact point-data array name to color by "
                                          "(e.g. E_imag, U_e, B_imag) - overrides --field")
@@ -3099,6 +3128,10 @@ def main():
             candidates = find_paraview_files(args.run_path, model_basename)
         elif args.source == _ELMER_THERMAL:
             candidates = [find_thermal_paraview_file(args.run_path)]
+        elif args.source == _OPENEMS:
+            # what gds2sim converted: fields/excitation_<port>/fields.pvd in the folder of the model
+            candidates = sorted(glob.glob(os.path.join(args.run_path, "**", "fields", "excitation_*", "fields.pvd"),
+                                          recursive=True))
         else:
             # Elmer-as-EM-solver: no dedicated resolver module here (in the program,
             # the simulator finds "fields*.pvd/pvtu/vtu", see setupEM.py's

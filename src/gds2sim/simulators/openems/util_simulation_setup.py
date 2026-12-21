@@ -1531,7 +1531,7 @@ def runSimulation (excite_portnumbers=None,
                     if settings is not None and fields.raw_files(excitation_path):
                         excited = excite_portnumbers if isinstance(excite_portnumbers, (list, tuple)) else [excite_portnumbers]
                         port = settings['simulation_ports'].get_port_by_number(excited[0])
-                        written = fields.convert(sim_path, excited, excitation_path, port, settings.get('unit', 1e-6))
+                        written = fields.convert(sim_path, excited, excitation_path, port)
                         print(f'Fields written to {written}', flush=True)
                 except AssertionError as e:
                     print('[ERROR] AssertionError during FDTD simulation: ', e)

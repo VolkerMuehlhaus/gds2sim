@@ -572,10 +572,8 @@ def write_fields (run, folder, index):
     if not fields.raw_files(path):
         return None
     try:
-        with open(os.path.join(folder, "port_information.json"), encoding="utf-8") as f:
-            unit = json.load(f).get("unit") or 1e-6
         port = ports_for_results(folder).get_port_by_number(excitation[0])
-        written = fields.convert(folder, excitation, path, port, unit)
+        written = fields.convert(folder, excitation, path, port)
     except Exception as error:      # noqa: BLE001 - the run itself is fine
         messages.tell(f"WARNING: the field output of port {excitation[0]} could not be converted for the viewer "
                       f"({error}). The files of openEMS are kept in {path}.", setting="fdump")
