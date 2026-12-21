@@ -8,7 +8,7 @@
         ],
         "fill_factor_correction": false,
         "GdsFile": "c4_frame_ports.gds",
-        "SubstrateFile": "SG13CMOS5L_150um.xml",
+        "SubstrateFile": "SG13CMOS5L_FEM_FDTD_300um.xml",
         "adaptive_mesh_iterations": 0,
         "air_around": 10.0,
         "amr_max_dof": 2000000,
@@ -33,7 +33,9 @@
         "preprocess_gds": true,
         "refined_cellsize": 0.2,
         "refined_cellsize_override": [],
-        "variable_overrides": {},
+        "variable_overrides": {
+            "total_thickness": 150.0
+        },
         "model_basename": "palace_mom_cmos5l",
         "conductor_model": "surface",
         "adaptive_mesh_conformal": false,

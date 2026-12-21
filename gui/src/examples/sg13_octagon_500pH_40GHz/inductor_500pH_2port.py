@@ -39,7 +39,7 @@ run_command = ['./run_sim']         # Linux
 # ===================== input files and settings =======================
 settings={}
 settings['GdsFile'] = 'inductor_500pH_with_ports.gds'
-settings['SubstrateFile'] = 'SG13G2_200um.xml'
+settings['SubstrateFile'] = 'SG13G2_FEM_FDTD_300um.xml'
 settings['preprocess_gds'] = True
 settings['merge_polygon_size'] = 0.0
 settings['purpose'] = [0]

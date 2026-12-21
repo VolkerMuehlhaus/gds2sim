@@ -8,7 +8,7 @@
         ],
         "fill_factor_correction": false,
         "GdsFile": "50_ghz_mpa_core_bce_ports.gds",
-        "SubstrateFile": "SG13G2_100um_bce_ports.xml",
+        "SubstrateFile": "SG13G2_FEM_FDTD_300um.xml",
         "adaptive_mesh_iterations": 0,
         "air_around": 10.0,
         "amr_max_dof": 2000000,

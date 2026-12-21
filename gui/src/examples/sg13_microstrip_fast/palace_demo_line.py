@@ -40,7 +40,7 @@ run_command = ['./run_sim']
 # ===================== input files and path settings =======================
 
 gds_filename = "line_short_viaport.gds"   # geometries
-XML_filename = "SG13G2_nosub.xml"          # stackup
+XML_filename = "SG13G2_FEM_FDTD_300um.xml"          # stackup
 
 # preprocess GDSII for safe handling of cutouts/holes?
 preprocess_gds = False

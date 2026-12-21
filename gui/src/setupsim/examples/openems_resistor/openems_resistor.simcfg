@@ -16,7 +16,7 @@
             "PEC"
         ],
         "GdsFile": "resistors_with_ports.gds",
-        "SubstrateFile": "SG13G2_with_resistors_200um.xml",
+        "SubstrateFile": "SG13G2_FEM_FDTD_300um.xml",
         "cells_per_wavelength": 20.0,
         "energy_limit": -40.0,
         "fstart": 0.0,

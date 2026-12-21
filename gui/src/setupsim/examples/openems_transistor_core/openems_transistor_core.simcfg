@@ -16,7 +16,7 @@
             "MUR"
         ],
         "GdsFile": "50_ghz_mpa_core_bce_ports.gds",
-        "SubstrateFile": "SG13G2_100um_bce_ports.xml",
+        "SubstrateFile": "SG13G2_FEM_FDTD_300um.xml",
         "cells_per_wavelength": 20.0,
         "energy_limit": -50.0,
         "fstart": 0.0,
@@ -28,7 +28,10 @@
         "refined_cellsize": 0.5,
         "model_basename": "openems_transistor_core",
         "cellname": "",
-        "variable_overrides": {},
+        "variable_overrides": {
+            "total_thickness": 100.0,
+            "air_thickness": 100.0
+        },
         "resonance_estimation": false,
         "numThreads": 0,
         "air_around": 0.0

@@ -136,10 +136,13 @@ Note that stackup XML files for Palace/Elmer FEM simulation differ in some detai
 
 | File | Technology |
 |---|---|
-| `SG13G2_FEM_300um.xml` | SG13G2, planar passivation |
-| `SG13G2_FEM_300um_passi3D.xml` | SG13G2, conformal passivation around TopMetal2 |
-| `SG13CMOS5L_300um.xml` | SG13CMOS5L |
-| `IntM4TM2_FEM_300um.xml` | IntM4TM2 interposer |
+| `SG13G2_FEM_FDTD_300um.xml` | SG13G2, planar passivation |
+| `SG13G2_FEM_FDTD_300um_passicut.xml` | SG13G2, passivation 3 µm lower, TopMetal2 sticks out into the air |
+| `SG13G2_FEM_FDTD_300um_passi3D.xml` | SG13G2, conformal passivation around TopMetal2 |
+| `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L |
+| `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer |
+
+They are for all simulators (FEM and FDTD). The earlier stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`: a settings file or script that names one of them finds it there, and the log names the file to use instead.
 
 All of them are for a total chip height of 300 µm, IHP's default. **For another height**, e.g. chips ordered at 200 µm, use the same file and enter 200 as override value of `total_thickness` (next section). The layers above the substrate stay the same, only the substrate thickness changes.
 

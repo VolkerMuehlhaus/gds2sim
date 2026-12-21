@@ -1,24 +1,35 @@
-# IHP stackup files (latest)
+# IHP stackup files
 
-These are the current gds2palace stackup files for IHP SG13G2 and SG13CMOS5L, and for the interposer technology IntM4TM2. They replace the files in [../../legacy](../../legacy), which are kept only for compatibility with older models. For the XML format itself, see the [XML stackup format description](../../../doc/XML_stackup_format/XML_stackup_format.md).
-
-The files need gds2palace 0.5.0 or newer (September 2026), the first release with both `<Variables>` and the reserved `PEC` material. `IntM4TM2_FEM_300um.xml` needs 0.13.0 or newer.
+The stackups in this folder are for all simulators: Palace, Elmer EM, Elmer thermal and openEMS. Use them for new models. Their name has `FEM_FDTD` in it. For the XML format itself, see the [XML stackup format description](../../../doc/XML_stackup_format/XML_stackup_format.md).
 
 | File | Technology | Passivation over top metal | Default total height |
 |---|---|---|---:|
-| `SG13G2_FEM_300um.xml` | SG13G2 (7 metals) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
-| `SG13G2_FEM_300um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 300 µm |
-| `SG13G2_FEM_200um.xml` | SG13G2 (7 metals) | planar SiO2 + Passivation block over TopMetal2 | 200 µm |
-| `SG13G2_FEM_200um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 200 µm |
-| `SG13G2_FEM_FDTD_300um.xml` | SG13G2, for all simulators, see below | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
-| `SG13G2_FEM_FDTD_300um_passicut.xml` | SG13G2, for all simulators | SiO2 + Passivation 3 µm lower, TopMetal2 sticks out into the air | 300 µm |
-| `SG13G2_FEM_FDTD_300um_passi3D.xml` | SG13G2, for all simulators | conformal SiO2 around TopMetal2 (derived layers) | 300 µm |
-| `SG13CMOS5L_300um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 300 µm |
-| `IntM4TM2_FEM_300um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
+| `SG13G2_FEM_FDTD_300um.xml` | SG13G2 (7 metals) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
+| `SG13G2_FEM_FDTD_300um_passicut.xml` | SG13G2 (7 metals) | SiO2 + Passivation 3 µm lower, TopMetal2 sticks out into the air | 300 µm |
+| `SG13G2_FEM_FDTD_300um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 300 µm |
+| `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 300 µm |
+| `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
 
-## One stackup for all simulators (in development)
+They need the stackup reader of gds2sim (format 4.0). Another chip height: set `total_thickness`, see [Which chip height?](#which-chip-height).
 
-The files with `FEM_FDTD` in the name are for Palace, Elmer EM, Elmer thermal and openEMS. openEMS scripts find them with `utilities.get_stackup_path()` too. They are new in gds2sim (21 December 2026) and not yet in gds2palace and gds2openEMS. The FEM and FDTD files stay next to them for now.
+## Legacy stackups (folder `legacy`)
+
+The stackups for one kind of simulator, FEM (Palace, Elmer) or FDTD (openEMS), are in the subfolder [`legacy`](legacy), for models that use them:
+
+| Legacy file | Use instead |
+|---|---|
+| `SG13G2_FEM_300um.xml`, `SG13G2_FDTD_300um.xml` | `SG13G2_FEM_FDTD_300um.xml` |
+| `SG13G2_FEM_200um.xml` | `SG13G2_FEM_FDTD_300um.xml` with `total_thickness = 200` (and `air_thickness = 200` for the same air) |
+| `SG13G2_FEM_300um_passi3D.xml`, `SG13G2_FEM_200um_passi3D.xml` | `SG13G2_FEM_FDTD_300um_passi3D.xml` (200 µm: `total_thickness`, as above) |
+| `SG13G2_FDTD_300um_passicut.xml` | `SG13G2_FEM_FDTD_300um_passicut.xml` |
+| `SG13CMOS5L_300um.xml`, `SG13CMOS5L_FDTD_300um.xml` | `SG13CMOS5L_FEM_FDTD_300um.xml` |
+| `IntM4TM2_FEM_300um.xml` | `IntM4TM2_FEM_FDTD_300um.xml`; a heat source in the thin film resistor targets `HEAT_TFR` there, not `TFR` |
+
+`utilities.get_stackup_path()` still finds them by name, and prints a note that names the stackup to use instead: Palace and Elmer the FEM files, openEMS the FDTD files. The list of available files that it prints names them after the others. The models get other results with the unified stackup than with a legacy one, mainly from the MIM capacitor, the heights of the ITF files and the thin film resistor, see below. setupSim keeps its own copies in `data/legacy`, together with the stackups of earlier setupEM versions.
+
+The update tools (`tools/update_from_gds2palace.py`, `tools/update_from_gds2openems.py`) take new versions of the FEM and FDTD files from gds2palace and gds2openEMS. Git puts them into `legacy`, where the earlier versions are (directory rename). A new file there goes into `legacy` too; look at the result before merging.
+
+## How the unified stackups were made
 
 | File | Made from | Heights checked against |
 |---|---|---|
@@ -35,19 +46,19 @@ What differs from the FEM files:
 - **Field oxide under the resistors** (SG13G2, SG13CMOS5L): a dielectric `FOX_below_RES`, 0.4 µm on the EPI at the height of Activ, only where the derived layer `FOX` (GDS 315: RHIGH, RPPD and RSIL grown by 2 µm) has shapes. Permittivity 3.95 as `fox` in the PDK's ITF file, thermal conductivity 1.4 W/(m K) (Goodson et al. 1993: oxide below the poly is like bulk fused silica). For the Rth of the resistors this gives the same as field oxide everywhere, within 0.5 % ([thermal_simulation_IHP](https://github.com/VolkerMuehlhaus/thermal_simulation_IHP), `testcases/resistors/Rth_vs_PDK_localFOX`). A layout without resistors gets no field oxide, so its model stays as it was. Don't draw on GDS 315.
 - **Stackup format 4.0** (stackup reader 1.12.0 of gds2palace, not released yet): `Simulators="FDTD FEM_EM FEM_thermal"` on `<Stackup>`, the heat layers `HEAT_TRANSISTOR` and `HEAT_RESISTOR` as thermal-only layers (`Type="thermal"`, see below), and the temperatures of the thermal conductivity tables in °C (`TemperatureUnit="C"`).
 - **Temperature coefficients of metals and poly resistors**, from the IHP SG13G2 open source Process Specification Rev. 1.2. Metals (section 2.13), `TC1`: Metal1 3400 ppm/K, Metal2 to Metal5 3500 ppm/K, TopMetal1 3700 ppm/K, TopMetal2 3800 ppm/K. Resistors (sections 2.7 to 2.9), `TC1` and `TC2`: RSIL 3100 ppm/K and 0.3 ppm/K², RPPD 170 ppm/K and 0.4 ppm/K², RHIGH −2300 ppm/K and 2.1 ppm/K². `TNom` is 27 °C, the temperature of the measurements there (T0 = 27 °C, 300 K), valid from −40 to 125 °C. SG13CMOS5L uses the SG13G2 values for its metals and resistors, IntM4TM2 for its metals, as there are no data of their own. The vias have none, and neither have the MIM plate and the thin film resistor of IntM4TM2. The temperature coefficient of the Rppd contact resistance (TC3NRPPD) has no place in the stackup: the sheet is the resistor body. A model uses them when it sets a temperature: `settings['temperature']` in °C, **Model temperature** in setupSim. See the example [`palace_line_temperature`](../../../gui/src/setupsim/examples/palace_line_temperature/README.md).
-- **The thin film resistor of IntM4TM2** (`TFR`, GDS 146) is a resistive sheet of 25 Ω per square: the 80 nm with 5e5 S/m of the FEM file (IHP internal data), 1/(5e5 S/m × 80 nm). It lies at the bottom of the former volume, 0.1 µm above Metal4, and `VTFR` comes down to it from Metal5 (0.44 µm, was 0.36). A sheet spares openEMS 80 nm cells. In a thermal model it has no volume.
+- **The thin film resistor of IntM4TM2** (`TFR`, GDS 146) is a resistive sheet of 25 Ω per square: the 80 nm with 5e5 S/m of the FEM file (IHP internal data), 1/(5e5 S/m × 80 nm). It lies at the bottom of the former volume, 0.1 µm above Metal4, and `VTFR` comes down to it from Metal5 (0.44 µm, was 0.36). A sheet spares openEMS 80 nm cells. Thermal models get the 80 nm as a volume, the thermal-only layer `HEAT_TFR` on the same GDS layer.
 
 ## Which chip height?
 
 The number in the file name is the total chip height: substrate, EPI and BEOL together, up to the top of the passivation.
 
 - **300 µm** is IHP's default when you order chips. Use these files unless you know better.
-- **200 µm** is an option that you choose when you order. For SG13G2, use the 200 µm files.
-- **Any other height:** set `total_thickness` in your model, see [Overriding stackup variables](#overriding-stackup-variables-in-the-model-code). This is also the way to 200 µm for SG13CMOS5L and IntM4TM2.
+- **200 µm** is an option that you choose when you order: set `total_thickness = 200` in your model, see [Overriding stackup variables](#overriding-stackup-variables-in-the-model-code). In setupSim: the "Override stackup Variables" table.
+- **Any other height:** set `total_thickness` the same way.
 
-Only the substrate thickness changes with the chip height, the layers above it stay the same. For SG13G2, 300 µm is 280.12 µm of substrate below 19.88 µm of EPI + BEOL. The 200 µm and 300 µm files of SG13G2 also have a different air layer above the chip, 200 µm and 300 µm. In the conformal passivation files (`_passi3D`), the height is at the top of the passivation over TopMetal2; between the traces, the chip ends 3 µm lower.
+Only the substrate thickness changes with the chip height, the layers above it stay the same. For SG13G2, 300 µm is 280.12 µm of substrate below 19.88 µm of EPI + BEOL. The air above the chip is `air_thickness`, 300 µm; the legacy 200 µm files of SG13G2 had 200 µm. In the conformal passivation files (`_passi3D`), the height is at the top of the passivation over TopMetal2; between the traces, the chip ends 3 µm lower.
 
-### Changed in gds2palace 0.17.0
+### Legacy names, changed in gds2palace 0.17.0
 
 | Before | Now |
 |---|---|
@@ -55,32 +66,34 @@ Only the substrate thickness changes with the chip height, the layers above it s
 | `IntM4TM2_FEM_250um.xml` | `IntM4TM2_FEM_300um.xml` |
 | `SG13G2_FEM_200um.xml`, `SG13G2_FEM_200um_passi3D.xml` | unchanged, and new: `SG13G2_FEM_300um.xml`, `SG13G2_FEM_300um_passi3D.xml` |
 
-A script that asks for one of the two old names stops with an error that lists the available files. Use the new name. To keep the old height, also set `total_thickness`:
+A script that asks for one of the two old names stops with an error that lists the available files. Use the unified file. To keep the old height, also set `total_thickness`:
 
 ```python
-XML_filename = utilities.get_stackup_path('SG13CMOS5L_300um.xml')
+XML_filename = utilities.get_stackup_path('SG13CMOS5L_FEM_FDTD_300um.xml')     # IntM4TM2_FEM_FDTD_300um.xml
 materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(
     XML_filename, variable_overrides={'total_thickness': 200})     # 250 for IntM4TM2
 ```
 
 ## IntM4TM2 interposer
 
-`IntM4TM2_FEM_300um.xml` is for IHP's interposer technology [IntM4TM2](https://github.com/IHP-GmbH/OpenIntM4TM2): the metals Metal4 to TopMetal2 and the MIM capacitor, without transistors.
+`IntM4TM2_FEM_FDTD_300um.xml` is for IHP's interposer technology [IntM4TM2](https://github.com/IHP-GmbH/OpenIntM4TM2): the metals Metal4 to TopMetal2 and the MIM capacitor, without transistors.
 
 - **Height:** 300 µm in total, 287.29 µm of it substrate. Change it with `total_thickness`. The BEOL above the substrate is 12.71 µm.
 - **Substrate:** high-resistivity silicon, 0.025 S/m.
-- **Thin film resistor (`TFR`, GDS 146):** 80 nm thick, 0.1 µm above Metal4, 5e5 S/m (IHP internal data). It is a volume, not a sheet like the resistors of SG13G2. The stackup splits the drawn Via4 (GDS 66) by derived layers: `VTFR` from the resistor to Metal5 where Via4 is over the resistor, and `Via4` down to Metal4 everywhere else.
+- **Thin film resistor (`TFR`, GDS 146):** 80 nm thick, 0.1 µm above Metal4, 5e5 S/m (IHP internal data), as a sheet of 25 Ω per square in EM models and as the volume `HEAT_TFR` in thermal models (the legacy FEM file has the volume in both). The stackup splits the drawn Via4 (GDS 66) by derived layers: `VTFR` from the resistor to Metal5 where Via4 is over the resistor, and `Via4` down to Metal4 everywhere else.
 - **Derived layers:** GDS 900 and 901 are taken by these two. Don't draw on them.
 - **SiO2 thermal conductivity:** variable `k_SiO2`, default 1.1 W/m·K.
 
-## Changes from the legacy stackups
+## Changes from the older stackups (`SG13G2_200um.xml` and others)
+
+These stackups came before the FEM and FDTD files above. setupSim has some of them in `data/legacy`.
 
 **Parameterized heights (`<Variables>`)**
 - `total_thickness`: final chip height. The substrate thickness (`bulk_thickness`) is calculated from it, so the BEOL stays the same and only the substrate changes.
 - `air_thickness`: thickness of the air layer above the passivation.
 - Layers and dielectrics are positioned relative to each other (`Reference`/`ReferenceEdge`) instead of absolute z values, and `LBE` follows the substrate height automatically.
 
-Using parameters for final chip height and air height replaces several legacy files, see the next section. The `_nosub` stackups are no longer required: for the same use case, reduce the bulk silicon height with a variable override `total_thickness = 25`, see the next section.
+Using parameters for final chip height and air height replaces several older files, see the next section. The `_nosub` stackups are no longer required: for the same use case, reduce the bulk silicon height with a variable override `total_thickness = 25`, see the next section.
 
 **Resistors**
 - New sheet resistor layers `RHIGH` (Rs = 1360 Ω), `RPPD` (Rs = 260 Ω) and `RSIL` (Rs = 7 Ω) on top of Activ.
@@ -100,17 +113,19 @@ Using parameters for final chip height and air height replaces several legacy fi
 - Both are derived from TopMetal2 automatically (`TM2_oversize` / `TM2_SiO2_sides` derived layers).
 - See the [L6n2 inductor study](../../../more_examples/measured_vs_simulated/more_accurate_models_L6n2_v2/README.md) for results and simulation cost compared to the planar stackup.
 
-## Legacy files and their replacement
+## Older files and their replacement
 
-| Legacy file | Use instead |
+| Older file | Use instead |
 |---|---|
-| `SG13G2_200um.xml` | `SG13G2_FEM_200um.xml` (substrate 0.12 µm thicker, total height now exactly 200 µm) |
-| `SG13G2_100um.xml` | `SG13G2_FEM_200um.xml` with `total_thickness = 100` (substrate 0.12 µm thicker, total height now exactly 100 µm) |
-| `SG13CMOS5L_200um.xml` | `SG13CMOS5L_300um.xml` with `total_thickness = 200` (identical dielectric heights, SUBGND on layer 250 instead of 210) |
-| `SG13CMOS5L_300um.xml` | the file of the same name in this folder (identical dielectric heights, SUBGND on layer 250 instead of 210) |
-| `SG13CMOS5L_200um_backsideGND.xml` | `SG13CMOS5L_300um.xml` with `total_thickness = 200` and backside ground drawn on layer 251. The legacy file modelled a 1 µm backside metal slab below the substrate, so all heights differ by 1 µm. SUBGND on layer 250 instead of 210. |
-| `SG13G2_nosub.xml`, `SG13CMOS5L_nosub.xml` | `SG13G2_FEM_300um.xml` / `SG13CMOS5L_300um.xml` with `total_thickness = 25`. Not identical, but a similar use case: the legacy files had no silicon at all (BEOL on a 2 µm spacer), while this keeps the 3.75 µm EPI layer on a thin substrate. Do not go below `total_thickness` = 19.88 (SG13G2) or 13.05 (SG13CMOS5L): the substrate thickness would become zero or negative, and the stackup reader does not check this. |
-| `pcb_ro4003.xml` | not an IHP stackup, keep using the legacy file |
+| `SG13G2_200um.xml` | `SG13G2_FEM_FDTD_300um.xml` with `total_thickness = 200` and `air_thickness = 200` (substrate 0.12 µm thicker, total height now exactly 200 µm) |
+| `SG13G2_100um.xml` | `SG13G2_FEM_FDTD_300um.xml` with `total_thickness = 100` (substrate 0.12 µm thicker, total height now exactly 100 µm) |
+| `SG13G2.xml`, `openEMS_SG13G2_200um.xml` (openEMS) | `SG13G2_FEM_FDTD_300um.xml` (200 µm: `total_thickness`). Some of these files had SUBGND on GDS layer 210: move those shapes to 250. |
+| `SG13G2_200um_backsideGND.xml` (openEMS) | `SG13G2_FEM_FDTD_300um.xml` with `total_thickness = 200` and the backside ground drawn on layer 251. The older file had a 1 µm metal slab below the substrate, everywhere. |
+| `SG13CMOS5L_200um.xml` | `SG13CMOS5L_FEM_FDTD_300um.xml` with `total_thickness = 200` (identical dielectric heights, SUBGND on layer 250 instead of 210) |
+| `SG13CMOS5L_200um_backsideGND.xml` | `SG13CMOS5L_FEM_FDTD_300um.xml` with `total_thickness = 200` and backside ground drawn on layer 251. The older file modelled a 1 µm backside metal slab below the substrate, so all heights differ by 1 µm. SUBGND on layer 250 instead of 210. |
+| `SG13G2_nosub.xml`, `SG13CMOS5L_nosub.xml` | `SG13G2_FEM_FDTD_300um.xml` / `SG13CMOS5L_FEM_FDTD_300um.xml`, the whole chip. Or, for a similar model, `total_thickness = 25`: the older files had no silicon at all (BEOL on a 2 µm spacer), while this keeps the 3.75 µm EPI layer on a thin substrate. Do not go below `total_thickness` = 19.88 (SG13G2) or 13.05 (SG13CMOS5L): the substrate thickness would become zero or negative, and the stackup reader does not check this. |
+| `IntM4TM2_FEM_250um.xml` | `IntM4TM2_FEM_FDTD_300um.xml` with `total_thickness = 250` |
+| `pcb_ro4003.xml` | not an IHP stackup, keep using it |
 
 ## SG13CMOS5L and its process specification
 
@@ -127,7 +142,7 @@ Using parameters for final chip height and air height replaces several legacy fi
 A model can change any `<Variable>` of the stackup file without editing the XML file. The Python model code passes a dictionary of overrides to the stackup reader:
 
 ```python
-settings['SubstrateFile'] = 'SG13G2_FEM_300um.xml'
+settings['SubstrateFile'] = 'SG13G2_FEM_FDTD_300um.xml'
 settings['variable_overrides'] = {'total_thickness': 100, 'air_thickness': 300}
 
 ...
@@ -155,7 +170,7 @@ For parameter sweeps in a script, call `read_substrate()` once per value, for ex
 ```python
 for total in (100, 200, 300):
     materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(
-        'SG13G2_FEM_300um.xml', variable_overrides={'total_thickness': total})
+        'SG13G2_FEM_FDTD_300um.xml', variable_overrides={'total_thickness': total})
     # ... create and run one model per chip height
 ```
 
@@ -188,12 +203,13 @@ Every material has a thermal conductivity; the legacy files had none.
 
 ### Thermal-only layers
 
-These layers have `Type="thermal"` and are drawn only in thermal models, so EM models are unchanged. The KLayout EM Export plug-in's thermal export draws them. Don't draw anything else on GDS layers 320 and 321.
+These layers have `Type="thermal"` and are drawn only in thermal models, so EM models are unchanged. The KLayout EM Export plug-in's thermal export draws them. Don't draw anything else on GDS layers 320 and 321. `HEAT_TFR` uses the drawn thin film resistor itself.
 
 | Layer | GDS | z range | Material | Holds |
 |---|---|---|---|---|
 | `HEAT_TRANSISTOR` | 320 | top 40 nm of Activ | silicon | heat sources of transistors |
 | `HEAT_RESISTOR` | 321 | 0.16 µm above the Activ level | polysilicon, 20 W/m·K | heat sources of resistors (the body); the unheated poly heads |
+| `HEAT_TFR` (IntM4TM2) | 146, the drawn TFR | 80 nm, from 0.1 µm above Metal4 | `TFR_thermal`, 100 W/m·K | the thin film resistor as a volume, and the heat sources in it |
 
 A heat source takes the z range and the material of its target layer, not its shapes.
 

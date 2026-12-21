@@ -16,7 +16,7 @@
             "PEC"
         ],
         "GdsFile": "L6n2_with_ports.gds",
-        "SubstrateFile": "openEMS_SG13G2_200um.xml",
+        "SubstrateFile": "SG13G2_FEM_FDTD_300um.xml",
         "cells_per_wavelength": 20.0,
         "fstart": 0.0,
         "fstop": 14.0,

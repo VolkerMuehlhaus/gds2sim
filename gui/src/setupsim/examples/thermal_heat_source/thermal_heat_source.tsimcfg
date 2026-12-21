@@ -8,7 +8,7 @@
         ],
         "fill_factor_correction": false,
         "GdsFile": "simplest_with_source.gds",
-        "SubstrateFile": "IntM4TM2_FEM_300um.xml",
+        "SubstrateFile": "IntM4TM2_FEM_FDTD_300um.xml",
         "cellname": "0_INT_T595_HeatSpreader",
         "margin": 100.0,
         "merge_polygon_size": 0.5,
@@ -23,7 +23,7 @@
     "thermal": [
         {
             "source_layernum": 201,
-            "target_layername": "TFR",
+            "target_layername": "HEAT_TFR",
             "type": "source",
             "power": 0.65
         },

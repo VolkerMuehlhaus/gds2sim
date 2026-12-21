@@ -8,7 +8,7 @@
         ],
         "fill_factor_correction": false,
         "GdsFile": "resistors_with_ports.gds",
-        "SubstrateFile": "SG13G2_resistors_200um.xml",
+        "SubstrateFile": "SG13G2_FEM_FDTD_300um.xml",
         "adaptive_mesh_iterations": 0,
         "cells_per_wavelength": 10.0,
         "fstart": 0.0,
