@@ -33,7 +33,7 @@ What differs from the FEM files:
 - **SiO2 thermal conductivity** as the variable `k_SiO2`, 1.1 W/(m K): inter-metal oxide measured by Kleiner, Kühn and Weber 1996 (doi:10.1109/16.535354). The FEM files of SG13G2 and SG13CMOS5L have 1.0, the one of IntM4TM2 has the variable already.
 - **`MIM_equiv` thermal conductivity** `=k_SiO2*100/24.3`, 4.527 W/(m K): the same thermal resistance as the 24.3 nm of SiO2 between Metal5 and the plate in the FEM file. The sheet plate has no volume in a thermal model, a very small heat path.
 - **Field oxide under the resistors** (SG13G2, SG13CMOS5L): a dielectric `FOX_below_RES`, 0.4 µm on the EPI at the height of Activ, only where the derived layer `FOX` (GDS 315: RHIGH, RPPD and RSIL grown by 2 µm) has shapes. Permittivity 3.95 as `fox` in the PDK's ITF file, thermal conductivity 1.4 W/(m K) (Goodson et al. 1993: oxide below the poly is like bulk fused silica). For the Rth of the resistors this gives the same as field oxide everywhere, within 0.5 % ([thermal_simulation_IHP](https://github.com/VolkerMuehlhaus/thermal_simulation_IHP), `testcases/resistors/Rth_vs_PDK_localFOX`). A layout without resistors gets no field oxide, so its model stays as it was. Don't draw on GDS 315.
-- **The thin film resistor of IntM4TM2** stays a volume of 80 nm, as in the FEM file. In openEMS it gives cells of 80 nm where it is drawn.
+- **The thin film resistor of IntM4TM2** (`TFR`, GDS 146) is a resistive sheet of 25 Ω per square: the 80 nm with 5e5 S/m of the FEM file (IHP internal data), 1/(5e5 S/m × 80 nm). It lies at the bottom of the former volume, 0.1 µm above Metal4, and `VTFR` comes down to it from Metal5 (0.44 µm, was 0.36). A sheet spares openEMS 80 nm cells. In a thermal model it has no volume.
 
 ## Which chip height?
 

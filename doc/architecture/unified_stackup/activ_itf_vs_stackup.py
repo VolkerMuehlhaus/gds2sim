@@ -1,4 +1,5 @@
-"""The bottom of the SG13G2 stack: IHP PDK sg13g2_typ.itf against SG13G2_FEM_FDTD_300um.xml (2026-12-21).
+"""The bottom of the SG13G2 stack: IHP PDK sg13g2_typ.itf against SG13G2_FEM_FDTD_300um.xml (2026-12-21, with the
+field oxide under the resistors).
 Run: python activ_itf_vs_stackup.py, writes activ_itf_vs_stackup.png next to it."""
 import os
 import matplotlib
@@ -45,8 +46,11 @@ ax = axes[1]
 frame(ax, "Unified stackup  (SG13G2_FEM_FDTD_300um)")
 layer(ax, ZMIN, 0.0, SI, "EPI  (silicon, εr 11.9)", edge="#5b7fa6", lw=1.6, text_color="#223")
 layer(ax, 0.0, ZMAX, OX)
-ax.text(5.3, 0.2, "SiO2  εr 4.1", va="center", fontsize=10, color="#333")
+ax.text(0.3, 0.75, "SiO2  εr 4.1,  k 1.1 W/(m K)", va="center", fontsize=10, color="#333")
 ax.text(0.3, 1.54, "SiO2  εr 4.1", va="center", fontsize=10, color="#333")
+# field oxide only under the resistors: the derived layer FOX = resistor layers grown by 2 um
+layer(ax, 0.0, 0.4, FOX, x0=4.9, x1=9.9, edge="#b8902a", lw=1.2)
+ax.text(7.4, 0.2, "FOX_below_RES  εr 3.95,  k 1.4", ha="center", va="center", fontsize=9, color="#5a4300")
 layer(ax, 0.0, 0.4, ACTIV, "Activ  0.4 µm", x0=0.6, x1=4.2, edge="#2e7d32", lw=1.2, text_color="white")
 layer(ax, 0.4, 0.56, "none", x0=5.6, x1=9.2, edge="#8b1e1a", lw=1.4, ls=(0, (4, 3)))
 ax.text(7.4, 0.48, "HEAT_RESISTOR\n(thermal only)", ha="center", va="center", fontsize=8.5, color="#8b1e1a")
@@ -67,11 +71,11 @@ def note(ax, text, z, color):
                 annotation_clip=False)
 note(axes[1], "same heights:\nActiv, poly, Metal1", 0.75, "#2e7d32")
 note(axes[1], "differs: ITF has a\n0.4 µm Trench here,\nthe stackup silicon", -0.25, "#c0703a")
-note(axes[1], "differs a little:\nfox εr 3.95 and\nnitride εr 6.5\nvs. one SiO2 εr 4.1", 0.3, "#6a5acd")
+note(axes[1], "differs a little:\nfox εr 3.95 only\nunder the resistors\n(+2 µm), SiO2 4.1\nelsewhere, no\nnitride (εr 6.5)", 0.3, "#6a5acd")
 
 fig.text(0.5, 0.015, "Sketch to scale in height (widths not to scale). In ITF a conductor sits at the bottom of the "
-         "dielectric listed above it, so Activ is in fox on top of the Trench layer.", ha="center", fontsize=9.5,
+         "dielectric listed above it, so Activ is in fox on top of the Trench layer.\nThe unified stackup has fox only where the derived layer FOX (GDS 315: RHIGH, RPPD, RSIL grown by 2 µm) has shapes; a layout without resistors has none.", ha="center", fontsize=9.5,
          color="#555")
-fig.subplots_adjust(left=0.07, right=0.84, top=0.9, bottom=0.07)
+fig.subplots_adjust(left=0.07, right=0.84, top=0.9, bottom=0.09)
 fig.savefig(os.path.join(os.path.dirname(os.path.abspath(__file__)), "activ_itf_vs_stackup.png"), dpi=130)
 print("ok")

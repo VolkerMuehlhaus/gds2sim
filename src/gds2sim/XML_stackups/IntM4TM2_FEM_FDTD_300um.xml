@@ -2,7 +2,7 @@
 <Stackup schemaVersion="3.2">
   <!-- Created/modified using the XML Stackup Editor in Stackup Editor -->
   <!-- ============================================================ -->
-  <!-- Open IntM4TM2 parameterized stackup for Palace, Elmer and openEMS (FEM and FDTD), EM+thermal, includes TFR, full height SiO2+Passivation over TopMetal2. Parameters: air_thickness, total_thickness and k_SiO2. -->
+  <!-- Open IntM4TM2 parameterized stackup for Palace, Elmer and openEMS (FEM and FDTD), EM+thermal, includes TFR (as a sheet), full height SiO2+Passivation over TopMetal2. Parameters: air_thickness, total_thickness and k_SiO2. -->
   <!-- Last changed: 2026-12-21 -->
   <!-- ============================================================ -->
   <!-- Palace, Elmer EM, Elmer thermal and openEMS. Heights as in the IHP file libs.tech/parasitics/itf/intm4tm2_typ.itf of IHP-GmbH/OpenIntM4TM2. The MIM capacitor as in gds2palace more_examples/accurate_MIM_modelling (SG13G2_FDTD_modified.xml). -->
@@ -25,7 +25,8 @@
     <Material Name="SiO2" Type="Dielectric" Permittivity="4.1" DielectricLossTangent="0.0" ThermalConductivity="=k_SiO2" Density="2200" Color="fffcad" />
     <Material Name="HighResSubstrate" Type="Semiconductor" Permittivity="11.9" DielectricLossTangent="0" Conductivity="0.025" ThermalConductivityTable="SiliconThermalCond" Density="2329" Color="01e0ff" />
     <Material Name="AIR" Type="Dielectric" Permittivity="1.0" DielectricLossTangent="0.0" ThermalConductivity="0.026" Density="1.2" Color="d0d0d0" />
-    <Material Name="TFR" Type="Conductor" Conductivity="500000.0" ThermalConductivity="100" Density="2700" Color="aaaaaa" />
+    <Material Name="TFR" Type="Resistor" Rs="25" Color="aaaaaa" />
+    <!-- TFR: thin film resistor, 80 nm with 5e5 S/m (IHP internal data) as a sheet: Rs = 1/(5e5 S/m * 80 nm) = 25 ohm per square, at the bottom of the former volume. A sheet spares openEMS 80 nm cells; it has no volume in a thermal model. -->
     <Material Name="Vmim" Type="Conductor" Conductivity="2191000.0" ThermalConductivity="174" Density="2200" Color="ffe6bf" />
     <Material Name="MIM" Type="Resistor" Rs="13.36" Color="808080" />
     <Material Name="MIM_equiv" Type="Dielectric" Permittivity="16.87" DielectricLossTangent="0.0" ThermalConductivity="=k_SiO2*100/24.3" Color="ff0000" />
@@ -69,8 +70,8 @@
       <Layer Name="TopVia1" Type="via" Reference="Metal5" ReferenceEdge="Top" Material="TopVia1" Layer="125" Zmin="0.0000" Zmax="0.85" />
       <Layer Name="MIM_DK" Type="dielectric" Reference="Metal5" ReferenceEdge="Top" Material="MIM_equiv" Layer="36" Zmin="0" Zmax="0.1" />
       <Layer Name="Metal5" Type="conductor" Reference="Via4" ReferenceEdge="Top" Material="Metal5" Layer="67" Zmin="0.0000" Zmax="0.4900" />
-      <Layer Name="VTFR" Type="via" Reference="Metal5" ReferenceEdge="Bottom" Material="Via4" Layer="900" Zmin="-0.36" Zmax="0" />
-      <Layer Name="TFR" Type="conductor" Reference="Metal4" ReferenceEdge="Top" Material="TFR" Layer="146" Zmin="0.1000" Zmax="0.1800" />
+      <Layer Name="VTFR" Type="via" Reference="Metal5" ReferenceEdge="Bottom" Material="Via4" Layer="900" Zmin="-0.44" Zmax="0" />
+      <Layer Name="TFR" Type="sheet" Reference="Metal4" ReferenceEdge="Top" Material="TFR" Layer="146" Zmin="0.1" Zmax="0.1" />
       <Layer Name="Via4" Type="via" Reference="Metal4" ReferenceEdge="Top" Material="Via4" Layer="901" Zmin="0.0000" Zmax="0.5400" />
       <Layer Name="Metal4" Type="conductor" Reference="SiO2" ReferenceEdge="Bottom" Material="Metal4" Layer="50" Zmin="0.6400" Zmax="1.1300" />
       <Layer Name="BACKSIDEGND" Type="sheet" Reference="Substrate_Interposer" ReferenceEdge="Bottom" Material="PEC" Layer="251" Zmin="0.0000" Zmax="0" />

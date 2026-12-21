@@ -118,3 +118,16 @@ def test_thermal_conductivities(name):
     for name_ in used:
         material = k[name_]
         assert material.thermalcond or material.thermaltablename, f"{name_} has no thermal conductivity"
+
+
+def test_thin_film_resistor_of_intm4tm2_is_a_sheet():
+    """80 nm with 5e5 S/m (IHP internal data) as a sheet at the bottom of that volume; VTFR comes down to it"""
+    materials, dielectrics, layers = read("IntM4TM2_FEM_FDTD_300um.xml")
+    z = {layer.name: (layer.zmin, layer.zmax) for layer in layers.metals}
+    tfr = next(layer for layer in layers.metals if layer.name == "TFR")
+    assert tfr.is_sheet
+    assert z["TFR"] == pytest.approx((z["Metal4"][1] + 0.1,) * 2)
+    assert z["VTFR"] == pytest.approx((z["TFR"][1], z["Metal5"][0]))
+    assert z["Via4"] == pytest.approx((z["Metal4"][1], z["Metal5"][0]))
+    rs = next(m for m in materials.materials if m.name == "TFR").Rs
+    assert rs == pytest.approx(1 / (5e5 * 80e-9))
