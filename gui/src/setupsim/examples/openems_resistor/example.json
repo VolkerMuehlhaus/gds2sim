@@ -5,7 +5,7 @@
     "ports": 2,
     "frequency": "0-100 GHz",
     "size": "small",
-    "run": "about 2 minutes, less than 1 GB of memory, 180,000 mesh cells",
+    "run": "about 2 minutes, less than 1 GB of memory, 260,000 mesh cells",
     "text": "A resistor that is found in the layout by rules for its layers (derived layers of the stackup).",
     "keywords": [
         "resistor",
