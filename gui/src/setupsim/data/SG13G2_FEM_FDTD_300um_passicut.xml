@@ -16,14 +16,14 @@
   </Variables>
   <Materials>
     <Material Name="Activ" Type="Conductor" Conductivity="357141.0" ThermalConductivityTable="Si_vs_T_IHP" Color="00ff00" />
-    <!-- Temperature coefficients of the metals: TC1 of the sheet resistance in the IHP SG13G2 process specification, as in the IHP Open PDK example ihp-sg13g2/libs.tech/palace/more_examples/EM_temperature_coefficient. TNom 26.85 degC (300 K) is the temperature of the conductivities. Valid from -40 to 125 degC. No data for the vias: their conductivity stays the same. A model uses them when it sets a temperature (settings['temperature'], degC). -->
-    <Material Name="Metal1" Type="Conductor" Conductivity="21640000.0" ThermalConductivity="237" TC1="0.0034" TNom="26.85" TMin="-40" TMax="125" Color="39bfff" />
-    <Material Name="Metal2" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="26.85" TMin="-40" TMax="125" Color="ccccd9" />
-    <Material Name="Metal3" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="26.85" TMin="-40" TMax="125" Color="d80000" />
-    <Material Name="Metal4" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="26.85" TMin="-40" TMax="125" Color="93e837" />
-    <Material Name="Metal5" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="26.85" TMin="-40" TMax="125" Color="dcd146" />
-    <Material Name="TopMetal1" Type="Conductor" Conductivity="27800000.0" ThermalConductivity="237" TC1="0.0037" TNom="26.85" TMin="-40" TMax="125" Color="ffe6bf" />
-    <Material Name="TopMetal2" Type="Conductor" Conductivity="30300000.0" ThermalConductivity="237" TC1="0.0038" TNom="26.85" TMin="-40" TMax="125" Color="ff8000" />
+    <!-- Temperature coefficients of the metals: TC1 of the sheet resistance in the IHP SG13G2 open source Process Specification Rev. 1.2, section 2.13. TNom 27 degC: the temperature of the measurements in the process specification (T0 = 27 degC, 300 K), and of the conductivities and sheet resistances in this file. Valid from -40 to 125 degC. No data for the vias: their conductivity stays the same. A model uses them when it sets a temperature (settings['temperature'], degC). -->
+    <Material Name="Metal1" Type="Conductor" Conductivity="21640000.0" ThermalConductivity="237" TC1="0.0034" TNom="27" TMin="-40" TMax="125" Color="39bfff" />
+    <Material Name="Metal2" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="27" TMin="-40" TMax="125" Color="ccccd9" />
+    <Material Name="Metal3" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="27" TMin="-40" TMax="125" Color="d80000" />
+    <Material Name="Metal4" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="27" TMin="-40" TMax="125" Color="93e837" />
+    <Material Name="Metal5" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="27" TMin="-40" TMax="125" Color="dcd146" />
+    <Material Name="TopMetal1" Type="Conductor" Conductivity="27800000.0" ThermalConductivity="237" TC1="0.0037" TNom="27" TMin="-40" TMax="125" Color="ffe6bf" />
+    <Material Name="TopMetal2" Type="Conductor" Conductivity="30300000.0" ThermalConductivity="237" TC1="0.0038" TNom="27" TMin="-40" TMax="125" Color="ff8000" />
     <Material Name="TopVia2" Type="Conductor" Conductivity="3143000.0" ThermalConductivity="174" Color="ff8000" />
     <Material Name="TopVia1" Type="Conductor" Conductivity="2191000.0" ThermalConductivity="174" Color="ffe6bf" />
     <Material Name="Via4" Type="Conductor" Conductivity="1660000.0" ThermalConductivity="174" Color="deac5e" />
@@ -40,9 +40,10 @@
     <Material Name="MIM" Type="Resistor" Rs="13.36" Color="808080" />
     <!-- MIM_equiv: 100 nm with permittivity 16.87, for 1.5 fF/um^2 as the real 40 nm dielectric. Thicker than real, so that FDTD gets no tiny cells. Thermal conductivity: the same thermal resistance as the 24.3 nm SiO2 between Metal5 and the MIM plate of SG13G2_FEM_300um.xml (4.527 W/(m K) with k_SiO2 = 1.1). -->
     <Material Name="MIM_equiv" Type="Dielectric" Permittivity="16.87" DielectricLossTangent="0.0" ThermalConductivity="=k_SiO2*100/24.3" Color="ff0000" />
-    <Material Name="RSIL" Type="Resistor" Rs="7" Color="d0d0d0" />
-    <Material Name="RPPD" Type="Resistor" Rs="260" Color="d0d0d0" />
-    <Material Name="RHIGH" Type="Resistor" Rs="1360" Color="d0d0d0" />
+    <!-- Temperature coefficients of the poly resistors: TC1 and TC2 in the IHP SG13G2 open source Process Specification Rev. 1.2, sections 2.7 to 2.9 (ppm/K and ppm/K^2 there), TNom 27 degC. The sheet is the resistor body: the temperature coefficient of the Rppd contact resistance (TC3NRPPD) has no place here. -->
+    <Material Name="RSIL" Type="Resistor" Rs="7" TC1="0.0031" TC2="3e-7" TNom="27" TMin="-40" TMax="125" Color="d0d0d0" />
+    <Material Name="RPPD" Type="Resistor" Rs="260" TC1="0.00017" TC2="4e-7" TNom="27" TMin="-40" TMax="125" Color="d0d0d0" />
+    <Material Name="RHIGH" Type="Resistor" Rs="1360" TC1="-0.0023" TC2="2.1e-6" TNom="27" TMin="-40" TMax="125" Color="d0d0d0" />
     <Material Name="PolyRes" Type="Conductor" ThermalConductivity="20" Color="c08040" />
     <!-- FOX: field oxide below the poly resistors. Permittivity of fox in the IHP PDK file sg13g2_typ.itf. Thermal conductivity of bulk fused silica, for oxide that sees the high-temperature steps of the front end (Goodson, Flik, Su, Antoniadis 1993, IEEE Electron Device Letters 14, 490). -->
     <Material Name="FOX" Type="Dielectric" Permittivity="3.95" DielectricLossTangent="0" ThermalConductivity="1.4" Color="808080" />

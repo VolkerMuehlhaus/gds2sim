@@ -14,17 +14,19 @@ The stackup `SG13G2_FEM_FDTD_300um.xml` gives each metal a temperature coefficie
 
 ```xml
 <Material Name="TopMetal2" Type="Conductor" Conductivity="30300000.0" ThermalConductivity="237"
-          TC1="0.0038" TNom="26.85" TMin="-40" TMax="125" Color="ff8000" />
+          TC1="0.0038" TNom="27" TMin="-40" TMax="125" Color="ff8000" />
 ```
 
-The conductivity in the file is the one at TNom, 26.85 °C (300 K). At another temperature T the model uses
+The conductivity in the file is the one at TNom, 27 °C, the temperature of the measurements in the process
+specification. At another temperature T the model uses
 
 σ(T) = σ(TNom) / (1 + TC1 · (T − TNom))
 
 so the resistance grows by the factor 1 + TC1 · (T − TNom). The values of TC1 are the temperature coefficients of
-the sheet resistance in the IHP SG13G2 process specification: 3400 ppm/K for Metal1, 3500 ppm/K for Metal2 to
+the sheet resistance in the IHP SG13G2 open source Process Specification Rev. 1.2, section 2.13: 3400 ppm/K for Metal1, 3500 ppm/K for Metal2 to
 Metal5, 3700 ppm/K for TopMetal1 and 3800 ppm/K for TopMetal2. They hold from −40 to 125 °C. The vias have no
-coefficients, so their conductivity stays the same.
+coefficients, so their conductivity stays the same. The poly resistors of the stackup have coefficients too
+(TC1 and TC2, sections 2.7 to 2.9), but this layout has none.
 
 ## Choosing the temperature
 
@@ -40,7 +42,7 @@ settings['temperature'] = 125
 The log then names the metals that changed:
 
 ```
-Temperature 125 degC: conductivity and Rs from the temperature coefficients of Metal1, Metal2, Metal3, Metal4, Metal5, TopMetal1, TopMetal2
+Temperature 125 degC: conductivity and Rs from the temperature coefficients of Metal1, Metal2, Metal3, Metal4, Metal5, TopMetal1, TopMetal2, RSIL, RPPD, RHIGH
 ```
 
 A temperature outside −40 to 125 °C gives a warning, and the values are extrapolated.
@@ -64,9 +66,9 @@ This resistance includes the return path in the Metal1 ground plane.
 
 | Model temperature | R from S21 at 10 MHz |
 |---|---|
-| −40 °C | 0.891 Ω |
+| −40 °C | 0.890 Ω |
 | 25 °C | 1.163 Ω |
-| 125 °C | 1.583 Ω |
+| 125 °C | 1.582 Ω |
 
 The three values lie on a straight line. At TNom, R0 = 1.171 Ω. From −40 to 125 °C the resistance rises by
 3580 ppm/K of R0. This is between the coefficient of TopMetal2 (3800 ppm/K) and that of Metal1 (3400 ppm/K): part of

@@ -14,11 +14,11 @@
     <Variable Name="k_SiO2" Value="1.1" Description="SiO2 thermal conductivity, W/(m K): inter-metal oxide, Kleiner, Kuehn, Weber 1996, doi:10.1109/16.535354" />
   </Variables>
   <Materials>
-    <!-- Temperature coefficients of the metals: the SG13G2 values, used here for the same metals (TC1 of the sheet resistance in the IHP SG13G2 process specification, as in the IHP Open PDK example ihp-sg13g2/libs.tech/palace/more_examples/EM_temperature_coefficient). TNom 26.85 degC (300 K) is the temperature of the conductivities. Valid from -40 to 125 degC. No data for the vias: their conductivity stays the same. A model uses them when it sets a temperature (settings['temperature'], degC). -->
-    <Material Name="Metal4" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="26.85" TMin="-40" TMax="125" Density="2700" Color="93e837" />
-    <Material Name="Metal5" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="26.85" TMin="-40" TMax="125" Density="2700" Color="dcd146" />
-    <Material Name="TopMetal1" Type="Conductor" Conductivity="27800000.0" ThermalConductivity="237" TC1="0.0037" TNom="26.85" TMin="-40" TMax="125" Density="2700" Color="ffe6bf" />
-    <Material Name="TopMetal2" Type="Conductor" Conductivity="30300000.0" ThermalConductivity="237" TC1="0.0038" TNom="26.85" TMin="-40" TMax="125" Density="2700" Color="ff8000" />
+    <!-- Temperature coefficients of the metals: the SG13G2 values, used here for the same metals (TC1 of the sheet resistance in the IHP SG13G2 open source Process Specification Rev. 1.2, section 2.13). TNom 27 degC: the temperature of the measurements in the process specification (T0 = 27 degC, 300 K), and of the conductivities and sheet resistances in this file. Valid from -40 to 125 degC. No data for the vias: their conductivity stays the same. A model uses them when it sets a temperature (settings['temperature'], degC). -->
+    <Material Name="Metal4" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="27" TMin="-40" TMax="125" Density="2700" Color="93e837" />
+    <Material Name="Metal5" Type="Conductor" Conductivity="23190000.0" ThermalConductivity="237" TC1="0.0035" TNom="27" TMin="-40" TMax="125" Density="2700" Color="dcd146" />
+    <Material Name="TopMetal1" Type="Conductor" Conductivity="27800000.0" ThermalConductivity="237" TC1="0.0037" TNom="27" TMin="-40" TMax="125" Density="2700" Color="ffe6bf" />
+    <Material Name="TopMetal2" Type="Conductor" Conductivity="30300000.0" ThermalConductivity="237" TC1="0.0038" TNom="27" TMin="-40" TMax="125" Density="2700" Color="ff8000" />
     <Material Name="TopVia2" Type="Conductor" Conductivity="3143000.0" ThermalConductivity="174" Density="2200" Color="ff8000" />
     <Material Name="TopVia1" Type="Conductor" Conductivity="2191000.0" ThermalConductivity="174" Density="2200" Color="ffe6bf" />
     <Material Name="Via4" Type="Conductor" Conductivity="1660000.0" ThermalConductivity="174" Density="2200" Color="deac5e" />
