@@ -133,7 +133,7 @@ gds2sim/
     messages.py     errors, warnings and notes for the designer
     utilities.py    paths of the stackups, run scripts for the model folder
   util_stackup_reader.py   forwards to simstackup
-  stackups/         the IHP stackup files
+  XML_stackups/     the IHP stackup files
 ```
 
 The folders are listed from top to bottom. `scripting` is on top: it is the part for model scripts, as setupSim is a program on top of the library. It has the module name `util_simulation_setup` and all names of that gds2palace module.

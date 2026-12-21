@@ -25,7 +25,7 @@ from setupsim import (one_window, run_with_overrides, script_model, script_probe
                       settings_form, setup_common, simulator_choice, setupEM)
 from test_one_window import PORT, STACKUP, layout, ports, program  # noqa: E402,F401
 
-FDTD_STACKUP = os.path.join(os.path.dirname(gds2sim.__file__), "simulators", "openems", "stackups",
+FDTD_STACKUP = os.path.join(os.path.dirname(gds2sim.__file__), "simulators", "openems", "XML_stackups",
                             "SG13G2_FDTD_300um.xml").replace("\\", "/")
 OPENEMS = simulator_choice.get("openems")
 
@@ -339,7 +339,8 @@ def test_a_settings_file_names_openems(program, tmp_path):  # noqa: F811
     ("openems", "SG13G2_nosub.xml", None), ("palace", "my_stack.xml", None), ("openems", "FEMTO_process.xml", None),
     ("openems", "", None), ("openems", None, None),
     ("openems", "SG13G2_FEM_FDTD_300um.xml", None), ("palace", "SG13G2_FEM_FDTD_300um_passi3D.xml", None),
-    ("elmer_thermal", "SG13G2_FEM_FDTD_300um_passicut.xml", None),
+    ("elmer_thermal", "SG13G2_FEM_FDTD_300um_passicut.xml", None), ("openems", "SG13CMOS5L_FEM_FDTD_300um.xml", None),
+    ("palace", "IntM4TM2_FEM_FDTD_300um.xml", None),
 ])
 def test_only_the_name_of_the_stackup_file_is_looked_at(simulator, stackup, word):
     note = simulator_choice.stackup_note(simulator_choice.get(simulator), stackup)

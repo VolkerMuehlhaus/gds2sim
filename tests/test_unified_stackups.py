@@ -9,16 +9,33 @@ from gds2sim.core import utilities
 from gds2sim.palace import stackup_reader
 from gds2sim.simulators.openems import util_utilities as openems_utilities
 
-UNIFIED = ["SG13G2_FEM_FDTD_300um.xml", "SG13G2_FEM_FDTD_300um_passicut.xml", "SG13G2_FEM_FDTD_300um_passi3D.xml"]
+# Heights in um from the ITF files of IHP: each metal and the top of the oxide, from the bottom of the SiO2 (the top of
+# the silicon). In an ITF file a metal sits at the bottom of the oxide listed above it, so a metal starts where the
+# oxide below it, of the thickness given there, ends.
+#   SG13G2:     IHP-Open-PDK ihp-sg13g2/libs.tech/parasitics/itf/sg13g2_typ.itf
+#   SG13CMOS5L: IHP-Open-PDK ihp-sg13cmos5l/libs.tech/parasitics/itf/sg13cmos5l_typ.itf
+#   IntM4TM2:   IHP-GmbH/OpenIntM4TM2 libs.tech/parasitics/itf/intm4tm2_typ.itf
+SG13G2 = {"metals": {"Metal1": (1.04, 0.42), "Metal2": (2.0, 0.49), "Metal3": (3.03, 0.49), "Metal4": (4.06, 0.49),
+                     "Metal5": (5.09, 0.49), "TopMetal1": (6.43, 2.0), "TopMetal2": (11.23, 3.0)},
+          "top": "TopMetal2", "oxide_top": 15.73, "mim": True, "resistors": True}
+SG13CMOS5L = {"metals": {"Metal1": (1.04, 0.42), "Metal2": (2.0, 0.49), "Metal3": (3.03, 0.49), "Metal4": (4.06, 0.49),
+                         "TopMetal1": (5.40, 2.0)},
+              "top": "TopMetal1", "oxide_top": 8.9, "mim": False, "resistors": True}
+IntM4TM2 = {"metals": {"Metal4": (0.64, 0.49), "Metal5": (1.67, 0.49), "TopMetal1": (3.01, 2.0),
+                       "TopMetal2": (7.81, 3.0)},
+            "top": "TopMetal2", "oxide_top": 12.31, "mim": True, "resistors": False}
 
-# heights in um, from IHP-Open-PDK ihp-sg13g2/libs.tech/parasitics/itf/sg13g2_typ.itf (a via is the oxide around
-# the metal below it, minus that metal)
-ITF = {"Metal1": 0.42, "Metal2": 0.49, "Metal3": 0.49, "Metal4": 0.49, "Metal5": 0.49, "TopMetal1": 2.0,
-       "TopMetal2": 3.0, "Via1": 0.54, "Via2": 0.54, "Via3": 0.54, "Via4": 0.54, "TopVia1": 0.85, "TopVia2": 2.8}
+# full: the oxide at its full height over the top metal; passicut and passi3D: 3 um lower, between the traces
+UNIFIED = {"SG13G2_FEM_FDTD_300um.xml": (SG13G2, True), "SG13G2_FEM_FDTD_300um_passicut.xml": (SG13G2, False),
+           "SG13G2_FEM_FDTD_300um_passi3D.xml": (SG13G2, False), "SG13CMOS5L_FEM_FDTD_300um.xml": (SG13CMOS5L, True),
+           "IntM4TM2_FEM_FDTD_300um.xml": (IntM4TM2, True)}
+WITH_RESISTORS = [name for name, (tech, _) in UNIFIED.items() if tech["resistors"]]
+VIAS = ("Via1", "Via2", "Via3", "Via4", "TopVia1", "TopVia2")
 
 
 @pytest.mark.parametrize("name, both", [
     ("SG13G2_FEM_FDTD_300um.xml", True), ("D:/x/sg13g2_fem_fdtd_300um_passi3D.xml", True),
+    ("SG13CMOS5L_FEM_FDTD_300um.xml", True), ("IntM4TM2_FEM_FDTD_300um.xml", True),
     ("SG13G2_FEM_300um.xml", False), ("SG13G2_FDTD_300um.xml", False), ("FEMTO_FDTD.xml", False), (None, False),
 ])
 def test_a_stackup_for_all_simulators_has_both_words_in_its_name(name, both):
@@ -42,24 +59,34 @@ def read(name, **overrides):
 
 @pytest.mark.parametrize("name", UNIFIED)
 def test_heights_are_those_of_the_pdk(name):
+    tech, full = UNIFIED[name]
     materials, dielectrics, layers = read(name)
     z = {layer.name: (layer.zmin, layer.zmax) for layer in layers.metals}
-    for layer, thickness in ITF.items():
-        assert z[layer][1] - z[layer][0] == pytest.approx(thickness, abs=1e-9), layer
     sio2 = next(d for d in dielectrics.dielectrics if d.name == "SiO2")
-    assert z["Metal1"][0] - sio2.zmin == pytest.approx(1.04)
-    if name == "SG13G2_FEM_FDTD_300um.xml":
-        assert sio2.zmax - z["TopMetal2"][1] == pytest.approx(1.5)
-        assert max(d.zmax for d in dielectrics.dielectrics if d.name != "AIR") == pytest.approx(300.0)
+    for metal, (bottom, thickness) in tech["metals"].items():
+        assert z[metal][0] - sio2.zmin == pytest.approx(bottom, abs=1e-9), metal
+        assert z[metal][1] - z[metal][0] == pytest.approx(thickness, abs=1e-9), metal
+    # the vias fill the oxide between two metals
+    metals = sorted(tech["metals"], key=lambda metal: tech["metals"][metal][0])
+    vias = [name_ for name_ in VIAS if name_ in z]
+    assert len(vias) == len(metals) - 1
+    for lower, upper in zip(metals, metals[1:]):
+        assert [via for via in vias if z[via] == pytest.approx((z[lower][1], z[upper][0]))], (lower, upper)
+    if full:
+        assert sio2.zmax - sio2.zmin == pytest.approx(tech["oxide_top"])
+        assert max(d.zmax for d in dielectrics.dielectrics if d.name.upper() != "AIR") == pytest.approx(300.0)
     else:
-        assert sio2.zmax - z["TopMetal2"][0] == pytest.approx(1.5)    # 3 um lower, between the traces
-    # the MIM capacitor: 100 nm equivalent dielectric on Metal5, the plate as a sheet on it, Vmim up to TopMetal1
-    assert z["MIM_DK"] == pytest.approx((z["Metal5"][1], z["Metal5"][1] + 0.1))
-    assert z["MIM"] == pytest.approx((z["MIM_DK"][1],) * 2)
-    assert z["Vmim"] == pytest.approx((z["MIM"][1], z["TopMetal1"][0]))
+        assert sio2.zmax - z[tech["top"]][0] == pytest.approx(1.5)
+    if tech["mim"]:
+        # 100 nm equivalent dielectric on Metal5, the plate as a sheet on it, Vmim up to TopMetal1
+        assert z["MIM_DK"] == pytest.approx((z["Metal5"][1], z["Metal5"][1] + 0.1))
+        assert z["MIM"] == pytest.approx((z["MIM_DK"][1],) * 2)
+        assert z["Vmim"] == pytest.approx((z["MIM"][1], z["TopMetal1"][0]))
+    else:
+        assert "MIM" not in z
 
 
-@pytest.mark.parametrize("name", UNIFIED)
+@pytest.mark.parametrize("name", WITH_RESISTORS)
 def test_field_oxide_only_under_the_resistors(name):
     """thermal_simulation_IHP testcases/resistors/Rth_vs_PDK_localFOX: the same resistor Rth as field oxide everywhere,
     and models without resistors stay as they are"""
@@ -76,12 +103,16 @@ def test_field_oxide_only_under_the_resistors(name):
 
 @pytest.mark.parametrize("name", UNIFIED)
 def test_thermal_conductivities(name):
+    tech, _ = UNIFIED[name]
     materials, dielectrics, layers = read(name)
     k = {m.name: m for m in materials.materials}
     assert k["SiO2"].thermalcond == pytest.approx(1.1)
-    assert k["MIM_equiv"].thermalcond == pytest.approx(1.1 * 100 / 24.3)
-    materials, _, _ = read(name, k_SiO2=1.0)       # follows the oxide
-    assert next(m for m in materials.materials if m.name == "MIM_equiv").thermalcond == pytest.approx(100 / 24.3)
+    changed, _, _ = read(name, k_SiO2=1.0)       # a variable
+    changed = {m.name: m for m in changed.materials}
+    assert changed["SiO2"].thermalcond == pytest.approx(1.0)
+    if tech["mim"]:
+        assert k["MIM_equiv"].thermalcond == pytest.approx(1.1 * 100 / 24.3)
+        assert changed["MIM_equiv"].thermalcond == pytest.approx(100 / 24.3)       # follows the oxide
     used = {d.material for d in dielectrics.dielectrics}
     used |= {layer.material for layer in layers.metals if not layer.is_sheet}
     for name_ in used:

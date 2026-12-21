@@ -19,6 +19,8 @@ import tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BRANCH = "from-gds2palace"
 PATHS = ["workflow/gds2palace/", "scripts/", "XML_stackup/latest/IHP/", "AGENTS.md"]
+# the stackups are in src/gds2sim/XML_stackups since 2026-12-21: these paths stay, because other ones would give another
+# history on the branch, which "git fetch" below refuses. "git merge" follows the move.
 RENAMES = ["workflow/gds2palace/:src/gds2sim/", "scripts/:src/gds2sim/scripts/",
            "XML_stackup/latest/IHP/:src/gds2sim/stackups/", "AGENTS.md:src/gds2sim/guide/AGENTS.md"]
 

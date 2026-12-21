@@ -43,7 +43,7 @@ def openems_inputs(tmp_path, ports=None, two_elements=False, **settings):
     as two shapes, which makes it a port of two elements."""
     from gds2sim.core import ports as core_ports
     from gds2sim.simulators.openems.util_gds_reader import all_polygons_list as as_drawn
-    stackups = os.path.join(os.path.dirname(utilities.__file__), os.pardir, "simulators", "openems", "stackups")
+    stackups = os.path.join(os.path.dirname(utilities.__file__), os.pardir, "simulators", "openems", "XML_stackups")
     materials, dielectrics, metals = stackup_reader.read_substrate(os.path.join(stackups, "SG13G2_FDTD_300um.xml"))
     polygons = as_drawn()
     polygons.add_rectangle(0, -10, 200, 10, TM2)

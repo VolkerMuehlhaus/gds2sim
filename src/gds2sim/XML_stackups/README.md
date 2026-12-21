@@ -20,13 +20,20 @@ The files need gds2palace 0.5.0 or newer (September 2026), the first release wit
 
 The files with `FEM_FDTD` in the name are for Palace, Elmer EM, Elmer thermal and openEMS. openEMS scripts find them with `utilities.get_stackup_path()` too. They are new in gds2sim (21 December 2026) and not yet in gds2palace and gds2openEMS. The FEM and FDTD files stay next to them for now.
 
-What differs from `SG13G2_FEM_300um.xml`:
+| File | Made from | Heights checked against |
+|---|---|---|
+| `SG13G2_FEM_FDTD_300um.xml`, `_passicut`, `_passi3D` | `SG13G2_FEM_300um.xml` (`_passi3D`: `SG13G2_FEM_300um_passi3D.xml`) | `ihp-sg13g2/libs.tech/parasitics/itf/sg13g2_typ.itf` of the IHP Open PDK |
+| `SG13CMOS5L_FEM_FDTD_300um.xml` | `SG13CMOS5L_300um.xml` | `ihp-sg13cmos5l/libs.tech/parasitics/itf/sg13cmos5l_typ.itf` of the IHP Open PDK |
+| `IntM4TM2_FEM_FDTD_300um.xml` | `IntM4TM2_FEM_300um.xml` | `libs.tech/parasitics/itf/intm4tm2_typ.itf` of [OpenIntM4TM2](https://github.com/IHP-GmbH/OpenIntM4TM2) |
 
-- **The MIM capacitor:** a dielectric layer `MIM_DK` of 100 nm with permittivity 16.87 on Metal5, the same 1.5 fF/µm² as the real 40 nm dielectric, the plate `MIM` as a resistive sheet of 13.36 Ω per square on it, and `Vmim` from the sheet to TopMetal1. The thicker dielectric spares openEMS tiny cells, and the sheet gives the right series resistance with the surface model too. Tested in [`accurate_MIM_modelling`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/accurate_MIM_modelling) of gds2palace (`SG13G2_FDTD_modified.xml` there).
-- **Heights as in the PDK** (`libs.tech/parasitics/itf/sg13g2_typ.itf` of the IHP Open PDK): SiO2 15.73 µm and TopVia1 0.85 µm, without the 0.0003 µm that made room for the MIM plate. The chip ends at 300.0 µm.
-- **SiO2 thermal conductivity** as the variable `k_SiO2`, 1.1 W/(m K): inter-metal oxide measured by Kleiner, Kühn and Weber 1996 (doi:10.1109/16.535354). The FEM file has 1.0.
+What differs from the FEM files:
+
+- **The MIM capacitor** (SG13G2, IntM4TM2): a dielectric layer `MIM_DK` of 100 nm with permittivity 16.87 on Metal5, the same 1.5 fF/µm² as the real 40 nm dielectric, the plate `MIM` as a resistive sheet of 13.36 Ω per square on it, and `Vmim` from the sheet to TopMetal1. The thicker dielectric spares openEMS tiny cells, and the sheet gives the right series resistance with the surface model too. Tested in [`accurate_MIM_modelling`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/accurate_MIM_modelling) of gds2palace (`SG13G2_FDTD_modified.xml` there).
+- **Heights as in the ITF files** (table above): TopVia1 0.85 µm, and SiO2 15.73 µm in SG13G2, without the 0.0003 µm that made room for the MIM plate. The chip ends at 300.0 µm. SG13CMOS5L and IntM4TM2 had the heights of their ITF files already, except TopVia1 of IntM4TM2.
+- **SiO2 thermal conductivity** as the variable `k_SiO2`, 1.1 W/(m K): inter-metal oxide measured by Kleiner, Kühn and Weber 1996 (doi:10.1109/16.535354). The FEM files of SG13G2 and SG13CMOS5L have 1.0, the one of IntM4TM2 has the variable already.
 - **`MIM_equiv` thermal conductivity** `=k_SiO2*100/24.3`, 4.527 W/(m K): the same thermal resistance as the 24.3 nm of SiO2 between Metal5 and the plate in the FEM file. The sheet plate has no volume in a thermal model, a very small heat path.
-- **Field oxide under the resistors:** a dielectric `FOX_below_RES`, 0.4 µm on the EPI at the height of Activ, only where the derived layer `FOX` (GDS 315: RHIGH, RPPD and RSIL grown by 2 µm) has shapes. Permittivity 3.95 as `fox` in the PDK's ITF file, thermal conductivity 1.4 W/(m K) (Goodson et al. 1993: oxide below the poly is like bulk fused silica). For the Rth of the resistors this gives the same as field oxide everywhere, within 0.5 % ([thermal_simulation_IHP](https://github.com/VolkerMuehlhaus/thermal_simulation_IHP), `testcases/resistors/Rth_vs_PDK_localFOX`). A layout without resistors gets no field oxide, so its model stays as it was. Don't draw on GDS 315.
+- **Field oxide under the resistors** (SG13G2, SG13CMOS5L): a dielectric `FOX_below_RES`, 0.4 µm on the EPI at the height of Activ, only where the derived layer `FOX` (GDS 315: RHIGH, RPPD and RSIL grown by 2 µm) has shapes. Permittivity 3.95 as `fox` in the PDK's ITF file, thermal conductivity 1.4 W/(m K) (Goodson et al. 1993: oxide below the poly is like bulk fused silica). For the Rth of the resistors this gives the same as field oxide everywhere, within 0.5 % ([thermal_simulation_IHP](https://github.com/VolkerMuehlhaus/thermal_simulation_IHP), `testcases/resistors/Rth_vs_PDK_localFOX`). A layout without resistors gets no field oxide, so its model stays as it was. Don't draw on GDS 315.
+- **The thin film resistor of IntM4TM2** stays a volume of 80 nm, as in the FEM file. In openEMS it gives cells of 80 nm where it is drawn.
 
 ## Which chip height?
 

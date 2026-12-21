@@ -182,7 +182,7 @@ The MCP server finds the settings that gds2palace reads by looking through the s
 
 ### Step 5: bring in openEMS
 
-1. Done: the code of gds2openEMS 0.10.0 is in `simulators/openems`, with its history. `tools/update_from_gds2openems.py` brings over new commits, on the branch `from-gds2openems`. The openEMS stackups are in `simulators/openems/stackups`, apart from the ones for Palace, until there is one file for all (below): the two kinds can't be exchanged, and programs list the folder. Not copied: the Stackup Editor (setupSim gets one, step 6), the tests, the examples and the guide.
+1. Done: the code of gds2openEMS 0.10.0 is in `simulators/openems`, with its history. `tools/update_from_gds2openems.py` brings over new commits, on the branch `from-gds2openems`. The openEMS stackups are in `simulators/openems/XML_stackups`, apart from the ones for Palace, until there is one file for all (below): the two kinds can't be exchanged, and programs list the folder. Not copied: the Stackup Editor (setupSim gets one, step 6), the tests, the examples and the guide.
 2. Done: one GDSII reader and one stackup reader for all simulators.
    - The GDSII reader of gds2openEMS was a hand copy of the one of gds2palace, with a via mark on polygons (`is_via`, which no model reads) and without the repair of polygons for gmsh. The reader in `core/layout` now has the via mark, and the repair is a parameter of `read_layout()`, `repair_for_gmsh`. `simulators/openems/util_gds_reader.py` is a small module that gives openEMS scripts the same reader with the repair off.
    - The repair does change openEMS models: with it, 8 of the 36 example scripts have other polygons and other mesh lines (for example 2172 thousand cells in place of 2173 thousand in `run_line_GSG_complex.py`). openEMS doesn't need valid polygons the way gmsh does, so it stays off there. Whether a simulator wants the repair will be one of its capabilities (item 4).
@@ -232,15 +232,17 @@ Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_F
 
 `LBE` as `dielectric`, as in the Palace file, works in openEMS: the air volume is the same as with `via`. The mesh lines around it differ, and a trial model with an LBE shape has 720 thousand cells in place of 615 thousand.
 
-Decided by the user on 2026-12-21, and done in gds2sim (in `src/gds2sim/stackups/` and `gui/src/setupsim/data`):
+Decided by the user on 2026-12-21, and done in gds2sim (in `src/gds2sim/XML_stackups/` and `gui/src/setupsim/data`):
 
-1. The files `SG13G2_FEM_FDTD_300um.xml`, `SG13G2_FEM_FDTD_300um_passicut.xml` and `SG13G2_FEM_FDTD_300um_passi3D.xml`; no 200 µm file. The FEM and FDTD files stay next to them for now. The other technologies (IntM4TM2, CMOS5L) come next.
+1. The files `SG13G2_FEM_FDTD_300um.xml`, `SG13G2_FEM_FDTD_300um_passicut.xml` and `SG13G2_FEM_FDTD_300um_passi3D.xml`; no 200 µm file. The FEM and FDTD files stay next to them for now. The other technologies (IntM4TM2, CMOS5L) followed the same day, see below.
 2. Heights as in the PDK (`ihp-sg13g2/libs.tech/parasitics/itf/sg13g2_typ.itf`), rounded: SiO2 15.73, TopVia1 0.85, Vmim 0.75, no more 0.0003. All metal, via and oxide heights match the ITF file.
 3. SiO2 thermal conductivity 1.1 W/(m K) as the variable `k_SiO2` (Kleiner, Kühn, Weber 1996, doi:10.1109/16.535354), and `MIM_equiv` `=k_SiO2*100/24.3` (4.527 W/(m K)): the thermal resistance of the 24.3 nm SiO2 between Metal5 and the plate in the FEM file.
 4. `LBE` as `dielectric`.
 5. Field oxide only under the resistors, as in `SG13G2_FEM_200um_localFOX.xml` of thermal_simulation_IHP (`testcases/resistors/Rth_vs_PDK_localFOX`): `FOX_below_RES`, εr 3.95, 1.4 W/(m K), on the derived layer 315 (the resistor layers grown by 2 µm). The resistor example builds with it in all four simulators; the rfcmim capacitor, which has no resistors, gives the same openEMS and Palace files as without it.
 
-The rfcmim capacitor builds with all three files in Palace (`surface` and `solve_inside`), Elmer EM, Elmer thermal and openEMS, with meshes within about 1 % of the FEM file. Still to do: gds2palace, gds2openEMS (issue 152) and the IHP repositories, after the files are proven.
+The rfcmim capacitor builds with all three files in Palace (`surface` and `solve_inside`), Elmer EM, Elmer thermal and openEMS, with meshes within about 1 % of the FEM file.
+
+The same for the other technologies, asked for by the user on 2026-12-21: `SG13CMOS5L_FEM_FDTD_300um.xml` (from `SG13CMOS5L_300um.xml`: `k_SiO2` and the field oxide under the resistors; no MIM capacitor) and `IntM4TM2_FEM_FDTD_300um.xml` (from `IntM4TM2_FEM_300um.xml`: the MIM capacitor and TopVia1 0.85 as in SG13G2, the source of `k_SiO2`; no resistors of the front end, the thin film resistor stays an 80 nm volume). The heights of both match their ITF files (`sg13cmos5l_typ.itf` of the IHP Open PDK, `intm4tm2_typ.itf` of IHP-GmbH/OpenIntM4TM2). Built in all four simulators: the resistor example with SG13CMOS5L, the rfcmim capacitor with IntM4TM2 (Palace without port walls: the test layout has its ground on Metal1). Meshes against the FEM files: SG13CMOS5L 2512 against 2336 nodes (the field oxide), IntM4TM2 9274 against 9460; openEMS SG13CMOS5L 26,520 against 22,620 cells of the FDTD file. Still to do: gds2palace, gds2openEMS (issue 152) and the IHP repositories, after the files are proven.
 
 At the bottom of the stack, the stackup has the heights of the ITF file too. In the ITF file a conductor sits at the bottom of the dielectric listed above it, so `Activ` is in `fox`, on top of the `Trench` layer. What differs is below Activ (ITF: 0.4 µm Trench, εr 8.85; stackup: EPI silicon) and the permittivity beside Activ and poly (ITF: fox 3.95 and 50 nm nitride 6.5; stackup: SiO2 4.1).
 

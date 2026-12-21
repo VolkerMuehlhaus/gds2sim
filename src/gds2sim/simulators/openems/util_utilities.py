@@ -79,7 +79,7 @@ def get_stackup_dir ():
     # (SG13G2_FDTD_300um.xml, SG13G2_FDTD_300um_passicut.xml, SG13CMOS5L_FDTD_300um.xml),
     # None if it is not found
     here = os.path.dirname(os.path.abspath(__file__))
-    candidates = [os.path.join(here, 'stackups'),                                 # pip installed package
+    candidates = [os.path.join(here, 'XML_stackups'),                             # the package (gds2sim: XML_stackups)
                   os.path.join(here, '..', '..', 'XML_stackup', 'latest', 'IHP')]  # git clone or editable install
     for candidate in candidates:
         if os.path.isdir(candidate):

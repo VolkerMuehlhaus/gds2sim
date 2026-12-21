@@ -33,7 +33,8 @@ from update_from_gds2palace import update
 BRANCH = "from-gds2openems"
 PATHS = ["workflow/modules/", "scripts/deembed_openEMS.py"]
 # the stackups go into the folder of the openEMS code, where it looks for them, and not to the ones for Palace:
-# the two kinds can't be exchanged, and each old name lists only its own
+# the two kinds can't be exchanged, and each old name lists only its own. The folder is XML_stackups since 2026-12-21:
+# the path below stays, see update_from_gds2palace.py
 GLOBS = ["XML_stackup/latest/IHP/*.xml"]
 RENAMES = ["workflow/modules/:src/gds2sim/simulators/openems/", "scripts/:src/gds2sim/scripts/",
            "XML_stackup/latest/IHP/:src/gds2sim/simulators/openems/stackups/"]

@@ -11,7 +11,8 @@ from setupsim.setup_common import resolve_missing_file_paths
 from gds2sim.palace import stackup_reader
 
 CURRENT = ["IntM4TM2_FEM_300um.xml", "SG13CMOS5L_300um.xml", "SG13G2_FEM_300um.xml", "SG13G2_FEM_300um_passi3D.xml"]
-FOR_ALL = ["SG13G2_FEM_FDTD_300um.xml", "SG13G2_FEM_FDTD_300um_passi3D.xml", "SG13G2_FEM_FDTD_300um_passicut.xml"]
+FOR_ALL = ["SG13G2_FEM_FDTD_300um.xml", "SG13G2_FEM_FDTD_300um_passi3D.xml", "SG13G2_FEM_FDTD_300um_passicut.xml",
+           "SG13CMOS5L_FEM_FDTD_300um.xml", "IntM4TM2_FEM_FDTD_300um.xml"]
 PREVIOUS = ["IntM4TM2_FEM_250um.xml", "SG13CMOS5L_200um.xml", "SG13G2_100um.xml", "SG13G2_200um.xml",
             "SG13G2_FEM_200um.xml", "SG13G2_FEM_200um_passi3D.xml", "SG13G2_nosub.xml"]
 

@@ -95,7 +95,7 @@ def get_stackup_dir ():
     """
 
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder of the package
-    candidates = [os.path.join(here, 'stackups'),                                 # pip installed package
+    candidates = [os.path.join(here, 'XML_stackups'),                             # the package (gds2sim: XML_stackups)
                   os.path.join(here, '..', '..', 'XML_stackup', 'latest', 'IHP')]  # git clone or editable install
     for candidate in candidates:
         if os.path.isdir(candidate):

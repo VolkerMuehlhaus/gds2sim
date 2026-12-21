@@ -33,7 +33,7 @@ version = {attr = "gds2sim.__version__"}
 where = ["src"]
 include = ["gds2sim*"]
 
-# scripts, stackups, guide, testdata and thermal_data are folders in the package
+# scripts, XML_stackups, guide, testdata and thermal_data are folders in the package
 [tool.setuptools.package-data]
 "*" = ["*"]
 
