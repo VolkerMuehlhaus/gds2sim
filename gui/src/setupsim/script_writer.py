@@ -93,7 +93,7 @@ _DEFAULT_MODEL_FOLDER = "palace_model"
 _SCRIPT_GROUP_OF = {"Layout and stackup": "Input files", "Frequencies": "Frequencies", "Field output": "Frequencies",
                     "Mesh": "Mesh",
                     "Simulation box": "Simulation boundary", "Solver": "Solver", "Running": "Solver",
-                    "Script control": "Script control"}
+                    "Temperature": "Temperature", "Script control": "Script control"}
 
 
 def _with_read_defaults(saved_values):
@@ -314,6 +314,7 @@ def em_script_text(saved_values, simulation_ports, simulator, app_name="setupEM"
         ("Simulation boundary", ['boundary', 'margin', 'air_around', 'reference_plane_shift', 'port_wall_extension',
                                  'wall_extension']),
         ("Solver", ['complex_coarse_solve', 'solver_maxits', 'solver_tol', 'iterative', 'ELMER_MPI_THREADS']),
+        ("Temperature", ['temperature']),
         ("Script control", []),
     ]
     grouped_keys = {key for _, keys in setting_groups for key in keys}

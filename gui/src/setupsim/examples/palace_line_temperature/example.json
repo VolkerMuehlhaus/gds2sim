@@ -1,0 +1,21 @@
+{
+    "title": "Line at three temperatures",
+    "simulator": "palace",
+    "order": 2,
+    "ports": 2,
+    "frequency": "0-100 GHz",
+    "size": "small",
+    "run": "about a minute, less than 1 GB of memory, 320,000 unknowns",
+    "text": "A TopMetal2 line over a Metal1 ground plane at 125 °C: the metals get their conductivity at the model temperature from the temperature coefficients in the stackup. Change Model temperature in the Mesh tab to compare; the README in the folder shows the results at -40, 25 and 125 °C.",
+    "keywords": [
+        "line",
+        "transmission line",
+        "temperature",
+        "temperature coefficient",
+        "TC1",
+        "resistance",
+        "loss",
+        "SG13G2"
+    ],
+    "source": "gds2palace:workflow/palace_line_viaport.py"
+}

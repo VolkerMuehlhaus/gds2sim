@@ -1,0 +1,74 @@
+# A line at three temperatures
+
+The resistance of a metal line rises with temperature. This example shows how a Palace model gets the conductivity
+of the metals at the temperature you choose, from the temperature coefficients in the stackup.
+
+## The model
+
+A TopMetal2 line, 880 µm long and 15 µm wide, over a Metal1 ground plane, with a via port from Metal1 to TopMetal2
+at each end. The layout is `line_simple_viaport.gds` of gds2palace.
+
+![Layout](layout.png)
+
+The stackup `SG13G2_FEM_FDTD_300um.xml` gives each metal a temperature coefficient TC1:
+
+```xml
+<Material Name="TopMetal2" Type="Conductor" Conductivity="30300000.0" ThermalConductivity="237"
+          TC1="0.0038" TNom="26.85" TMin="-40" TMax="125" Color="ff8000" />
+```
+
+The conductivity in the file is the one at TNom, 26.85 °C (300 K). At another temperature T the model uses
+
+σ(T) = σ(TNom) / (1 + TC1 · (T − TNom))
+
+so the resistance grows by the factor 1 + TC1 · (T − TNom). The values of TC1 are the temperature coefficients of
+the sheet resistance in the IHP SG13G2 process specification: 3400 ppm/K for Metal1, 3500 ppm/K for Metal2 to
+Metal5, 3700 ppm/K for TopMetal1 and 3800 ppm/K for TopMetal2. They hold from −40 to 125 °C. The vias have no
+coefficients, so their conductivity stays the same.
+
+## Choosing the temperature
+
+In setupSim, **Model temperature** in the Mesh tab sets it. `palace_line_temperature.simcfg` opens at 125 °C.
+Leave the field empty, and the model uses the conductivities of the stackup as they are.
+
+In a model script it is one setting, in °C:
+
+```python
+settings['temperature'] = 125
+```
+
+The log then names the metals that changed:
+
+```
+Temperature 125 degC: conductivity and Rs from the temperature coefficients of Metal1, Metal2, Metal3, Metal4, Metal5, TopMetal1, TopMetal2
+```
+
+A temperature outside −40 to 125 °C gives a warning, and the values are extrapolated.
+
+`line_three_temperatures.py` in this folder builds the model three times, at −40, 25 and 125 °C. The results below
+come from it. At −40 °C TopMetal2 gets 40.6 MS/m, at 125 °C 22.1 MS/m.
+
+## Results
+
+Each model has about 320,000 unknowns and took 20 seconds with Palace 0.20 and 16 processes.
+
+![S21 at three temperatures](S21_vs_temperature.png)
+
+The colder the line, the lower its loss. At 100 GHz, |S21| is −0.49 dB at −40 °C, −0.58 dB at 25 °C and −0.71 dB
+at 125 °C.
+
+![Resistance against temperature](R_vs_temperature.png)
+
+At 10 MHz the line is a series resistance between the two ports: R = 2 · Z0 · (1 − S21) / S21, with Z0 = 50 Ω.
+This resistance includes the return path in the Metal1 ground plane.
+
+| Model temperature | R from S21 at 10 MHz |
+|---|---|
+| −40 °C | 0.891 Ω |
+| 25 °C | 1.163 Ω |
+| 125 °C | 1.583 Ω |
+
+The three values lie on a straight line. At TNom, R0 = 1.171 Ω. From −40 to 125 °C the resistance rises by
+3580 ppm/K of R0. This is between the coefficient of TopMetal2 (3800 ppm/K) and that of Metal1 (3400 ppm/K): part of
+the resistance is in the line, part in the ground plane. The dashed lines in the plot are R0 · (1 + TC1 · ΔT) with
+each of the two coefficients.
