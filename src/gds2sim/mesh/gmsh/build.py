@@ -1675,6 +1675,8 @@ def read_model (settings, simulator, in_place=False):
                 raise ModelError(f"settings['temperature'] = {temperature!r} must be a number (degC)",
                                  setting='temperature')
             if hasattr(materials_list, "at_temperature"):
+                for line in materials_list.temperature_lines(temperature):
+                    messages.tell(line)
                 materials_list = materials_list.at_temperature(temperature)
                 if materials_list is not settings['materials_list']:
                     settings = dict(settings, materials_list=materials_list)

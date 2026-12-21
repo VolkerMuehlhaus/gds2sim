@@ -134,6 +134,10 @@ _add(ALL, "fill_factor_correction", "bool", default=False, gui_default=True, lev
      label="Correction for via array cross section", **_group,
      help="A merged via array has more metal than the single vias. With the correction, its conductivity is scaled so "
           "that it conducts like the original array.")
+_add(EM, "temperature", "float", default_text="the values of the stackup", unit="°C", gui_unit="°C",
+     label="Temperature", **_group,
+     help="Model temperature. Metals and resistors with temperature coefficients in the stackup get their "
+          "conductivity and sheet resistance at this temperature. Empty: the values of the stackup as they are.")
 _add(THERMAL, "via_rectangles", "bool", default_text="on for coarse device models", level="expert",
      label="Via arrays as rectangles", **_group,
      help="Draws merged via arrays as simple rectangles, for a coarse mesh.")
