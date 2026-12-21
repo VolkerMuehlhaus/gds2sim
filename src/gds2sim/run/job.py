@@ -95,7 +95,9 @@ def write_record (record):
 
 
 def alive (pid):
-    """Is there a process with this number?"""
+    """Is there a process with this number that still runs? On Linux, a process that has ended stays in the list
+    until the program that started it asks for its exit code (a "zombie"): that one counts as gone, so that a worker
+    that died while setupSim, which started it, is still open shows the run as interrupted."""
     if not pid:
         return False
     if sys.platform == "win32":
@@ -113,7 +115,17 @@ def alive (pid):
         return False
     except PermissionError:
         return True
-    return True
+    return not _ended(pid)
+
+
+def _ended (pid):
+    """Has the process ended and only waits for the program that started it? Linux only; elsewhere False."""
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8", errors="replace") as f:
+            # the state is the first field after the name, which can have spaces and brackets
+            return f.read().rpartition(")")[2].split()[0] == "Z"
+    except (OSError, IndexError):
+        return False
 
 
 def process_mark (pid):

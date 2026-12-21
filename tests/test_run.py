@@ -2,6 +2,7 @@
 no simulator. The tests with WSL run only where WSL is, those on a server only with GDS2SIM_TEST_SSH=<host>: they
 leave small folders in claude/gds2sim/test_runs below the home folder there."""
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -132,7 +133,9 @@ def test_the_target_on_this_computer_that_can_run_a_plan(tmp_path, monkeypatch):
                     '[targets.here]\ntype = "local"\n[targets.here.programs]\npalace = "my_palace {arguments}"\n')
     monkeypatch.setenv(targets.TARGETS_ENV, str(file))
     chosen = run.target_here(palace)
-    assert chosen.name == "here" and chosen.command(palace[0])[0] == "my_palace"
+    command = chosen.command(palace[0])     # a list for Windows itself, a text for bash
+    words = command if isinstance(command, list) else shlex.split(command)
+    assert chosen.name == "here" and words[0] == "my_palace"
 
 
 # ------------------------------------------------------------------------------------- the plan in the folder

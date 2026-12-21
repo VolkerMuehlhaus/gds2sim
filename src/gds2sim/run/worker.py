@@ -234,7 +234,21 @@ class Worker:
                     os.remove(self.path(name))
                 except OSError:
                     pass
+            if process.returncode == 127 and not killed:
+                self.say_if_not_found(as_step)
         return process.returncode
+
+    def say_if_not_found (self, step):
+        """Exit code 127 of bash: a command was not found. If it was the program of the step, say so as on Windows,
+        not only in the words of bash (which can be another language)."""
+        program = self.target.program_of(step)
+        try:
+            found = shell.programs_found(self.target, [program])[program]
+        except RunError:
+            return
+        if not found:
+            where = "in WSL" if self.target.type == "wsl" else "on this computer"
+            self.say(f"{program} was not found {where}.")
 
     def bash_folder (self):
         return shell.wsl_path(self.folder) if self.target.type == "wsl" else self.folder
