@@ -31,6 +31,7 @@ import re
 
 from gds2sim import simulators
 from gds2sim.core import settings as settings_description
+from gds2sim.core import utilities as core_utilities
 
 if __package__ in (None, ""):
     from script_model import OPENEMS_RUN_CALLS
@@ -212,6 +213,8 @@ def stackup_note(simulator, path):
     """A line for the designer if the name of the stackup file says that it is for the other kind of simulator
     (SG13G2_FEM_300um.xml for an openEMS model), else ""."""
     name = os.path.basename(str(path or ""))
+    if core_utilities.for_all_simulators(name):
+        return ""
     for kind, (word, users) in STACKUP_NAME_WORDS.items():
         if kind != simulator.mesh_kind and re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", name, re.IGNORECASE):
             return (f"⚠️ The stackup {name} is named for {users} ({word}), and this is a model for "

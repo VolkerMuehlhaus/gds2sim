@@ -10,8 +10,22 @@ The files need gds2palace 0.5.0 or newer (September 2026), the first release wit
 | `SG13G2_FEM_300um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 300 µm |
 | `SG13G2_FEM_200um.xml` | SG13G2 (7 metals) | planar SiO2 + Passivation block over TopMetal2 | 200 µm |
 | `SG13G2_FEM_200um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 200 µm |
+| `SG13G2_FEM_FDTD_300um.xml` | SG13G2, for all simulators, see below | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
+| `SG13G2_FEM_FDTD_300um_passicut.xml` | SG13G2, for all simulators | SiO2 + Passivation 3 µm lower, TopMetal2 sticks out into the air | 300 µm |
+| `SG13G2_FEM_FDTD_300um_passi3D.xml` | SG13G2, for all simulators | conformal SiO2 around TopMetal2 (derived layers) | 300 µm |
 | `SG13CMOS5L_300um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 300 µm |
 | `IntM4TM2_FEM_300um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
+
+## One stackup for all simulators (in development)
+
+The files with `FEM_FDTD` in the name are for Palace, Elmer EM, Elmer thermal and openEMS. openEMS scripts find them with `utilities.get_stackup_path()` too. They are new in gds2sim (21 December 2026) and not yet in gds2palace and gds2openEMS. The FEM and FDTD files stay next to them for now.
+
+What differs from `SG13G2_FEM_300um.xml`:
+
+- **The MIM capacitor:** a dielectric layer `MIM_DK` of 100 nm with permittivity 16.87 on Metal5, the same 1.5 fF/µm² as the real 40 nm dielectric, the plate `MIM` as a resistive sheet of 13.36 Ω per square on it, and `Vmim` from the sheet to TopMetal1. The thicker dielectric spares openEMS tiny cells, and the sheet gives the right series resistance with the surface model too. Tested in [`accurate_MIM_modelling`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/accurate_MIM_modelling) of gds2palace (`SG13G2_FDTD_modified.xml` there).
+- **Heights as in the PDK** (`libs.tech/parasitics/itf/sg13g2_typ.itf` of the IHP Open PDK): SiO2 15.73 µm and TopVia1 0.85 µm, without the 0.0003 µm that made room for the MIM plate. The chip ends at 300.0 µm.
+- **SiO2 thermal conductivity** as the variable `k_SiO2`, 1.1 W/(m K): inter-metal oxide measured by Kleiner, Kühn and Weber 1996 (doi:10.1109/16.535354). The FEM file has 1.0.
+- **`MIM_equiv` thermal conductivity** `=k_SiO2*100/24.3`, 4.527 W/(m K): the same thermal resistance as the 24.3 nm of SiO2 between Metal5 and the plate in the FEM file. The sheet plate has no volume in a thermal model, a very small heat path.
 
 ## Which chip height?
 

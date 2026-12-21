@@ -103,6 +103,14 @@ def get_stackup_dir ():
     return None
 
 
+def for_all_simulators (filename):
+    """Is the stackup file of this name for FEM and FDTD, so for all simulators (SG13G2_FEM_FDTD_300um.xml)? Its name
+    has both words. A file with only one of them describes some layers the way of that kind of simulator."""
+    import re
+    name = os.path.basename(str(filename or ""))
+    return all(re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", name, re.IGNORECASE) for word in ("FEM", "FDTD"))
+
+
 def copy_combine_script (destination_path):
     """Copy combine_extend_snp.py (the version shipped with this gds2palace) next to the model, for run_sim.
     Returns:

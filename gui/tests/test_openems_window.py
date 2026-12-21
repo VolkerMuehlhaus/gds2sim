@@ -338,6 +338,8 @@ def test_a_settings_file_names_openems(program, tmp_path):  # noqa: F811
     ("openems", "SG13G2_FDTD_300um.xml", None), ("palace", "SG13G2_FEM_300um_passi3D.xml", None),
     ("openems", "SG13G2_nosub.xml", None), ("palace", "my_stack.xml", None), ("openems", "FEMTO_process.xml", None),
     ("openems", "", None), ("openems", None, None),
+    ("openems", "SG13G2_FEM_FDTD_300um.xml", None), ("palace", "SG13G2_FEM_FDTD_300um_passi3D.xml", None),
+    ("elmer_thermal", "SG13G2_FEM_FDTD_300um_passicut.xml", None),
 ])
 def test_only_the_name_of_the_stackup_file_is_looked_at(simulator, stackup, word):
     note = simulator_choice.stackup_note(simulator_choice.get(simulator), stackup)

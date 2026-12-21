@@ -11,13 +11,21 @@ from setupsim.setup_common import resolve_missing_file_paths
 from gds2sim.palace import stackup_reader
 
 CURRENT = ["IntM4TM2_FEM_300um.xml", "SG13CMOS5L_300um.xml", "SG13G2_FEM_300um.xml", "SG13G2_FEM_300um_passi3D.xml"]
+FOR_ALL = ["SG13G2_FEM_FDTD_300um.xml", "SG13G2_FEM_FDTD_300um_passi3D.xml", "SG13G2_FEM_FDTD_300um_passicut.xml"]
 PREVIOUS = ["IntM4TM2_FEM_250um.xml", "SG13CMOS5L_200um.xml", "SG13G2_100um.xml", "SG13G2_200um.xml",
             "SG13G2_FEM_200um.xml", "SG13G2_FEM_200um_passi3D.xml", "SG13G2_nosub.xml"]
 
 
 def test_only_the_300um_stackups_are_offered():
-    assert sorted(f for f in os.listdir(STACKUP_DIR) if f.endswith(".xml")) == CURRENT
+    assert sorted(f for f in os.listdir(STACKUP_DIR) if f.endswith(".xml")) == sorted(CURRENT + FOR_ALL)
     assert sorted(os.listdir(PREVIOUS_STACKUP_DIR)) == PREVIOUS
+
+
+@pytest.mark.parametrize("name", FOR_ALL)
+def test_the_stackups_for_all_simulators_are_those_of_the_library(name):
+    from gds2sim.core import utilities
+    with open(os.path.join(STACKUP_DIR, name), "rb") as mine, open(utilities.get_stackup_path(name), "rb") as library:
+        assert mine.read() == library.read()
 
 
 @pytest.mark.parametrize("name", PREVIOUS)

@@ -106,6 +106,14 @@ def get_stackup_path (filename=None):
         available = sorted(f for f in os.listdir(stackup_dir) if f.endswith('.xml'))
     else:
         available = []
+    # gds2sim: the stackups for all simulators (FEM and FDTD in the name) are in the folder of the Palace stackups
+    from ...core import utilities as core_utilities
+    common = core_utilities.get_stackup_dir()
+    if common is not None:
+        path = os.path.join(common, filename)
+        if core_utilities.for_all_simulators(filename) and os.path.isfile(path):
+            return path
+        available += sorted(f for f in os.listdir(common) if core_utilities.for_all_simulators(f))
     raise FileNotFoundError(f"Stackup file {filename} is not included with gds2openEMS, available files: {available}")
 
 # ========================= S-parameter calculations  =============================

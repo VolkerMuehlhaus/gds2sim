@@ -38,9 +38,13 @@ assert setup.__name__ == setup.__spec__.name == "gds2sim.simulators.openems.util
 assert gds2openEMS.__version__ == openems.__version__ + "+gds2sim"
 path = utilities.get_stackup_path("SG13G2_FDTD_300um.xml")
 assert os.path.isfile(path) and os.path.dirname(path) == os.path.join(os.path.dirname(openems.__file__), "stackups")
-# each kind of stackup in its own folder: a program that lists one must not offer the other
+# each kind of stackup in its own folder: a program that lists one must not offer the other. The stackups for all
+# simulators (FEM and FDTD in the name) are in the folder of the Palace stackups, and openEMS finds them there too
+from gds2sim.core.utilities import for_all_simulators
 assert not [name for name in os.listdir(os.path.dirname(path)) if "FEM" in name]
-assert not [name for name in os.listdir(os.path.join(os.path.dirname(gds2sim.__file__), "stackups")) if "FDTD" in name]
+assert not [name for name in os.listdir(os.path.join(os.path.dirname(gds2sim.__file__), "stackups"))
+            if "FDTD" in name and not for_all_simulators(name)]
+assert os.path.isfile(utilities.get_stackup_path("SG13G2_FEM_FDTD_300um.xml"))
 print("ok")
 """
 
