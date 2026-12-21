@@ -87,7 +87,7 @@ PACKAGES = {package.name: package for package in (
         star=["stackup_reader", "gds_reader", "utilities", "calibration", "simulation_setup", "util_calibration",
               "util_elmer", "util_gds_reader", "util_simulation_setup", "util_stackup_reader", "util_utilities"]),
     OldPackage(
-        "gds2openEMS", version="0.10.0", home="simulators.openems",
+        "gds2openEMS", version="0.11.0", home="simulators.openems",
         modules={
             "util_stackup_reader": "util_stackup_reader",   # the reader for all simulators, which forwards to simstackup
             "util_meshlines": "mesh.grid.meshlines",
