@@ -76,6 +76,7 @@ from ...core.ports import VIA_PORT_TUBE_RATIO, via_port_is_tube
 from ...core.thermal.objects import all_thermal_objects, heatsource, _thermal_setup_error
 from .model import Frequencies, Model, Geometry, Group, Groups
 from ...util_stackup_reader import PEC_MATERIAL_NAME, layer_text, thermal_conductivity_spec
+from ... import util_stackup_reader
 
 # Elmer thermal: away from a refined region (a heat source's box, a metal edge with refined_cellsize_override), the
 # mesh size grows by this much per unit of distance, up to the maximum size. A fixed transition of 30 x the refined
@@ -99,6 +100,9 @@ STACKED_EDGE_CELLSIZE = 5e-6
 # follow with gmsh's default random move and the next values of Mesh.RandomSeed (settings['mesh_random_seed'],
 # default 1), before the HXT algorithm.
 DELAUNAY_RETRIES = 2
+
+# Processor threads for gmsh 5 and newer. Only the 1D and 2D mesh get faster with threads, and more than 8 gave nothing.
+MAX_MESH_THREADS = 8
 
 # Neither Palace nor Elmer (both FEM continuum solvers) can represent a literal ideal-conductor
 # 3D volume - a PEC via is instead approximated with this fixed, very high but finite
@@ -1651,6 +1655,29 @@ def read_model (settings, simulator, in_place=False):
     materials_list = settings['materials_list']
     dielectrics_list = settings['dielectrics_list'] 
     metals_list = settings['metals_list'] 
+    # EM models leave out the thermal-only layers (Type="thermal" in the stackup), also when shapes are drawn on
+    # their GDS layer; the script's settings stay as they are
+    if not thermal and hasattr(metals_list, "without_thermal_layers"):
+        metals_list = metals_list.without_thermal_layers()
+        if metals_list is not settings['metals_list']:
+            settings = dict(settings, metals_list=metals_list)
+    # the kinds of simulation the stackup names (Simulators="FDTD FEM_EM FEM_thermal"): a warning only, the
+    # designer chooses the stackup
+    note = util_stackup_reader.simulator_note(metals_list, 'FEM_thermal' if thermal else 'FEM_EM')
+    if note:
+        messages.tell(note)
+    if not thermal:
+        # temperature coefficients of conductivity and Rs (stackup format 4.0) at the model temperature in degC.
+        # Without settings['temperature'], the values of the stackup are used as they are.
+        temperature = settings.get("temperature")
+        if temperature is not None:
+            if not isinstance(temperature, numbers.Real) or isinstance(temperature, bool):
+                raise ModelError(f"settings['temperature'] = {temperature!r} must be a number (degC)",
+                                 setting='temperature')
+            if hasattr(materials_list, "at_temperature"):
+                materials_list = materials_list.at_temperature(temperature)
+                if materials_list is not settings['materials_list']:
+                    settings = dict(settings, materials_list=materials_list)
     allpolygons = settings['allpolygons'] 
     dielectrics_list, lines = dielectrics_in_layout(dielectrics_list, metals_list, allpolygons)
     for line in lines:
@@ -3166,6 +3193,19 @@ def show_only_conductors (model):
     gmsh.model.setVisibility(entities_to_hide, False)
 
 
+def mesh_threads ():
+    """Number of processor threads for gmsh. Its own default is 1. With gmsh 5 and Mesh.Algorithm3D = 1, the mesh is the
+    same for any number of threads. With gmsh 4 threads gave another mesh on every run, and sometimes a crash, so it
+    stays at 1 there."""
+    if gmsh.GMSH_API_VERSION_MAJOR < 5:
+        return 1
+    try:
+        cores = len(os.sched_getaffinity(0))   # Linux: only the cores this process may use, e.g. in a container or batch job
+    except AttributeError:
+        cores = os.cpu_count() or 1
+    return min(MAX_MESH_THREADS, cores)
+
+
 def build_gmsh_model (model, msh_name, preview_only, viewer, write_solver_files):
     """One model in gmsh: geometry, groups, mesh sizes and mesh. The same code for all simulators.
 
@@ -3181,6 +3221,7 @@ def build_gmsh_model (model, msh_name, preview_only, viewer, write_solver_files)
 
     gmsh.initialize()
     gmsh.option.setNumber("General.Verbosity", 5)
+    gmsh.option.setNumber("General.NumThreads", mesh_threads())
 
     # Define tolerance so that we don't tun into numerical precision issue
     # Our unit is in microns and the smallest real structure seems to be MIM dielectric thickness at 40 nm
