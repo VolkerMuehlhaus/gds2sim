@@ -101,7 +101,7 @@ def _needs(setting):
     """What active_if asks for, as text"""
     other, condition, wanted = setting.active_if
     return {"==": f"{other} = {wanted!r}", ">": f"{other} above {wanted!r}",
-            "contains": f"{wanted!r} at a side in {other}"}[condition]
+            "contains": f"{wanted!r} at a side in {other}", "set": f"a value in {other}"}[condition]
 
 
 # ---------------------------------------------------------------- reading the script

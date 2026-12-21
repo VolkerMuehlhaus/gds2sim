@@ -65,12 +65,23 @@ def test_the_tabs_show_what_openems_has(program):  # noqa: F811
     window = program("--simulator", "openems")
     assert window.windowTitle() == "setupSim openEMS" and window.simulator_actions["openems"].isChecked()
     frequencies, mesh = window.frequencies_tab, window.mesh_tab
-    # a frequency range and the number of points: no step, no single frequencies, no field output from the window
+    # a frequency range and the number of points: no step, no single frequencies
     assert frequencies.sweep_group.title() == "Frequency range"
     assert shown(frequencies.start_edit) and shown(frequencies.stop_edit)
     assert not shown(frequencies.step_edit) and not shown(frequencies.discrete_group)
-    assert not shown(frequencies.dump_group)
-    assert list(frequencies.more_form.fields) == ["numfreq"] and frequencies.more_form.fields["numfreq"].value() == 401
+    assert set(frequencies.more_form.fields) == {"numfreq", "fdump_fields"}
+    assert frequencies.more_form.fields["numfreq"].value() == 401
+    # field output: fdump, and the fields as check boxes in its box, greyed out while fdump is empty
+    assert shown(frequencies.dump_group) and shown(frequencies.fdump_edit)
+    choice = frequencies.more_form.fields["fdump_fields"]
+    assert frequencies.dump_group.isAncestorOf(choice.row) and not frequencies.sweep_group.isAncestorOf(choice.row)
+    assert choice.value() == ["E"] and not choice.row.isEnabled()
+    frequencies.fdump_edit.setText("20, 30")
+    assert choice.row.isEnabled()
+    choice.widget.boxes["J"].setChecked(True)
+    assert frequencies.save_values() is not False
+    assert setupEM.saved_values["fdump"] == [20, 30] and setupEM.saved_values["fdump_fields"] == ["E", "J"]
+    assert "fdump_fields" not in mesh.form.fields, "not in the Mesh tab"
     # mesh and solver come from the description of the settings
     fields = mesh.form.fields
     for key in ("refined_cellsize", "cells_per_wavelength", "energy_limit", "numThreads"):
@@ -260,18 +271,19 @@ def test_mesh_values_are_not_carried_to_the_other_kind_of_mesh(program):  # noqa
     assert window.frequencies_tab.sweep_group.title() == "Adaptive frequency sweep"
 
 
-def test_no_field_viewer_button_and_the_via_correction_for_openems(program):  # noqa: F811
+def test_field_output_and_the_via_correction_for_openems(program):  # noqa: F811
     window = program()
     window.frequencies_tab.fdump_edit.setText("10")
     window.save_all_tabs()
     assert shown(window.create_model_tab.viewer_btn)
     window.set_simulator("openems")
-    assert not shown(window.create_model_tab.viewer_btn), "fdump is a setting of Palace"
+    assert shown(window.create_model_tab.viewer_btn), "openEMS has field output at the frequencies of fdump too"
     window.save_all_tabs()
-    assert not shown(window.create_model_tab.viewer_btn)
     assert shown(window.file_tab.fill_factor_box)
     assert "settings['fill_factor_correction'] = True" in script_text(window)
-    assert "fdump" not in script_text(window)
+    assert "settings['fdump'] = [10e9]" in script_text(window) and "settings['fdump_fields'] = ['E']" in script_text(window)
+    window.frequencies_tab.fdump_edit.setText("")
+    assert "fdump" not in script_text(window), "which fields: only with field output"
 
 
 def test_check_solver_installation_says_what_openems_misses(program, monkeypatch):  # noqa: F811

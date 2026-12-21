@@ -164,10 +164,11 @@ _add(EM, "fdump", "list", default=[], default_text="none", label="fdump", **FREQ
               "elmer": dict(help="Single frequencies. If there are any, the fields are written at all solved "
                                  "frequencies.")})
 _add(OPENEMS, "fdump_fields", "list", default=["E"], choices=("E", "H", "J", "rotH"), on_invalid="stop",
-     choice_labels=("E field", "H field", "Current density in conductors (J)", "Total current density (curl H)"),
-     label="Fields in the output", **_group,
-     help="Which fields are written at the frequencies of fdump. The values are at the mesh points: next to a "
-          "material boundary, a component across it is the mean of both sides.")
+     choice_labels=("E field", "H field", "Current density J", "Total current (curl H)"),
+     label="Fields", group="Field output", active_if=("fdump", "set", None),
+     help="Which fields are written at the frequencies of fdump. J is the current density in conductors, curl H the "
+          "total current density, also through capacitances. The values are at the mesh points: next to a material "
+          "boundary, a component across it is the mean of both sides.")
 _add(OPENEMS, "numfreq", "int", default=401, minimum=2, label="Frequency points", **_group,
      help="Number of frequencies in the results, from fstart to fstop. It doesn't change the simulation time.")
 _add(PALACE, "adaptive_sweep", "bool", default=True, level="expert", label="Adaptive frequency sweep", **_group,
@@ -479,6 +480,8 @@ def is_active(setting, values):
             return value is not None and value > wanted
         if condition == "contains":
             return wanted in (value or ())
+        if condition == "set":
+            return value not in (None, "", [], (), {})
     except TypeError:
         pass
     return True

@@ -56,7 +56,7 @@ SOLVER_CHECKS = {"palace": "Palace", "elmer": "Elmer", "elmer_thermal": "Elmer"}
 
 # what the 3D field viewer calls the files of a simulator (field_viewer.py: array names, units, what to show first).
 # A simulator without field output from the window has no entry.
-FIELD_VIEWER_SOURCE = {"palace": "palace", "elmer": "elmer_em", "elmer_thermal": "elmer_thermal"}
+FIELD_VIEWER_SOURCE = {"palace": "palace", "elmer": "elmer_em", "elmer_thermal": "elmer_thermal", "openems": "openems"}
 
 
 def get(name):

@@ -101,7 +101,7 @@ Values and defaults:
 | `gui_default` | the start value that setupSim offers for a new model, `null`: the default. In the unit of the script |
 | `per_side` | 4 or 6: the setting is a list with one value for each side of the box, in the order xmin, xmax, ymin, ymax, zmin, zmax. `choices` and limits hold for each value. 0: not such a setting |
 | `one_for_all` | with `per_side`: one value in place of the list is allowed too |
-| `active_if` | the setting is only used when another one has some value: `["order", ">", 1]`, with `"=="`, `">"` or `"contains"`. Empty: always used |
+| `active_if` | the setting is only used when another one has some value: `["order", ">", 1]`, with `"=="`, `">"`, `"contains"` or `"set"` (the other one has a value that is not empty; the third entry is null). Empty: always used |
 | `on_invalid` | what gds2sim does with a wrong value: `"stop"`, `"default"` (a warning, and the default is used) or `""` (not checked) |
 
 Where it belongs:

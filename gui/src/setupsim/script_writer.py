@@ -90,7 +90,8 @@ _DEFAULT_MODEL_FOLDER = "palace_model"
 
 # The heading in a script for settings that the table of em_script_text() doesn't list, by the group that the
 # description of the settings gives them
-_SCRIPT_GROUP_OF = {"Layout and stackup": "Input files", "Frequencies": "Frequencies", "Mesh": "Mesh",
+_SCRIPT_GROUP_OF = {"Layout and stackup": "Input files", "Frequencies": "Frequencies", "Field output": "Frequencies",
+                    "Mesh": "Mesh",
                     "Simulation box": "Simulation boundary", "Solver": "Solver", "Running": "Solver",
                     "Script control": "Script control"}
 
@@ -282,6 +283,8 @@ def em_script_text(saved_values, simulation_ports, simulator, app_name="setupEM"
         # stale list from a Palace model earlier in the same session must not leak into an Elmer script; the
         # synthesized settings['fdump'] line below is written instead when the checkbox is on.
         ignore_list.append('fdump')
+    if not saved_values.get('fdump'):
+        ignore_list.append('fdump_fields')      # which fields: only with field output
     if not simulator_choice.offers(simulator, 'conductor_model'):
         # conductor_model (filled_metals with an older gds2palace) is Palace-only in the GUI: gds2palace's volume
         # conductors also cover Elmer EM, but that path is untested from setupEM so far
@@ -303,7 +306,7 @@ def em_script_text(saved_values, simulation_ports, simulator, app_name="setupEM"
     setting_groups = [
         ("Input files", ['GdsFile', 'SubstrateFile', 'variable_overrides', 'cellname', 'purpose',
                          'preprocess_gds', 'merge_polygon_size', 'fill_factor_correction']),
-        ("Frequencies", ['fstart', 'fstop', 'fstep', 'fpoint', 'fdump']),
+        ("Frequencies", ['fstart', 'fstop', 'fstep', 'fpoint', 'fdump', 'fdump_fields']),
         ("Mesh", ['unit', 'refined_cellsize', 'refined_cellsize_override', 'cells_per_wavelength',
                   'meshsize_max', 'order', 'conductor_model', 'filled_metals']),
         ("Adaptive mesh refinement", ['adaptive_mesh_iterations', 'amr_tol', 'amr_max_dof',

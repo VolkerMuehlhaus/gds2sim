@@ -317,6 +317,11 @@ class FrequenciesTab(QWidget):
         # change of the simulator is just a visibility flip, no rebuilding.
         self.fdump_enabled_checkbox = QCheckBox("Enable field dump at all frequencies")
         self.fdump_layout.addWidget(self.fdump_enabled_checkbox)
+        # what else the simulator of the window has for its field output (the fields that openEMS writes): rows
+        # made from the description of the settings, group "Field output", see simulator_changed()
+        self.dump_more_layout = QVBoxLayout()
+        self.fdump_layout.addLayout(self.dump_more_layout)
+        self.fdump_edit.textChanged.connect(self._fdump_changed)
 
         self.dump_layout.addLayout(self.fdump_layout)
         self.dump_group.setLayout(self.dump_layout)
@@ -335,6 +340,16 @@ class FrequenciesTab(QWidget):
         the frequencies of a list: fdump."""
         return simulator_choice.fields_at_all_frequencies(self.MainWindow.simulator)
 
+    # The groups of settings in this tab: rows for settings without a field of their own go into the box of the
+    # sweep, and into the box of the field output
+    GROUPS = ("Frequencies", "Field output")
+
+    def _fdump_changed(self):
+        """Grey the rows of the field output while there is no frequency for it."""
+        if self.more_form is not None:
+            given = self.fields_at_chosen_frequencies() and self.fdump_edit.text().strip() != ""
+            self.more_form.set_outside({"fdump": [1] if given else []})
+
     # The frequency settings that have fields of their own in this tab. A simulator that doesn't have one of them
     # doesn't show its field; any other frequency setting of a simulator gets a generated row.
     OWN_FIELDS = ("fstart", "fstop", "fstep", "fpoint", "fdump")
@@ -351,14 +366,15 @@ class FrequenciesTab(QWidget):
         entered = self.more_form.raw() if self.more_form is not None else {}
         if self.more_form is not None:
             self.more_form.remove()
-        others = tuple({setting.group for setting in simulator.settings.values()} - {"Frequencies"})
+        others = tuple({setting.group for setting in simulator.settings.values()} - set(self.GROUPS))
         self.more_form = SettingsForm(simulator, skip_groups=others, taken=self.OWN_FIELDS,
-                                      hosted={"Frequencies": self.more_layout},
+                                      hosted={"Frequencies": self.more_layout, "Field output": self.dump_more_layout},
                                       preference=simulator_preference(self.MainWindow.APP_NAME, simulator),
                                       label_width=160, edit_width=120)
         self.more_form.set_advanced(True)
         self.more_form.load(saved_values)
         self.more_form.set_raw(entered)
+        self._fdump_changed()
         self.sweep_group.setTitle("Adaptive frequency sweep" if self.has("fstep") else "Frequency range")
         self.step_label.setVisible(self.has("fstep"))
         self.step_edit.setVisible(self.has("fstep"))
@@ -367,7 +383,8 @@ class FrequenciesTab(QWidget):
         at_all = self.fields_at_all_frequencies()
         self.dump_group.setVisible(at_all or self.fields_at_chosen_frequencies())
         self.dump_group.setTitle("Create field dump data for visualization (Paraview files)" if at_all else
-                                 "Optional list of fixed frequencies creating field dump data for visualization (Paraview files))")
+                                 "Optional list of fixed frequencies creating field dump data for visualization "
+                                 "(Paraview files)")
         self.fdump_label.setVisible(not at_all)
         self.fdump_edit.setVisible(not at_all)
         self.fdump_enabled_checkbox.setVisible(at_all)
@@ -1824,7 +1841,8 @@ class MeshTab(QWidget):
 
     # Groups of settings that are not in this tab: they have the Files, Frequencies and Ports tabs, or are set by
     # the program when it builds a model.
-    GROUPS_ELSEWHERE = ("Layout and stackup", "Frequencies", "Port walls and de-embedding", "Script control")
+    GROUPS_ELSEWHERE = ("Layout and stackup", "Frequencies", "Field output", "Port walls and de-embedding",
+                        "Script control")
     # Settings with fields and a window of their own in this tab, when the simulator has all of them: the boundary,
     # dielectric oversize and air layer of each box side (the boundary group and its "Advanced..." window). The
     # setting of the boundary has the name that the simulator gives it (simulator_choice.box_boundary()).

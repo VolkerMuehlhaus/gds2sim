@@ -117,7 +117,7 @@ def test_a_setting_is_fully_described(simulator, setting):
         assert setting.default is not None
     if setting.active_if:
         other, condition, _ = setting.active_if
-        assert other in util_settings.describe(simulator) and condition in ("==", ">", "contains")
+        assert other in util_settings.describe(simulator) and condition in ("==", ">", "contains", "set")
 
 
 @pytest.mark.parametrize("simulator", util_settings.SIMULATORS)

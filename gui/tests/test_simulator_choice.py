@@ -55,8 +55,8 @@ def test_settings_of_a_simulator_and_what_is_not_offered():
 
 def test_field_output_is_a_list_or_a_switch():
     palace, elmer, openems = simulator_choice.offered("em")
-    # ... or nothing that the window switches on
-    assert not simulator_choice.fields_at_chosen_frequencies(openems)
+    # openEMS: at the frequencies of a list too, over the whole box
+    assert simulator_choice.fields_at_chosen_frequencies(openems)
     assert not simulator_choice.fields_at_all_frequencies(openems)
     assert simulator_choice.fields_at_chosen_frequencies(palace) and not simulator_choice.fields_at_all_frequencies(
         palace)
@@ -169,9 +169,14 @@ def test_script_for_openems():
                  "-m gds2sim.simulators.openems.run .", "# settings['no_gui'] = True   # no viewer window"):
         assert line in text, line
     # what the model had for Palace or Elmer is not written: openEMS would report it as not used
-    for line in ("settings['boundary']", "settings['fstep']", "settings['fdump']", "settings['order']", "amr_tol",
+    for line in ("settings['boundary']", "settings['fstep']", "settings['order']", "amr_tol",
                  "conductor_model", "ELMER_MPI_THREADS", "create_run_script", "gmsh"):
         assert line not in text, line
+    # field output: the frequencies and the fields, under Frequencies
+    text = script_writer.em_script_text({**values, "fdump": [20.0], "fdump_fields": ["E", "J"]},
+                                        script_writer.ports_from_struct([]), "openems")
+    assert text.index("# ---- Frequencies ----") < text.index("settings['fdump'] = [20.0e9]") < text.index(
+        "settings['fdump_fields'] = ['E', 'J']") < text.index("# ---- Mesh ----")
     # the settings come under the headings of their groups, none under "Other"
     assert "# ---- Other ----" not in text
     assert text.index("# ---- Frequencies ----") < text.index("settings['numfreq']") < text.index("# ---- Mesh ----")

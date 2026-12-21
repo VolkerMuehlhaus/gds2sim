@@ -157,7 +157,7 @@ def test_values_go_in_and_come_out(app, name):
         elif setting.per_side:
             values[key] = [setting.choices[0] if setting.choices else 3] * setting.per_side
         elif setting.type == "list":
-            values[key] = [1, 2]
+            values[key] = list(setting.choices[-2:]) if setting.choices else [1, 2]
         else:
             values[key] = "word"
     form.load(values)
