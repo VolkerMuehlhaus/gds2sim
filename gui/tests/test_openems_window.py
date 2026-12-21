@@ -25,7 +25,7 @@ from setupsim import (one_window, run_with_overrides, script_model, script_probe
                       settings_form, setup_common, simulator_choice, setupEM)
 from test_one_window import PORT, STACKUP, layout, ports, program  # noqa: E402,F401
 
-FDTD_STACKUP = os.path.join(os.path.dirname(gds2sim.__file__), "simulators", "openems", "XML_stackups",
+FDTD_STACKUP = os.path.join(os.path.dirname(gds2sim.__file__), "XML_stackups", "legacy",
                             "SG13G2_FDTD_300um.xml").replace("\\", "/")
 OPENEMS = simulator_choice.get("openems")
 

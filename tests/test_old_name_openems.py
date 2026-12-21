@@ -36,15 +36,21 @@ assert util_meshlines is openems.util_meshlines is gds2sim.mesh.grid.meshlines i
 assert utilities is openems.util_utilities
 assert setup.__name__ == setup.__spec__.name == "gds2sim.simulators.openems.util_simulation_setup"
 assert gds2openEMS.__version__ == openems.__version__ + "+gds2sim"
+# the old openEMS stackups are legacy stackups now: still found, with a note that names the unified one
 path = utilities.get_stackup_path("SG13G2_FDTD_300um.xml")
-assert os.path.isfile(path) and os.path.dirname(path) == os.path.join(os.path.dirname(openems.__file__), "XML_stackups")
-# each kind of stackup in its own folder: a program that lists one must not offer the other. The stackups for all
-# simulators (FEM and FDTD in the name) are in the folder of the Palace stackups, and openEMS finds them there too
+legacy = os.path.join(os.path.dirname(gds2sim.__file__), "XML_stackups", "legacy")
+assert os.path.isfile(path) and os.path.dirname(path) == legacy
+# only the stackups for all simulators (FEM and FDTD in the name) in the main folder, and openEMS finds them there
 from gds2sim.core.utilities import for_all_simulators
-assert not [name for name in os.listdir(os.path.dirname(path)) if "FEM" in name]
-assert not [name for name in os.listdir(os.path.join(os.path.dirname(gds2sim.__file__), "XML_stackups"))
-            if "FDTD" in name and not for_all_simulators(name)]
-assert os.path.isfile(utilities.get_stackup_path("SG13G2_FEM_FDTD_300um.xml"))
+main = os.path.dirname(legacy)
+assert all(for_all_simulators(name) for name in os.listdir(main) if name.endswith(".xml"))
+assert os.path.dirname(utilities.get_stackup_path("SG13G2_FEM_FDTD_300um.xml")) == main
+# a legacy stackup only for its own kind of simulator: openEMS doesn't take the old FEM files
+try:
+    utilities.get_stackup_path("SG13G2_FEM_300um.xml")
+    raise AssertionError("openEMS took a FEM stackup")
+except FileNotFoundError:
+    pass
 print("ok")
 """
 

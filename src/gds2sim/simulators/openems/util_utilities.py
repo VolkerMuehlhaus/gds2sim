@@ -75,46 +75,19 @@ def get_excitation_path (sim_path, ports, create=True):
 # ============================== stackup files  =================================
 
 def get_stackup_dir ():
-    # folder with the latest IHP stackup files that ship with gds2openEMS
-    # (SG13G2_FDTD_300um.xml, SG13G2_FDTD_300um_passicut.xml, SG13CMOS5L_FDTD_300um.xml),
-    # None if it is not found
-    here = os.path.dirname(os.path.abspath(__file__))
-    candidates = [os.path.join(here, 'XML_stackups'),                             # the package (gds2sim: XML_stackups)
-                  os.path.join(here, '..', '..', 'XML_stackup', 'latest', 'IHP')]  # git clone or editable install
-    for candidate in candidates:
-        if os.path.isdir(candidate):
-            return os.path.normpath(candidate)
-    return None
+    # folder with the IHP stackup files that ship with gds2sim (the stackups for all simulators), None if it is not
+    # found. The FDTD stackups of gds2openEMS are in its subfolder legacy.
+    from ...core import utilities as core_utilities
+    return core_utilities.get_stackup_dir()
 
 
 def get_stackup_path (filename=None):
-    # full path of a stackup file that ships with gds2openEMS, e.g.
-    # XML_filename = utilities.get_stackup_path('SG13G2_FDTD_300um.xml')
-    # Without a filename, prints the stackup folder and the available files and returns the folder.
-    stackup_dir = get_stackup_dir()
-    if filename is None:
-        print(f"Stackup folder: {stackup_dir}")
-        if stackup_dir is not None:
-            for f in sorted(os.listdir(stackup_dir)):
-                if f.endswith('.xml'):
-                    print(f"  {f}")
-        return stackup_dir
-    if stackup_dir is not None:
-        path = os.path.join(stackup_dir, filename)
-        if os.path.isfile(path):
-            return path
-        available = sorted(f for f in os.listdir(stackup_dir) if f.endswith('.xml'))
-    else:
-        available = []
-    # gds2sim: the stackups for all simulators (FEM and FDTD in the name) are in the folder of the Palace stackups
+    # full path of a stackup file that ships with gds2sim, e.g.
+    # XML_filename = utilities.get_stackup_path('SG13G2_FEM_FDTD_300um.xml')
+    # The FDTD stackups of gds2openEMS (SG13G2_FDTD_300um.xml, ...) are legacy stackups: found too, with a note.
+    # Without a filename, prints the stackup folders and the available files and returns the folder.
     from ...core import utilities as core_utilities
-    common = core_utilities.get_stackup_dir()
-    if common is not None:
-        path = os.path.join(common, filename)
-        if core_utilities.for_all_simulators(filename) and os.path.isfile(path):
-            return path
-        available += sorted(f for f in os.listdir(common) if core_utilities.for_all_simulators(f))
-    raise FileNotFoundError(f"Stackup file {filename} is not included with gds2openEMS, available files: {available}")
+    return core_utilities.stackup_path(filename, fdtd=True, package='gds2sim')
 
 # ========================= S-parameter calculations  =============================
 

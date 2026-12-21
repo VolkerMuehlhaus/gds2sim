@@ -87,9 +87,9 @@ def create_sim_path (script_path, model_basename, dirname='palace_model'):
 # ============================== stackup files  =================================
 
 def get_stackup_dir ():
-    """Folder with the latest IHP stackup files that ship with gds2palace
-    (SG13G2_FEM_300um.xml, SG13G2_FEM_300um_passi3D.xml, the same two for 200um, SG13CMOS5L_300um.xml,
-    IntM4TM2_FEM_300um.xml).
+    """Folder with the IHP stackup files that ship with gds2sim: the stackups for all simulators
+    (SG13G2_FEM_FDTD_300um.xml and its variants _passicut and _passi3D, SG13CMOS5L_FEM_FDTD_300um.xml,
+    IntM4TM2_FEM_FDTD_300um.xml). The older stackups are in its subfolder legacy, see get_legacy_stackup_dir().
     Returns:
         string: path of that folder, or None if it is not found
     """
@@ -103,12 +103,92 @@ def get_stackup_dir ():
     return None
 
 
+LEGACY_FOLDER = 'legacy'
+
+
+def get_legacy_stackup_dir ():
+    """Folder with the legacy stackups: those for one kind of simulator (FEM or FDTD in the name) and the earlier chip
+    heights. Models that use them keep working; new models use the stackups for all simulators.
+    Returns:
+        string: path of that folder, or None if it is not found
+    """
+    stackup_dir = get_stackup_dir()
+    if stackup_dir is None:
+        return None
+    candidate = os.path.join(stackup_dir, LEGACY_FOLDER)
+    return candidate if os.path.isdir(candidate) else None
+
+
+def _has_word (name, word):
+    import re
+    return re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", name, re.IGNORECASE) is not None
+
+
 def for_all_simulators (filename):
     """Is the stackup file of this name for FEM and FDTD, so for all simulators (SG13G2_FEM_FDTD_300um.xml)? Its name
     has both words. A file with only one of them describes some layers the way of that kind of simulator."""
-    import re
     name = os.path.basename(str(filename or ""))
-    return all(re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", name, re.IGNORECASE) for word in ("FEM", "FDTD"))
+    return all(_has_word(name, word) for word in ("FEM", "FDTD"))
+
+
+def for_fdtd_only (filename):
+    """Is the stackup file of this name for FDTD (openEMS) only, as SG13G2_FDTD_300um.xml?"""
+    name = os.path.basename(str(filename or ""))
+    return _has_word(name, "FDTD") and not _has_word(name, "FEM")
+
+
+def unified_replacement (filename):
+    """The stackup for all simulators that replaces a legacy IHP stackup: the same process and passivation variant,
+    e.g. SG13G2_FEM_FDTD_300um_passi3D.xml for SG13G2_FEM_200um_passi3D.xml. None for a file of another process.
+    The chip height of the legacy file can be set with the variables total_thickness and air_thickness."""
+    name = os.path.basename(str(filename or "")).lower()
+    for process in ("IntM4TM2", "SG13CMOS5L", "SG13G2"):
+        if process.lower() in name:
+            break
+    else:
+        return None
+    variant = ""
+    if process == "SG13G2":
+        variant = "_passi3D" if "passi3d" in name else "_passicut" if "passicut" in name else ""
+    return f"{process}_FEM_FDTD_300um{variant}.xml"
+
+
+def legacy_stackup_note (filename):
+    """The note for a model that uses a legacy stackup of gds2sim."""
+    replacement = unified_replacement(filename)
+    text = f"Note: {os.path.basename(filename)} is a legacy stackup (XML_stackups/{LEGACY_FOLDER})."
+    if replacement:
+        text += f" For new models: {replacement}, the stackup for all simulators."
+    return text
+
+
+def stackup_path (filename=None, fdtd=False, package='gds2sim'):
+    """Full path of a stackup file that ships with gds2sim, see get_stackup_path(). fdtd: list and offer the legacy
+    stackups for FDTD (openEMS) instead of those for FEM (Palace, Elmer)."""
+    stackup_dir = get_stackup_dir()
+    legacy_dir = get_legacy_stackup_dir()
+    def names (folder, legacy):
+        if folder is None:
+            return []
+        found = sorted(f for f in os.listdir(folder) if f.endswith('.xml'))
+        return [f for f in found if for_fdtd_only(f) == fdtd] if legacy else found
+    if filename is None:
+        print(f"Stackup folder: {stackup_dir}")
+        for f in names(stackup_dir, False):
+            print(f"  {f}")
+        if legacy_dir is not None:
+            print(f"Legacy stackups, for existing models: {legacy_dir}")
+            for f in names(legacy_dir, True):
+                print(f"  {f}")
+        return stackup_dir
+    if stackup_dir is not None and os.path.isfile(os.path.join(stackup_dir, filename)):
+        return os.path.join(stackup_dir, filename)
+    # a legacy stackup only for its own kind of simulator, as before: gds2openEMS never offered the FEM files
+    if legacy_dir is not None and filename in names(legacy_dir, True):
+        messages.tell(legacy_stackup_note(filename))
+        return os.path.join(legacy_dir, filename)
+    available = names(stackup_dir, False) + [f"{LEGACY_FOLDER}: {f}" for f in names(legacy_dir, True)]
+    raise FileNotFoundError(f"Stackup file {filename} is not included with {package}, available files: {available}")
 
 
 def copy_combine_script (destination_path):
@@ -181,31 +261,16 @@ def get_agents_guide_path ():
 
 
 def get_stackup_path (filename=None):
-    """Full path of a stackup file that ships with gds2palace, e.g.
-    XML_filename = utilities.get_stackup_path('SG13G2_FEM_300um.xml')
-    Without a filename, prints the stackup folder and the available files.
+    """Full path of a stackup file that ships with gds2sim, e.g.
+    XML_filename = utilities.get_stackup_path('SG13G2_FEM_FDTD_300um.xml')
+    A legacy stackup (subfolder legacy) is found too, with a note that names the stackup for all simulators that
+    replaces it. Without a filename, prints the stackup folders and the available files.
     Args:
         filename (string): stackup file name without path
     Returns:
         string: full path of the stackup file, or of the stackup folder if no filename is given
     """
-
-    stackup_dir = get_stackup_dir()
-    if filename is None:
-        print(f"Stackup folder: {stackup_dir}")
-        if stackup_dir is not None:
-            for f in sorted(os.listdir(stackup_dir)):
-                if f.endswith('.xml'):
-                    print(f"  {f}")
-        return stackup_dir
-    if stackup_dir is not None:
-        path = os.path.join(stackup_dir, filename)
-        if os.path.isfile(path):
-            return path
-        available = sorted(f for f in os.listdir(stackup_dir) if f.endswith('.xml'))
-    else:
-        available = []
-    raise FileNotFoundError(f"Stackup file {filename} is not included with gds2palace, available files: {available}")
+    return stackup_path(filename)
 
 
 def create_run_script (destination_path):

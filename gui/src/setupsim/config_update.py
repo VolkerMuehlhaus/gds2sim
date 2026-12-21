@@ -58,9 +58,10 @@ def join_path(base_dir, path):
     return path if is_absolute_path(path) else os.path.join(base_dir, path)
 
 
-# the stackups that come with setupSim; previous/ has those that earlier versions of setupEM had, for models that use them
+# the stackups that come with setupSim: those for all simulators. legacy/ has the earlier ones of setupEM and setupSim
+# (for one kind of simulator, or another chip height), for models that use them
 STACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-PREVIOUS_STACKUP_DIR = os.path.join(STACKUP_DIR, "previous")
+LEGACY_STACKUP_DIR = os.path.join(STACKUP_DIR, "legacy")
 
 
 def own_stackup_path(path):
@@ -68,11 +69,11 @@ def own_stackup_path(path):
     in the data folder of setupEM or setupSim before an update, or of another installation (another Python, the other OS). A file
     that only has the same name, from any other folder, is not taken: it can be the user's changed copy."""
     *folder, name = str(path or "").replace("\\", "/").split("/")
-    if folder and folder[-1].lower() == "previous":
+    if folder and folder[-1].lower() in ("previous", "legacy"):     # setupEM: previous, setupSim: legacy
         folder.pop()
     if [part.lower() for part in folder[-2:]] not in (["setupem", "data"], ["setupsim", "data"]):
         return None
-    for directory in (STACKUP_DIR, PREVIOUS_STACKUP_DIR):
+    for directory in (STACKUP_DIR, LEGACY_STACKUP_DIR):
         candidate = os.path.join(directory, name)
         if os.path.isfile(candidate):
             return candidate

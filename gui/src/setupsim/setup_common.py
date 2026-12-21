@@ -58,6 +58,7 @@ import gds2sim
 from gds2sim.palace import *
 from gds2sim.scripting import old_names     # which versions of gds2palace and gds2openEMS gds2sim includes
 from gds2sim import run as solver_run       # runs the run plan of a model: start, log, state, stop
+from gds2sim.core import messages as core_messages, utilities as core_utilities
 
 if __package__ in (None, ""):
     import gds_hierarchy_scan
@@ -66,7 +67,7 @@ if __package__ in (None, ""):
     from script_probe import probe_script
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
                                file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
-                               portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
+                               portable_file_paths, own_stackup_path, STACKUP_DIR, LEGACY_STACKUP_DIR,
                                LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
     import script_hints
     import simulator_choice
@@ -81,7 +82,7 @@ else:
     from .script_probe import probe_script
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
                                 file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
-                                portable_file_paths, own_stackup_path, STACKUP_DIR, PREVIOUS_STACKUP_DIR,
+                                portable_file_paths, own_stackup_path, STACKUP_DIR, LEGACY_STACKUP_DIR,
                                 LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
     from . import script_hints
     from . import simulator_choice
@@ -513,8 +514,8 @@ def resolve_missing_file_paths(saved_values, reference_dir, keys=("GdsFile", "Su
     silently swapping in a different file (even same-named) without saying so could
     be confusing if it's actually a stale/different copy.
 
-    A stackup from setupEM's own data folder (the stackups it comes with) is looked up there first, also among
-    those of earlier versions (data/previous), see own_stackup_path().
+    A stackup from setupEM's or setupSim's own data folder (the stackups it comes with) is looked up there first, also
+    among the legacy stackups (data/legacy), see own_stackup_path().
 
     A stackup not found there is looked up among the stackups that ship with gds2palace (the same name): a
     script written on Windows names D:/.../XML_stackup/latest/IHP/<name>, the same file is elsewhere on Linux.
@@ -542,9 +543,8 @@ def resolve_missing_file_paths(saved_values, reference_dir, keys=("GdsFile", "Su
                 candidate = _bundled_stackup_path(name)
         if candidate and os.path.isfile(candidate):
             saved_values[key] = candidate.replace('\\', '/')
-            if same_path(os.path.dirname(candidate), PREVIOUS_STACKUP_DIR):
-                messages.append(f"Stackup {name} is from an earlier setupEM version: using setupSim's copy in "
-                                "data/previous, the model stays the same")
+            if is_legacy_stackup(candidate):
+                messages.append(legacy_stackup_message(name, candidate))
                 continue
             messages.append(
                 f"{key}: {shorten_path_for_display(old_path)} not found, "
@@ -554,12 +554,33 @@ def resolve_missing_file_paths(saved_values, reference_dir, keys=("GdsFile", "Su
 
 
 def _bundled_stackup_path(name):
-    """Path of the stackup of that name that ships with gds2palace (0.9.1 and later), else None."""
-    try:
-        path = utilities.get_stackup_path(name)
-    except Exception:       # noqa: BLE001 - older gds2palace, or no stackup of that name
-        return None
-    return str(path) if path and os.path.isfile(str(path)) else None
+    """Path of the stackup of that name that ships with gds2sim, else None: also a legacy one, for FEM or FDTD."""
+    for fdtd in (False, True):
+        try:
+            with core_messages.collect():       # the caller tells what it took, see legacy_stackup_message()
+                path = core_utilities.stackup_path(name, fdtd=fdtd)
+        except Exception:       # noqa: BLE001 - no stackup of that name
+            continue
+        if path and os.path.isfile(str(path)):
+            return str(path)
+    return None
+
+
+def is_legacy_stackup(path):
+    """Is path one of the legacy stackups of setupSim (data/legacy) or of gds2sim (XML_stackups/legacy)?"""
+    folder = os.path.dirname(str(path or ""))
+    return bool(folder) and any(directory and same_path(folder, directory)
+                                for directory in (LEGACY_STACKUP_DIR, core_utilities.get_legacy_stackup_dir()))
+
+
+def legacy_stackup_message(name, path):
+    """The log line for a model that uses a legacy stackup: it keeps working, new models take the unified one."""
+    text = (f"Stackup {name} is a legacy stackup: using the copy in {shorten_path_for_display(path)}, "
+            "the model stays the same.")
+    replacement = core_utilities.unified_replacement(name)
+    if replacement:
+        text += f" For new models: {replacement}, the stackup for all simulators."
+    return text
 
 
 def collect_module_level_constants(file_path):
@@ -1128,8 +1149,8 @@ class FileInputTab(QWidget):
         # start browsing from previous file location, if valid
         previous_file = self.XML_file_edit.text()
         previous_directory = os.path.dirname(previous_file)
-        if same_path(previous_directory, PREVIOUS_STACKUP_DIR):
-            previous_directory = STACKUP_DIR    # a new choice: the current stackups
+        if is_legacy_stackup(previous_file):
+            previous_directory = STACKUP_DIR    # a new choice: the stackups for all simulators
         if not os.path.isdir(previous_directory):
             # user-configured default (Preferences > Files), falling back to
             # the XML files bundled with setupEM if unset/invalid

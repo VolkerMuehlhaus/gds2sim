@@ -1,0 +1,55 @@
+"""The stackup folder holds the stackups for all simulators; the older ones are in XML_stackups/legacy, still found by
+name, with a note that names the stackup for all simulators."""
+import os
+
+import pytest
+
+from gds2sim.core import messages, utilities
+
+LEGACY_FEM = ["IntM4TM2_FEM_300um.xml", "SG13CMOS5L_300um.xml", "SG13G2_FEM_200um.xml",
+              "SG13G2_FEM_200um_passi3D.xml", "SG13G2_FEM_300um.xml", "SG13G2_FEM_300um_passi3D.xml"]
+LEGACY_FDTD = ["SG13CMOS5L_FDTD_300um.xml", "SG13G2_FDTD_300um.xml", "SG13G2_FDTD_300um_passicut.xml"]
+
+
+def test_only_stackups_for_all_simulators_in_the_main_folder():
+    found = [name for name in os.listdir(utilities.get_stackup_dir()) if name.endswith(".xml")]
+    assert found and all(utilities.for_all_simulators(name) for name in found)
+    legacy = sorted(name for name in os.listdir(utilities.get_legacy_stackup_dir()) if name.endswith(".xml"))
+    assert legacy == sorted(LEGACY_FEM + LEGACY_FDTD)
+
+
+@pytest.mark.parametrize("name, replacement", [
+    ("SG13G2_FEM_200um.xml", "SG13G2_FEM_FDTD_300um.xml"),
+    ("SG13G2_FEM_300um_passi3D.xml", "SG13G2_FEM_FDTD_300um_passi3D.xml"),
+    ("SG13G2_FDTD_300um_passicut.xml", "SG13G2_FEM_FDTD_300um_passicut.xml"),
+    ("SG13CMOS5L_FDTD_300um.xml", "SG13CMOS5L_FEM_FDTD_300um.xml"),
+    ("IntM4TM2_FEM_300um.xml", "IntM4TM2_FEM_FDTD_300um.xml"),
+    ("pcb_stackup.xml", None)])
+def test_unified_replacement(name, replacement):
+    assert utilities.unified_replacement(name) == replacement
+    if replacement:
+        assert os.path.isfile(os.path.join(utilities.get_stackup_dir(), replacement))
+
+
+@pytest.mark.parametrize("name", LEGACY_FEM)
+def test_a_legacy_stackup_is_found_with_a_note(name):
+    with messages.collect() as found:
+        path = utilities.get_stackup_path(name)
+    assert os.path.dirname(path) == utilities.get_legacy_stackup_dir()
+    assert len(found) == 1 and "legacy stackup" in found[0].text
+    assert utilities.unified_replacement(name) in found[0].text
+
+
+def test_a_stackup_for_all_simulators_comes_without_a_note():
+    with messages.collect() as found:
+        path = utilities.get_stackup_path("SG13G2_FEM_FDTD_300um.xml")
+    assert os.path.dirname(path) == utilities.get_stackup_dir() and not found
+
+
+def test_legacy_stackups_only_for_their_kind_of_simulator():
+    with pytest.raises(FileNotFoundError, match="legacy: SG13G2_FEM_300um.xml"):
+        utilities.get_stackup_path("SG13G2_FDTD_300um.xml")
+    with messages.collect():
+        assert utilities.stackup_path("SG13G2_FDTD_300um.xml", fdtd=True).endswith("SG13G2_FDTD_300um.xml")
+    with pytest.raises(FileNotFoundError):
+        utilities.stackup_path("SG13G2_FEM_300um.xml", fdtd=True)
