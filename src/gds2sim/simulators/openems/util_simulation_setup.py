@@ -1629,6 +1629,7 @@ def runOpenEMS (excite_ports, settings):
                                 model_basename, 
                                 preview_only, 
                                 False,
+                                no_gui = settings.get('no_gui', False),
                                 numThreads = numThreads,
                                 resonance_estimation = settings.get('resonance_estimation', False),
                                 engine = settings.get('engine', None),
