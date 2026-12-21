@@ -49,7 +49,7 @@ def test_the_settings(name):
         assert entry["type"] in ("float", "int", "bool", "text", "list", "dict"), entry["key"]
         assert entry["level"] in ("basic", "advanced", "expert") and entry["per_side"] in (0, 4, 6)
         assert (entry["unit"], entry["gui_unit"]) in (("", ""), ("Hz", "GHz"), ("drawing units", "µm"), ("dB", "dB"),
-                                                      ("m", "")), entry["key"]
+                                                      ("m", ""), ("°C", "°C")), entry["key"]
 
 
 def test_the_list_for_people(capsys):

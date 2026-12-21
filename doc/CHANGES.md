@@ -2,9 +2,9 @@
 
 gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2), and the code of [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) was added. This list has what is different. Changes that came over from the two packages are in their own lists: [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md), [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS/blob/main/doc/CHANGES.md).
 
-Includes gds2palace up to: **0.17.1**
+Includes gds2palace up to: **0.18.0** (not released yet: [gds2palace #159](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/159), stackup format 4.0, and the gmsh 5 threads of 0.17.2)
 
-Includes gds2openEMS up to: **0.11.0** (2026-12-21)
+Includes gds2openEMS up to: **0.12.0** (2026-12-21, not released yet: [gds2openEMS #92](https://github.com/VolkerMuehlhaus/gds2openEMS/pull/92), stackup format 4.0)
 
 setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are not released there yet: a target directory just typed ([setupEM #95](https://github.com/VolkerMuehlhaus/setupEM/pull/95)), a settings file that a new export changed while it is open, an update from it that keeps what was just typed, and the temperature unit of the windows ([setupEM #98](https://github.com/VolkerMuehlhaus/setupEM/pull/98): °C by default in the thermal window and the field viewer, File > Preferences > Units; files stay in kelvin). Not yet the unit of new thermal tables in the Stackup Editor: it needs stackup format 4.0
 

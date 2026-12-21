@@ -54,6 +54,7 @@ Made by tools/update_stand_in.py: do not change it by hand."""
 # settings['solver_tol']
 # settings['stacked_edge_refinement']
 # settings['substrate_refinement']
+# settings['temperature']
 # settings['thermal_map']
 # settings['thermal_objects']
 # settings['unit']

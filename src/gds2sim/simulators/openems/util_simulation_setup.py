@@ -36,6 +36,7 @@ from . import util_resonance_estimation as _resonance_estimation   # name differ
 from . import fields      # settings['fdump'], not in gds2openEMS
 from ...mesh.grid import meshlines as util_meshlines
 from ...util_stackup_reader import PEC_MATERIAL_NAME, layer_text
+from ... import util_stackup_reader
 
 from CSXCAD import ContinuousStructure
 from CSXCAD import AppCSXCAD_BIN
@@ -1103,6 +1104,22 @@ class CaseInsensitiveSettings (MutableMapping):
 _printed_once = set()   # messages that are the same for every port excitation of a model run
 
 
+def _without_thermal_only_shapes (allpolygons, metals_list, em_metals_list):
+    """allpolygons without the shapes on GDS layers that only thermal-only layers of the stackup have, so that they
+       don't change mesh lines and model size. A copy if there are such shapes, else allpolygons itself."""
+    em_layers = {int(metal.layernum) for metal in em_metals_list.metals}
+    thermal_only = {int(metal.layernum) for metal in metals_list.metals if getattr(metal, "is_thermal", False)} - em_layers
+    if allpolygons is None or not thermal_only:
+        return allpolygons
+    kept = [poly for poly in allpolygons.polygons if int(poly.layernum) not in thermal_only or poly.is_port]
+    if len(kept) == len(allpolygons.polygons):
+        return allpolygons
+    allpolygons = copy.copy(allpolygons)
+    allpolygons.polygons = kept
+    allpolygons.update_bounding_box()
+    return allpolygons
+
+
 def _print_once (message):
     # Model scripts call setupSimulation() and runSimulation() once per port excitation; messages that
     # don't change between excitations are only printed the first time
@@ -1257,6 +1274,29 @@ def setupSimulation (excite_portnumbers=None,
     # the mesher easyMesh is no longer supported here (gds2openEMS has it): the standard mesh lines are used
     if settings is not None and settings.get('easyMesh'):
         _print_once("WARNING: " + util_settings.EASYMESH_REMOVED)
+
+    # openEMS models never have the thermal-only layers (Type="thermal" in the stackup), also where shapes are drawn
+    # on their GDS layer. gds2openEMS leaves them out in its reader; here the reader is shared with the thermal models
+    if metals_list is not None and hasattr(metals_list, "without_thermal_layers"):
+        em_metals_list = metals_list.without_thermal_layers()
+        if em_metals_list is not metals_list:
+            allpolygons = _without_thermal_only_shapes(allpolygons, metals_list, em_metals_list)
+            metals_list = em_metals_list
+    # the kinds of simulation the stackup names (Simulators="FDTD FEM_EM FEM_thermal"): a warning only, the
+    # designer chooses the stackup
+    if metals_list is not None:
+        note = util_stackup_reader.simulator_note(metals_list, 'FDTD')
+        if note:
+            _print_once(note)
+    # temperature coefficients of conductivity and Rs (stackup format 4.0) at settings['temperature'] (degC);
+    # without it, the values of the stackup are used as they are
+    temperature = settings.get('temperature') if settings is not None else None
+    if temperature is not None and materials_list is not None:
+        if not isinstance(temperature, (int, float)) or isinstance(temperature, bool):
+            raise ModelError(f"settings['temperature'] = {temperature!r} must be a number (degC)", setting='temperature')
+        for line in materials_list.temperature_lines(temperature):
+            _print_once(line)
+        materials_list = materials_list.at_temperature(temperature)
 
     # scale via conductivity by the fill factor of merged via arrays
     if settings is not None:

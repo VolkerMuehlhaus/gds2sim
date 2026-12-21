@@ -88,7 +88,7 @@ What an input field needs:
 | `minimum`, `maximum` | limits, `null`: none |
 | `exclusive` | true: the limits themselves are not allowed |
 | `limit_note` | the reason for a limit, for your error message |
-| `unit` | the unit in a model script. `"drawing units"`: lengths as drawn in the layout, normally µm |
+| `unit` | the unit in a model script. `"drawing units"`: lengths as drawn in the layout, normally µm. `"°C"`: a temperature |
 | `gui_unit` | the unit that setupSim shows. Only `"GHz"` differs in size from the script's unit (`"Hz"`) |
 
 Values and defaults:
