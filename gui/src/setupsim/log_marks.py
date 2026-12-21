@@ -23,7 +23,8 @@ one, and F8 / Shift+F8 (or the two arrows) go to the next and the previous.
 The log stays plain text: the colors come from a highlighter and a band of the editor, so copying or saving the log
 gives the text as it was written. Which line is what goes by how the line starts (classify()), as the programs write
 them: setupSim and the model script ("ERROR:", "WARNING:", "Note:", a line with the warning sign), gmsh ("Error   :",
-"Warning :"), Elmer ("ERROR::", "WARNING::"), Palace ("did NOT converge"), Python (a traceback and its last line).
+"Warning :"), Elmer ("ERROR::", "WARNING::"), Palace ("did NOT converge"), Python (a traceback and its last line),
+the layout simplifier of Simplify GDS ("...: WARNING - ...", "COULD NOT AUTO-REPAIR").
 """
 
 import re
@@ -41,7 +42,8 @@ _ERROR = re.compile(r"(ERROR\b|Error\s*:|Traceback \(most recent call last\)|⚠
 _EXCEPTION = re.compile(r"[A-Za-z_][\w.]*(Error|Exception)(: |$)")        # the last line of a Python traceback
 _WARNING = re.compile(r"(WARNING\b|Warning\s*:|\w*Warning: |⚠)")
 _NOTE = re.compile(r"Note:")
-_ANYWHERE_WARNING = re.compile(r"did NOT converge|\b\w*Warning: ")     # Palace; a Python warning names its file first
+# Palace; a Python warning names its file first; the layout simplifier (gds_prepare_for_EM)
+_ANYWHERE_WARNING = re.compile(r"did NOT converge|\b\w*Warning: |: WARNING\b|COULD NOT AUTO-REPAIR")
 
 
 def classify(line):

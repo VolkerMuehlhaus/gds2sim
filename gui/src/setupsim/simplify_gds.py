@@ -47,8 +47,10 @@ from PySide6.QtCore import Qt
 # lazily, at runtime (see MainWindowBase.open_simplify_gds())
 if __package__ in (None, ""):
     from setup_common import get_preference, get_preference_bool, shorten_path_for_display, MERGE_POLYGON_SIZE_DEFAULT
+    from log_marks import LogMarks
 else:
     from .setup_common import get_preference, get_preference_bool, shorten_path_for_display, MERGE_POLYGON_SIZE_DEFAULT
+    from .log_marks import LogMarks
 
 # fixed width for the first label in every single-label row, so their edit
 # boxes all start in the same column - matches the label_width convention
@@ -310,6 +312,12 @@ class SimplifyGdsDialog(QDialog):
         log_font.setPointSize(9)
         self.log_area.setFont(log_font)
         layout.addWidget(self.log_area, 1)
+        # errors and warnings in color, their count below the log, F8 / Shift+F8 to go to them (log_marks.py)
+        self.log_marks = LogMarks(self.log_area, shortcut_parent=self)
+        marks_row = QHBoxLayout()
+        marks_row.addStretch(1)
+        marks_row.addWidget(self.log_marks.bar())
+        layout.addLayout(marks_row)
 
         # ---- Buttons ----
         button_layout = QHBoxLayout()

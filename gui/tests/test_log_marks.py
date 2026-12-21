@@ -40,6 +40,9 @@ from test_one_window import program  # noqa: E402,F401
     ("[Error] Warning : 1 ill-shaped tet", WARNING),                        # error output, but a warning
     ("C:\\x.py:12: UserWarning: deprecated", WARNING),                    # a Python warning names the file first
     ("UserWarning: deprecated", WARNING),
+    ("Final validity check: WARNING - 2 polygon(s) could not be auto-repaired", WARNING),     # Simplify GDS
+    ("cell : COULD NOT AUTO-REPAIR invalid polygon # 3", WARNING),
+    ("Final validity check: no invalid polygons found", None),
     ("Note: GDS layer 8 (Metal1): read 8/0", NOTE),
     ("--- Process finished with exit code 0 ---", None),
     ("Info    : Meshing 3D...", None),
@@ -123,3 +126,15 @@ def test_the_window_has_it(program):  # noqa: F811
     tab.log_area.appendPlainText("WARNING: Start frequency changed from DC to  0.01  GHz!")
     tab.log_marks.scan()
     assert tab.log_marks.count_text() == "1 warning"
+
+
+def test_the_simplify_dialog_has_it(program):  # noqa: F811
+    from setupsim.simplify_gds import SimplifyGdsDialog
+    dialog = SimplifyGdsDialog(program())
+    assert isinstance(dialog.log_marks, LogMarks) and dialog.log_marks.edit is dialog.log_area
+    dialog.log_area.setPlainText("Running ...")
+    dialog.log_area.setPlainText("Final validity check: WARNING - 2 polygon(s) could not be auto-repaired\n"
+                                 "  cell polygon #3 layer 134: self-intersection")
+    dialog.log_marks.scan()
+    assert dialog.log_marks.count_text() == "1 warning" and not dialog.log_marks.bar().isHidden()
+    dialog.close()
