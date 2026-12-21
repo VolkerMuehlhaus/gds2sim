@@ -106,7 +106,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 - **openEMS must be in setupSim's Python environment** (design open question 5).
 - **The window of `convert2settings`** is still in the library. It was planned for setupSim.
 - **openEMS field values on the cell edges** (`DUMP_MODE` 0 in `simulators/openems/fields.py`, decision of the user 2026-12-21): voltage across a port within 1.4 %, drawn up to half a cell off. The values on the mesh points (mode 1) were smoother, but 13 % low across a port gap.
-- **`runOpenEMS()` opens AppCSXCAD also with `settings['no_gui']`**, as in gds2openEMS: to be fixed there first. The split of a region is for Palace only.
+- The split of a region is for Palace only.
 - **`PML_8` sides can make openEMS unstable** next to silicon, with and without port walls. Such a run now ends with an error. Not looked into further.
 - **The via array correction starts as "on" for openEMS**, as for the others in the window. Not decided by the user.
 - **A Palace script with `start_simulation = True` starts nothing on Windows**: its run command is for Linux (`./run_sim`), with a line for WSL next to it as a comment, as in setupEM. Start Simulation in setupSim works. Elmer and openEMS scripts start on both.
@@ -120,7 +120,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 |---|---|
 | the release of klayout_em_export after 0.9.1 (pull request #26) | adapt the texts about what a new export writes: `README.md`, `doc/CHANGES.md` |
 
-gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 with its changes up to 2026-12-20 (pull request #89, not released yet) and setupEM 0.27.0 with its changes up to 2026-12-20 (commit 74655c9 of its branch `settings-file-on-disk`, not released yet).
+gds2sim includes gds2palace 0.17.1, gds2openEMS 0.10.0 with its changes up to 2026-12-21 (pull request #90, not released yet) and setupEM 0.27.0 with its changes up to 2026-12-20 (commit 74655c9 of its branch `settings-file-on-disk`, not released yet).
 
 The branches `from-gds2palace`, `from-gds2openems` and `from-setupem` exist only in this working copy, not on GitHub. The tools write them. Never commit to them by hand.
 
