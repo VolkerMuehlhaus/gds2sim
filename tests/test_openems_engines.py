@@ -70,12 +70,17 @@ def test_the_speed_after_the_trials_counts():
 def test_the_recommendation():
     def speeds(default, cpu, gpu=None):
         rows = {"": default, "cpu": cpu, "gpu": gpu}
-        return {engine: dict(zip(engines.BOUNDARIES, row)) for engine, row in rows.items() if row}
+        return {engine: dict(zip(engines.SIZES, row)) for engine, row in rows.items() if row}
     assert engines.fastest(speeds((208, 34), (1081, 654), (3481, 2480))) == "gpu"
     assert engines.fastest(speeds((535, 137), (6537, 1712), (3634, 1907))) == "cpu"
     assert engines.fastest(speeds((500, 100), (550, 110))) == ""                # not worth a change
     assert engines.fastest(speeds((500, 100), (900, None), (900, 200))) == "gpu"    # one that failed once is out
     assert engines.fastest({}) == ""
+    best, text = engines.verdict(speeds((630, 361), (3332, 1945), (7094, 2212)))
+    assert best == "gpu" and text.startswith("Fastest here: GPU engine. A rough guide")
+    best, text = engines.verdict(speeds((630, 361), (3332, 1945), (2000, 2212)))
+    assert best == "cpu" and "new CPU engine (experimental) for a small model, GPU engine for a large model" in text
+    assert [engines.cells(size) for size in engines.SIZES] == [507840, 5046000]
 
 
 def test_the_choice_is_kept_for_the_computer(choice):

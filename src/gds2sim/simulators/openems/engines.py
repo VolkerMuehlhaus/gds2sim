@@ -18,7 +18,7 @@
 """The engines of openEMS on this computer: which ones work, how fast they are, and which one is used.
 
     python -m gds2sim.simulators.openems.engines                which engines work, and which one is chosen
-    python -m gds2sim.simulators.openems.engines --compare      their speed with a test model, less than a minute
+    python -m gds2sim.simulators.openems.engines --compare      their speed with a small and a large test model
     python -m gds2sim.simulators.openems.engines --use gpu      use this one for all models that name no engine
 
 Which engine is fast depends on the computer, so the choice belongs to the computer and not to a model. It is in a
@@ -46,12 +46,15 @@ DEFAULT, CPU, GPU = "", "cpu", "gpu"
 ENGINES = (DEFAULT, CPU, GPU)
 LABELS = {DEFAULT: "openEMS default engine", CPU: "new CPU engine (experimental)", GPU: "GPU engine"}
 
-# The test model of --compare. It must be larger than the cache of the processor: with 3 million cells, the CPU engine was
-# almost 3 times faster on an AMD Ryzen AI Max+ PRO 395 than with 5 or 7 million, which are the models that take long.
-CELLS_XY, CELLS_Z = 290, 60
-BOUNDARIES = {"PEC": "closed box (PEC)", "PML_8": "absorbing sides (PML_8)"}
-GRADED = 80                 # so many of the cells along x and y have a size of their own
-SECONDS = 4.0               # that each engine runs for each of the two
+# The test models of --compare: cells along x and y, along z. The test is a rough guide, not a prediction. Which engine
+# is fastest can depend on the size of the model: one that fits into the cache of the processor is much faster with the
+# CPU engine. And real models can differ: on an AMD Ryzen AI Max+ PRO 395 the GPU built into the processor was faster than
+# the CPU engine with both test models, but slower in all examples of setupSim (2026-12-21; its speed was the same with
+# and without metals and dielectrics, so it is something else in those models, not found).
+SIZES = {"small": (92, 60), "large": (290, 60)}
+SIZE_LABELS = {"small": "small model", "large": "large model"}
+GRADED = 0.28               # this part of the cells along x and y have a size of their own
+SECONDS = 4.0               # that each engine runs with each model
 
 ASKED_LINE = "Engine asked for: "
 ENGINE_LINE = re.compile(r"^Create FDTD engine \((.*)\)\s*$", re.MULTILINE)
@@ -174,9 +177,15 @@ def _output (command, timeout):
 
 # ---------------------------------------------------------------------------------------------------- how fast they are
 
-def measure_command (engine, boundary):
-    """The command that runs the test model with one engine. read_speed() reads its output."""
-    return _command("--measure", engine or "default", boundary)
+def cells (size):
+    """The number of cells of a test model"""
+    xy, z = SIZES[size]
+    return xy * xy * z
+
+
+def measure_command (engine, size):
+    """The command that runs a test model with one engine. read_speed() reads its output."""
+    return _command("--measure", engine or "default", size)
 
 
 def read_speed (text, engine):
@@ -192,21 +201,35 @@ def read_speed (text, engine):
     return None
 
 
-def fastest (speeds):
-    """The engine to recommend. speeds: {engine: {boundary: speed or None}}. An engine counts as fast as it is against
-    the default one, on average over the boundaries; the default one stays if no other is clearly faster."""
+def fastest (speeds, sizes=None):
+    """The engine to recommend. speeds: {engine: {size: speed or None}}. An engine counts as fast as it is against the
+    default one, on average over the sizes (or only those named); the default one stays if no other is clearly faster."""
+    sizes = tuple(sizes or SIZES)
+
     def gain (engine):
         ratio = 1.0
-        for boundary in BOUNDARIES:
-            own, default = speeds[engine].get(boundary), speeds[DEFAULT].get(boundary)
+        for size in sizes:
+            own, default = speeds[engine].get(size), speeds[DEFAULT].get(size)
             if not own or not default:
                 return 0.0
             ratio *= own / default
-        return ratio ** (1 / len(BOUNDARIES))
+        return ratio ** (1 / len(sizes))
     if DEFAULT not in speeds:
         return DEFAULT
     best = max(speeds, key=gain)
     return best if gain(best) > 1.3 else DEFAULT
+
+
+def verdict (speeds):
+    """(engine to recommend, text). The text names both sizes when another engine is fastest for each."""
+    best = fastest(speeds)
+    each = {size: fastest(speeds, (size,)) for size in SIZES}
+    if len(set(each.values())) == 1:
+        text = f"Fastest here: {LABELS[best]}."
+    else:
+        parts = [f"{LABELS[engine]} for a {SIZE_LABELS[size]}" for size, engine in each.items()]
+        text = f"Fastest here: {', '.join(parts)}."
+    return best, text + " A rough guide: your own models can be faster with another engine."
 
 
 # ---------------------------------------------------------------------------------------------------- graphics cards
@@ -278,15 +301,17 @@ def _set_up_each_engine ():
             os.chdir(os.path.expanduser("~"))       # openEMS changes into the folder, which is removed now
 
 
-def _test_model (openEMS, ContinuousStructure, engine, boundary):
-    """Three metal loops in oxide above a silicon substrate, 3 million cells"""
+def _test_model (openEMS, ContinuousStructure, engine, size):
+    """Three metal loops in oxide above a silicon substrate, in a closed box with an absorbing top, as most examples"""
     import numpy as np
     # openEMS looks at the ports, and can stop, a few times per period of the highest frequency. The default engine can
     # need a minute for such an interval at 100 GHz, so it gets a shorter one. Its speed doesn't depend on it
     f = 50e9 if engine else 500e9
     FDTD = openEMS(NrTS=10**8, EndCriteria=1e-30)
     FDTD.SetGaussExcite(f, f)
-    FDTD.SetBoundaryCond([boundary] * 4 + ["PEC", boundary])
+    FDTD.SetBoundaryCond(["PEC"] * 5 + ["MUR"])
+    cells_xy, cells_z = SIZES[size]
+    graded = round(GRADED * cells_xy)
     CSX = ContinuousStructure()
     FDTD.SetCSX(CSX)
     grid = CSX.GetGrid()
@@ -294,13 +319,13 @@ def _test_model (openEMS, ContinuousStructure, engine, boundary):
     # Cells of changing size in a part of the box, as next to metal edges. The CPU engine takes equal neighbours together,
     # so its speed depends on the mesh. With equal cells everywhere, it was twice as fast as in many real models. This
     # part makes groups of about 20 cells; the examples of setupSim have 3 (no gain over the default engine) to 100
-    size = np.ones(CELLS_XY - 1)
-    size[CELLS_XY // 2:][:GRADED] = np.linspace(0.6, 1.4, GRADED)
-    line = np.concatenate([[0], np.cumsum(size)])
+    widths = np.ones(cells_xy - 1)
+    widths[cells_xy // 2:][:graded] = np.linspace(0.6, 1.4, graded)
+    line = np.concatenate([[0], np.cumsum(widths)])
     for axis in "xy":
         grid.AddLine(axis, 600 * line / line[-1] - 300)
     # the oxide with fine cells, coarser ones below and above
-    grid.AddLine("z", np.concatenate([-200 * np.linspace(1, 0, 20) ** 2, np.linspace(0.5, 15, CELLS_Z - 35),
+    grid.AddLine("z", np.concatenate([-200 * np.linspace(1, 0, 20) ** 2, np.linspace(0.5, 15, cells_z - 35),
                                       15 + 185 * np.linspace(0, 1, 16)[1:] ** 2]))
     CSX.AddMaterial("Si", epsilon=11.9, kappa=2.0).AddBox([-300, -300, -200], [300, 300, 0], priority=1)
     CSX.AddMaterial("SiO2", epsilon=4.1).AddBox([-300, -300, 0], [300, 300, 15], priority=1)
@@ -312,14 +337,14 @@ def _test_model (openEMS, ContinuousStructure, engine, boundary):
     return FDTD
 
 
-def _measure (engine, boundary):
+def _measure (engine, size):
     import tempfile
     import threading
     import time
     from CSXCAD import ContinuousStructure
     from openEMS import openEMS
     os.environ.pop("OPENEMS_ENGINE", None)
-    FDTD = _test_model(openEMS, ContinuousStructure, engine, boundary)
+    FDTD = _test_model(openEMS, ContinuousStructure, engine, size)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         done = threading.Event()
 
@@ -350,19 +375,19 @@ def _measure (engine, boundary):
 # -------------------------------------------------------------------------------------------------------- the command
 
 def _compare (found):
-    print(f"Test model with {CELLS_XY * CELLS_XY * CELLS_Z / 1e6:.0f} million cells. Speeds in million cells per second.")
-    print(f"{'':32}" + "".join(f"{text:>28}" for text in BOUNDARIES.values()), flush=True)
+    print("Speeds in million cells per second.")
+    print(f"{'':32}" + "".join(f"{f'{SIZE_LABELS[size]}, {cells(size) / 1e6:.1f} M':>28}" for size in SIZES), flush=True)
     speeds = {}
     for engine in found.engines:
         print(f"{LABELS[engine]:32}", end="", flush=True)
         speeds[engine] = {}
-        for boundary in BOUNDARIES:
-            speed = read_speed(_output(measure_command(engine, boundary), 300), engine)
-            speeds[engine][boundary] = speed
+        for size in SIZES:
+            speed = read_speed(_output(measure_command(engine, size), 300), engine)
+            speeds[engine][size] = speed
             print(f"{'failed' if speed is None else format(speed, '.0f'):>28}", end="", flush=True)
         print()
-    best = fastest(speeds)
-    print(f"Fastest for this computer: {LABELS[best]}" + (f". To use it: --use {best}" if best else ""))
+    best, text = verdict(speeds)
+    print(text + (f" To use {LABELS[best]}: --use {best}" if best else ""))
 
 
 def main (argv=None):

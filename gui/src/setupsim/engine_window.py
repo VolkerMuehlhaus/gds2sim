@@ -87,9 +87,9 @@ class EngineWindow(QDialog):
         super().__init__(parent)
         self.engines = engines
         self.found = None
-        self.speeds = {}            # {engine: {boundary: million cells per second, None: failed}}
+        self.speeds = {}            # {engine: {size: million cells per second, None: failed}}
         self.command = None         # the one that runs
-        self.waiting = []           # (engine, boundary) still to be measured
+        self.waiting = []           # (engine, size) still to be measured
         self.setWindowTitle("openEMS Engine")
 
         text = QLabel("Engine for openEMS models on this computer:")
@@ -99,9 +99,9 @@ class EngineWindow(QDialog):
         self.rows, self.states, self.fields = {}, {}, {}
         grid = QGridLayout()
         grid.setHorizontalSpacing(24)
-        self.titles = [QLabel(title) for title in engines.BOUNDARIES.values()]      # shown with the first speeds
-        for column, title in enumerate(self.titles):
-            title.setToolTip("Speed in million cells per second")
+        self.titles = [QLabel(engines.SIZE_LABELS[size]) for size in engines.SIZES]      # shown with the first speeds
+        for column, (title, size) in enumerate(zip(self.titles, engines.SIZES)):
+            title.setToolTip(f"Speed in million cells per second, with {engines.cells(size) / 1e6:.1f} million cells")
             grid.addWidget(title, 0, 2 + column, Qt.AlignRight)
             title.hide()
         for row, engine in enumerate(engines.ENGINES):
@@ -111,9 +111,9 @@ class EngineWindow(QDialog):
             grid.addWidget(self.rows[engine], row + 1, 0)
             self.states[engine] = QLabel()
             grid.addWidget(self.states[engine], row + 1, 1)
-            for column, boundary in enumerate(engines.BOUNDARIES):
-                self.fields[engine, boundary] = QLabel()
-                grid.addWidget(self.fields[engine, boundary], row + 1, 2 + column, Qt.AlignRight)
+            for column, size in enumerate(engines.SIZES):
+                self.fields[engine, size] = QLabel()
+                grid.addWidget(self.fields[engine, size], row + 1, 2 + column, Qt.AlignRight)
         self.rows[engines.CPU].setToolTip("How much faster it is depends on the model. A small model can be slower than with\n"
                                           "the default engine.")
         grid.setColumnStretch(1, 1)
@@ -125,8 +125,8 @@ class EngineWindow(QDialog):
         self.status.setAlignment(Qt.AlignTop)
         self.compare_button = QPushButton(TEST)
         self.compare_button.setToolTip(
-            f"Runs a test model with {engines.CELLS_XY * engines.CELLS_XY * engines.CELLS_Z / 1e6:.0f} million cells for "
-            "some seconds with each engine.\nOther programs that calculate at the same time change the result.")
+            "Runs a small and a large test model for some seconds with each engine.\n"
+            "Other programs that calculate at the same time change the result.")
         self.compare_button.setAutoDefault(False)
         self.compare_button.setEnabled(False)
         self.compare_button.clicked.connect(self.compare_or_stop)
@@ -180,7 +180,7 @@ class EngineWindow(QDialog):
             if card:
                 self.status.setText(f'{_why_not(found, card)} <a href="{GPU_GUIDE}">How to run openEMS on the GPU</a>')
 
-    # ---------- the comparison: one process for each engine and boundary, one after another ----------
+    # ---------- the comparison: one process for each engine and size, one after another ----------
     def compare_or_stop(self):
         if self.command is not None:
             self.command.stop()
@@ -189,7 +189,7 @@ class EngineWindow(QDialog):
         self.speeds = {engine: {} for engine in self.found.engines}
         for field in self.fields.values():
             field.setText("")
-        self.waiting = [(engine, boundary) for engine in self.found.engines for boundary in self.engines.BOUNDARIES]
+        self.waiting = [(engine, size) for engine in self.found.engines for size in self.engines.SIZES]
         self.count = len(self.waiting)
         self.compare_button.setText("Stop")
         for title in self.titles:
@@ -198,19 +198,19 @@ class EngineWindow(QDialog):
 
     def _measure_next(self):
         if not self.waiting:
-            best = self.engines.fastest(self.speeds)
+            best, text = self.engines.verdict(self.speeds)
             self.rows[best].setChecked(True)
-            self._compared(f"Million cells per second. Fastest: {self.engines.LABELS[best]}.")
+            self._compared(f"Million cells per second. {text}")
             return
-        engine, boundary = self.waiting.pop(0)
-        self.fields[engine, boundary].setText("...")
+        engine, size = self.waiting.pop(0)
+        self.fields[engine, size].setText("...")
         self.status.setText(f"Measuring, {self.count - len(self.waiting)} of {self.count}...")
-        self._start(self.engines.measure_command(engine, boundary),
-                    lambda output: self._measured(engine, boundary, self.engines.read_speed(output, engine)))
+        self._start(self.engines.measure_command(engine, size),
+                    lambda output: self._measured(engine, size, self.engines.read_speed(output, engine)))
 
-    def _measured(self, engine, boundary, speed):
-        self.speeds[engine][boundary] = speed
-        self.fields[engine, boundary].setText("failed" if speed is None else f"{speed:.0f}")
+    def _measured(self, engine, size, speed):
+        self.speeds[engine][size] = speed
+        self.fields[engine, size].setText("failed" if speed is None else f"{speed:.0f}")
         self._measure_next()
 
     def _compared(self, text):

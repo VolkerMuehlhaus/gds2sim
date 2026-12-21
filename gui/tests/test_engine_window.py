@@ -163,9 +163,9 @@ def test_the_note_waits_for_the_bar_and_for_openems(program, answers, monkeypatc
 # ---------------------------------------------------------------- the window
 
 def speed_text(command):
-    engine, boundary = command[-2].replace("default", ""), command[-1]
+    engine, size = command[-2].replace("default", ""), command[-1]
     made = {"": "compressed SSE", "cpu": "CPU, cell runs", "gpu": f"GPU, backend: HIP ({GPU})"}[engine]
-    speed = SPEEDS[engine][list(engines.BOUNDARIES).index(boundary)]
+    speed = SPEEDS[engine][list(engines.SIZES).index(size)]
     return f"Create FDTD engine ({made})\nSpeed: {speed} MCells/s\n"
 
 
@@ -177,7 +177,8 @@ def test_the_comparison_selects_the_fastest(answers):
     while answers.commands:
         answers.give(speed_text(answers.commands[0].command))
     assert [window.fields[key].text() for key in window.fields] == ["208", "34", "1081", "654", "3481", "2480"]
-    assert window.engine() == "gpu" and "Fastest: GPU engine" in window.status.text()
+    assert window.engine() == "gpu" and "Fastest here: GPU engine. A rough guide" in window.status.text()
+    assert [title.text() for title in window.titles] == ["small model", "large model"]
     assert window.compare_button.text() == engine_window.TEST and stored() == {}, "stored with OK only"
 
 
@@ -188,7 +189,7 @@ def test_an_engine_that_fails_is_not_selected(answers):
     while answers.commands:
         command = answers.commands[0].command
         answers.give("crashed" if command[-2] == "gpu" else speed_text(command))
-    assert window.fields["gpu", "PEC"].text() == "failed" and window.engine() == "cpu"
+    assert window.fields["gpu", "small"].text() == "failed" and window.engine() == "cpu"
 
 
 def test_stop_and_close_end_the_process(answers):
