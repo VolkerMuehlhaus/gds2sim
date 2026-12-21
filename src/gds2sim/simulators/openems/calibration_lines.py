@@ -137,7 +137,7 @@ def line_models (model, grids):
             along = feed.along(record['length'], model.max_cellsize)
             folder = model.file(record['name'])
             os.makedirs(folder, exist_ok=True)
-            line = {**settings, 'allpolygons': polygons, 'simulation_ports': ports, 'field_dumps': False,
+            line = {**settings, 'allpolygons': polygons, 'simulation_ports': ports, 'field_dumps': False, 'fdump': [],
                     'margin': [0, 0, margin[lo], margin[hi]], 'air_around': [0, 0, air[lo], air[hi], air[4], air[5]],
                     'Boundaries': ['PEC', 'PEC', boundary[lo], boundary[hi], boundary[4], boundary[5]],
                     'energy_limit': ENERGY_LIMIT, 'resonance_estimation': False,

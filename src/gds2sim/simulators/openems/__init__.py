@@ -37,7 +37,7 @@ from ...core import port_walls
 from ...core import settings as util_settings
 from ...core.messages import ModelError
 from ...mesh.grid.model import GridLines, Model
-from ..base import Simulator, Capabilities, Built, ScriptStart, Step, touchstone_files
+from ..base import Simulator, Capabilities, Built, ScriptStart, Step, Result, find, touchstone_files
 from . import calibration_lines
 
 
@@ -101,7 +101,7 @@ class OpenEMS (Simulator):
     capabilities = Capabilities(
         ports=True, multielement_ports=True, port_walls=True, port_selection=True, sheet_resistors="yes",
         loss_tangent=False, open_boundaries=("MUR", "PML_8"), wall_boundaries=("PEC", "PMC"),
-        field_output="defined in the script")
+        field_output="at chosen frequencies")
 
     @property
     def engines (self):
@@ -305,7 +305,9 @@ class OpenEMS (Simulator):
         _run_module().read_progress(line, state)
 
     def results (self, folder):
-        return touchstone_files(folder)
+        from . import fields
+        return touchstone_files(folder) + [Result('fields', path, fields.field_note(path), fields.read_fields)
+                                           for path in find(folder, fields.COLLECTION)]
 
     # ------------------------------------------------------------------------------------------------------------
 

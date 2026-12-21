@@ -124,6 +124,7 @@ def test_solver_packages_are_loaded_when_they_are_needed(module):
 # packages that the library imports and that are not in its requirements, with the reason
 NOT_REQUIRED = {
     "CSXCAD": "comes with openEMS", "openEMS": "comes with openEMS",
+    "h5py": "only for the field output of openEMS, which requires it",
     "PySide6": "only convert2settings_gui.py, and check_system_libs.py tries it",
     "matplotlib": "only for the picture of palace_summary.py",
     "palace_solver": "the solver itself, where it is installed with pip",

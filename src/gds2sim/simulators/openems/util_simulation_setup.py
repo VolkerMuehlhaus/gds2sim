@@ -33,6 +33,7 @@ from ...core import settings as util_settings
 from ...core.messages import ModelError
 from . import util_utilities as utilities
 from . import util_resonance_estimation as _resonance_estimation   # name differs from the runSimulation() option
+from . import fields      # settings['fdump'], not in gds2openEMS
 from ...mesh.grid import meshlines as util_meshlines
 from ...util_stackup_reader import PEC_MATERIAL_NAME, layer_text
 
@@ -1297,6 +1298,11 @@ def setupSimulation (excite_portnumbers=None,
     if field_dumps is not False:
         addFielddumps_to_CSX (FDTD, CSX, field_dumps, allpolygons, metals_list)
 
+    # settings['fdump']: fields over the whole simulation box, at chosen frequencies
+    if settings is not None:
+        for text in fields.add_to_model(CSX, settings):
+            _print_once(text)
+
     # display mesh information (line count and smallest mesh cells), once per model: the mesh is created
     # again for every port excitation, but is the same
     meshinfo = util_meshlines.get_mesh_information(mesh)
@@ -1522,6 +1528,11 @@ def runSimulation (excite_portnumbers=None,
                     print('FDTD simulation completed successfully for excitation ', str(excite_portnumbers), flush=True)
                     # Now that simulation created output data, write the hash of the underlying model. This will help to identify existing data for this model.
                     write_hash_to_data_folder(excitation_path, model_hash)
+                    if settings is not None and fields.raw_files(excitation_path):
+                        excited = excite_portnumbers if isinstance(excite_portnumbers, (list, tuple)) else [excite_portnumbers]
+                        port = settings['simulation_ports'].get_port_by_number(excited[0])
+                        written = fields.convert(sim_path, excited, excitation_path, port, settings.get('unit', 1e-6))
+                        print(f'Fields written to {written}', flush=True)
                 except AssertionError as e:
                     print('[ERROR] AssertionError during FDTD simulation: ', e)
                     sys.exit(1)
@@ -1609,7 +1620,8 @@ def runOpenEMS (excite_ports, settings):
                                 margin, 
                                 unit, 
                                 xy_mesh_function=util_meshlines.create_xy_mesh_from_polygons,
-                                fill_factor_correction=settings.get('fill_factor_correction', False))
+                                fill_factor_correction=settings.get('fill_factor_correction', False),
+                                settings=settings)      # for settings['fdump'], not in gds2openEMS
             
             runSimulation  ([port.portnumber], 
                                 FDTD, 
@@ -1620,7 +1632,8 @@ def runOpenEMS (excite_ports, settings):
                                 numThreads = numThreads,
                                 resonance_estimation = settings.get('resonance_estimation', False),
                                 engine = settings.get('engine', None),
-                                gpu_device = settings.get('gpu_device', None))        
+                                gpu_device = settings.get('gpu_device', None),
+                                settings = settings)    # for settings['fdump'], not in gds2openEMS
     
 
         # Initialize an empty matrix for S-parameters

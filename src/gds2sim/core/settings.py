@@ -155,10 +155,19 @@ _add(FEM, "fstep", "float", default_text="1/100 of the range from fstart to fsto
      differs={"palace": dict(help="Frequency step in the results. With the adaptive sweep, not every step is solved.")})
 _add(FEM, "fpoint", "list", default=[], default_text="none", label="fpoint", **FREQUENCY, **_group,
      help="Single frequencies, in addition to the sweep or instead of it.")
-_add(FEM, "fdump", "list", default=[], default_text="none", label="fdump", **FREQUENCY, **_group,
+_add(EM, "fdump", "list", default=[], default_text="none", label="fdump", **FREQUENCY, **_group,
      help="Single frequencies with field output, in addition to the sweep or instead of it.",
-     differs={"elmer": dict(help="Single frequencies. If there are any, the fields are written at all solved "
+     differs={"openems": dict(help="Frequencies with field output, over the whole simulation box, for each excited "
+                              "port, between fstart and fstop. The S-parameters stay as they are. Each frequency, "
+                              "field and port needs 24 bytes per mesh cell. A model with field output runs until the "
+                              "energy limit: resonance estimation is not used."),
+              "elmer": dict(help="Single frequencies. If there are any, the fields are written at all solved "
                                  "frequencies.")})
+_add(OPENEMS, "fdump_fields", "list", default=["E"], choices=("E", "H", "J", "rotH"), on_invalid="stop",
+     choice_labels=("E field", "H field", "Current density in conductors (J)", "Total current density (curl H)"),
+     label="Fields in the output", **_group,
+     help="Which fields are written at the frequencies of fdump. The values are at the mesh points: next to a "
+          "material boundary, a component across it is the mean of both sides.")
 _add(OPENEMS, "numfreq", "int", default=401, minimum=2, label="Frequency points", **_group,
      help="Number of frequencies in the results, from fstart to fstop. It doesn't change the simulation time.")
 _add(PALACE, "adaptive_sweep", "bool", default=True, level="expert", label="Adaptive frequency sweep", **_group,
@@ -448,6 +457,9 @@ def is_allowed(setting, value):
             return False
         if setting.maximum is not None and not (value < setting.maximum or value == setting.maximum and not setting.exclusive):
             return False
+    if setting.type == "list" and setting.choices:
+        values = [value] if isinstance(value, str) else value
+        return isinstance(values, (list, tuple)) and all(item in setting.choices for item in values)
     return not setting.choices or value in setting.choices
 
 
@@ -508,7 +520,7 @@ def _checked(setting, value, report):
     if setting.per_side and isinstance(value, (list, tuple)):
         return list(value)
     if setting.type == "list":
-        return [value] if isinstance(value, numbers.Number) else list(value)
+        return [value] if isinstance(value, (numbers.Number, str)) else list(value)
     if setting.type == "int" and setting.on_invalid:
         return int(value)
     return value

@@ -49,6 +49,7 @@ import sys
 import time
 
 from ...core import messages
+from . import fields
 
 RUN_FILE = "openems_run.json"       # written by build(): what this command needs besides the model files
 PORT_LINE = "openEMS: port"         # the line that starts a port, for progress()
@@ -249,6 +250,7 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
         return True
     if os.path.exists(os.path.join(path, HASH_FILE)):
         os.remove(os.path.join(path, HASH_FILE))        # the results in the folder are no longer of one model
+    fields.remove(folder, excitation)
     remove_s_parameters(*(device or (run, folder)))
 
     FDTD = setup.openEMS()
@@ -318,6 +320,7 @@ def solve_port (run, folder, index, force=False, number=None, count=None, line="
         estimation.finalize(folder, path, excitation, monitor)
     print("FDTD simulation completed successfully for excitation ", str(excitation), flush=True)
     setup.write_hash_to_data_folder(path, key)
+    write_fields(run, folder, index)
 
     with open(os.path.join(path, "time_information.txt"), "w") as f:
         if run["numThreads"] == 0:
@@ -557,6 +560,33 @@ def write_calibrated (run, folder, f, s_params, z0, information):
     return name
 
 
+FIELDS_LINE = "Fields written to "
+
+
+def write_fields (run, folder, index):
+    """The field output of one excitation as files for the viewer (fields.py), if openEMS wrote any. A problem is a
+    warning: the S-parameters don't depend on it."""
+    excitation = run["excitations"][index]
+    from . import util_utilities as utilities
+    path = utilities.get_excitation_path(folder, excitation, create=False)
+    if not fields.raw_files(path):
+        return None
+    try:
+        with open(os.path.join(folder, "port_information.json"), encoding="utf-8") as f:
+            unit = json.load(f).get("unit") or 1e-6
+        port = ports_for_results(folder).get_port_by_number(excitation[0])
+        written = fields.convert(folder, excitation, path, port, unit)
+    except Exception as error:      # noqa: BLE001 - the run itself is fine
+        messages.tell(f"WARNING: the field output of port {excitation[0]} could not be converted for the viewer "
+                      f"({error}). The files of openEMS are kept in {path}.", setting="fdump")
+        return None
+    if len(excitation) > 1:
+        messages.tell(f"Note: the fields of the run that excites ports {excitation} are for 1 W incident at port "
+                      f"{excitation[0]}.", setting="fdump")
+    print(FIELDS_LINE + written, flush=True)
+    return written
+
+
 def missing_results (run, folder):
     """Why the S-parameters can't be calculated from what is in the folders of the ports: a list of texts, empty if
     they can. The results must be of the model file that is there now. A run that was stopped, and openEMS started by
@@ -591,6 +621,8 @@ def combine (run, folder):
         print("[ERROR] No S-parameter file written: " + "; ".join(problems) + ". Start the run without --combine: it "
               "simulates only the ports that need it.")
         return 1
+    for index in range(len(run["excitations"])):
+        write_fields(run, folder, index)       # left over from a run whose conversion failed
     return 0 if write_s_parameters(run, folder) else 1
 
 
