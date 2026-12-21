@@ -87,7 +87,7 @@ def test_a_model_has_the_warnings_of_reading_it(tmp_path, capsys):
     printed = capsys.readouterr().out
     found = {(m.level, m.setting): m.text for m in model.messages}
     assert "refined_cellsise" in next(m.text for m in model.messages if "not a known setting" in m.text)
-    assert found[("warning", "fstart")].startswith("Start frequency changed from DC to")
+    assert found[("note", "fstart")].startswith("Start frequency changed from DC to")
     for message in model.messages:      # a script sees the same lines
         assert str(message).splitlines()[0] in printed
     assert palace.read(inputs(tmp_path)).messages == []

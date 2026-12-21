@@ -77,6 +77,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 **Changed**
 
+- **"Start frequency changed from DC" is a note**, not a warning: a sweep from 0 Hz starts at a low frequency on purpose, as the solver doesn't run at 0 Hz. The line says so, and programs that collect the messages get it as a note.
 - The modules are in the package `gds2sim`, in folders: `core`, `mesh`, `simulators` and `scripting`. Scripts that import `gds2palace` work with the stand-in in `compat/gds2palace`, with the module names of gds2palace. The [migration plan](architecture/migration.md#step-4-new-folders-run-and-results) has a table of where each module is now.
 - The mesh lines of openEMS models are in `gds2sim.mesh.grid.meshlines`, next to the gmsh meshes. Scripts that import `gds2openEMS.util_meshlines` work as before, and the models are the same.
 - **No easyMesh**: the mesher easyMesh4openEMS is no longer supported and is not in gds2sim. gds2openEMS still has it. A script with `settings['easyMesh'] = True` gets one line, `WARNING: settings['easyMesh'] is no longer supported, the model is built with the standard mesh.`, and its model has the standard mesh lines. The settings that were only for easyMesh (`mesh_resolution`, `boundary_distance`, `handle_closely_placed_edges`, `use_circle_detection`) are ignored. setupSim has no fields for them: it leaves them out when it opens a file, says so in the log of Create Model if easyMesh was switched on, and the next save writes the file without them.
