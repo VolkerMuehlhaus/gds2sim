@@ -70,16 +70,48 @@ def test_the_window_shows_e_first_with_frequencies(tmp_path):
         app.processEvents()
         arrays = [win.array_combo.itemData(i) for i in range(win.array_combo.count())]
         assert {"E_magnitude", "J_magnitude", "E_real", "J_real"} <= set(arrays)
-        assert "J_magnitude [A/m²]" in [win.array_combo.itemText(i) for i in range(win.array_combo.count())]
+        texts = [win.array_combo.itemText(i) for i in range(win.array_combo.count())]
+        assert "Current density J, magnitude [A/m²]" in texts and "E field, imaginary part [V/m]" in texts
         assert win.array_combo.currentText() == "E_magnitude"
         labels = [win.cycle_combo.itemText(i) for i in range(win.cycle_combo.count())]
-        assert labels == ["20 GHz (cycle 1)", "40 GHz (cycle 2)"]
+        assert labels == ["20 GHz (cycle 1)", "40 GHz (cycle 2)"] and win.cycle_group.title() == "Frequency"
         bounds = win._full_mesh.bounds
         assert np.allclose([bounds[1], bounds[3], bounds[5]], [100, 50, 20])           # um, as written
     finally:
         win.close()
         win.deleteLater()
         app.processEvents()
+
+
+def test_one_frequency_is_shown_too(tmp_path):
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    path = write_result(tmp_path, frequencies=(50.0,))
+    win = field_viewer.FieldViewerWindow(field_viewer._StandaloneMainWindow(), [str(path)], OPENEMS,
+                                         off_screen=True)
+    try:
+        app.processEvents()
+        assert not win.cycle_group.isHidden() and win.cycle_group.title() == "Frequency"
+        assert [win.cycle_combo.itemText(i) for i in range(win.cycle_combo.count())] == ["50 GHz (cycle 1)"]
+    finally:
+        win.close()
+        win.deleteLater()
+        app.processEvents()
+
+
+def test_the_names_are_those_of_the_check_boxes():
+    from gds2sim.core import settings
+    setting = settings.describe("openems")["fdump_fields"]
+    assert {key: field_viewer._FIELD_LABELS[key] for key in setting.choices} == dict(zip(setting.choices,
+                                                                                         setting.choice_labels))
+    name = field_viewer._display_name
+    assert name("rotH_imag", OPENEMS) == "Total current (curl H), imaginary part"
+    assert name("B_real", field_viewer._PALACE) == "B field, real part"
+    assert name("U_e", field_viewer._PALACE) == "Electric energy density"
+    assert name("magnetic flux density im", field_viewer._ELMER_EM) == "B field, imaginary part"
+    assert name("E_magnitude", field_viewer._ELMER_EM) == "E field, magnitude"
+    assert name("temperature", field_viewer._ELMER_THERMAL) == "temperature"
+    assert name("Rank", field_viewer._PALACE) == "Rank"
 
 
 def test_screenshot_from_the_model_folder(tmp_path):

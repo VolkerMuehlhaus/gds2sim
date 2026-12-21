@@ -221,3 +221,27 @@ def test_every_offered_simulator_gets_a_tab_without_a_list_of_its_settings():
     names = [simulator.name for group in simulator_choice.OFFERED.values() for simulator in map(simulator_choice.get, group)]
     for word in names + ["refined_cellsize", "amr_tol", "energy_limit"]:
         assert f'"{word}"' not in text and f"'{word}'" not in text, word
+
+
+def test_a_script_shows_what_it_does_not_the_start_values(store, tmp_path):
+    """A model script that doesn't set the engine runs with the engine of the computer. The tab says so, and not
+    the start value of a new model: that one was shown but never written into the script (2026-12-21)."""
+    from test_openems_window import layout, settings_file, write_script
+    set_preference(EM, "openems/engine", "gpu")
+    window = store("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30))
+    assert window.mesh_tab.form.fields["engine"].value() == "gpu"            # a new model starts with it
+    path = write_script(window, tmp_path)
+    window.saved_values.pop("engine", None)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(line for line in text.splitlines() if "'engine'" not in line))
+    window.load_configuration_from_file(path, in_place=True)
+    from setupsim import one_window
+    window = one_window.current(window)
+    field = window.mesh_tab.form.fields["engine"]
+    assert field.value() is None and field.widget.currentText() == "the one chosen for this computer"
+    field.set_value("gpu")
+    assert window.save_current_file()
+    with open(path, encoding="utf-8") as f:
+        assert "settings['engine'] = 'gpu'" in f.read()

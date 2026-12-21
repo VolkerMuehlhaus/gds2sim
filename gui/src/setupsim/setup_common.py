@@ -5591,6 +5591,9 @@ class MainWindowBase(QMainWindow):
         self.script_saved_text = None
         self.preserve_baseline = None
         self._reading_script = False
+        # True while the tabs show the values of a model script: a setting that it doesn't have shows the default of
+        # the simulator, not the start value of a new model (which the script would never get)
+        self.showing_a_script = False
         # what the Code tab was filled with in edit-in-place mode: (the text, the same as the editor gives it back,
         # True if it differs from the file). None: not filled since the script was opened
         self._code_shown = None
@@ -6537,7 +6540,11 @@ class MainWindowBase(QMainWindow):
                 self._import_notes = []
                 self.apply_python_import_data(file_path)
 
-                self.load_all_tabs()
+                self.showing_a_script = True
+                try:
+                    self.load_all_tabs()
+                finally:
+                    self.showing_a_script = False
 
                 # everything not imported / not editable: (name, reason), shown as one
                 # short line in the dialog and in full in the Create Model log
@@ -6722,9 +6729,11 @@ class MainWindowBase(QMainWindow):
                     self.saved_values.pop(key, None)
                 else:
                     self.saved_values[key] = value
+            self.showing_a_script = True
             self.load_all_tabs()
         finally:
             self._reading_script = False
+            self.showing_a_script = False
         self._start_preserve_mode(path, script=script)
         return path_messages
 

@@ -491,13 +491,16 @@ class SettingsForm(QWidget):
         valid value."""
         return {key: field.value() for key, field in self.fields.items()}
 
-    def load(self, values):
-        """Show these values. A setting without a value gets its start value."""
+    def load(self, values, start_values=True):
+        """Show these values. A setting without a value gets its start value, or with start_values=False the default
+        of the simulator: what a model script that doesn't set it gets, so the field shows what the script does."""
         for key, field in self.fields.items():
-            if values.get(key) is None:
+            if values.get(key) is not None:
+                field.set_value(values[key])
+            elif start_values:
                 field.reset()
             else:
-                field.set_value(values[key])
+                field.set_value(field.setting.default)
         self.update_active()
 
     def raw(self):

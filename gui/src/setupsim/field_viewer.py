@@ -162,6 +162,15 @@ _OPENEMS = "openems"
 _OPENEMS_FIELDS = ("E", "H", "J", "rotH")
 _OPENEMS_UNITS = {"E": "V/m", "H": "A/m", "J": "A/m²", "rotH": "A/m²"}
 
+# The names that the Field list and the legend show, in the words of the check boxes of setupSim (choice_labels of
+# fdump_fields in gds2sim's core/settings.py, a test compares them). The arrays keep their names: --array, Probe.
+_FIELD_LABELS = {"E": "E field", "B": "B field", "H": "H field", "J": "Current density J",
+                 "rotH": "Total current (curl H)"}
+_PART_LABELS = {"real": "real part", "imag": "imaginary part", "magnitude": "magnitude"}
+_ELMER_EM_FIELDS = {"electric field": "E", "magnetic flux density": "B", "magnetic field strength": "H"}
+_ELMER_EM_PARTS = {"re": "real", "im": "imag"}
+_PALACE_NAMES = {"S": "Poynting vector S", "U_e": "Electric energy density", "U_m": "Magnetic energy density"}
+
 # Multiplier to convert a mesh's native point coordinates to um, for DISPLAY only
 # (the clip plane's own math stays in native coordinates - only the position
 # label shown to the user is rescaled). The two solvers' field-dump VTUs are NOT
@@ -795,10 +804,29 @@ def _array_unit(array_name, source):
     return THERMAL_ARRAY_UNITS.get(array_name.strip().lower(), "")
 
 
+def _display_name(array_name, source):
+    """What the Field list and the legend call an array: "Current density J, real part" for J_real. An array
+    without a name here keeps its own (Elmer thermal, anything unknown)."""
+    if source == _ELMER_THERMAL or not array_name:
+        return array_name
+    if source == _ELMER_EM:
+        field, _, part = array_name.rpartition(" ")
+        if field in _ELMER_EM_FIELDS and part in _ELMER_EM_PARTS:
+            return f"{_FIELD_LABELS[_ELMER_EM_FIELDS[field]]}, {_PART_LABELS[_ELMER_EM_PARTS[part]]}"
+    if source == _PALACE and array_name in _PALACE_NAMES:
+        return _PALACE_NAMES[array_name]
+    field, _, part = array_name.rpartition("_")
+    if field in _FIELD_LABELS and part in _PART_LABELS:
+        return f"{_FIELD_LABELS[field]}, {_PART_LABELS[part]}"
+    return array_name
+
+
 def _with_unit(array_name, source):
-    """"temperature grad [K/m]", or the plain name where the unit is not known."""
+    """"Current density J, magnitude [A/m²]", "temperature grad [K/m]", or the name alone where the unit is not
+    known."""
     unit = _array_unit(array_name, source)
-    return f"{array_name} [{unit}]" if unit else array_name
+    name = _display_name(array_name, source)
+    return f"{name} [{unit}]" if unit else name
 
 
 # Volume cells of a result mesh: linear and quadratic tetrahedra (the mesh also holds boundary triangles, whose
@@ -899,7 +927,8 @@ def _layer_levels(ranges, devices=None):
 
 
 class _ArrayCombo(QComboBox):
-    """The Field choice: shows each array with its unit ("temperature grad [K/m]"), but currentText() and
+    """The Field choice: shows each array by its name for the designer, with its unit ("Current density J,
+    magnitude [A/m²]", "temperature grad [K/m]"), but currentText() and
     setCurrentText() work with the plain array name, which is what the rest of the viewer uses as the key."""
 
     def __init__(self, source_getter, parent=None):
@@ -1592,6 +1621,10 @@ class FieldViewerWindow(QDialog):
         self.marker_panel = panel
         return panel
 
+    def _frequency_labels(self):
+        """The labels of the cycles that are frequencies ("30 GHz (cycle 1)"), [] if there are none."""
+        return [label for label in (self._cycle_labels or []) if label.split(" (")[0].endswith("Hz")]
+
     def _current_array_in(self, mesh):
         """True if mesh has the currently selected Field array as point data."""
         name = self.array_combo.currentText()
@@ -2206,7 +2239,7 @@ class FieldViewerWindow(QDialog):
         # (see _describe_pvd_cycles()) - once per file, only when there's a
         # picker to show them in. Discarded if they don't line up with the
         # reader's own cycle count, falling back to plain "Cycle N".
-        if self._cycle_labels is None and self._num_cycles > 1:
+        if self._cycle_labels is None and self._num_cycles >= 1:
             labels = _describe_pvd_cycles(self.file_path, self.source)
             self._cycle_labels = labels if labels and len(labels) == self._num_cycles else []
 
@@ -2222,7 +2255,9 @@ class FieldViewerWindow(QDialog):
         self.cycle_combo.addItems([cycle_label(i) for i in range(self._num_cycles)])
         self.cycle_combo.setCurrentIndex(self._cycle_index)
         self.cycle_combo.blockSignals(False)
-        self.cycle_group.setVisible(self._num_cycles > 1)
+        # also for one frequency: it says which one is shown
+        self.cycle_group.setTitle("Frequency" if self._frequency_labels() else "Cycle")
+        self.cycle_group.setVisible(self._num_cycles > 1 or bool(self._frequency_labels()))
 
         self.array_combo.blockSignals(True)
         self.array_combo.clear()

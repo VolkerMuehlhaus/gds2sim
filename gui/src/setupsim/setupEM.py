@@ -517,7 +517,7 @@ class FrequenciesTab(QWidget):
                       else (self.fields_at_chosen_frequencies() and "fdump" in saved_values)
         discrete_freqs_given = (self.has("fpoint") and "fpoint" in saved_values) or fdump_given
         if self.more_form is not None:
-            self.more_form.load(saved_values)
+            self.more_form.load(saved_values, start_values=not self.MainWindow.showing_a_script)
         fstart_default = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstart", "0"))
         fstop_default  = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstop", "50"))
         self.start_edit.setText(str(saved_values.get("fstart",fstart_default)))
@@ -2258,7 +2258,7 @@ class MeshTab(QWidget):
         # older .simcfg files and model scripts have filled_metals (True = 'solve_inside') instead
         if "conductor_model" not in values and values.get("filled_metals", False):
             values["conductor_model"] = "solve_inside"
-        self.form.load(values)
+        self.form.load(values, start_values=not self.MainWindow.showing_a_script)
         self._refined_cellsize_override = list(saved_values.get("refined_cellsize_override", []))
         self._update_refined_override_button_label()
 
