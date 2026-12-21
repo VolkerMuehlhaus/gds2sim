@@ -6,7 +6,7 @@ Includes gds2palace up to: **0.17.1**
 
 Includes gds2openEMS up to: **0.11.0** (2026-12-21)
 
-setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are not released there yet: a target directory just typed ([setupEM #95](https://github.com/VolkerMuehlhaus/setupEM/pull/95)), a settings file that a new export changed while it is open, and an update from it that keeps what was just typed
+setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are not released there yet: a target directory just typed ([setupEM #95](https://github.com/VolkerMuehlhaus/setupEM/pull/95)), a settings file that a new export changed while it is open, an update from it that keeps what was just typed, and the temperature unit of the windows ([setupEM #98](https://github.com/VolkerMuehlhaus/setupEM/pull/98): °C by default in the thermal window and the field viewer, File > Preferences > Units; files stay in kelvin). Not yet the unit of new thermal tables in the Stackup Editor: it needs stackup format 4.0
 
 ## 0.1.0 (in development)
 

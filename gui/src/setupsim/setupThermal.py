@@ -51,6 +51,8 @@ COARSE_MESH_SIZE = 2.0      # µm: the largest mesh size at a footprint that the
 # rather than imported as part of the setupEM package, so relative import fails.
 if __package__ in (None, ""):
     from setup_common import (
+        TEMPERATURE_UNITS, TEMPERATURE_UNIT_PREFERENCE, temperature_unit_label, format_temperature, unit_to_kelvin,
+        convert_temperature_text,
         MERGE_POLYGON_SIZE_DEFAULT,
         stackup_gds_layer_numbers, EDIT_STYLE_OPTIONAL, EDIT_STYLE_REQUIRED, COMBO_STYLE_REQUIRED, COMBO_STYLE_OPTIONAL,
         FileDropLineEdit, FileInputTab, PythonHighlighter, CodeEditor, CodePane,
@@ -72,6 +74,8 @@ if __package__ in (None, ""):
     import simulator_choice
 else:
     from .setup_common import (
+        TEMPERATURE_UNITS, TEMPERATURE_UNIT_PREFERENCE, temperature_unit_label, format_temperature, unit_to_kelvin,
+        convert_temperature_text,
         MERGE_POLYGON_SIZE_DEFAULT,
         stackup_gds_layer_numbers, EDIT_STYLE_OPTIONAL, EDIT_STYLE_REQUIRED, COMBO_STYLE_REQUIRED, COMBO_STYLE_OPTIONAL,
         FileDropLineEdit, FileInputTab, PythonHighlighter, CodeEditor, CodePane,
@@ -157,8 +161,12 @@ class PortsTab(QWidget):
         self.thermalobjectslist.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.bottom_layout.addWidget(self.thermalobjectslist)
 
+        # temperatures are shown and typed in the unit of File > Preferences; the thermal objects, the settings file
+        # and the script stay in kelvin (save_values() and update_thermalobjects_from_*() convert)
+        self.temperature_unit = MainWindow.temperature_unit()
         self.thermalobjectslist.setColumnCount(6)
-        self.thermalobjectslist.setHorizontalHeaderLabels(["GDSII layer", "Target layer", "Thermal object type", "Power (W)", "Const. Temp (K)", ""])
+        self.thermalobjectslist.setHorizontalHeaderLabels(["GDSII layer", "Target layer", "Thermal object type", "Power (W)",
+                                                           self._temperature_header(), ""])
         header = self.thermalobjectslist.horizontalHeader()
         for col in range(self.thermalobjectslist.columnCount()-1):
             header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
@@ -247,10 +255,10 @@ class PortsTab(QWidget):
         self.details_layout.addLayout(self.power_layout)
 
         self.temp_layout =  QHBoxLayout()
-        label = QLabel("Constant temp. boundary (K)")
-        self.temp_layout.addWidget(label)
-        label.setFixedWidth(left_label_width)
-        self.temp_edit = QLineEdit("300")
+        self.temp_label = QLabel(self._temperature_field_label())
+        self.temp_layout.addWidget(self.temp_label)
+        self.temp_label.setFixedWidth(left_label_width)
+        self.temp_edit = QLineEdit(format_temperature(300, self.temperature_unit))
         self.temp_edit.setFixedWidth(80)
         self.temp_edit.setStyleSheet(EDIT_STYLE_REQUIRED)
         self.temp_layout.addWidget(self.temp_edit)
@@ -591,7 +599,7 @@ class PortsTab(QWidget):
                         if "SOURCE" in thermaltype.upper():
                             power = float(power)
                         else:
-                            temp = float(temp)
+                            temp = unit_to_kelvin(temp, self.temperature_unit)
                     except Exception:
                         QMessageBox.warning(self, "Error", "Invalid input in row " + str(row+1))
                         return False
@@ -640,6 +648,26 @@ class PortsTab(QWidget):
         self.portslist_selection_changed()
 
 
+    def _temperature_header(self):
+        return f"Const. Temp ({temperature_unit_label(self.temperature_unit)})"
+
+    def _temperature_field_label(self):
+        return f"Constant temp. boundary ({temperature_unit_label(self.temperature_unit)})"
+
+    def set_temperature_unit(self, unit):
+        """Show the temperatures in unit ("C" or "K"), after a change in File > Preferences: the table and the field
+        are converted, the values stay the same."""
+        if unit == self.temperature_unit:
+            return
+        for row in range(self.thermalobjectslist.rowCount()):
+            item = self.thermalobjectslist.item(row, 4)
+            if item is not None and item.text().strip():
+                item.setText(convert_temperature_text(item.text().strip(), self.temperature_unit, unit))
+        self.temp_edit.setText(convert_temperature_text(self.temp_edit.text().strip(), self.temperature_unit, unit))
+        self.temperature_unit = unit
+        self.thermalobjectslist.horizontalHeaderItem(4).setText(self._temperature_header())
+        self.temp_label.setText(self._temperature_field_label())
+
     def update_thermalobjects_from_python (self, heatsource_defs, consttemp_defs ):
         # update thermal definitions from Python model code
 
@@ -665,7 +693,8 @@ class PortsTab(QWidget):
                 self.thermalobjectslist.setItem(m+n, 1, QTableWidgetItem(str(heatsource_def.get("target_layername",""))))
                 self.thermalobjectslist.setItem(m+n, 2, QTableWidgetItem("constanttemp"))
                 self.thermalobjectslist.setItem(m+n, 3, QTableWidgetItem(""))
-                self.thermalobjectslist.setItem(m+n, 4, QTableWidgetItem(str(heatsource_def.get("temp","0"))))
+                self.thermalobjectslist.setItem(m+n, 4, QTableWidgetItem(
+                    convert_temperature_text(str(heatsource_def.get("temp","0")), "K", self.temperature_unit)))
 
         self.thermalobjectslist.selectRow(1)
         self.thermalobjectslist.selectRow(0)
@@ -689,7 +718,8 @@ class PortsTab(QWidget):
                     self.thermalobjectslist.setItem(n, 4, QTableWidgetItem(""))
                 else:
                     self.thermalobjectslist.setItem(n, 3, QTableWidgetItem(""))
-                    self.thermalobjectslist.setItem(n, 4, QTableWidgetItem(str(thermal_def.get("temp","0"))))
+                    self.thermalobjectslist.setItem(n, 4, QTableWidgetItem(
+                        convert_temperature_text(str(thermal_def.get("temp","0")), "K", self.temperature_unit)))
                 self.thermalobjectslist.setItem(n, 2, QTableWidgetItem(thermaltype))
 
 
@@ -1036,6 +1066,7 @@ class CreateModelTab(CreateModelTabBase):
         # to the log. Called from on_finished() after a real simulation run, and by
         # "Show results" (write_csv=False) for a run that is already there.
         run_path = self.model_folder()
+        unit = self.MainWindow.temperature_unit()
 
         # Heat sources first, then constant-temperature boundaries, regardless of the
         # order they were added in the GUI.
@@ -1047,10 +1078,11 @@ class CreateModelTab(CreateModelTabBase):
         for thermal_object in thermal_objects.objects:
             if isinstance(thermal_object, simulation_setup.constanttemp):
                 rows.append(["Const. temp", str(thermal_object.source_layernum),
-                             str(thermal_object.target_layername), f"{thermal_object.temp} K"])
+                             str(thermal_object.target_layername),
+                             f"{format_temperature(thermal_object.temp, unit)} {temperature_unit_label(unit)}"])
         source_lines = format_source_table(rows) if rows else None
 
-        summary = build_thermal_summary(run_path, source_lines=source_lines)
+        summary = build_thermal_summary(run_path, source_lines=source_lines, unit=unit)
         self.log_area.appendPlainText("\n" + summary + "\n")
         if write_csv or read_minmax_temperature(run_path) is not None:      # no run yet: the summary says so
             self._append_device_temperatures(run_path, write_csv)
@@ -1073,9 +1105,11 @@ class CreateModelTab(CreateModelTabBase):
             return
         if not rows:
             return
-        lines = ["=== Temperature per heat source ==="] + format_temperature_table(rows)
+        unit = self.MainWindow.temperature_unit()
+        lines = ["=== Temperature per heat source ==="] + format_temperature_table(rows, unit)
         if t_ref is not None:
-            lines.append(f"T mean: average over the heat source, T max: its hottest point; dT relative to {t_ref:g} K")
+            lines.append(f"T mean: average over the heat source, T max: its hottest point; dT relative to "
+                         f"{format_temperature(t_ref, unit)} {temperature_unit_label(unit)}")
         if any(row.get("method") == "coarse" for row in rows):
             lines.append("Device T: the footprint's temperature plus the device correction")
         lines.extend(messages)
@@ -1405,6 +1439,30 @@ class PreferencesDialog(QDialog):
         create_form.addStretch()
         self.tabs.addTab(create_widget, "Viewer")
 
+        # ---------- Units tab ----------
+        units_widget = QWidget()
+        units_form = QVBoxLayout(units_widget)
+        units_form.setAlignment(Qt.AlignTop)
+        unit_row = QHBoxLayout()
+        unit_label = QLabel("Temperature unit")
+        unit_label.setFixedWidth(label_width)
+        unit_row.addWidget(unit_label)
+        self.temperature_unit_combo = QComboBox()
+        self.temperature_unit_combo.setStyleSheet(COMBO_STYLE_OPTIONAL)
+        for key, text in TEMPERATURE_UNITS:
+            self.temperature_unit_combo.addItem(text, key)
+        self.temperature_unit_combo.setCurrentIndex(
+            max(0, self.temperature_unit_combo.findData(MainWindow.temperature_unit())))
+        self.temperature_unit_combo.setToolTip(
+            "Unit of the temperatures you see and type: boundaries, results, field viewer, new thermal tables of "
+            "the Stackup Editor. Settings files, model scripts and result files stay in kelvin.")
+        unit_row.addWidget(self.temperature_unit_combo)
+        unit_row.addStretch()
+        units_form.addLayout(unit_row)
+        self._reset_targets.append((self.temperature_unit_combo, TEMPERATURE_UNIT_PREFERENCE, "C", "combo"))
+        units_form.addStretch()
+        self.tabs.addTab(units_widget, "Units")
+
         # ---------- Simplify GDS tab ----------
         simplify_widget = QWidget()
         simplify_form = QVBoxLayout(simplify_widget)
@@ -1510,9 +1568,11 @@ class PreferencesDialog(QDialog):
         set_preference(self.app_name, "simplify_excluded_layers", self.simplify_excluded_layers_edit.text())
         set_preference(self.app_name, "simplify_merge_per_layer", self.simplify_merge_per_layer_checkbox.isChecked())
         set_preference(self.app_name, "viewer_3d", self.viewer_3d_combo.currentData())
+        set_preference(self.app_name, TEMPERATURE_UNIT_PREFERENCE, self.temperature_unit_combo.currentData())
 
         # live update, no restart needed
         self.MainWindow.create_model_tab._update_viewer_button_label()
+        self.MainWindow.thermal_tab.set_temperature_unit(self.temperature_unit_combo.currentData())
 
         super().accept()
 
