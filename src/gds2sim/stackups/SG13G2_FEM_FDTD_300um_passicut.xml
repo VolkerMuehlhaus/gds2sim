@@ -42,6 +42,8 @@
     <Material Name="RPPD" Type="Resistor" Rs="260" Color="d0d0d0" />
     <Material Name="RHIGH" Type="Resistor" Rs="1360" Color="d0d0d0" />
     <Material Name="PolyRes" Type="Conductor" ThermalConductivity="20" Color="c08040" />
+    <Material Name="FOX" Type="Dielectric" Permittivity="3.95" DielectricLossTangent="0" ThermalConductivity="1.4" Color="808080" />
+    <!-- FOX: field oxide below the poly resistors. Permittivity of fox in the IHP PDK file sg13g2_typ.itf. Thermal conductivity of bulk fused silica, for oxide that sees the high-temperature steps of the front end (Goodson, Flik, Su, Antoniadis 1993, IEEE Electron Device Letters 14, 490). -->
   </Materials>
   <ELayers LengthUnit="um">
     <Dielectrics>
@@ -83,6 +85,8 @@
       <Layer Name="HEAT_TRANSISTOR" Type="conductor" Reference="Activ" ReferenceEdge="Top" Material="Activ" Layer="320" Zmin="-0.0400" Zmax="0.0000" />
       <Layer Name="Activ" Type="conductor" Reference="SiO2" ReferenceEdge="Bottom" Material="Activ" Layer="1" Zmin="0.0000" Zmax="0.4000" />
       <Layer Name="SUBGND" Type="sheet" Reference="EPI" ReferenceEdge="Top" Material="PEC" Layer="250" Zmin="0.0000" Zmax="0" />
+      <!-- Field oxide only under the resistors: the derived layer FOX (GDS 315) is RHIGH, RPPD and RSIL grown by 2 um. It takes its volume from the SiO2, and it is empty in a layout without resistors, so such models stay as they are. -->
+      <Layer Name="FOX_below_RES" Type="dielectric" Reference="EPI" ReferenceEdge="Top" Material="FOX" Layer="315" Zmin="0" Zmax="0.4" />
       <Layer Name="LBE" Type="dielectric" Reference="Substrate" ReferenceEdge="Bottom" Material="AIR" Layer="157" Zmin="0.0000" Zmax="=bulk_thickness + 3.7500" />
       <Layer Name="BACKSIDEGND" Type="sheet" Reference="Substrate" ReferenceEdge="Bottom" Material="PEC" Layer="251" Zmin="0" Zmax="0.0000" />
     </Layers>
@@ -107,6 +111,11 @@
       <DerivedLayer Name="RSIL" Layer="314" Operation="NOT">
         <Operand Layer="310" />
         <Operand Layer="311" />
+      </DerivedLayer>
+      <DerivedLayer Name="FOX" Layer="315" Operation="OR" Oversize="2">
+        <Operand Layer="312" />
+        <Operand Layer="313" />
+        <Operand Layer="314" />
       </DerivedLayer>
     </DerivedLayers>
   </ELayers>

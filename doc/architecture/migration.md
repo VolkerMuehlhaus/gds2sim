@@ -238,6 +238,7 @@ Decided by the user on 2026-12-21, and done in gds2sim (in `src/gds2sim/stackups
 2. Heights as in the PDK (`ihp-sg13g2/libs.tech/parasitics/itf/sg13g2_typ.itf`), rounded: SiO2 15.73, TopVia1 0.85, Vmim 0.75, no more 0.0003. All metal, via and oxide heights match the ITF file.
 3. SiO2 thermal conductivity 1.1 W/(m K) as the variable `k_SiO2` (Kleiner, Kühn, Weber 1996, doi:10.1109/16.535354), and `MIM_equiv` `=k_SiO2*100/24.3` (4.527 W/(m K)): the thermal resistance of the 24.3 nm SiO2 between Metal5 and the plate in the FEM file.
 4. `LBE` as `dielectric`.
+5. Field oxide only under the resistors, as in `SG13G2_FEM_200um_localFOX.xml` of thermal_simulation_IHP (`testcases/resistors/Rth_vs_PDK_localFOX`): `FOX_below_RES`, εr 3.95, 1.4 W/(m K), on the derived layer 315 (the resistor layers grown by 2 µm). The resistor example builds with it in all four simulators; the rfcmim capacitor, which has no resistors, gives the same openEMS and Palace files as without it.
 
 The rfcmim capacitor builds with all three files in Palace (`surface` and `solve_inside`), Elmer EM, Elmer thermal and openEMS, with meshes within about 1 % of the FEM file. Still to do: gds2palace, gds2openEMS (issue 152) and the IHP repositories, after the files are proven.
 

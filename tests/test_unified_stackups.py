@@ -1,6 +1,7 @@
 """The stackups for all simulators (FEM and FDTD in the name): found by every simulator, heights as in the IHP PDK,
 a thermal conductivity for every material that a thermal model uses."""
 import os
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -56,6 +57,21 @@ def test_heights_are_those_of_the_pdk(name):
     assert z["MIM_DK"] == pytest.approx((z["Metal5"][1], z["Metal5"][1] + 0.1))
     assert z["MIM"] == pytest.approx((z["MIM_DK"][1],) * 2)
     assert z["Vmim"] == pytest.approx((z["MIM"][1], z["TopMetal1"][0]))
+
+
+@pytest.mark.parametrize("name", UNIFIED)
+def test_field_oxide_only_under_the_resistors(name):
+    """thermal_simulation_IHP testcases/resistors/Rth_vs_PDK_localFOX: the same resistor Rth as field oxide everywhere,
+    and models without resistors stay as they are"""
+    materials, dielectrics, layers = read(name)
+    z = {layer.name: (layer.zmin, layer.zmax) for layer in layers.metals}
+    assert z["FOX_below_RES"] == pytest.approx(z["Activ"])          # 0.4 um on the EPI, at the height of Activ
+    fox = next(m for m in materials.materials if m.name == "FOX")
+    assert fox.eps == pytest.approx(3.95) and fox.thermalcond == pytest.approx(1.4)
+    derived = {d.get("Layer"): d for d in ET.parse(utilities.get_stackup_path(name)).iter("DerivedLayer")}
+    fox_layer = derived["315"]
+    assert fox_layer.get("Operation") == "OR" and float(fox_layer.get("Oversize")) == 2
+    assert sorted(o.get("Layer") for o in fox_layer.iter("Operand")) == ["312", "313", "314"]    # RHIGH, RPPD, RSIL
 
 
 @pytest.mark.parametrize("name", UNIFIED)
