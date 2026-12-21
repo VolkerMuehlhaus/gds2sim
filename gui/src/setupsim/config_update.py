@@ -141,16 +141,26 @@ def _describe(signature):
 def port_differences(old_ports, new_ports):
     """Readable differences from old_ports to new_ports (lists of port dicts), [] if they match. Compared per port
     number: layer, direction, from/to/target layer; not Z0 or excitation."""
-    old = {int(p["portnumber"]): _port_signature(p) for p in old_ports if p.get("portnumber") not in (None, "")}
-    new = {int(p["portnumber"]): _port_signature(p) for p in new_ports if p.get("portnumber") not in (None, "")}
+    def by_number(ports):
+        # a port on several layers has one entry for each layer, with the same number
+        found = {}
+        for p in ports:
+            if p.get("portnumber") not in (None, ""):
+                found.setdefault(int(p["portnumber"]), []).append(_port_signature(p))
+        return {number: sorted(signatures, key=str) for number, signatures in found.items()}
+
+    def describe(signatures):
+        return " and ".join(_describe(signature) for signature in signatures)
+
+    old, new = by_number(old_ports), by_number(new_ports)
     out = []
     for number in sorted(set(old) | set(new)):
         if number not in new:
             out.append(f"port {number}: removed")
         elif number not in old:
-            out.append(f"port {number}: new, {_describe(new[number])}")
+            out.append(f"port {number}: new, {describe(new[number])}")
         elif old[number] != new[number]:
-            out.append(f"port {number}: was {_describe(old[number])}, now {_describe(new[number])}")
+            out.append(f"port {number}: was {describe(old[number])}, now {describe(new[number])}")
     return out
 
 

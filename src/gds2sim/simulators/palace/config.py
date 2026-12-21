@@ -23,7 +23,7 @@ from ...mesh.gmsh.build import (PEC_VIA_EQUIVALENT_CONDUCTIVITY, _is_pec_materia
                                  port_number_from_group)
 
 
-def palace_config (model, groups, data_dir, excite_ports):
+def palace_config (model, groups, data_dir, excite_ports, port_information=None):
     """Palace's config.json: the solver settings, and the materials and boundary conditions of the physical groups.
 
     Args:
@@ -31,6 +31,7 @@ def palace_config (model, groups, data_dir, excite_ports):
         groups (Groups)
         data_dir (str): folder for Palace's results
         excite_ports (list): groups of ports that are excited
+        port_information (dict, optional): from add_ports(), for the direction of each element of a port
 
     Returns:
         dict: content of config.json
@@ -310,8 +311,15 @@ def palace_config (model, groups, data_dir, excite_ports):
 
     # the physical groups of one port: one for a single shape, one per element for several shapes on its layer
     port_groups = {}
+    element_direction = {}      # group tag: direction of its element (a port on several layers has more than one)
+    directions = {(record['portnumber'], record.get('element', 1)): record['direction']
+                  for record in (port_information or {}).get('ports', [])}
     for group in groups.ports:
-        port_groups.setdefault(port_number_from_group(group.name), []).append(group.tag)
+        number = port_number_from_group(group.name)
+        port_groups.setdefault(number, []).append(group.tag)
+        element = int(group.name.split('_')[1]) if '_' in group.name else 1
+        if (number, element) in directions:
+            element_direction[group.tag] = directions[(number, element)]
 
     for portnum, grouptags in port_groups.items():
         Palace_lumpedport = {}
@@ -333,7 +341,8 @@ def palace_config (model, groups, data_dir, excite_ports):
             # multielement lumped port: the elements add in parallel, the port impedance stays R
             # (Palace gives each of the n elements n*R)
             Palace_lumpedport['Excitation'] = excite_group
-            Palace_lumpedport['Elements'] = [{'Attributes': [tag], 'Direction': port.direction.upper()}
+            Palace_lumpedport['Elements'] = [{'Attributes': [tag],
+                                              'Direction': element_direction.get(tag, port.direction).upper()}
                                              for tag in grouptags]
         Palace_lumpedports.append(Palace_lumpedport)
 

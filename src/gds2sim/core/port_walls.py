@@ -54,7 +54,7 @@ from shapely.geometry import box as shapely_box
 from ..util_stackup_reader import PEC_MATERIAL_NAME
 from . import messages
 
-__version__ = "1.3.2"
+__version__ = "1.3.3"
 
 C0 = 299792458.0
 TOL = 1e-3                     # drawing units, the gmsh geometry tolerance
@@ -336,7 +336,9 @@ def analyze_port_walls(allpolygons, metals_list, materials_list, dielectrics_lis
     on_wall = {side: [] for side in sides}
     layers_of = {}
     for port in simulation_ports.ports:
-        polys = port_polys.get(int(port.source_layernum), [])
+        # the shapes of all definitions of the port: a port on several layers must not be a wall port
+        parts = simulation_ports.parts(port.portnumber) if hasattr(simulation_ports, 'parts') else [port]
+        polys = [poly for part in parts for poly in port_polys.get(int(part.source_layernum), [])]
         touching = set()
         for poly in polys:
             for side in WALL_SIDES:
@@ -349,6 +351,9 @@ def analyze_port_walls(allpolygons, metals_list, materials_list, dielectrics_lis
                 result['notes'].append(f"port {port.portnumber} lies on the layout edge at {others[0]}, which is not a port "
                                        f"wall: it gets the estimated port inductance")
             continue
+        if len(parts) > 1:
+            raise PortWallError(f"port {port.portnumber} on port wall {walls_touched[0]} is defined on several layers; a "
+                                f"wall port is one shape over one line")
         if len(walls_touched) > 1:
             raise PortWallError(f"port {port.portnumber} touches two port walls ({' and '.join(walls_touched)}) at a corner; "
                                 f"a wall port must lie on one side")
@@ -1064,6 +1069,8 @@ def prepare (allpolygons, simulation_ports, metals_list, materials_list, dielect
             if simulation_ports:
                 simulation_ports = copy.copy(simulation_ports)
                 simulation_ports.ports = [copy.copy(port) for port in simulation_ports.ports]
+                if hasattr(simulation_ports, 'elements'):
+                    simulation_ports.elements = [copy.copy(port) for port in simulation_ports.elements]
                 simulation_ports.portlayers = list(simulation_ports.portlayers)
         for line in clip_derived_layers(allpolygons, walls_at_edge):
             messages.tell(line)

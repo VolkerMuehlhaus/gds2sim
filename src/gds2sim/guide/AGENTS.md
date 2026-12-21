@@ -371,7 +371,13 @@ cases.
 - The sign of `direction` sets the polarity.
 - Several shapes on one port layer: one port with one element per shape, in
   parallel (Palace multielement lumped port, port impedance = Z0), e.g. one
-  line per source finger of a transistor. Palace only, not Elmer.
+  line per source finger of a transistor. Palace and openEMS, not Elmer.
+- The same `portnumber` twice, on another `source_layernum`: one port too,
+  with the shapes of both layers in parallel and a direction for each. Both
+  definitions need the same `port_Z0` and `voltage`. For a GSG pad: two
+  in-plane ports from the signal to the ground on each side, `direction='y'`
+  and `'-y'`, both with `port_Z0=50`; the result is one 50 ohm port per pad.
+  Palace and openEMS, not Elmer, and not at a port wall.
 - A port can end on an artificial ground: a `Type="sheet"` layer with
   `Material="PEC"`, like `REF_FOR_TRANSISTOR` in the IHP stackups.
 - `voltage` is not a physical voltage here: **voltage 0 means "not excited"**.

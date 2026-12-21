@@ -178,6 +178,8 @@ Palace doesn't use the port **voltage** parameter physically - setupEM repurpose
 
 <img src="./png/ports2.png" alt="ports" width="700">
 
+**Same port as the row above, in parallel** makes one port of two rows, for a port made of shapes on two source layers with different directions. The example is a GSG probe pad: one row from the signal to the ground on one side (direction Y), one to the ground on the other side (-Y), both with the target layer of the pad. The ticked row gets the port number, impedance and voltage of the row above; the row headers show the port number of each row (1, 1, 2, 2). The result has one port for both, with the impedance of the row above: a GSG line is a 2-port of 50 ohm. Palace and openEMS, not Elmer, and not on a port wall. See File > Examples > "GSG line with pads".
+
 ### Port walls (calibrated ports at the layout edge)
 
 A port at the edge of the layout can be calibrated instead of getting the estimated port inductance. Make that side a **Port wall** in **Mesh and Boundaries > Advanced...**: a PEC wall right at the layout edge, where the lines leave the layout. Draw the lines to the edge, the port polygon on the edge over the end of each line (its depth is the gap that gds2palace cuts out of the line), and let ground metal reach the edge next to the lines. See "Calibrated de-embedding at port walls" in the gds2palace user guide for why and how.

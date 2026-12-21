@@ -50,7 +50,7 @@ def with_full_direction (simulation_ports):
     """Copies of the ports as the analysis needs them, with the sign in the direction. The ports of gds2openEMS scripts
     keep it in a field of its own."""
     ports = core_ports.all_simulation_ports()
-    for port in simulation_ports.ports:
+    for port in simulation_ports.ports + getattr(simulation_ports, 'elements', []):
         sign = '-' if getattr(port, 'reversed_direction', False) else ''
         ports.add_port(core_ports.simulation_port(port.portnumber, port.voltage, port.port_Z0, port.source_layernum,
                                                   port.target_layername, port.from_layername, port.to_layername,

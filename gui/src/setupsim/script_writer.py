@@ -34,6 +34,8 @@ saved_values holds frequencies in GHz, as the settings file does; the script get
 import ast
 
 from gds2sim.palace import gds_reader, simulation_setup
+from gds2sim.core import ports as core_ports
+from gds2sim.core.messages import ModelError
 
 try:
     import simulator_choice
@@ -123,13 +125,19 @@ def ports_from_struct(ports):
             raise ValueError(f"Port {number} is incomplete: direction X, Y, -X or -Y needs a target layer (in-plane "
                              "port), Z or -Z needs a from and a to layer (via port).")
         if via:
-            simulation_ports.add_port(simulation_setup.simulation_port(
+            port = simulation_setup.simulation_port(
                 portnumber=number, voltage=voltage, port_Z0=z0, source_layernum=layer,
-                from_layername=from_name, to_layername=to_name, direction=direction))
+                from_layername=from_name, to_layername=to_name, direction=direction)
         else:
-            simulation_ports.add_port(simulation_setup.simulation_port(
+            port = simulation_setup.simulation_port(
                 portnumber=number, voltage=voltage, port_Z0=z0, source_layernum=layer,
-                target_layername=target, direction=direction))
+                target_layername=target, direction=direction)
+        # the library's add_port(): the one for model scripts ends the program on a port that doesn't fit, e.g. a
+        # second row of a port with another impedance
+        try:
+            core_ports.all_simulation_ports.add_port(simulation_ports, port)
+        except ModelError as error:
+            raise ValueError(str(error)) from None
     return simulation_ports
 
 
@@ -346,7 +354,8 @@ def em_script_text(saved_values, simulation_ports, simulator, app_name="setupEM"
 
     lines.append("\n# ===================== port definitions =======================")
     lines.append("simulation_ports = simulation_setup.all_simulation_ports()")
-    for port in simulation_ports.ports:
+    # a port on several layers: one call for each layer, with the same number
+    for port in sorted(simulation_ports.ports + getattr(simulation_ports, "elements", []), key=lambda p: p.portnumber):
         if "Z" in port.direction.upper():
             layers = f"from_layername='{port.from_layername}', to_layername='{port.to_layername}', "
         else:

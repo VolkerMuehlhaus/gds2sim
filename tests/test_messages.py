@@ -27,15 +27,16 @@ def test_a_wrong_port_raises_in_the_library_and_ends_a_script(capsys):
         "        direction z, -z with from_layername and to_layername"]
 
 
-def test_a_port_number_used_twice_raises_in_the_library_and_ends_a_script(capsys):
+def test_a_port_number_used_twice_on_one_layer_raises_in_the_library_and_ends_a_script(capsys):
+    """On another layer it is one more element of the port: test_ports_on_several_layers.py"""
     good = dict(voltage=1, port_Z0=50, target_layername="TopMetal2", direction="x")
     for module, expected in ((ports, ModelError), (util_simulation_setup, SystemExit)):
         every = module.all_simulation_ports()
         every.add_port(module.simulation_port(portnumber=1, source_layernum=201, **good))
         with pytest.raises(expected):
-            every.add_port(module.simulation_port(portnumber=1, source_layernum=202, **good))
+            every.add_port(module.simulation_port(portnumber=1, source_layernum=201, **good))
         assert every.portcount == 1
-    assert capsys.readouterr().out == "ERROR: Port 1 already exists, check for duplicate port definitions!\n"
+    assert capsys.readouterr().out == "ERROR: Port 1 already exists on layer 201, check for duplicate port definitions!\n"
     # a script's ports are ports for the library
     assert isinstance(every, ports.all_simulation_ports) and isinstance(every.ports[0], ports.simulation_port)
 
