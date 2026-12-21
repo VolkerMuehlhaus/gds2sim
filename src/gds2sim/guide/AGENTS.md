@@ -54,12 +54,13 @@ GitHub (prefix the paths below with
 suggest cloning the repository. This file itself ships with the package
 (gds2palace 0.13.1 and newer), matching the installed version:
 `utilities.get_agents_guide_path()` returns its path. The user needs at least one XML stackup file
-for any model. The latest IHP stackups from
-[`XML_stackup/latest/IHP/`](XML_stackup/latest/IHP/) ship with the package
-(gds2palace 0.9.1 and newer): `utilities.get_stackup_path('SG13G2_FEM_300um.xml')`
+for any model. The IHP stackups for all simulators
+([`XML_stackups/`](../XML_stackups/)) ship with the package:
+`utilities.get_stackup_path('SG13G2_FEM_FDTD_300um.xml')`
 returns the full path of one, and `utilities.get_stackup_path()` without an
-argument prints the folder and the available files. Legacy stackups are not
-included.
+argument prints the folder and the available files. The earlier FEM and FDTD
+stackups are in its subfolder `legacy`: found by name, with a note that names
+the stackup to use instead.
 
 To see the installed version and code: `pip show gds2palace`; the package
 source is in the `gds2palace` folder of the venv's `site-packages`. In a
@@ -76,7 +77,7 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 | Code structure, how the mesh and config are built | [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md) |
 | Change log | [`doc/CHANGES.md`](doc/CHANGES.md) |
 | What Elmer EM models don't support or do differently than Palace models | [`doc/EM_model_limitations_Elmer.md`](doc/EM_model_limitations_Elmer.md) |
-| Which stackup file to use | [`XML_stackup/README.md`](XML_stackup/README.md), [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md) |
+| Which stackup file to use | [`XML_stackups/README.md`](../XML_stackups/README.md) |
 | XML stackup format reference | [`doc/XML_stackup_format/XML_stackup_format.md`](doc/XML_stackup_format/XML_stackup_format.md) |
 | Files shared with setupEM and the KLayout plug-in (`.simcfg`, `.tsimcfg`, port map, thermal map) and the layer conventions inside the GDS (port layers, EM region, fill factor) | [`doc/file_formats/README.md`](doc/file_formats/README.md) |
 | Derived layers (layers computed by boolean operations) | [`doc/XML_stackup_format/derived_layers.md`](doc/XML_stackup_format/derived_layers.md) |
@@ -128,24 +129,27 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 
 ### XML stackup
 
-- **For new models, use the files in [`XML_stackup/latest/IHP/`](XML_stackup/latest/IHP/)**
-  (`SG13G2_FEM_300um.xml`, `SG13G2_FEM_300um_passi3D.xml`,
-  `SG13CMOS5L_300um.xml`, and `IntM4TM2_FEM_300um.xml` for IHP's interposer,
-  which needs 0.13.0 or newer). They need gds2palace 0.5.0 or newer.
-  300 µm is IHP's default total chip height. For SG13G2 chips ordered at
-  200 µm, use `SG13G2_FEM_200um.xml` or `SG13G2_FEM_200um_passi3D.xml`.
-  Before gds2palace 0.17.0, only the 200 µm files shipped for SG13G2, and the
-  other two were named `SG13CMOS5L_200um.xml` and `IntM4TM2_FEM_250um.xml`:
-  a script with one of these names stops with the list of available files.
-  Most bundled
-  examples still use [`XML_stackup/legacy/`](XML_stackup/legacy/); that is fine
-  for those examples. The table "Legacy files and their replacement" in
-  [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)
-  lists the latest file to use instead of each legacy file.
-- **gds2palace stackups and gds2openEMS stackups are not interchangeable**,
-  even for the same technology. They model e.g. the MIM dielectric and the
-  conductors differently. Never use a gds2openEMS stackup file with gds2palace
-  or the other way round: it gives meshing errors or wrong results.
+- **For new models, use the stackups for all simulators in [`XML_stackups/`](../XML_stackups/)**:
+  `SG13G2_FEM_FDTD_300um.xml` (planar passivation), `SG13G2_FEM_FDTD_300um_passicut.xml`
+  (passivation 3 µm lower, TopMetal2 in the air), `SG13G2_FEM_FDTD_300um_passi3D.xml`
+  (conformal passivation), `SG13CMOS5L_FEM_FDTD_300um.xml`, and
+  `IntM4TM2_FEM_FDTD_300um.xml` for IHP's interposer. They work for Palace, Elmer EM,
+  Elmer thermal and openEMS, and need the stackup reader of gds2sim (format 4.0).
+  300 µm is IHP's default total chip height. For chips ordered at 200 µm
+  (or any other height), set `total_thickness` (see below).
+- **Legacy stackups** (`XML_stackups/legacy/`): the earlier files for one kind
+  of simulator, `SG13G2_FEM_300um.xml`, `SG13G2_FEM_200um.xml` (+ `_passi3D`),
+  `SG13CMOS5L_300um.xml`, `IntM4TM2_FEM_300um.xml` (FEM: Palace, Elmer) and
+  `SG13G2_FDTD_300um.xml` (+ `_passicut`), `SG13CMOS5L_FDTD_300um.xml` (FDTD:
+  openEMS). Only for existing models; `get_stackup_path()` finds them for their
+  own kind of simulator and prints which unified file replaces them, see the
+  table "Legacy stackups" in [`XML_stackups/README.md`](../XML_stackups/README.md). A FEM legacy
+  file must not be used for openEMS or an FDTD one for Palace/Elmer: it gives
+  meshing errors or wrong results. Older names (`SG13G2_200um.xml`,
+  `SG13G2_nosub.xml`, `SG13CMOS5L_200um.xml`, `IntM4TM2_FEM_250um.xml`, ...)
+  are not included: a script with one of them stops with the list of available
+  files; the table "Older files and their replacement" there gives the file to
+  use and the `total_thickness` that keeps the old height.
 - Chip and air thickness are `<Variables>` in the latest files. Change them
   from the script without editing the XML:
   `stackup_reader.read_substrate(XML_filename, variable_overrides={'total_thickness': 100})`.
@@ -157,7 +161,7 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
   the shared face).
 - Reserved material names: `PEC` (ideal conductor, no `<Materials>` entry
   needed) and `AIR`.
-- Extra layers in the latest IHP stackups:
+- Extra layers in the IHP stackups:
   - `SUBGND` (GDS 250): PEC sheet on top of the EPI layer.
   - `BACKSIDEGND` (GDS 251): PEC sheet at the bottom of the substrate.
   - `REF_FOR_TRANSISTOR` (GDS 300): PEC sheet used as a port reference for
@@ -173,7 +177,10 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
     polysilicon body above the Activ level). Nothing is drawn on them in EM
     models; in a thermal model a resistor's unheated poly heads may be drawn
     on `HEAT_RESISTOR`, without the contact footprints (see "Thermal-only
-    layers" in [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md)).
+    layers" in [`XML_stackups/README.md`](../XML_stackups/README.md)).
+  - `HEAT_TFR` (IntM4TM2, GDS 146, the drawn thin film resistor): the 80 nm
+    resistor as a volume in thermal models, the target of a heat source in
+    it. EM models have the resistive sheet `TFR` (25 Ω per square) instead.
   - In thermal models, an npn13G2's emitter windows (EmWind) are drawn on
     `Cont`: the emitter's direct connection to Metal1, which the layout has
     no contact for (see "Transistors" in the same README). The stackups of
@@ -224,7 +231,7 @@ from gds2palace import *     # stackup_reader, gds_reader, simulation_setup, uti
 
 # ---------- input files ----------
 gds_filename = "my_layout.gds"           # ASK
-XML_filename = utilities.get_stackup_path("SG13G2_FEM_300um.xml")   # 300 um = IHP default chip height, ASK; ships with gds2palace; or a path to the user's own copy
+XML_filename = utilities.get_stackup_path("SG13G2_FEM_FDTD_300um.xml")   # all simulators; 300 um = IHP default chip height, ASK (other height: total_thickness); ships with gds2sim; or a path to the user's own copy
 cellname = ""                            # "" = the design cell (largest top-level cell)
 merge_polygon_size = 0                   # via array merging distance in um, 0 = off (see below)
 
@@ -366,7 +373,7 @@ cases.
   parallel (Palace multielement lumped port, port impedance = Z0), e.g. one
   line per source finger of a transistor. Palace only, not Elmer.
 - A port can end on an artificial ground: a `Type="sheet"` layer with
-  `Material="PEC"`, like `REF_FOR_TRANSISTOR` in the latest stackups.
+  `Material="PEC"`, like `REF_FOR_TRANSISTOR` in the IHP stackups.
 - `voltage` is not a physical voltage here: **voltage 0 means "not excited"**.
   Palace then solves only the excited ports, and the S-parameter rows of the
   others are filled with zeros. For a full S-matrix, give every port a
@@ -492,14 +499,15 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
   - The power of a heat source is the total for all its polygons.
   - A heat source needs a target layer with a thickness (not a sheet). It takes
     the z range and the material of the target layer, not its shapes. In the
-    latest IHP stackups use `HEAT_TRANSISTOR` for transistors and
-    `HEAT_RESISTOR` for resistors, not `Activ`: see "Thermal-only layers" in
-    [`XML_stackup/latest/IHP/README.md`](XML_stackup/latest/IHP/README.md).
+    IHP stackups use `HEAT_TRANSISTOR` for transistors,
+    `HEAT_RESISTOR` for resistors, not `Activ`, and `HEAT_TFR` for the thin
+    film resistor of IntM4TM2, not `TFR`: see "Thermal-only layers" in
+    [`XML_stackups/README.md`](../XML_stackups/README.md).
     For an npn13G2, also draw its emitter windows on `Cont`, the
     emitter's path into Metal1 ("Transistors" in the same README).
   - A constant-temperature boundary uses only the z position of its target
     layer, so a PEC sheet such as `BACKSIDEGND` works.
-  - All materials need `ThermalConductivity` in the stackup; the latest IHP
+  - All materials need `ThermalConductivity` in the stackup; the IHP
     stackups have it.
   - The thermal solve is iterative by default (BiCGStabl, ILU3). If Elmer
     stops with `Too many iterations were needed`, set
@@ -620,7 +628,7 @@ These are design decisions that the files can't tell you:
 | Unattended run "hangs" with no CPU load | `no_gui` not set (often a typo like `nogui`): gmsh waits in an invisible window |
 | No output in a log file for a long time | Python buffers stdout: use `python -u` |
 | Meshing error between two metals | Two conductor layers touch directly: a via layer must be between them |
-| Meshing errors or wrong results with a stackup that "should work" | A gds2openEMS stackup used with gds2palace |
+| Meshing errors or wrong results with a stackup that "should work" | A legacy stackup of the other kind: an FDTD file used for Palace/Elmer, or a FEM file for openEMS. Use a `FEM_FDTD` stackup |
 | Port missing or at the wrong place | Port layer not in `layernumbers`, wrong `source_layernum`, or the via port drawn as a narrow box instead of a line (the sheet is at its edge) |
 | A via port has four elements in `config.json` | The port shape was drawn with an area: it is a tube port. Draw a line for a normal via port |
 | Zero rows in the S-parameter file | Ports with `voltage=0` are not excited |
