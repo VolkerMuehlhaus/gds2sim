@@ -45,11 +45,15 @@ FIELD_TYPES = {"E": 10, "H": 11, "J": 12, "rotH": 13}       # openEMS dump types
 FILE_PREFIX = "fdump_"          # of the HDF5 files of openEMS: fdump_E.h5
 FOLDER = "fields"               # in the folder of the model
 COLLECTION = "fields.pvd"
-BYTES_PER_CELL = 24             # each field, frequency and port: 3 complex components with 4 + 4 bytes
+# each field, frequency and port: 3 complex components with 4 + 4 bytes, written as base64 text into the VTK file (4/3
+# of it); the HDF5 files of openEMS (24 bytes) are removed after each port
+BYTES_PER_CELL = 32
 INCIDENT_POWER = 1.0            # W, as in Palace
-# 1: the values at the mesh nodes, as a viewer needs them; openEMS takes the mean of the edges on both sides. 0 would
-# keep each component on its own edge of the Yee cell, as openEMS calculates it
-DUMP_MODE = 1
+# 0: each component as openEMS calculates it, on its own edge of the Yee cell, which starts at the mesh point where the
+# file puts it: a voltage or current from the field is right, the place is up to half a cell off. 1 would put the mean
+# of the edges on both sides at the mesh point: smoother, but a voltage across a port gap was 13 % low (decision of the
+# user, 2026-12-21: 0)
+DUMP_MODE = 0
 SIZE_WARNING = 2e9              # bytes of field output for one port, above which the model check warns
 _VTR_NAME = re.compile(r"^fields_[\d.e+]+GHz\.vtr$")
 

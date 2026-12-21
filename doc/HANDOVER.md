@@ -105,7 +105,7 @@ Use the `python.exe` of the environment. `python` without a path hangs on this m
 - **Not tried on screen.** The openEMS box sides, the new Preferences window and Preview with AppCSXCAD from setupSim were tried off screen or not at all. A real openEMS run from the window was done off screen (line example, two ports).
 - **openEMS must be in setupSim's Python environment** (design open question 5).
 - **The window of `convert2settings`** is still in the library. It was planned for setupSim.
-- **openEMS field values at metal edges.** The field output has the values on the mesh points (`DUMP_MODE` 1 in `simulators/openems/fields.py`): across a port gap, a voltage from the field was 13 % low in the line example, because the points at the metal surfaces are averages. The values on the cell edges (mode 0) gave the voltage within 1.4 %, but half a cell off. Not decided by the user.
+- **openEMS field values on the cell edges** (`DUMP_MODE` 0 in `simulators/openems/fields.py`, decision of the user 2026-12-21): voltage across a port within 1.4 %, drawn up to half a cell off. The values on the mesh points (mode 1) were smoother, but 13 % low across a port gap.
 - **`runOpenEMS()` opens AppCSXCAD also with `settings['no_gui']`**, as in gds2openEMS: to be fixed there first. The split of a region is for Palace only.
 - **`PML_8` sides can make openEMS unstable** next to silicon, with and without port walls. Such a run now ends with an error. Not looked into further.
 - **The via array correction starts as "on" for openEMS**, as for the others in the window. Not decided by the user.

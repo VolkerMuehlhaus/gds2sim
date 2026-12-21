@@ -130,7 +130,7 @@ def test_the_window(browser):
     assert "RF MIM capacitor" in text and "Model size" in text and "More about it on GitHub" in text
     assert "edited in place" not in text
     choose(browser, "openems_line_fields")
-    assert "edited in place" in browser.text_label.text()
+    assert "field viewer" in browser.text_label.text() and "edited in place" not in browser.text_label.text()
     browser.tree.setCurrentItem(browser.tree.topLevelItem(0))       # the title of a group
     assert browser.example() is None and not browser.open_button.isEnabled()
 

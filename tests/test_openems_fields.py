@@ -44,7 +44,7 @@ def test_frequencies_and_fields_are_checked():
         fields.frequencies({**within, "fdump": [0]})
     with pytest.raises(ModelError, match="not 'B'"):
         fields.field_names({"fdump_fields": "B"})
-    assert fields.size_per_port(1000, {**within, "fdump": [1e9, 2e9], "fdump_fields": ["E", "H"]}) == 96000
+    assert fields.size_per_port(1000, {**within, "fdump": [1e9, 2e9], "fdump_fields": ["E", "H"]}) == 128000
     assert fields.size_text(2.5e9) == "2.5 GB" and fields.size_text(25.7e6) == "26 MB"
 
 
@@ -81,7 +81,7 @@ def test_the_model_writes_the_whole_box(tmp_path, setup, monkeypatch, capsys):
     monkeypatch.setattr(fields, "SIZE_WARNING", 1000)
     built = openems.build(openems.read(openems_inputs(tmp_path, fdump=[20e9, 30e9], fdump_fields=["E", "J"])))
     text = open(os.path.join(built.folder, "sub-1", "line.xml"), encoding="utf-8").read()
-    dumps = re.findall(r'<DumpBox [^>]*Name="(fdump_\w+)"[^>]*DumpType="(\d+)" DumpMode="1" FileType="1"', text)
+    dumps = re.findall(r'<DumpBox [^>]*Name="(fdump_\w+)"[^>]*DumpType="(\d+)" DumpMode="0" FileType="1"', text)
     assert dumps == [("fdump_E", "10"), ("fdump_J", "12")]
     assert text.count("<FD_Samples>20000000000,30000000000</FD_Samples>") == 2
     lines = {axis: [float(v) for v in re.search(rf"<{axis}Lines[^>]*>([^<]*)<", text).group(1).split(",")]
@@ -109,11 +109,8 @@ def solved(tmp_path_factory):
     pytest.importorskip("openEMS")
     from test_openems_run import Solved
     # the values on the edges of the Yee cell, as openEMS calculates them: a voltage across a port is their sum
-    fields.DUMP_MODE, mode = 0, fields.DUMP_MODE
-    try:
-        return Solved(tmp_path_factory.mktemp("openems_fields"), fdump=[20e9])
-    finally:
-        fields.DUMP_MODE = mode
+    assert fields.DUMP_MODE == 0
+    return Solved(tmp_path_factory.mktemp("openems_fields"), fdump=[20e9])
 
 
 def test_each_port_gets_its_fields(solved):

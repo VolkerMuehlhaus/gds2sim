@@ -159,7 +159,7 @@ _add(EM, "fdump", "list", default=[], default_text="none", label="fdump", **FREQ
      help="Single frequencies with field output, in addition to the sweep or instead of it.",
      differs={"openems": dict(help="Frequencies with field output, over the whole simulation box, for each excited "
                               "port, between fstart and fstop. The S-parameters stay as they are. Each frequency, "
-                              "field and port needs 24 bytes per mesh cell. A model with field output runs until the "
+                              "field and port needs 32 bytes per mesh cell. A model with field output runs until the "
                               "energy limit: resonance estimation is not used."),
               "elmer": dict(help="Single frequencies. If there are any, the fields are written at all solved "
                                  "frequencies.")})
@@ -167,8 +167,9 @@ _add(OPENEMS, "fdump_fields", "list", default=["E"], choices=("E", "H", "J", "ro
      choice_labels=("E field", "H field", "Current density J", "Total current (curl H)"),
      label="Fields", group="Field output", active_if=("fdump", "set", None),
      help="Which fields are written at the frequencies of fdump. J is the current density in conductors, curl H the "
-          "total current density, also through capacitances. The values are at the mesh points: next to a material "
-          "boundary, a component across it is the mean of both sides.")
+          "total current density, also through capacitances. Each component is the value that openEMS calculates on "
+          "the cell edge that starts at its mesh point: voltages and currents taken from it are right, the place can "
+          "be up to half a cell off.")
 _add(OPENEMS, "numfreq", "int", default=401, minimum=2, label="Frequency points", **_group,
      help="Number of frequencies in the results, from fstart to fstop. It doesn't change the simulation time.")
 _add(PALACE, "adaptive_sweep", "bool", default=True, level="expert", label="Adaptive frequency sweep", **_group,
