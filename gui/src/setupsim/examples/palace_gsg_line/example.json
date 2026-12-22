@@ -1,0 +1,22 @@
+{
+    "title": "GSG line with pads, up to 350 GHz",
+    "simulator": "palace",
+    "order": 2,
+    "ports": 2,
+    "frequency": "0-350 GHz",
+    "size": "large",
+    "run": "about 7 minutes, about 11 GB of memory, 1.3 million unknowns",
+    "text": "A line between two probe pads. Each GSG pad is one port of 50 ohm, made of two halves from the signal pad to the ground on each side: two rows in the Ports tab with the same port number. The impedance is the one of the whole port. The result is a 2-port, as the probes measure it. The same model is there for openEMS, to compare the two solvers.",
+    "keywords": [
+        "line",
+        "transmission line",
+        "GSG",
+        "pads",
+        "probe",
+        "coplanar",
+        "mm-wave",
+        "broadband",
+        "SG13G2"
+    ],
+    "source": "gds2openEMS:workflow/run_line_GSG_complex.py"
+}
