@@ -1,15 +1,15 @@
-"""Draw the two overview pictures of the README, each for a light and a dark page.
+"""Draw the overview picture of the README, for a light and a dark page.
 
     python doc/overview/make_overview.py
 
-Writes overview_{now,before}_{light,dark}.svg next to this file. It needs only Python.
+Writes overview_now_{light,dark}.svg next to this file. It needs only Python.
 """
 from html import escape
 from pathlib import Path
 
 HERE = Path(__file__).parent
 WIDTH = 960
-COLUMNS = [264, 434, 604, 774]      # left edges of the four solver columns, the same in both pictures
+COLUMNS = [264, 434, 604, 774]      # left edges of the four solver columns
 COLUMN = 157                        # their width
 RIGHT = COLUMNS[-1] + COLUMN
 
@@ -123,43 +123,6 @@ def now(theme):
     p.save(f"overview_now_{theme}.svg")
 
 
-def before(theme):
-    p = Picture(theme, 520, "Until now: separate packages",
-                "setupEM and setupThermal are the GUI for gds2palace, which supports Palace, Elmer EM and Elmer "
-                "thermal. gds2openEMS supports openEMS from model scripts, setupEM does not. Both packages have their own copy of "
-                "the layout reader, the stackup reader and the code for ports.")
-    left = COLUMNS[0]
-    three = COLUMNS[2] + COLUMN - left
-    two = COLUMNS[1] + COLUMN - left
-    p.box(left, 54, two, 76, "setupEM, setupThermal", ("GUI for Palace and Elmer,", "two programs"), size=16,
-          color="guitext", soft="guisoft", fill="gui", line="gui")
-    p.box(COLUMNS[2], 54, COLUMN, 76, "Model scripts", ("your own, in Python",), dashed=True)
-    p.box(COLUMNS[3], 54, COLUMN, 76, "Model scripts", ("only, not in setupEM",), dashed=True)
-    # the input, for both packages
-    p.box(20, 82, 180, 44, "GDSII layout")
-    p.box(20, 134, 180, 66, "XML stackups", ("one file for FEM,", "another for FDTD"))
-    p.arrow((200, 167), (225, 167), (225, 150), (COLUMNS[3] + COLUMN / 2, 150), (COLUMNS[3] + COLUMN / 2, 173))
-    p.arrow((200, 104), (225, 104), (225, 150), tip=False)
-    p.arrow((left + three / 2, 150), (left + three / 2, 173))
-    # the two libraries
-    for x, w, name in ((left - 3, three + 6, "gds2palace"), (COLUMNS[3] - 3, COLUMN + 6, "gds2openEMS")):
-        p.rect(x, 176, w, 254, fill="frame", radius=12)
-        p.text(x + 10, 200, name, 16, bold=True)
-    names = [("Layout reader", 214), ("Stackup reader", 246), ("Ports, mesh, run", 278)]
-    for title, y in names:
-        p.box(left + 7, y, three - 14, 26, title, size=13)
-        p.box(COLUMNS[3] + 7, y, COLUMN - 14, 26, title, size=13)
-    for column, (solver, title, lines) in zip(COLUMNS, BRIDGES):
-        p.bridge(column + 7, 326, 90, solver, title, lines)
-    p.text(20, 246, "Same tasks, code twice", 14, bold=True)
-    p.text(20, 265, "Each package has its own", 12.5, "soft")
-    p.text(20, 282, "copy, and each fix has to", 12.5, "soft")
-    p.text(20, 299, "be made in both.", 12.5, "soft")
-    p.solvers(462, 416)
-    p.save(f"overview_before_{theme}.svg")
-
-
 if __name__ == "__main__":
     for name in THEMES:
         now(name)
-        before(name)

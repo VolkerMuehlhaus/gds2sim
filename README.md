@@ -14,12 +14,7 @@ In development: one Python library that builds and runs simulation models from c
 - **[simstackup](https://github.com/volkermuehlhaus-claude/simstackup)**, a separate lightweight package that reads, checks and writes the XML stackup files. It needs no other packages and knows no solver, so other tools can use it too.
 - **Not included**: the solvers Palace, Elmer and openEMS. You install them separately.
 
-**Until now**, there are separate packages. gds2palace and gds2openEMS each have their own code for the same tasks, and the GUI setupEM is for Palace and Elmer only:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="doc/overview/overview_before_dark.svg">
-  <img src="doc/overview/overview_before_light.svg" alt="The separate packages: setupEM and setupThermal are the GUI for gds2palace with Palace, Elmer EM and Elmer thermal. gds2openEMS supports openEMS from model scripts, setupEM does not. Both packages have their own layout reader, stackup reader and code for ports, mesh and run.">
-</picture>
+**Until now**, there were separate packages for GUI, FEM and FDTD flows. This is now unified into the gds2sim package, plus the lightweight simstackup package for handling XML technology files.
 
 ## Ready to try
 
