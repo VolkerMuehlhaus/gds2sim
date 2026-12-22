@@ -34,7 +34,7 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 | Model scripts | Scripts for gds2palace and gds2openEMS run without changes. Exception: the mesher easyMesh is gone, such models get the standard mesh. New scripts from setupSim need gds2sim, they don't run with gds2palace or gds2openEMS |
 | Files of setupEM and setupThermal | setupSim opens them, see [Which file is which](#which-file-is-which) |
 | User interface | Looks and works like setupEM. New: openEMS, and thermal models in the same window |
-| Stackup files | The same files. openEMS still needs other ones than Palace and Elmer |
+| Stackup files | One stackup file for all simulators, for example `SG13G2_FEM_FDTD_300um.xml`. The stackup files of gds2palace and gds2openEMS still work, each for its own simulators |
 | Solvers | The same solvers, installed as before. openEMS must be in the Python environment of gds2sim |
 | Installation | Today from the source folders, into a Python environment of its own, see [Try it](#try-it). After the release, a normal installation with pip is planned |
 
@@ -66,6 +66,7 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 
 - setupEM, EMStudio and gds2palace_mcp can't run the model scripts of setupSim: these scripts need gds2sim.
 - setupEM up to version 0.27.0 opens the `.simcfg` file of an openEMS model as a Palace model, with the stackup for openEMS. Later versions refuse it.
+- **setupEM can't open a model with a port on two layers** (the same port number twice, for example a GSG pad): it keeps only one part of each port, without a message. Open such a `.simcfg` file only in setupSim.
 - setupEM and setupSim write the same file names. Don't use both in one folder for the same model: the one that writes last wins.
 
 ## In a nutshell: for other tools, such as EMStudio
@@ -114,7 +115,7 @@ That is enough to make an input field with its list, its name and its tool tip. 
 ## State
 
 - Palace, Elmer EM, Elmer thermal and openEMS work, from model scripts and from setupSim.
-- Included are gds2palace 0.17.1, gds2openEMS 0.11.0, and setupEM 0.27.0 with its changes since. Newer versions are brought over from time to time.
+- Included are gds2palace 0.18.0 and gds2openEMS 0.12.0 (both not released yet), and setupEM 0.27.0 with its changes since. Newer versions are brought over from time to time.
 - Not there yet: the EM simulation at the temperatures of a thermal simulation, and the release.
 
 [doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace, gds2openEMS and setupEM.
@@ -160,7 +161,7 @@ It starts with Palace. Choose another simulator in the menu Simulator, or at the
 **Or run a model script** for gds2palace or gds2openEMS, without changes. The script imports `gds2palace` or `gds2openEMS` and gets gds2sim. This shows which one you have:
 
 ```
-python -c "import gds2palace; print(gds2palace.__version__)"       # 0.17.1+gds2sim
+python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2sim
 ```
 
 **List the settings** with their defaults and limits:

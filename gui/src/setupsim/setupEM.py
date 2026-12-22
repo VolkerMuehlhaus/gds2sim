@@ -623,6 +623,7 @@ class PortsTab(QWidget):
         self.portnumber_layout.addStretch()
         self.details_layout.addLayout(self.portnumber_layout)
         self.portnumber_edit.textEdited.connect(self._port_number_edited)
+        self._own_port_values = None    # impedance and voltage before those of another port were shown
 
         self.sourcelayer_layout =  QHBoxLayout()
         label = QLabel("Port geometry on layer number")
@@ -733,6 +734,8 @@ class PortsTab(QWidget):
         self.apply_button.setToolTip("Write these settings into the selected row. Return in a text field does the same.")
         for edit in (self.portnumber_edit, self.sourcelayer_edit, self.impedance_edit, self.voltage_edit):
             edit.returnPressed.connect(self.apply_from_return)
+        for edit in (self.impedance_edit, self.voltage_edit):
+            edit.textEdited.connect(self._forget_own_port_values)
 
         self.remove_button = QPushButton(text="Remove")
         self.buttons_layout.addWidget(self.remove_button)
@@ -877,6 +880,7 @@ class PortsTab(QWidget):
             if number < 1:
                 self.MainWindow.statusBar().showMessage("The port number must be 1 or more.", 5000)
                 return
+            self._forget_own_port_values()
             for col, value in enumerate(data):
                 self.portslist.setItem(selected_row, col, QTableWidgetItem(str(value)))
             self.portslist.setItem(selected_row, PORT_COLUMN, QTableWidgetItem(str(number)))
@@ -1052,7 +1056,8 @@ class PortsTab(QWidget):
         return f"Port {number} has {count} parts in parallel. {z0} ohm is for the whole port, not for each part{each}."
 
     def _port_number_edited(self, text):
-        """the number of another port: the row becomes a part of it, with its impedance and voltage"""
+        """the number of another port: the row becomes a part of it, with its impedance and voltage. Typing on to a
+        number that no other port has (1 on the way to 12) brings back what was there before."""
         selected = self.portslist.selectedIndexes()
         row = selected[0].row() if selected else -1
         try:
@@ -1061,9 +1066,19 @@ class PortsTab(QWidget):
             number = None
         others = [r for r in self._rows_of_port(number) if r != row] if number is not None else []
         if others:
+            if self._own_port_values is None:
+                self._own_port_values = (self.impedance_edit.text(), self.voltage_edit.text())
             self.impedance_edit.setText(self.portslist.item(others[0], 0).text())
             self.voltage_edit.setText(self.portslist.item(others[0], 1).text())
+        elif self._own_port_values is not None:
+            self.impedance_edit.setText(self._own_port_values[0])
+            self.voltage_edit.setText(self._own_port_values[1])
+            self._own_port_values = None
         self._update_impedance_note()
+
+    def _forget_own_port_values(self, *_):
+        """impedance or voltage typed, or another row: _port_number_edited() has nothing to bring back"""
+        self._own_port_values = None
 
     def _update_impedance_note(self):
         """next to the impedance field: for a port of several parts, that it is the impedance of the whole port"""
@@ -1080,6 +1095,7 @@ class PortsTab(QWidget):
 
 
     def portslist_selection_changed(self):
+        self._forget_own_port_values()
         selected_indexes = self.portslist.selectedIndexes()
         if selected_indexes:
             selected_row = selected_indexes[0].row()  # row of the first selected cell
