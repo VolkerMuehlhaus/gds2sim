@@ -129,3 +129,24 @@ def test_openems_two_layers_give_the_same_s_parameters_as_one(tmp_path):
         assert status["state"] == "finished", status
         results.append(openems.results(built.folder)[0].read())
     assert np.allclose(results[0].s, results[1].s, rtol=0, atol=1e-6)
+
+
+def test_openems_an_in_plane_port_with_a_minus_has_a_positive_length(tmp_path):
+    """The box of a port in '-y' is reversed for the polarity, the length in port_information.json is not."""
+    openems_module()
+    settings = openems_inputs(tmp_path, energy_limit=-20)
+    polygons, ports = settings["allpolygons"], core_ports.all_simulation_ports()
+    polygons.polygons = [poly for poly in polygons.polygons if poly.layernum not in (201, 202)]
+    polygons.add_rectangle(0, 10, 9, 25, 201)
+    polygons.add_rectangle(0, -25, 9, -10, 202)
+    for number, direction in ((1, "y"), (2, "-y")):
+        ports.add_port(core_ports.simulation_port(portnumber=number, voltage=1, port_Z0=50, source_layernum=200 + number,
+                                                  target_layername="TopMetal2", direction=direction))
+    settings["simulation_ports"] = ports
+    openems = simulators.get("openems")
+    built = openems.build(openems.read(settings))
+    with open(os.path.join(built.folder, "port_information.json")) as f:
+        records = json.load(f)["ports"]
+    assert [(r["portnumber"], r["length"], r["width"]) for r in sorted(records, key=lambda r: r["portnumber"])] == [
+        (1, 15, 9), (2, 15, 9)]
+    assert records[1]["ymin"] > records[1]["ymax"] or records[0]["ymin"] > records[0]["ymax"], "the box of -y stays reversed"

@@ -57,3 +57,13 @@ def test_the_same_numbers_as_the_script_of_gds2openems(tmp_path):
     found = deembedding.port_inductances(records)
     ours = deembedding.remove_series_inductance(s, F, [found[1], found[2]])
     assert np.allclose(ours, expected.s, atol=1e-6), done.stdout + done.stderr
+
+
+def test_a_negative_length_of_an_older_model_counts_as_positive():
+    """Models built before the fix wrote a negative length for in-plane ports with '-x' or '-y' (openEMS)."""
+    forward = dict(record(1, direction="Y", x=9, y=15, length=15), width=9)
+    backward = dict(record(1, direction="Y", x=-9, y=-15, length=-15), width=-9)
+    assert deembedding.port_inductances([backward])[1] == pytest.approx(deembedding.port_inductances([forward])[1])
+    # two halves of a GSG port: in parallel, half of one, not a large negative value
+    both = deembedding.port_inductances([dict(forward, element=1), dict(backward, element=2)])[1]
+    assert both == pytest.approx(deembedding.port_inductances([forward])[1] / 2)

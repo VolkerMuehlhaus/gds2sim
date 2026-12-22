@@ -113,4 +113,5 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 - Reading the state of a run on Windows could fail at the moment when it was written.
 - The packages scikit-rf and, for Python 3.9 and 3.10, tomli are installed with gds2sim: running a model needs them.
 - An Elmer preview (`preview_only`) no longer runs ElmerGrid. It emptied the Elmer mesh folder and converted the mesh file of an earlier build again. The same fix is on the way in gds2palace.
+- openEMS: the estimated port inductance that is taken out of the de-embedded results had the wrong sign for an in-plane port with the direction `-x` or `-y`, so it was added instead. The results without de-embedding were right. A model built before is right too when its results are de-embedded again.
 - The `fpoint` list of the script is no longer changed for a sweep that starts at 0 Hz. With port walls, the low frequencies were also solved twice in the calibration standards.

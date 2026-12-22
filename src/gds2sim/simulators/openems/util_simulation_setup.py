@@ -943,12 +943,14 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
                     zmin = port_metal.zmin
                     zmax = port_metal.zmax
 
+                    # from the box as drawn: xmin/xmax are swapped above for a port with '-' in its direction, which
+                    # gave a negative length, and the estimated port inductance the wrong sign
                     if 'X' in port.direction.upper():
-                        length = xmax-xmin
-                        width  = ymax-ymin
+                        length = bx_max-bx_min
+                        width  = by_max-by_min
                     else:    
-                        length = ymax-ymin
-                        width  = xmax-xmin
+                        length = by_max-by_min
+                        width  = bx_max-bx_min
                     port_information_data['length'] = length                           
                     port_information_data['width']  = width      
 
