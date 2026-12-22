@@ -11,7 +11,7 @@ In development: one Python library that builds and runs simulation models from c
 
 - **setupSim**, the joint GUI: EM and thermal models for all solvers in one window.
 - **gds2sim**, the library: the code that all solvers share, and one bridge for each of them. A bridge writes the input of its solver, starts it and reads the results.
-- **[simstackup](https://github.com/volkermuehlhaus-claude/simstackup)**, a separate lightweight package that reads, checks and writes the XML stackup files. It needs no other packages and knows no solver, so other tools can use it too.
+- **[simstackup](https://github.com/VolkerMuehlhaus/simstackup)**, a separate lightweight package that reads, checks and writes the XML stackup files. It needs no other packages and knows no solver, so other tools can use it too.
 - **Not included**: the solvers Palace, Elmer and openEMS. You install them separately.
 
 **Until now**, there were separate packages for GUI, FEM and FDTD flows. This is now unified into the gds2sim package, plus the lightweight simstackup package for handling XML technology files.
@@ -140,7 +140,7 @@ That is enough to make an input field with its list, its name and its tool tip. 
 
 gds2sim needs a Python environment of its own. Don't install it where you use gds2palace, gds2openEMS or setupEM: the two `compat` packages below take the place of gds2palace and gds2openEMS there.
 
-You need this repository and [simstackup](https://github.com/volkermuehlhaus-claude/simstackup), the stackup reader, in two folders next to each other. Create the environment `gds2sim` outside of them and activate it.
+You need this repository and [simstackup](https://github.com/VolkerMuehlhaus/simstackup), the stackup reader, in two folders next to each other. Create the environment `gds2sim` outside of them and activate it.
 
 Windows:
 
