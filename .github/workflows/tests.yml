@@ -1,6 +1,6 @@
 # Runs the tests of the library (tests/) and of setupSim (gui/tests). No solver runs: tests that need openEMS,
 # WSL or a server skip. No build and no release: those are done by hand.
-# simstackup is a private repository too: the secret SIMSTACKUP_KEY is the private half of a read-only deploy key of it.
+# simstackup is not on PyPI: it comes from its public repository.
 name: Tests
 
 on:
@@ -37,7 +37,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: volkermuehlhaus-claude/simstackup
-          ssh-key: ${{ secrets.SIMSTACKUP_KEY }}
           path: simstackup
       - uses: actions/setup-python@v5
         with:
