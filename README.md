@@ -162,7 +162,7 @@ The script puts setupSim into the menu and asks whether to set up the solver Pal
 
 **First steps:** File > Examples has models for each solver. setupSim starts with Palace. Choose another simulator in the menu Simulator, or at the start: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`).
 
-**Or run a model script.** Scripts for gds2palace or gds2openEMS work without changes when you open them in setupSim. To start one from the command line, change the name of the package in its import line:
+**Or run a model script**, also with the solver: [Running a simulation](doc/running.md) has examples. Scripts for gds2palace or gds2openEMS work without changes when you open them in setupSim. To start one from the command line, change the name of the package in its import line:
 
 ```
 from gds2sim.palace import *       # was: from gds2palace import *
@@ -195,7 +195,9 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2
 
 - [FAQ](doc/FAQ.md): short answers to common questions
 - [Installation](doc/installation.md): setupSim, each solver, update, removal
-- [User's guide of setupSim](gui/doc/setupEM_userguide.md): every tab and window
+- [Running a simulation](doc/running.md): in setupSim and from the command line, with examples
+- [User's guide](doc/users_guide.md): from the first example to your own layout, in setupSim and with scripts, on Windows and Linux
+- [setupSim reference](doc/setupsim_reference.md): every tab and window
 - [Stackup files](src/gds2sim/XML_stackups/README.md): which one to use, and what is in them
 - [Changes](doc/CHANGES.md): what differs from gds2palace, gds2openEMS and setupEM
 - [Guide for AI agents](src/gds2sim/guide/AGENTS.md) that write model scripts

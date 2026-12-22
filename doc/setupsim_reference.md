@@ -1,8 +1,10 @@
-# setupSim User's Guide
+# setupSim: every tab and window
 
 Document version: 2026-12-22, setupSim 0.1.0b2
 
-setupSim started as a copy of setupEM and setupThermal, and this guide too. Many pictures still show setupEM: the fields are the same, names and positions can differ a little. For short answers, see the [FAQ](../../doc/FAQ.md).
+This is the reference for looking things up. To learn setupSim step by step, start with the [user's guide](users_guide.md).
+
+setupSim started as a copy of setupEM and setupThermal, and this document too. Many pictures still show setupEM: the fields are the same, names and positions can differ a little.
 
 ## Contents
 [About setupSim](#about-setupsim)  
@@ -54,7 +56,7 @@ setupSim started as a copy of setupEM and setupThermal, and this guide too. Many
 
 ## About setupSim
 
-setupSim sets up, runs and shows simulations of chip layouts. It takes a GDSII layout and an XML stackup file, builds the model with the library [gds2sim](../../README.md), and starts the solver:
+setupSim sets up, runs and shows simulations of chip layouts. It takes a GDSII layout and an XML stackup file, builds the model with the library [gds2sim](../README.md), and starts the solver:
 
 | Simulator | Kind of model | Result |
 |---|---|---|
@@ -67,19 +69,19 @@ All four are in the menu Simulator. The stackup files that come with setupSim wo
 
 The solvers are not included, see [Installation](#installation).
 
-**You know setupEM?** Most things are where they were. What is new or different is in the [list of changes](../../doc/CHANGES.md).
+**You know setupEM?** Most things are where they were. What is new or different is in the [list of changes](CHANGES.md).
 
 For more background on ports, mesh and accuracy of Palace and Elmer models than this guide has, see the [gds2palace workflow user's guide](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/userguide_md_format/gds2palace_workflow_userguide.md). It describes the scripts of gds2palace. Those of setupSim look the same, except for the import line.
 
 ## Installation
 
-See [Installation](../../doc/installation.md): setupSim, the solvers Palace, Elmer and openEMS, update, removal, and missing libraries on Linux.
+See [Installation](installation.md): setupSim, the solvers Palace, Elmer and openEMS, update, removal, and missing libraries on Linux.
 
 ### Checking the solver installation
 
 The Simulator menu has an entry that checks the solver selected there: **Check Palace Installation...**, **Check Elmer Installation...** or **Check openEMS Installation...**. It ends with "... is ready" or says what is missing or failed. For Palace and Elmer, it solves test models the way **Start Simulation** does and compares the results with stored values.
 
-- **Palace:** it solves a small test model with `run_palace`, in WSL on Windows. If it finds no Palace, a button installs it, on Windows in WSL. See [Installation](../../doc/installation.md#palace).
+- **Palace:** it solves a small test model with `run_palace`, in WSL on Windows. If it finds no Palace, a button installs it, on Windows in WSL. See [Installation](installation.md#palace).
 - **openEMS:** it loads the Python modules of openEMS. If they are missing or don't load, a button on Windows installs them from the folder of openEMS. If they are ready, a window compares the engines that work on this computer.
 - **Elmer FEM:** it solves a small thermal model and a small EM model. Elmer EM models need an Elmer build with the direct solver MUMPS; the check says so if yours has none. If no Elmer is found, it says how to install it.
 
@@ -143,7 +145,7 @@ A stackup can name the simulators it is made for (`Simulators` in stackup format
 | `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L |
 | `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer |
 
-They are for all simulators. The older stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`. A settings file or script that names one of them finds it there, and the log names the file to use instead. Don't use them for new models. The [stackup page](../../src/gds2sim/XML_stackups/README.md) describes what is in the files.
+They are for all simulators. The older stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`. A settings file or script that names one of them finds it there, and the log names the file to use instead. Don't use them for new models. The [stackup page](../src/gds2sim/XML_stackups/README.md) describes what is in the files.
 
 All of them are for a total chip height of 300 µm, IHP's default. **For another height**, e.g. chips ordered at 200 µm, use the same file and enter 200 as override value of `total_thickness` (next section). The layers above the substrate stay the same, only the substrate thickness changes.
 
@@ -242,9 +244,7 @@ The buttons work top-down: **preview** the model geometry first, then **create t
 
 Preview and Create Model also save the settings file and the model script, see "[File menu](#file-menu)".
 
-<img src="./png/createmodel1.png" alt="create" width="700">
-
-<img src="./png/createmodel2.png" alt="create" width="700">
+<img src="./png/run_palace_created.png" alt="create" width="700">
 
 **Start Simulation** runs the solver and shows its output in the Log panel. Palace runs in WSL on Windows, the other solvers directly. WSL can't reach a network drive, so keep Palace models on a local drive. The status line shows the step, port, frequency or energy, and the memory. **Terminate** stops the simulation.
 
@@ -252,7 +252,7 @@ The simulation can go on when you close setupSim. Open the model again later and
 
 If the output directory already holds results from a previous run, **Start Simulation** asks first whether to delete them or keep them (default: delete), so stale results don't linger alongside a rerun with different settings. Only the solver's own output is a deletion candidate - the mesh, `config.json`, and the run script that Create Mesh just wrote are never touched. For openEMS there is no question: a port whose model has not changed is not simulated again, and the others are.
 
-<img src="./png/createmodel3.png" alt="create" width="700">
+<img src="./png/run_openems_running.png" alt="simulation running" width="700">
 
 Palace is started with the command `run_palace`. If it is missing, use **Simulator > Check Palace Installation**.
 
@@ -263,6 +263,8 @@ When a Palace simulation finishes, a **results summary** is appended to the Log 
 If Palace's linear solver reaches **Maximum solver iterations** without converging, Palace still carries on and writes S-parameters for that frequency, but they are unreliable. setupSim watches for this: each such frequency gets a ⚠ warning in the Log panel as soon as it happens, and all of them are listed again after the results summary, with a hint on what to change.
 
 The S-parameters are converted to Touchstone files (`.sNp`) at the end of the run.
+
+**Examples, also for the command line**: [Running a simulation](running.md) shows these steps with Palace, openEMS and a sweep, and the same from a script.
 
 **Without setupSim**, start the simulation with the script in the model folder: `run_sim` (Palace), `run_elmer` (Elmer) or `run_openems` (openEMS). With `--combine`, they only write the S-parameter files, from the results that are there.
 
@@ -379,7 +381,7 @@ The built-in viewer also runs on its own, without setupSim: `setupSimFieldViewer
 
 ## File menu
 
-**A settings file is a model.** It has the extension `.simcfg` for an EM model and `.tsimcfg` for a thermal model. **Load Config ...**, **Open Recent** or drag & drop opens it. The model script (`.py`) is the result: Create Model writes it from the settings file. [Which file is which](../../README.md#which-file-is-which) says more.
+**A settings file is a model.** It has the extension `.simcfg` for an EM model and `.tsimcfg` for a thermal model. **Load Config ...**, **Open Recent** or drag & drop opens it. The model script (`.py`) is the result: Create Model writes it from the settings file. [Which file is which](../README.md#which-file-is-which) says more.
 
 A GDSII or stackup file named with a relative path (also `../../stackup.xml`, e.g. for several model folders that share one stackup) is taken from the settings file's folder; saving writes the path relative again.
 
@@ -445,7 +447,7 @@ The menu **Models** lists the settings files in the folder of the open model, EM
 
 Links to this guide, the FAQ, the installation page and the examples. **Help > Version information** shows the installed versions. Add them when you report a problem.
 
-To update: see [Installation](../../doc/installation.md#update).
+To update: see [Installation](installation.md#update).
 
 ## KLayout integration
 
@@ -621,9 +623,11 @@ Files using Reference-relative positioning or Derived Layers require `schemaVers
 
 ## See also
 
-- [FAQ](../../doc/FAQ.md)
-- [Changes](../../doc/CHANGES.md): what is new in setupSim and gds2sim, and what differs from setupEM
-- [List of all settings](../../doc/architecture/settings.md)
+- [User's guide](users_guide.md)
+- [Running a simulation](running.md)
+- [FAQ](FAQ.md)
+- [Changes](CHANGES.md): what is new in setupSim and gds2sim, and what differs from setupEM
+- [List of all settings](architecture/settings.md)
 - [gds2palace workflow user's guide](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/userguide_md_format/gds2palace_workflow_userguide.md): ports, mesh and accuracy of Palace and Elmer models, in depth
 - [XML stackup format reference](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md) and [evolution of the stackup file format](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/evolution_of_stackup_file_format.md) - what every attribute means, and why the format grew the way it did.
-- [Change log of setupEM](CHANGES.md), from which setupSim was made
+- [Change log of setupEM](CHANGES_setupEM.md), from which setupSim was made

@@ -75,6 +75,7 @@ folder `gds2sim` of the environment's `site-packages`.
 |---|---|
 | Overview of gds2sim | [README](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/README.md) |
 | Installation of gds2sim and of each solver | [Installation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md) |
+| User's guide of gds2sim and setupSim | [User's guide](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/users_guide.md) |
 | Short answers for users | [FAQ](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/FAQ.md) |
 | Every setting, for all simulators | [Settings](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/settings.md), or `python -m gds2sim.core.settings palace` |
 | Running a model from Python, on this computer, in WSL or on a server | [Running](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/README.md#10-running) |
@@ -441,8 +442,10 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
 3. **Solve from the script**, if the user wants that: `simulation_setup.run_simulation(settings)`
    after `create_palace()` (also after `create_elmer()`, `create_elmer_thermal()` and `create_openems()`).
    It starts the solver, for Palace on Windows in WSL, prints the log, waits for the end and
-   returns the model folder. An error ends the script. A second argument is the user's own
-   command, e.g. for a queue. Ask before a long run.
+   returns the model folder, or None when nothing was solved (a preview, or setupSim runs the
+   script): read results only if it returned a folder. An error ends the script. A second argument is the user's own
+   command, e.g. for a queue. Ask before a long run. Examples:
+   [Running a simulation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/running.md).
    **Or run Palace** with `run_sim` in that folder, on Linux. It calls
    `run_palace config.json` (a wrapper the user adapts to their Palace
    installation: native, apptainer, number of processes) and then writes the

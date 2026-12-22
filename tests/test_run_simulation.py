@@ -91,11 +91,10 @@ def test_an_own_command_runs_in_the_folder_of_the_model(model, capsys):
 
 def test_nothing_is_started_for_a_preview_or_by_a_program(model, capsys, monkeypatch):
     settings = model("raise SystemExit(1)")
-    script.run_simulation(dict(settings, Preview_Only=True))
+    assert script.run_simulation(dict(settings, Preview_Only=True)) is None
     assert "only a preview" in capsys.readouterr().out
     monkeypatch.setattr(script, "started_by_program", True)
-    script.run_simulation(settings)
-    script.run_simulation(settings, "exit 1")
+    assert script.run_simulation(settings) is None and script.run_simulation(settings, "exit 1") is None
     assert run.find(settings["sim_path"]) is None
 
 

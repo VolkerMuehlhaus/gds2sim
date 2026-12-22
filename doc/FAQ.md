@@ -1,6 +1,6 @@
 # FAQ
 
-Short answers for users of setupSim and gds2sim. The [user's guide](../gui/doc/setupEM_userguide.md) describes every tab and window, and [Installation](installation.md) all steps of the installation.
+Short answers for users of setupSim and gds2sim. The [user's guide](users_guide.md) shows step by step how to work with them, the [setupSim reference](setupsim_reference.md) describes every tab and window, and [Installation](installation.md) all steps of the installation.
 
 ## Contents
 
@@ -261,7 +261,7 @@ Yes. It asks whether the simulation goes on. Open the model again later and pres
 
 ### Can I start the simulation without setupSim?
 
-Yes. The model folder has a script for it: `run_sim` (Palace), `run_elmer` (Elmer) or `run_openems` (openEMS).
+Yes. The model folder has a script for it: `run_sim` (Palace), `run_elmer` (Elmer) or `run_openems` (openEMS). See [Running a simulation](running.md).
 
 ### The check of the solver passes, but my model fails.
 
@@ -315,17 +315,13 @@ Yes. Create the model in setupSim once. This writes the script, with the name of
 python my_model.py
 ```
 
-This creates the model files. To solve too, set `start_simulation = True` at the top of the script. The script then shows the log of the solver, and goes on when the simulation has ended. On Windows, it starts Palace in WSL. Ctrl+C stops the simulation.
+This creates the model files. To solve too, set `start_simulation = True` at the top of the script. On Windows, it starts Palace in WSL. With `settings['no_gui'] = True` there are no gmsh windows on the way.
 
-The solver is started as in setupSim. If you have a way of your own, for example a queue, set `run_command` at the top of the script to your command. It is run in the folder of the model.
-
-A script that an older version wrote has another end, and doesn't start Palace on Windows. Create the model again in setupSim to get the new one.
-
-For Palace and Elmer models, the script shows the geometry and then the mesh in gmsh, and goes on when you close the window. With `settings['no_gui'] = True` there is no window.
+[Running a simulation](running.md) shows it step by step with examples, next to the same steps in setupSim.
 
 ### Can I run a parameter sweep?
 
-Yes, with a script that builds several models in a loop. Open it with File > Edit \*.py model in place: setupSim lists the models and runs the ticked ones one after another. The example "Line at three temperatures" has such a script.
+Yes, with a script that builds several models in a loop. Open it with File > Edit \*.py model in place: setupSim lists the models and runs the ticked ones one after another. The example "Line at three temperatures" has such a script. It can also solve the models without setupSim and use their results, see [Three temperatures in one script](running.md#example-3-three-temperatures-in-one-script).
 
 ### I changed a script by hand. Will setupSim write over it?
 

@@ -48,23 +48,25 @@ def run_simulation (settings, run_command=None):
             gds2sim starts the solver, for Palace on Windows in WSL
 
     Returns:
-        string: the folder of the model, with the results
+        string: the folder of the model, with the results. None if nothing was solved here: for a preview, and when a
+            program such as setupSim runs the script, because it starts the solver after the script
     """
     values = {str(name).lower(): value for name, value in settings.items()}
     folder = os.path.abspath(values["sim_path"])
     if started_by_program:
         print("The solver is not started by the script: the program that runs the script does that.")
-    elif values.get("preview_only"):
+        return None
+    if values.get("preview_only"):
         print("Note: nothing to solve, this is only a preview (settings['preview_only']).")
-    else:
-        try:
-            if run_command:
-                _own_command(folder, run_command)
-            else:
-                _run_plan(folder)
-        except RunError as error:
-            print(f"ERROR: {error}", flush=True)
-            sys.exit(1)
+        return None
+    try:
+        if run_command:
+            _own_command(folder, run_command)
+        else:
+            _run_plan(folder)
+    except RunError as error:
+        print(f"ERROR: {error}", flush=True)
+        sys.exit(1)
     return folder
 
 
