@@ -28,7 +28,12 @@
         "amr_max_dof": 2000000,
         "adaptive_mesh_conformal": false,
         "complex_coarse_solve": true,
-        "refined_cellsize_override": [],
+        "refined_cellsize_override": [
+            [
+                "TopMetal2",
+                2.0
+            ]
+        ],
         "solver_maxits": 400,
         "solver_tol": 1e-06,
         "boundary": [
