@@ -34,13 +34,59 @@ def run_in_bash(folder, script, *options):
     return [line.strip() for line in done.stdout.splitlines() if not line.startswith("WARNING: your combine_snp")]
 
 
-def test_run_sim(tmp_path):
+@pytest.fixture
+def no_python_of_the_model(monkeypatch):
+    """The run scripts as on another computer, without the Python that built the model: combine_snp does its work"""
+    monkeypatch.setattr(sys, "executable", "/not/here/python")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the scripts are for bash on Linux")
+@pytest.mark.parametrize("script", ["run_sim", "run_elmer"])
+def test_the_python_of_the_model_makes_the_s_parameter_files(tmp_path, monkeypatch, script):
+    """combine_snp may be there and not work: it is often a script that looks for ~/venv/palace"""
+    python = tmp_path / "my venv" / "python"
+    python.parent.mkdir()
+    python.write_text('#!/bin/bash\necho "python $*"\n')
+    python.chmod(0o755)
+    monkeypatch.setattr(sys, "executable", str(python))
+    if script == "run_sim":
+        utilities.create_run_script(str(tmp_path))
+        expected = "python ./combine_extend_snp.py"
+    else:
+        utilities.create_elmer_run_script(str(tmp_path), {"ELMER_MPI_THREADS": 1})
+        expected = "python -m gds2sim.scripts.combine_extend_snp ."
+    assert run_in_bash(tmp_path, script, "--combine") == [expected]
+    assert run_in_bash(tmp_path, script)[-1] == expected
+
+
+def test_run_scripts_look_for_no_display(tmp_path):
+    """hwloc's OpenGL plug-in off, but a value of the designer stays"""
+    utilities.create_run_script(str(tmp_path))
+    text = (tmp_path / "run_sim").read_text()
+    assert text.splitlines()[1] == 'export HWLOC_COMPONENTS="${HWLOC_COMPONENTS--gl}"'
+    from gds2sim.run import shell
+    assert text.splitlines()[1] in shell.wrapper("id", "x", "s").splitlines()
+
+
+def test_check_elmer_looks_for_no_display(tmp_path, monkeypatch):
+    from gds2sim.scripts import check_elmer
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(check_elmer, "find_elmer_program", lambda name: None)
+    for before, after in ((None, "-gl"), ("all", "all")):
+        monkeypatch.delenv("HWLOC_COMPONENTS", raising=False)
+        if before:
+            monkeypatch.setenv("HWLOC_COMPONENTS", before)
+        check_elmer.main(["--testdata", str(tmp_path)])
+        assert os.environ["HWLOC_COMPONENTS"] == after
+
+
+def test_run_sim(tmp_path, no_python_of_the_model):
     utilities.create_run_script(str(tmp_path))
     assert run_in_bash(tmp_path, "run_sim") == ["run_palace config.json", "combine_snp"]
     assert run_in_bash(tmp_path, "run_sim", "--combine") == ["combine_snp"]
 
 
-def test_run_sim_with_calibration_standards(tmp_path):
+def test_run_sim_with_calibration_standards(tmp_path, no_python_of_the_model):
     """--combine solves no standard either"""
     from gds2sim.core import port_walls
     record = {"name": "cal_xmin_L", "output": "output/cal", "key": "cal.key", "config": "config_cal.json"}
@@ -57,7 +103,7 @@ def test_run_sim_with_calibration_standards(tmp_path):
 
 
 @pytest.mark.parametrize("processes, solver", [(1, "ElmerSolver"), (4, "mpirun -np 4 ElmerSolver case.sif")])
-def test_run_elmer_on_linux(tmp_path, monkeypatch, processes, solver):
+def test_run_elmer_on_linux(tmp_path, monkeypatch, no_python_of_the_model, processes, solver):
     monkeypatch.setattr(platform, "system", lambda: "Linux")
     settings = {"ELMER_MPI_THREADS": processes}
     utilities.create_elmer_run_script(str(tmp_path), settings)

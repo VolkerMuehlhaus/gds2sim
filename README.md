@@ -164,7 +164,17 @@ pip install -e ../simstackup -e . -e compat/gds2palace -e compat/gds2openEMS -e 
 
 The two `compat` packages are for running scripts for gds2palace or gds2openEMS from the command line. setupSim doesn't need them, it runs such scripts with gds2sim by itself. They have the names of the real packages, so install them from these folders, never from PyPI.
 
-For openEMS models, also install the Python modules CSXCAD and openEMS from your openEMS installation into this environment.
+**For openEMS models**, also install the Python modules CSXCAD and openEMS into this environment. They come with openEMS, not from PyPI:
+
+- Windows: install the two `.whl` files in the folder `python` of your openEMS installation. Take those for your Python version, for example `cp313` for Python 3.13: `pip install <csxcad file> <openems file>`
+- Linux: build them from the source folder of openEMS (`openEMS-Project`). Set both paths to the folder where openEMS is installed:
+
+  ```
+  export CSXCAD_INSTALL_PATH=~/opt/openEMS OPENEMS_INSTALL_PATH=~/opt/openEMS
+  pip install setuptools setuptools_scm cython
+  pip install --no-build-isolation ./CSXCAD/python
+  pip install --no-build-isolation ./openEMS/python
+  ```
 
 **Start the user interface:**
 
@@ -174,11 +184,23 @@ setupSim
 
 It starts with Palace. Choose another simulator in the menu Simulator, or at the start: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`).
 
+**Start it without activating the environment first:** on Windows, make a shortcut to `%USERPROFILE%\venv\gds2sim\Scripts\setupSim.exe`. On Linux, save this as `setupSim` in a folder of your PATH and make it executable with `chmod +x`:
+
+```
+#!/bin/bash
+source ~/venv/gds2sim/bin/activate
+exec ~/venv/gds2sim/bin/setupSim "$@"
+```
+
+**You already start setupEM or setupThermal with such a script?** Keep it as it is: it still starts the released program. Don't just change the environment in it to `gds2sim`. There is no command `setupEM` or `setupThermal` in that environment, so the script would find itself and start itself again and again. Use the script above, with the full path in the last line. For thermal models, start `setupSim --simulator elmer_thermal`.
+
 **Or run a model script** for gds2palace or gds2openEMS, without changes. The script imports `gds2palace` or `gds2openEMS` and gets gds2sim. This shows which one you have:
 
 ```
 python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2sim
 ```
+
+**Not in the folder `workflow` of a gds2palace clone:** it has its own copy of gds2palace, and a script there uses that copy without a message. Start the script with `python -P script.py` (Python 3.11 or newer), or open it in setupSim. Then it runs with gds2sim.
 
 **List the settings** with their defaults and limits:
 

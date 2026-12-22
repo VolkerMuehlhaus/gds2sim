@@ -344,6 +344,9 @@ def main(argv=None):
     parser.add_argument("--testdata", default=None, help="folder with the thermal and em test models (default: the shipped one)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
+    if sys.platform.startswith("linux"):
+        # as in every run of gds2sim: with hwloc's OpenGL plug-in, Elmer can wait forever for an X display
+        os.environ.setdefault("HWLOC_COMPONENTS", "-gl")
 
     data = args.testdata or testdata_dir()
     if data is None:
