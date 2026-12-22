@@ -6,6 +6,7 @@
 
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -106,8 +107,20 @@ def as_setupsim_saves(inputs):
 
 
 def as_setupsim_writes(text):
-    """The script of a golden record, which is setupEM's, with the package that setupSim's scripts import."""
+    """The script of a golden record, which is setupEM's, with the package that setupSim's scripts import, and with its
+    own start of the solver: the switch at the top, and run_simulation() at the end."""
     assert text.count("from gds2palace import *") <= 1
+    from setupsim import script_writer
+    switch = []
+    script_writer._start_switch(switch)
+    parts = ((r"^import os, sys, subprocess$", "import os, sys"),
+             (r"^# preview model/mesh only, without running solver\?\n.*?(?=\n\n# =====)", "\n".join(switch)),
+             (r"^# run after creating mesh and (.*?) \nif start_simulation:\n.*?using command ',run_command\)$",
+              r"# run after creating mesh and \1; waits until the simulation has ended\nif start_simulation:\n"
+              r"    simulation_setup.run_simulation (settings, run_command)"))
+    for old, new in parts:
+        text, count = re.subn(old, new, text, flags=re.M | re.S)
+        assert count == 1, old
     return text.replace("from gds2palace import *", "from gds2sim.palace import *").replace(
         "gds2palace 0.10.4 and newer skips it by itself", "gds2sim skips it by itself")
 

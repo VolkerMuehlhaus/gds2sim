@@ -31,8 +31,6 @@ class Palace (Simulator):
     model_folder = "palace_model"
     script_function = "create_palace"
     script_start = ScriptStart(
-        run_command=("# run_command = ['start', 'wsl.exe']  # Windows Subsystem for Linux",
-                     "run_command = ['./run_sim']         # Linux"),
         made="Palace config.json", run_script="run_sim",
         run_script_call="utilities.create_run_script(settings['sim_path'])")
     physics = "em"

@@ -34,6 +34,7 @@ from ..core.thermal import objects as _objects
 from ..core.thermal.objects import ThermalModelError
 from ..mesh.gmsh import build as _build
 from ..mesh.gmsh.build import gmsh_window
+from ..run.script import run_simulation
 from ..simulators.elmer_em import files as _elmer_em_files
 from ..simulators.elmer_thermal import files as _elmer_thermal_files
 from ..simulators.palace import config as _palace_config

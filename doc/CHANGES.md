@@ -10,10 +10,11 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 ## 0.1.0 (in development)
 
-Test versions on PyPI: 0.1.0b1 and 0.1.0b2. New in 0.1.0b2 are the first five points below: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, and the FAQ with the renewed documents.
+Test versions on PyPI: 0.1.0b1 and 0.1.0b2. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New since then: `start_simulation = True` works everywhere.
 
 **New**
 
+- **`start_simulation = True` works everywhere**: a model script of setupSim starts its solver itself, for Palace on Windows in WSL. It shows the log, waits for the end, and stops with a message if the simulation failed. So a script can use its results, or solve several models. Before, a Palace script started nothing on Windows. Your own command still works, for example for a queue: set `run_command` in the script. In your own scripts: `simulation_setup.run_simulation(settings)`.
 - **A start script installs setupSim** on Windows and Linux: Python environment, packages, menu entry, and Palace if you want it. Run it again to update. An installation of setupEM or gds2palace is not changed. See [Installation](installation.md).
 - **setupSim installs Palace**, also on Windows (in WSL): Simulator > Check Palace Installation, or `python -m gds2sim.scripts.setup_palace`. It takes the ready-made container if Apptainer is there or can be installed, else the pip package palace-solver. A `run_palace` that you already have stays as it is.
 - **The openEMS modules on Windows with one button**: Simulator > Check openEMS Installation asks for the folder of openEMS and installs its Python modules from there. The variable `CSXCAD_INSTALL_PATH` is no longer needed for setupSim and gds2sim. The check also says when the modules are there but don't load.
@@ -102,7 +103,7 @@ Test versions on PyPI: 0.1.0b1 and 0.1.0b2. New in 0.1.0b2 are the first five po
 - The stackup files that come with gds2sim are in the folder `XML_stackups` of the package, as `XML_stackup` in the repositories of gds2palace and gds2openEMS (their packages have them in `stackups`). Scripts that use `get_stackup_path()` find them as before.
 - `create_model()` is split into one function for each step, see [Building a gmsh model](architecture/README.md#8-building-a-gmsh-model). The models are the same.
 - setupSim: the model script of Create Model is now the same as the one of File > Export. It has `start_simulation = False` at the top; with `True`, the script also starts the solver. `preview_only` and `no_preview` are no longer in the script: Preview and Create Mesh pass them on when they start it. So a script can be run outside setupSim, whatever button was used last.
-- Elmer scripts of setupSim start `run_elmer`, on Windows `run_elmer.bat`. Before, the line was for Linux only, and a thermal script started Elmer without the number of processes (`ELMER_MPI_THREADS`). `run_elmer` also works where the command `combine_snp` is not installed.
+- Elmer scripts of setupSim also start Elmer on Windows, and thermal scripts with the number of processes (`ELMER_MPI_THREADS`). `run_elmer` also works where the command `combine_snp` is not installed.
 - `run_sim` and `run_elmer` on Linux write the S-parameter files with the Python that built the model. The command `combine_snp` is only used where that Python is not there, for example after copying the model to another computer. Before, there were no S-parameter files if `combine_snp` was missing or looked for another Python environment.
 - Elmer models no longer print messages about Palace.
 - A solver that the library starts on Linux, in WSL or on a server runs with hwloc's OpenGL plug-in off (`HWLOC_COMPONENTS=-gl`), unless that variable is set already. With it, a solver can wait forever on a Linux desktop with a display that doesn't answer. setupThermal did this for Elmer. `run_sim`, `run_elmer` and Check Elmer Installation do the same.

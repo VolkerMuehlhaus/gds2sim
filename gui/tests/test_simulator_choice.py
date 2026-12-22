@@ -134,10 +134,9 @@ def test_script_writer_takes_the_simulator_by_name_or_object_or_the_flag_of_setu
 def test_script_has_the_settings_of_its_simulator():
     palace, elmer = script("palace"), script("elmer")
     in_palace_only = ["settings['conductor_model']", "settings['adaptive_mesh_iterations']", "settings['amr_tol']",
-                      "settings['solver_tol']", "settings['fdump'] = [5.0e9]", "create_run_script(",
-                      "run_command = ['./run_sim']"]
+                      "settings['solver_tol']", "settings['fdump'] = [5.0e9]", "create_run_script("]
     in_elmer_only = ["settings['iterative']", "settings['fdump'] = [settings['fstop']]", "dirname='elmer_model'",
-                     "create_elmer_run_script(", "run_command = [r'.\\run_elmer.bat'] if "]
+                     "create_elmer_run_script("]
     for line in in_palace_only:
         assert line in palace and line not in elmer, line
     for line in in_elmer_only:
@@ -145,13 +144,14 @@ def test_script_has_the_settings_of_its_simulator():
 
 
 def test_script_writer_asks_the_simulator_what_its_scripts_look_like():
-    """No table of simulators in the script writer: package, function, run command and folder come from the
+    """No table of simulators in the script writer: package, function and folder come from the
     simulator of gds2sim."""
     for simulator in simulator_choice.offered("em"):
         text = script(simulator)
         assert f"from {simulator.script_package} import *" in text
         assert f"simulation_setup.{simulator.script_function} (excite_ports, settings)" in text
-        assert all(line in text for line in simulator.script_start.run_command)
+        assert "\nrun_command = None\n" in text
+        assert "if start_simulation:\n    simulation_setup.run_simulation (settings, run_command)" in text
         assert f"# run after creating mesh and {simulator.script_start.made}" in text
     assert not hasattr(script_writer, "_EM_SCRIPT_PARTS"), "the table of simulators that the script writer had"
 
@@ -166,7 +166,7 @@ def test_script_for_openems():
                  "settings['Boundaries'] = ['PEC', 'PEC', 'MUR', 'MUR', 'PEC', 'PML_8']", "settings['energy_limit'] = -50",
                  "settings['fill_factor_correction'] = True",
                  "config_name, data_dir = simulation_setup.create_openems (excite_ports, settings)",
-                 "-m gds2sim.simulators.openems.run .", "# settings['no_gui'] = True   # no viewer window"):
+                 "simulation_setup.run_simulation (settings, run_command)", "# settings['no_gui'] = True   # no viewer window"):
         assert line in text, line
     # what the model had for Palace or Elmer is not written: openEMS would report it as not used
     for line in ("settings['boundary']", "settings['fstep']", "settings['order']", "amr_tol",

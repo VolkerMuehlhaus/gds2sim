@@ -484,6 +484,10 @@ job.stop()
 - Removing the copy on the server. It stays until the designer deletes it.
 - Several runs in a queue, and the pieces of a split region. This is in setupSim, on top of `run`: it starts the next run when one has ended.
 
+### From a model script
+
+A model script solves its model with `simulation_setup.run_simulation(settings, run_command)`, after the function that builds it. It takes the run plan of the model folder and `target_here()`, as setupSim does, prints the log and waits for the end. An error ends the script with a message, so a sweep doesn't go on with missing results. `run_command` is for a command of the designer's own. Scripts of setupSim call it when `start_simulation` is set. When setupSim itself runs the script, it starts the solver afterwards: `run_with_overrides.py` sets `gds2sim.run.script.started_by_program`, and the function starts nothing.
+
 ### Without setupSim
 
 Every model can also be started without setupSim: `run_sim` (Palace), `run_elmer` (Elmer) and `run_openems` (openEMS) are in the folder of the model. Both ways solve the same model. With `--combine`, the run scripts of EM models only write the S-parameter files from the results that are there. The scripts for Palace and Elmer are written by the model script, as in gds2palace; `run_openems` is written by `OpenEMS.build()`, and starts the same command as the run plan.
@@ -687,7 +691,7 @@ A field that the script sets itself is grey, and the line above the fields names
 
 An openEMS script in the old form, which sets up and runs the simulation itself, is only read: importing it must not start a simulation. Its settings and ports give a new model, its own code is not taken over.
 
-The simulator says what its scripts look like, so the script writer has no table of simulators: the package that the script imports (`script_package`), the function that builds the model (`script_function`), the folder of the models (`model_folder`), and how the script starts the solver (`script_start`). There is one form of the script, for the Code tab, File > Export and Create Model. It runs by itself, and with `start_simulation = True` it also starts the solver. What Preview and Create Mesh need (`preview_only`, `no_preview`) is not in the file: setupSim passes it on when it starts the script. A setting that the model had for another simulator is not written. A setting that the script writer doesn't list comes under the heading of its group in the description.
+The simulator says what its scripts look like, so the script writer has no table of simulators: the package that the script imports (`script_package`), the function that builds the model (`script_function`), the folder of the models (`model_folder`), and the run script that it writes (`script_start`). The start of the solver is the same for all simulators. There is one form of the script, for the Code tab, File > Export and Create Model. It runs by itself, and with `start_simulation = True` it also starts the solver. What Preview and Create Mesh need (`preview_only`, `no_preview`) is not in the file: setupSim passes it on when it starts the script. A setting that the model had for another simulator is not written. A setting that the script writer doesn't list comes under the heading of its group in the description.
 
 ## 13. Electro-thermal simulation
 

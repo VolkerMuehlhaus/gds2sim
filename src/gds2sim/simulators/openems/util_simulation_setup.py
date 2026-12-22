@@ -35,6 +35,7 @@ from . import util_utilities as utilities
 from . import util_resonance_estimation as _resonance_estimation   # name differs from the runSimulation() option
 from . import fields      # settings['fdump'], not in gds2openEMS
 from ...mesh.grid import meshlines as util_meshlines
+from ...run.script import run_simulation    # for scripts in the short form, not in gds2openEMS
 from ...util_stackup_reader import PEC_MATERIAL_NAME, layer_text
 from ... import util_stackup_reader
 

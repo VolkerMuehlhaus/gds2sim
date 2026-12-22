@@ -609,8 +609,6 @@ def test_own_code_after_create_openems(program, tmp_path):  # noqa: F811
 
 @NEEDS_OPENEMS
 def test_the_runner_of_scripts_knows_the_run_command_and_the_simulator(tmp_path):
-    command = OPENEMS.script_start.run_command[0].split("=", 1)[1].strip()
-    assert "gds2sim.simulators.openems.run" in command
     assert run_with_overrides._starts_solver(f'"{sys.executable}" -u -m gds2sim.simulators.openems.run .')
     assert run_with_overrides._starts_solver([sys.executable, "-m", "gds2sim.simulators.openems.run", "."])
     assert not run_with_overrides._starts_solver([sys.executable, "-m", "gds2sim.simulators.openems.running"])

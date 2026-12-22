@@ -315,7 +315,11 @@ Yes. Create the model in setupSim once. This writes the script, with the name of
 python my_model.py
 ```
 
-This creates the model files. To solve too, set `start_simulation = True` at the top of the script, or start the run script in the folder of the model, see [Can I start the simulation without setupSim?](#can-i-start-the-simulation-without-setupsim) A Palace script can't start Palace from Windows: start `run_sim` in WSL, or use setupSim.
+This creates the model files. To solve too, set `start_simulation = True` at the top of the script. The script then shows the log of the solver, and goes on when the simulation has ended. On Windows, it starts Palace in WSL. Ctrl+C stops the simulation.
+
+The solver is started as in setupSim. If you have a way of your own, for example a queue, set `run_command` at the top of the script to your command. It is run in the folder of the model.
+
+A script that an older version wrote has another end, and doesn't start Palace on Windows. Create the model again in setupSim to get the new one.
 
 For Palace and Elmer models, the script shows the geometry and then the mesh in gmsh, and goes on when you close the window. With `settings['no_gui'] = True` there is no window.
 

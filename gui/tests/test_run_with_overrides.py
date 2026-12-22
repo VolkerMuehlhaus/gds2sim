@@ -136,6 +136,16 @@ def test_no_solver_skips_the_scripts_own_solver_start(tmp_path):
     assert "other command output: 42" in result.stdout
 
 
+def test_no_solver_also_holds_for_the_scripts_of_setupsim(tmp_path):
+    script = tmp_path / "model.py"
+    script.write_text("from gds2sim.palace import *\n"
+                      "simulation_setup.run_simulation({'sim_path': '.'}, 'echo solved')\nprint('end of the script')\n")
+    for options, solved in ((["--no-solver"], False), ([], True)):
+        result = subprocess.run([sys.executable, RUNNER, str(script), *options], capture_output=True, text=True)
+        assert result.returncode == 0 and "end of the script" in result.stdout, result.stderr
+        assert ("solved" in result.stdout.split()) == solved
+
+
 def test_source_runs_other_code_as_the_script(tmp_path):
     # unsaved changes: the code comes from another file, but __file__, the
     # folder on sys.path and the output names stay those of the script
