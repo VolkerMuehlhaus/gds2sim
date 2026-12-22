@@ -1,0 +1,25 @@
+# setupSim
+
+The graphical user interface of [gds2sim](https://pypi.org/project/gds2sim/): EM and thermal simulation models from chip layouts (GDSII), for the field solvers Palace, Elmer (EM and thermal) and openEMS, all in one window.
+
+**This is a test version.** Details can still change until the release. The released program setupEM stays available, and both can be installed on one computer, in separate Python environments.
+
+![Overview: the GUI setupSim on top of the library gds2sim, with one bridge each for Palace, Elmer EM, Elmer thermal and openEMS](https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/doc/overview/overview_now_light.svg)
+
+## Install
+
+In a new Python environment:
+
+    pip install setupsim
+
+Then start it with `setupSim`. File > Examples has models for each solver.
+
+The solvers are not included. How to add them: [Try it](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/README.md#try-it).
+
+## More
+
+- [README](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/README.md): what is included and what is new
+- [Changes](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/CHANGES.md): what differs from setupEM, gds2palace and gds2openEMS
+- [Problems and questions](https://github.com/VolkerMuehlhaus/gds2sim/issues)
+
+License: GPL-3.0-or-later
