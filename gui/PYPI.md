@@ -19,6 +19,8 @@ The solvers are not included. How to add them, and a start script that does all 
 ## More
 
 - [README](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/README.md): what is included and what is new
+- [FAQ](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/FAQ.md): short answers to common questions
+- [User's guide](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/gui/doc/setupEM_userguide.md): every tab and window
 - [Changes](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/CHANGES.md): what differs from setupEM, gds2palace and gds2openEMS
 - [Problems and questions](https://github.com/VolkerMuehlhaus/gds2sim/issues)
 

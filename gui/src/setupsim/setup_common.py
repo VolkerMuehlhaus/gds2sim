@@ -5378,12 +5378,10 @@ class CreateModelTabBase(QWidget):
     # What to do when a program of the run plan is missing, by program and kind of target. A program without an
     # entry gets the plain message.
     PROGRAM_HINTS = {
-        ("run_palace", "wsl"): "Install Palace inside WSL (via apptainer/~/palace.sif, see "
-                               "https://awslabs.github.io/palace/stable/install/, or 'spack load palace'), and add "
-                               "the gds2palace scripts folder (run_palace) to PATH via ~/.profile inside WSL - see "
-                               "gds2palace's scripts/README.md.",
-        "run_palace": "Install Palace and make sure the script run_palace is on PATH (see the gds2palace "
-                      "scripts/README.md).",
+        ("run_palace", "wsl"): "Use Simulator > Check Palace Installation: a button there installs Palace in WSL. If "
+                               "you have a run_palace of your own, make sure that it is on PATH in WSL (~/.profile).",
+        "run_palace": "Use Simulator > Check Palace Installation: a button there installs Palace. If you have a "
+                      "run_palace of your own, make sure that it is on PATH.",
         "ElmerSolver": "Install Elmer FEM and make sure ElmerSolver is on PATH.",
         "mpiexec": "This model is set up for several MPI processes. On Windows, Elmer uses Microsoft MPI - download "
                    "and install it from https://learn.microsoft.com/en-us/message-passing-interface/microsoft-mpi "
@@ -5834,22 +5832,22 @@ class MainWindowBase(QMainWindow):
             QTimer.singleShot(0, self._warn_if_gds2palace_outdated)
 
         help_menu = menu_bar.addMenu("&Help")
-        self.web_manual1_action = QAction("Documentation gds2palace", self)
-        self.web_gds2palace_action = QAction("github gds2palace", self)
-        self.web_manual2_action = QAction("github setupEM", self)
+        self.web_actions = [QAction(text, self) for text, _ in self.HELP_PAGES]
+        for action, (_, page) in zip(self.web_actions, self.HELP_PAGES):
+            action.triggered.connect(lambda checked=False, address=self.HELP_ROOT + page: webbrowser.open(address))
         self.web_examples_action = QAction("Examples ...", self)
         self.version_action = QAction("Version information...", self)
-        self.web_gds2palace_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2"))
-        self.web_manual1_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/gds2palace_workflow_userguide.pdf"))
-        self.web_manual2_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/setupEM"))
         self.web_examples_action.triggered.connect(lambda: self.open_examples())
         self.version_action.triggered.connect(lambda: self.show_version())
-        help_menu.addAction(self.web_manual1_action)
-        help_menu.addAction(self.web_gds2palace_action)
-        help_menu.addAction(self.web_manual2_action)
+        help_menu.addActions(self.web_actions)
         help_menu.addAction(self.web_examples_action)
         help_menu.addSeparator()
         help_menu.addAction(self.version_action)
+
+    # the documents of the menu Help
+    HELP_ROOT = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/"
+    HELP_PAGES = (("User's guide", "gui/doc/setupEM_userguide.md"), ("FAQ", "doc/FAQ.md"),
+                  ("Installation and solvers", "doc/installation.md"), ("Changes", "doc/CHANGES.md"))
 
     def create_additional_menus(self, menu_bar):
         # Hook for app-specific menus inserted between File and Help menus.

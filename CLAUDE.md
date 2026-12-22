@@ -46,6 +46,7 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 | `tools/update_from_setupem.py` | the same for setupEM, into `gui/` |
 | `tests/` | tests of what is new here |
 | `doc/architecture/` | design: structure, settings, steps |
+| `doc/FAQ.md` | the FAQ for users of setupSim and gds2sim, the only one. An answer is short; details belong into the user's guide or `doc/installation.md`. Keep it current with every change that users see |
 | `doc/FOR_OTHER_TOOLS.md` | what other programs read: `python -m gds2sim.simulators --json` and `python -m gds2sim.core.settings <name> --json`. A field that is removed, renamed or gets another meaning: `DATA_FORMAT` in `core/settings.py` goes up. A new field of `Setting` or `Capabilities` needs its line there (`tests/test_for_other_tools.py`) |
 
 ## Fixes from gds2palace
@@ -77,6 +78,8 @@ A new warning or note in gds2palace: it comes over as `print(...)`. Change it to
 A stackup file arrives in `src/gds2sim/XML_stackups/legacy/`: the branch still has it in `stackups/` (the paths of the tool stay), and git follows the moves. A new file there can come with a note "CONFLICT (file location)": put it into `XML_stackups/legacy/`, as only the unified stackups (`FEM_FDTD`) are in `XML_stackups/`; `tests/test_legacy_stackups.py` lists the legacy files. `get_stackup_dir()` in `core/utilities.py` looks in `XML_stackups`: a change of gds2palace in that line conflicts, keep the folder name.
 
 The installers of gds2palace (`scripts/install_linux`, `scripts/install_windows`) are not here: a change there conflicts with the deleted files, keep them deleted. Look whether it is also needed in `scripts/setup_palace.py` (a new container: `IMAGE_VERSION`) or in `installer/`. The two pages on building Palace were copied to `doc/building-palace-container.md` and `doc/building-palace-spack.md` on 2026-12-22 and are not updated by the tool. No text may send users to the installers of gds2palace (`tests/test_installation_texts.py`).
+
+`src/gds2sim/guide/AGENTS.md`, `src/gds2sim/scripts/README.md` and `src/gds2sim/XML_stackups/README.md` are changed for gds2sim: links to documents of gds2palace are full addresses, and commands and imports are those of gds2sim. A change of gds2palace there can conflict or bring an old name: `tests/test_documents.py` checks links, commands and imports.
 
 A change of the stackup reader conflicts in `src/gds2sim/util_stackup_reader.py`: keep the file of gds2sim, carry the change over to `../simstackup/src/simstackup/reader.py` by hand, and set `__version__` in the file of gds2sim to the one of gds2palace's reader.
 
@@ -119,7 +122,7 @@ The repository of setupEM arrives in `gui/`, its package `src/setupEM` in `gui/s
 - The import of the library: `from gds2palace import ...` of setupEM is `from gds2sim.palace import ...` here, in the code and in the tests, and there is no search for a checkout of gds2palace next to the repository. New code of setupEM comes over with the old name: change it (`gui/tests/test_own_library.py` says so).
 - The stackups in `data` (unified ones only) and `data/legacy` (setupEM's `data/previous` and its current files): `own_stackup_path()` (`config_update.py`) also takes paths in the folder `setupsim/data` and in `previous` or `legacy` below it, and the package data in `gui/pyproject.toml` is under the name `setupsim`. A new stackup of setupEM in `data` or `data/previous` goes to `data/legacy` here (`gui/tests/test_own_stackups.py` lists them).
 - `OPENEMS_RUN_CALLS` (`script_model.py`) is also used by `simulator_choice.py`, and `is_openems_model_script()` asks `simulator_choice`.
-- The installation chapters in `gui/README.md`, `gui/doc/FAQ.md` and `gui/doc/setupEM_userguide.md` are only links to `doc/installation.md`: keep them in a conflict.
+- The documents are about setupSim here (2026-12-22): `gui/README.md` is a short page of its own, `gui/doc/FAQ.md` only a link to `doc/FAQ.md`, and `gui/doc/setupEM_userguide.md` (the name stays, because of the merges) has setupSim's names and other chapters on files, openEMS, the Code tab, Preferences and KLayout. In a conflict keep the side of setupsim, and carry over what is new: a feature into the user's guide, an answer into `doc/FAQ.md`. The Help menu opens the pages of `HELP_PAGES`.
 - `gui/src/scripts/combine_extend_snp.py` is the same file as `src/gds2sim/scripts/combine_extend_snp.py`, with a version number of its own (1.9.1 = 1.9 of gds2palace and the message without results): an update conflicts there.
 - Never rename `APP_NAME` or the `application` value of settings files.
 - The simulator: setupEM's `setPalaceMode()` / `setElmerMode()` and `PalaceMode` / `ElmerMode` are one line each here, on top of `set_simulator()`, so new code of setupEM that uses them works. But a new `if self.MainWindow.ElmerMode:` outside the Create Model tab fails `gui/tests/test_simulator_choice.py`: change it to a question to `window.simulator`. A change in the bodies of `setPalaceMode()` / `setElmerMode()` conflicts: carry it over to `simulator_changed()` of the tab. The script writer's third parameter is the simulator; `True` / `False` as in setupEM still work.

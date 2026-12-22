@@ -21,6 +21,7 @@ Use a Python environment of its own. [Installation](https://github.com/VolkerMue
 ## More
 
 - [README](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/README.md): what is included and what is new
+- [FAQ](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/FAQ.md): short answers to common questions
 - [Changes](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/CHANGES.md): what differs from gds2palace, gds2openEMS and setupEM
 - [Settings](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/settings.md): the full list
 - [Problems and questions](https://github.com/VolkerMuehlhaus/gds2sim/issues)

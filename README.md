@@ -1,6 +1,6 @@
 # gds2sim
 
-In development: one Python library that builds and runs simulation models from chip layouts (GDSII) and stackup files (XML), for several field solvers: Palace, Elmer (EM and thermal) and openEMS. Its graphical user interface is setupSim.
+One Python library that builds and runs simulation models from chip layouts (GDSII) and stackup files (XML), for several field solvers: Palace, Elmer (EM and thermal) and openEMS. Its graphical user interface is setupSim. It is in development, and there are test versions to try.
 
 ## What is included
 
@@ -51,7 +51,7 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 | Files of setupEM and setupThermal | setupSim opens them, see [Which file is which](#which-file-is-which) |
 | User interface | Looks and works like setupEM. New: openEMS, and thermal models in the same window |
 | Stackup files | One stackup file for all simulators, for example `SG13G2_FEM_FDTD_300um.xml`. The stackup files of gds2palace and gds2openEMS still work, each for its own simulators |
-| Solvers | The same solvers, installed as before. openEMS must be in the Python environment of gds2sim |
+| Solvers | The same solvers. setupSim uses the Palace and Elmer that you already have. For openEMS, its Python modules must also be in the environment of gds2sim: on Windows, a button in setupSim installs them |
 | Installation | With a start script or with pip, into a Python environment of its own, see [Installation](doc/installation.md) |
 
 ### Which file is which
@@ -132,7 +132,7 @@ That is enough to make an input field with its list, its name and its tool tip. 
 
 - Palace, Elmer EM, Elmer thermal and openEMS work, from model scripts and from setupSim.
 - Included are gds2palace 0.18.0 and gds2openEMS 0.12.0 (both not released yet), and setupEM 0.27.0 with its changes since. Newer versions are brought over from time to time.
-- Not there yet: the EM simulation at the temperatures of a thermal simulation, and the release.
+- Test versions are on PyPI, the release is not there yet. Also not there yet: the EM simulation at the temperatures of a thermal simulation. One temperature for the whole model works: Model temperature in the Mesh tab.
 
 [doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace, gds2openEMS and setupEM.
 
@@ -193,7 +193,12 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2
 
 ## Documents
 
+- [FAQ](doc/FAQ.md): short answers to common questions
 - [Installation](doc/installation.md): setupSim, each solver, update, removal
+- [User's guide of setupSim](gui/doc/setupEM_userguide.md): every tab and window
+- [Stackup files](src/gds2sim/XML_stackups/README.md): which one to use, and what is in them
+- [Changes](doc/CHANGES.md): what differs from gds2palace, gds2openEMS and setupEM
+- [Guide for AI agents](src/gds2sim/guide/AGENTS.md) that write model scripts
 - [gds2sim for other tools](doc/FOR_OTHER_TOOLS.md): the lists of simulators and settings as data
 - [Architecture](doc/architecture/README.md)
 - [Settings](doc/architecture/settings.md): how settings are described, and the full list

@@ -6,6 +6,8 @@ setupSim, gds2sim and simstackup go into a Python environment of their own. The 
 - Solvers: [Palace](#palace), [Elmer](#elmer), [openEMS](#openems)
 - [Update](#update), [Remove](#remove), [Problems](#problems)
 
+Other questions: [FAQ](FAQ.md).
+
 **You already use setupEM or gds2palace?** They stay as they are: nothing here changes their environment. setupSim also uses the Palace and Elmer that you already have. It can't use the environment of setupEM.
 
 ## setupSim with the start script

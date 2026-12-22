@@ -1,6 +1,6 @@
 # Migration
 
-Status, 20 December 2026: steps 1 to 6 are done. Step 7 (electro-thermal simulation) and step 8 (release) are not started. Part of the [gds2sim architecture](README.md).
+Status, 22 December 2026: steps 1 to 6 are done. Step 7 (electro-thermal simulation) is not started. For step 8 (release), test versions are on PyPI. The text of each step describes the state at the time it was done; for how things are today, see the architecture document. Part of the [gds2sim architecture](README.md).
 
 This document describes the steps from the copy of gds2palace to the structure of gds2sim, and how the released packages go on in the meantime.
 
@@ -14,7 +14,7 @@ All steps are done in this repository. The released packages gds2palace, gds2ope
 | GUI | setupEM, setupThermal | setupSim |
 | Repositories | their own, unchanged | this one |
 | Python environment | as today | its own |
-| For | real work | development and trying |
+| For | real work | test versions, to try |
 
 ### Trying old scripts and programs
 
@@ -44,14 +44,14 @@ Step 4 moved the files. Git follows a moved file, so a fix in the GDSII reader s
 | Step | What | State | Main benefit |
 |---|---|---|---|
 | 1 | Describe the settings once | done, for all four simulators | settings stay in line everywhere |
-| 1b | Stackup package simstackup | done, not on PyPI yet | other groups can use the stackup files |
+| 1b | Stackup package simstackup | done, test version on PyPI | other groups can use the stackup files |
 | 2 | Split `create_model()` | done | code that can be read and tested in parts |
 | 3 | Simulator classes for Palace and Elmer | done | one interface for all programs |
 | 4 | New folders, `run` and `results` | done | the structure of the architecture document |
 | 5 | Bring in openEMS | done | no more copies by hand |
 | 6 | setupSim | done: one program for all four simulators, with generated settings and Start Simulation through the library | new simulators without GUI work |
 | 7 | Electro-thermal simulation | not started | new feature |
-| 8 | Release | not started | gds2sim for all users |
+| 8 | Release | test versions on PyPI | gds2sim for all users |
 
 **Why openEMS comes before setupSim.** It is the simulator that is least like the others. If setupSim is built first, it will fit gmsh simulators only.
 
@@ -182,7 +182,7 @@ The MCP server finds the settings that gds2palace reads by looking through the s
 
 ### Step 5: bring in openEMS
 
-1. Done: the code of gds2openEMS 0.10.0 is in `simulators/openems`, with its history. `tools/update_from_gds2openems.py` brings over new commits, on the branch `from-gds2openems`. The openEMS stackups are in `simulators/openems/XML_stackups`, apart from the ones for Palace, until there is one file for all (below): the two kinds can't be exchanged, and programs list the folder. Not copied: the Stackup Editor (setupSim gets one, step 6), the tests, the examples and the guide.
+1. Done: the code of gds2openEMS 0.10.0 is in `simulators/openems`, with its history. `tools/update_from_gds2openems.py` brings over new commits, on the branch `from-gds2openems`. The openEMS stackups were in a folder of their own here, apart from the ones for Palace. Since there is one file for all (below), both kinds are in `XML_stackups/legacy`. Not copied: the Stackup Editor (setupSim gets one, step 6), the tests, the examples and the guide.
 2. Done: one GDSII reader and one stackup reader for all simulators.
    - The GDSII reader of gds2openEMS was a hand copy of the one of gds2palace, with a via mark on polygons (`is_via`, which no model reads) and without the repair of polygons for gmsh. The reader in `core/layout` now has the via mark, and the repair is a parameter of `read_layout()`, `repair_for_gmsh`. `simulators/openems/util_gds_reader.py` is a small module that gives openEMS scripts the same reader with the repair off.
    - The repair does change openEMS models: with it, 8 of the 36 example scripts have other polygons and other mesh lines (for example 2172 thousand cells in place of 2173 thousand in `run_line_GSG_complex.py`). openEMS doesn't need valid polygons the way gmsh does, so it stays off there. Whether a simulator wants the repair will be one of its capabilities (item 4).
@@ -215,9 +215,11 @@ Both were repeated after items 2, 3 and 4, with the same result, and the tests a
 
 #### The unified stackup
 
-One model that all simulators can build needs one stackup file for all ([gds2palace issue 152](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/issues/152)). Nothing waits for it: setupSim works without such a file, because the designer chooses the stackup for each simulator (decided on 18 December 2026, step 6, item 7). It would spare the designer this choice. Today the openEMS stackups differ in the MIM capacitor, in the type of the layer `LBE`, in two heights (TopVia1 0.850 and 0.8503, SiO2 15.730 and 15.7303) and in the thermal data that openEMS doesn't need.
+Done on 21 December 2026: one stackup file for all simulators ([gds2palace issue 152](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/issues/152)). The files are in [`XML_stackups`](../../src/gds2sim/XML_stackups/README.md), with a description of what is in them. This section is how they came about.
 
-Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_FEM_300um.xml` with its thermal data and heat layers, and the MIM capacitor of the candidate from the MIM study (`more_examples/accurate_MIM_modelling/SG13G2_FDTD_modified.xml` in gds2palace):
+Before, the openEMS stackups differed from the ones for Palace in the MIM capacitor, in the type of the layer `LBE`, in two heights (TopVia1 0.850 and 0.8503, SiO2 15.730 and 15.7303) and in the thermal data that openEMS doesn't need.
+
+Tried on 2026-12-18 with a trial file: `SG13G2_FEM_300um.xml` with its thermal data and heat layers, and the MIM capacitor of the candidate from the MIM study (`more_examples/accurate_MIM_modelling/SG13G2_FDTD_modified.xml` in gds2palace):
 
 - the dielectric as a layer `MIM_DK` of 100 nm above Metal5, material `MIM_equiv` with permittivity 16.87
 - the plate `MIM` as a resistive sheet on top of it, 13.36 ohm per square
@@ -234,7 +236,7 @@ Tried on 2026-12-18 with a trial file, which is not in `stackups` yet: `SG13G2_F
 
 Decided by the user on 2026-12-21, and done in gds2sim (in `src/gds2sim/XML_stackups/` and `gui/src/setupsim/data`):
 
-1. The files `SG13G2_FEM_FDTD_300um.xml`, `SG13G2_FEM_FDTD_300um_passicut.xml` and `SG13G2_FEM_FDTD_300um_passi3D.xml`; no 200 µm file. The FEM and FDTD files stay next to them for now. The other technologies (IntM4TM2, CMOS5L) followed the same day, see below.
+1. The files `SG13G2_FEM_FDTD_300um.xml`, `SG13G2_FEM_FDTD_300um_passicut.xml` and `SG13G2_FEM_FDTD_300um_passi3D.xml`; no 200 µm file. The FEM and FDTD files are in the subfolder `legacy`. The other technologies (IntM4TM2, CMOS5L) followed the same day, see below.
 2. Heights as in the PDK (`ihp-sg13g2/libs.tech/parasitics/itf/sg13g2_typ.itf`), rounded: SiO2 15.73, TopVia1 0.85, Vmim 0.75, no more 0.0003. All metal, via and oxide heights match the ITF file.
 3. SiO2 thermal conductivity 1.1 W/(m K) as the variable `k_SiO2` (Kleiner, Kühn, Weber 1996, doi:10.1109/16.535354), and `MIM_equiv` `=k_SiO2*100/24.3` (4.527 W/(m K)): the thermal resistance of the 24.3 nm SiO2 between Metal5 and the plate in the FEM file.
 4. `LBE` as `dielectric`.
@@ -367,7 +369,7 @@ After step 6, from trying openEMS in setupSim (2026-12-19):
 ### Step 7: electro-thermal simulation
 
 1. Try it with a script first: one line with a temperature gradient, thermal and EM for the same region.
-2. Find sources for the missing data: conductivity over temperature for silicon, vias and resistors.
+2. Find sources for the missing data: conductivity over temperature for silicon and vias. Metals and poly resistors have their temperature coefficients in the unified stackups since 21 December 2026, and `settings['temperature']` uses them for the whole model.
 3. Add the link between the two models to the library, then to setupSim: the settings file of the EM model names the one of the thermal model.
 
 **Done when:** the result agrees with an independent calculation for the simple line.
@@ -376,7 +378,7 @@ After step 6, from trying openEMS in setupSim (2026-12-19):
 
 This step ends the separate development. It is decided when the other steps are done, see the [open questions](README.md#15-open-questions):
 
-- gds2sim and setupSim go to PyPI. The stackup package can go there earlier.
+- gds2sim, setupSim and simstackup go to PyPI. Test versions are there since 22 December 2026 (0.1.0b1), and [Installation](../installation.md) describes how users install them.
 - The packages gds2palace and gds2openEMS on PyPI either become stand-ins, or stay as they are next to gds2sim.
 - The MCP server and the chiplet composer change to gds2sim.
 
@@ -390,4 +392,4 @@ Some programs use names that start with an underscore, for example `_parse_schem
 
 **Different meshes.** A small change in the geometry code can change the mesh and so the results slightly. The stored results show it. If a difference can't be avoided, it is explained and checked with a simulation, not just accepted.
 
-**The names on PyPI.** gds2sim, setupsim and simstackup were free on 17 December 2026. Only a first upload reserves them.
+**The names on PyPI.** Solved: gds2sim, setupsim and simstackup are ours since the first upload on 22 December 2026.

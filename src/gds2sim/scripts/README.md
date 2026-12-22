@@ -4,59 +4,61 @@ The programs in this folder come with gds2sim. How to install setupSim and the s
 
 **setup_palace.py** makes sure that there is a `run_palace` that works: `python -m gds2sim.scripts.setup_palace`. It installs Palace as a container, or without sudo as the pip package palace-solver (through **install_palace.py**), on Windows in WSL. A `run_palace` that is there already is only tested.
 
-## Utility scripts
+## Start Palace
 
-**combine_extend_snp.py** is a script to search for Palace S-parameter result files (port-S.csv) and Elmer results (scalar_results) and convert them to the standard Touchstone SnP file format. The script will start searching at the current directory, or at a folder given as its argument (`combine_extend_snp.py [folder]`, also `--help` and `--version`), and search through all directory levels below. If S-parameters include low frequency data, it will also run DC data extrapolation to provide a 0 Hz result, and save that into another file with suffix "_dc.snp"
-If port geometry information is available, as created by the latest version of gds2palace, an additional file with de-embedded results is created (suffix "_deembedded"). Ports at a port wall (a box side set to 'PORTWALL') are removed by calibration, from the two standards per port wall that gds2palace writes and run_sim solves first; the other ports get an estimated port inductance, calculated from the port's size. Tube ports stay as they are: they stand for a conductor. The first lines of the file say which method was used at each port, and a file "_deembedding.json" next to it lists the details. The standards' own results are not converted.
+**run_palace** is a small file that starts Palace. `run_sim` and setupSim call it. The set-up above writes one that fits the computer. You can also write your own, for example for a queue: it gets the name of the file `config.json`, in the current folder. The `run_palace` in this folder is a simple example for a container `~/palace.sif` and 8 processes.
 
-**combine_snp** is the shell script to run the combine_extend_snp.py Python script, if a Python venv named "palace" exists with gds2palace and scikit-rf installed. Please modify this as required for your environment.
+**run_palace_remote** sends a Palace model to a server with ssh, and copies the results back. **Rename it to run_palace** to use it in place of the local one. Configure it once:
 
-Since gds2palace 0.10.0, every model's `_data` folder carries its own copy of `combine_extend_snp.py`, written by the gds2palace that built the model, and `combine_snp` runs that copy when it is there. Older models use the one of the gds2palace installed in the venv (`python -m gds2sim.scripts.combine_extend_snp`), so that one is updated with gds2palace; before December 2026, `combine_snp` used a copy in `~/scripts` instead. So the result conversion and port de-embedding always match the model, whatever is installed on the Linux side; only the wrapper itself must be current, and `run_sim` prints a warning when the wrapper would still run `~/scripts/combine_extend_snp.py`. The script prints its version and path as its first line.
+- Set USERNAME, SERVER and TARGETDIR for your server.
+- scp and ssh must work without a password, see https://www.redhat.com/en/blog/passwordless-ssh
 
-**run_palace** is the script that was used during development to run Palace from an apptainer (container) file ~/palace.sif, using 8 core parallel simulation. Please modify this as required for your environment.  
+It gets one parameter, the file *config.json*. It copies the folder of the model to the server, runs `run_sim` there and copies the results back.
 
-If you prefer to install and run Palace in a different way, no problem! The gds2palace workflow creates the input files for Palace, and it is entirely your choice how you run the simulator with these model files, local or on a sophisticated HPC cluster.
+From Python, `gds2sim.run` does the same with more control, see [Running](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/README.md#10-running).
 
----
+## S-parameter files
 
-**run_palace_remote** is a script to run Palace model on a remote machine. This can be used instead of the "normal" run_sim that starts Palace locally. Just **rename the script to run_palace**, to replace the local simulation script. 
+**combine_extend_snp.py** converts the results of Palace (port-S.csv) and Elmer (scalar_results) to Touchstone files. A run does this by itself at its end. To do it again:
 
-To connect the simulation server, the script must be configured once:
+```
+python -m gds2sim.scripts.combine_extend_snp [folder]
+```
 
-- Configure USERNAME, SERVER and TARGETDIR for your actual remote system
-- Commands scp and ssh must be configured for passwordless authentication. This stores encryption keys on your system, see https://www.redhat.com/en/blog/passwordless-ssh
+It searches the folder, or the current one, and all folders below. Besides the raw result it writes:
 
-Similar to run_palace, this script takes one parameter: the Palace config file *config.json* 
-Given the config.json model file, that entire directory (including mesh) is copied to the remote machine, simulated there by running the server's run_sim, and results are copied back when simulation is finished.
+- **`_dc`**: with a point at 0 Hz, calculated from the low frequencies, if the sweep starts low enough.
+- **`_deembedded`**: without the inductance of the ports. Ports at a port wall are calibrated with two short lines that were solved first. For the others, the inductance is estimated from the size of the port. Tube ports stay as they are: they stand for a conductor. The first lines of the file say which method was used at each port, and `_deembedding.json` next to it has the details.
 
-This script was successfully used to send simulation from setupEM + gds2palace on MacOS to an Ubuntu simulation server running Ubuntu 24.02.  On the remote system, script run_sim (no parameters) is executed to start Palace for model config.json in the current directory 
+The folder of each model has its own copy of this script, so that the conversion always fits the model.
 
+**combine_snp** is a small shell script that runs this copy. It is only needed on a computer without the Python that built the model, for example after copying the model to a server. Set the path of the Python environment in it.
 
 ## Check the Palace installation
 
-**check_palace.py** tests the Palace installation that gds2palace models use. It solves a small thru line that ships with the package (a 0.16 MB mesh, two frequencies) through `run_palace` and `combine_snp`, the same chain as a real model, and checks:
+**check_palace.py** tests the Palace installation that the models use. It solves a small thru line that ships with the package (a 0.16 MB mesh, two frequencies) through `run_palace` and converts the result, the same chain as a real model, and checks:
 
 - the S-parameters against stored values from Palace 0.20.0; with another Palace version, a difference is reported as a version effect, not a failure;
 - the physics of the line (S21 near 0 dB, S11 well below -30 dB) and the Touchstone conversion;
 - 1 against 2 MPI ranks, if `run_palace` takes the number of ranks from `PALACE_NP` (a wrapper with a fixed `-np` skips this comparison and says so).
 
-It prints the differences and the run times, and ends with `Palace <version> is ready` or names what failed. Run it before the first model on a new machine, and when a model fails: if the check passes, Palace works and the problem is in the model. It needs `run_palace` on PATH and scikit-rf. With the pip package:
+It prints the differences and the run times, and ends with `Palace <version> is ready` or names what failed. Run it before the first model on a new machine, and when a model fails: if the check passes, Palace works and the problem is in the model. It needs `run_palace` on PATH and scikit-rf.
 
 ```
 python -m gds2sim.scripts.check_palace
 ```
 
-Run it on the machine where `run_palace` is. The run takes seconds on a workstation and may take a minute or more on a laptop or in WSL. `--help` lists the options, e.g. `--run-palace` for another wrapper, `--testdata` for the folder of the test model when gds2palace is not installed there, and `--keep` to keep the run folder.
+Run it on the machine where `run_palace` is. The run takes seconds on a workstation and may take a minute or more on a laptop or in WSL. `--help` lists the options, e.g. `--run-palace` for another wrapper, `--testdata` for the folder of the test model when gds2sim is not installed there, and `--keep` to keep the run folder.
 
 ## Check the Elmer installation
 
-**check_elmer.py** tests the Elmer FEM installation that gds2palace models use, with two small models that ship with the package. It finds ElmerGrid and ElmerSolver as gds2palace does (in `ELMER_HOME/bin`, else on PATH), converts each mesh with ElmerGrid and solves with ElmerSolver, the same chain as a real model, and checks:
+**check_elmer.py** tests the Elmer FEM installation that the models use, with two small models that ship with the package. It finds ElmerGrid and ElmerSolver as gds2sim does (in `ELMER_HOME/bin`, else on PATH), converts each mesh with ElmerGrid and solves with ElmerSolver, the same chain as a real model, and checks:
 
 - a thermal model (10 mW in a short TopMetal2 line, the chip backside at 300 K): the heat that leaves through the backside equals the input power, and the peak temperature matches the stored value;
-- an EM model (the thru line of the Palace check): the S-parameters against stored values from Elmer 26.2, the physics of the line and the Touchstone conversion. gds2palace's Elmer EM recipes use the direct solver MUMPS; with an Elmer build without MUMPS this part fails, and the check says so;
+- an EM model (the thru line of the Palace check): the S-parameters against stored values from Elmer 26.2, the physics of the line and the Touchstone conversion. Elmer EM models use the direct solver MUMPS; with an Elmer build without MUMPS this part fails, and the check says so;
 - the EM model on 2 MPI processes against 1, when the MPI launcher that `run_elmer` uses is found (`mpiexec` on Windows, `mpirun` on Linux).
 
-With another Elmer version, a difference from the stored values is reported as a version effect, not a failure. It prints the differences and the run times and ends with `Elmer <version> is ready for thermal and EM models`, or names what failed. Elmer runs natively on Windows and Linux, so run it where you run Elmer. It needs only the Python standard library (scikit-rf for the Touchstone step). With the pip package:
+With another Elmer version, a difference from the stored values is reported as a version effect, not a failure. It prints the differences and the run times and ends with `Elmer <version> is ready for thermal and EM models`, or names what failed. Elmer runs natively on Windows and Linux, so run it where you run Elmer. It needs only the Python standard library (scikit-rf for the Touchstone step).
 
 ```
 python -m gds2sim.scripts.check_elmer
@@ -75,9 +77,9 @@ python -m gds2sim.scripts.check_elmer
 - GMRES iterations per linear solve, on average
 - adaptive-mesh-refinement error indicators 
 
-gds2palace models usually need 10 to 40 GMRES iterations per solve. Above 100, palace_summary.py prints a warning: the preconditioner works poorly for that model, which costs run time, and solves that reach `settings['solver_maxits']` stop without convergence (`did NOT converge` in the Palace log). For a run without `ComplexCoarseSolve` (models from before gds2palace 0.8.0, or `settings['complex_coarse_solve'] = False`), the warning suggests turning it on, which is the usual remedy.
+Models usually need 10 to 40 GMRES iterations per solve. Above 100, palace_summary.py prints a warning: the preconditioner works poorly for that model, which costs run time, and solves that reach `settings['solver_maxits']` stop without convergence (`did NOT converge` in the Palace log). For a run without `ComplexCoarseSolve` (models from before gds2palace 0.8.0, or `settings['complex_coarse_solve'] = False`), the warning suggests turning it on, which is the usual remedy.
 
-Run `palace_summary.py` with no arguments from inside the `<model>_data` directory that contains `config.json`, or pass a path as an argument. That path is searched recursively for every `<model>_data` directory (identified by containing a `config.json`).  
+Run `python -m gds2sim.scripts.palace_summary` with no arguments from inside the `<model>_data` directory that contains `config.json`, or pass a path as an argument. That path is searched recursively for every `<model>_data` directory (identified by containing a `config.json`).  
 
 The model base name for each run is auto-derived from its directory name, or you can override by `--model-basename`. 
 
@@ -85,25 +87,14 @@ With `--plot`, it also saves a convergence chart (max delta-S vs. AMR iteration)
 
 palace_summary.py exits with a nonzero status if any run has no results yet, so it can be chained after `run_palace` in a script to detect whether simulation(s) actually finished.
 
-## combine_extend_snp.py and palace_summary.py with the pip package
-
-`pip install gds2sim` also installs these two scripts, so a computer without a copy of this repository has them too, e.g. to convert or check results copied back from a Linux machine. They need scikit-rf, which gds2sim itself does not install: `pip install scikit-rf`.
-
-```
-python -m gds2sim.scripts.palace_summary [path]
-python -m gds2sim.scripts.combine_extend_snp
-```
-
-As above, `combine_extend_snp` searches the current directory and its subdirectories for results. In Python, `utilities.get_scripts_dir()` returns the folder with both files.
-
 ## Elmer thermal results
 
-**thermal_summary.py** prints the results of Elmer thermal models: minimum and maximum temperature, input power, and the heat flow through each constant-temperature boundary with its share of the input power (models from gds2palace 0.13.0 and newer). Give it a `<model>_data` directory, or a folder that it searches for Elmer thermal models; without an argument, it searches the current directory. It needs only the Python standard library, and exits with a nonzero status if a model has no results yet. With the pip package:
+**thermal_summary.py** prints the results of Elmer thermal models: minimum and maximum temperature, input power, and the heat flow through each constant-temperature boundary with its share of the input power. Give it a `<model>_data` directory, or a folder that it searches for Elmer thermal models; without an argument, it searches the current directory. It needs only the Python standard library, and exits with a nonzero status if a model has no results yet.
 
 ```
 python -m gds2sim.scripts.thermal_summary [path]
 ```
 
-## Other Utilities
+## For developers
 
-**build_pypi_readme.py** regenerates `README_pypi.md`, the text of the PyPI page, at the repo root: the introduction of `README.md` and the latest entries of `doc/CHANGES.md`. Relative links and images become absolute GitHub URLs, because PyPI can't show them otherwise; it warns about a link to a file that does not exist. Run this before `python -m build`, from the repo root: `python scripts/build_pypi_readme.py`
+**build_pypi_readme.py** is from the repository of gds2palace and is not used here. The page of gds2sim on PyPI is `doc/PYPI.md`.

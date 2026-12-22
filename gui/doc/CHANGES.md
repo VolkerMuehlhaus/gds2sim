@@ -144,7 +144,7 @@ Needs gds2palace 0.14.0 or newer.
 
 ## New
 
-**setupThermal: coarse device models.** The new choice **Device heat sources** on the Mesh tab: **coarse** replaces each transistor of a KLayout thermal export by its footprint, so that a whole chip can be meshed coarsely, and the device table adds the device temperature from a correction (needs gds2palace 0.14.0). Resistors stay detailed, and heated ones get a finer mesh of their own (an eighth of their width, under **Advanced...**). See "[Mesh tab (setupThermal)](setupEM_userguide.md#mesh-tab-setupthermal)" in the User's Guide.
+**setupThermal: coarse device models.** The new choice **Device heat sources** on the Mesh tab: **coarse** replaces each transistor of a KLayout thermal export by its footprint, so that a whole chip can be meshed coarsely, and the device table adds the device temperature from a correction (needs gds2palace 0.14.0). Resistors stay detailed, and heated ones get a finer mesh of their own (an eighth of their width, under **Advanced...**). See "[Mesh tab (setupThermal)](setupEM_userguide.md#mesh-tab-thermal-models)" in the User's Guide.
 
 ## Changed
 

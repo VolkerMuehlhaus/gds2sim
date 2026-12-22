@@ -1,21 +1,23 @@
-# setupEM and setupThermal User's Guide
+# setupSim User's Guide
 
-Document version: 2026-12-16, setupEM 0.27.0
+Document version: 2026-12-22, setupSim 0.1.0b2
+
+setupSim started as a copy of setupEM and setupThermal, and this guide too. Many pictures still show setupEM: the fields are the same, names and positions can differ a little. For short answers, see the [FAQ](../../doc/FAQ.md).
 
 ## Contents
-[What's New](#whats-new)  
-[About setupEM and setupThermal](#about-setupem-and-setupthermal)  
+[About setupSim](#about-setupsim)  
 [Installation](#installation)  
 &ensp;[Checking the solver installation](#checking-the-solver-installation)  
-[Starting the applications](#starting-the-applications)  
+[Starting setupSim](#starting-setupsim)  
 [User interface overview](#user-interface-overview)  
 [Input Files tab](#input-files-tab)  
 &ensp;[Show Stackup](#show-stackup)  
-&ensp;[The stackups that come with setupEM](#the-stackups-that-come-with-setupem)  
+&ensp;[The stackups that come with setupSim](#the-stackups-that-come-with-setupsim)  
 &ensp;[File description and overriding stackup Variables](#file-description-and-overriding-stackup-variables)  
 [Frequencies tab](#frequencies-tab)  
 [Ports tab](#ports-tab)  
 [Mesh and Boundaries tab](#mesh-and-boundaries-tab)  
+&ensp;[openEMS models](#openems-models)  
 [Create Model tab](#create-model-tab)  
 [Code tab](#code-tab)  
 [Result Viewer and Model Fit](#result-viewer-and-model-fit)  
@@ -23,16 +25,19 @@ Document version: 2026-12-16, setupEM 0.27.0
 [Model Fit](#model-fit)  
 [3D Field Viewer](#3d-field-viewer)  
 [File menu](#file-menu)  
+&ensp;[Examples](#examples)  
 &ensp;[Edit \*.py model in place](#edit-py-model-in-place)  
-[Help menu and version check](#help-menu-and-version-check)  
+&ensp;[After a new export from the layout tool](#after-a-new-export-from-the-layout-tool)  
+&ensp;[Preferences](#preferences)  
+[Models menu](#models-menu)  
+[Help menu](#help-menu)  
 [KLayout integration](#klayout-integration)  
-[setupThermal](#setupthermal)  
-&ensp;[Starting setupThermal](#starting-setupthermal)  
-&ensp;[Differences from setupEM](#differences-from-setupem)  
+[Thermal models](#thermal-models)  
+&ensp;[Differences from EM models](#differences-from-em-models)  
 &ensp;[Thermal Sources + Boundaries tab](#thermal-sources--boundaries-tab)  
-&ensp;[Mesh tab](#mesh-tab-setupthermal)  
-&ensp;[Heat flow per boundary](#heat-flow-per-boundary-setupthermal)  
-&ensp;[Temperature per device](#temperature-per-device-setupthermal)  
+&ensp;[Mesh tab](#mesh-tab-thermal-models)  
+&ensp;[Heat flow per boundary](#heat-flow-per-boundary)  
+&ensp;[Temperature per device](#temperature-per-device)  
 [The Stackup Editor](#the-stackup-editor)  
 &ensp;[Launching the editor](#launching-the-editor)  
 &ensp;[Variables tab](#variables-tab)  
@@ -47,33 +52,24 @@ Document version: 2026-12-16, setupEM 0.27.0
 &ensp;[Undo and Recent Files](#undo-and-recent-files)  
 [See also](#see-also)  
 
-## What's New
+## About setupSim
 
-This chapter gives a brief overview of the major features of the last months. For the complete, dated change log, see [`CHANGES.md`](CHANGES.md).
+setupSim sets up, runs and shows simulations of chip layouts. It takes a GDSII layout and an XML stackup file, builds the model with the library [gds2sim](../../README.md), and starts the solver:
 
-- **Stackups for IHP's default chip height of 300 µm**: one file per technology and passivation, other heights with a stackup override — see "[The stackups that come with setupEM](#the-stackups-that-come-with-setupem)".
-- **Assemblies of dies**: chiplet_xml_composer's **Split at the bumps** writes the interposer and each die as pieces of one set, which setupEM runs and joins like a split region — see "[A split region (pieces)](#a-split-region-pieces)" and the composer's [Split the EM model at the bumps](https://github.com/volkermuehlhaus-claude/chiplet_xml_composer/blob/master/doc/GUI.md#split-the-em-model-at-the-bumps).
-- **setupThermal: coarse device models**: a whole chip meshed coarsely, with the temperature of each transistor from a correction — see "[Mesh tab (setupThermal)](#mesh-tab-setupthermal)".
-- **Feed lines at port walls**: the Result Viewer plots line impedance, effective permittivity and loss of the feed line at each port wall — see "[Feed lines at port walls](#feed-lines-at-port-walls)".
-- **Check Palace Installation**, **Check Elmer Installation**: solves a small test model and says whether Palace or Elmer is ready, or what failed — see "[Checking the solver installation](#checking-the-solver-installation)".
-- **Stackup Editor**: overlapping materials (Priority), thermal conductivity lateral and vertical, limits for stackup variables, datatype per layer — see chapter "[The Stackup Editor](#the-stackup-editor)".
-- **setupThermal with the KLayout plug-in's thermal export**: powers by instance name, temperature per device, heat flux and heat flow per boundary — see "[Temperature per device](#temperature-per-device-setupthermal)" and "[Heat flow per boundary](#heat-flow-per-boundary-setupthermal)".
-- **Port walls**: a box side can be a **Port wall**, and the ports on it are calibrated with standards instead of the estimated port inductance — see "[Port walls](#port-walls-calibrated-ports-at-the-layout-edge)".
-- **Split regions**: a large region from the KLayout plug-in, simulated in pieces and joined — see "[A split region (pieces)](#a-split-region-pieces)".
-- **Edit \*.py model in place**: edit any gds2palace model script in the GUI, also with parameter sweeps — see "[Edit \*.py model in place](#edit-py-model-in-place)".
-- **Conductor model (Palace only)**: **Surface impedance**, **Solve inside (volume mesh)** or **Solve inside + skin layers**, for accurate Q and conductor loss — see "[Mesh and Boundaries tab](#mesh-and-boundaries-tab)".
-- **A built-in 3D field viewer** with clip plane and arrows — see chapter "[3D Field Viewer](#3d-field-viewer)".
-- **setupThermal** and the **Stackup Editor** for thermal models with Elmer, and stackup files without hand-editing XML — see chapters "[setupThermal](#setupthermal)" and "[The Stackup Editor](#the-stackup-editor)".
+| Simulator | Kind of model | Result |
+|---|---|---|
+| [AWS Palace](https://awslabs.github.io/palace/stable/) | EM, finite elements | S-parameters, fields |
+| [Elmer EM](https://www.elmerfem.org/) | EM, finite elements | S-parameters, fields |
+| [openEMS](https://www.openems.de/) | EM, time domain on a rectangular grid | S-parameters, fields |
+| Elmer thermal | steady-state temperature | temperatures, heat flow |
 
-## About setupEM and setupThermal
+All four are in the menu Simulator. The stackup files that come with setupSim work with each of them.
 
-[gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2) enables an **RFIC FEM simulation** workflow where GDSII layout files are simulated using the [Palace FEM solver by AWS](https://awslabs.github.io/palace/stable/) or, as an alternative, [Elmer FEM](https://www.elmerfem.org/). **setupEM** provides a Python-based graphical user interface to configure and run this workflow, instead of writing the simulation model script by hand — and it can also start the simulation once the model is built.
+The solvers are not included, see [Installation](#installation).
 
-**setupThermal** is the same kind of guided, tabbed interface as setupEM, but for building **steady-state thermal simulation** models with Elmer instead of S-parameter models. Both apps are installed together and share the same gds2palace workflow underneath, so a stackup XML file, once created, works with either if it has both electric and thermal materials parameters fully defined.
+**You know setupEM?** Most things are where they were. What is new or different is in the [list of changes](../../doc/CHANGES.md).
 
-Installing setupEM/setupThermal installs the gds2palace workflow automatically. It does **not** install the actual solvers (AWS Palace, Elmer FEM) - those are separate installs, see [Installation](#installation).
-
-For the underlying workflow concepts (settings dictionary, port semantics, mesh strategy, adaptive frequency sweep, XML stackup format) in more depth than this GUI-focused guide covers, see the [gds2palace workflow user's guide](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/userguide_md_format/gds2palace_workflow_userguide.md) - setupEM/setupThermal generate exactly the kind of Python model script that guide documents by hand.
+For more background on ports, mesh and accuracy of Palace and Elmer models than this guide has, see the [gds2palace workflow user's guide](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/userguide_md_format/gds2palace_workflow_userguide.md). It describes the scripts of gds2palace. Those of setupSim look the same, except for the import line.
 
 ## Installation
 
@@ -81,29 +77,33 @@ See [Installation](../../doc/installation.md): setupSim, the solvers Palace, Elm
 
 ### Checking the solver installation
 
-The Simulator menu has an entry that checks the solver selected there: **Check Palace Installation...**, **Check Elmer Installation...** or **Check openEMS Installation...**. It tests the solver the way **Start Simulation** uses it, and compares the result with stored values. It ends with "Palace is ready" or "Elmer is ready", or says what failed.
+The Simulator menu has an entry that checks the solver selected there: **Check Palace Installation...**, **Check Elmer Installation...** or **Check openEMS Installation...**. It ends with "... is ready" or says what is missing or failed. For Palace and Elmer, it solves test models the way **Start Simulation** does and compares the results with stored values.
 
-- **Palace:** it solves a small test model with `run_palace`, in WSL on Windows. If it finds no Palace, a button installs it: on Windows in WSL, in a window of its own, on Linux without sudo.
+- **Palace:** it solves a small test model with `run_palace`, in WSL on Windows. If it finds no Palace, a button installs it, on Windows in WSL. See [Installation](../../doc/installation.md#palace).
 - **openEMS:** it loads the Python modules of openEMS. If they are missing or don't load, a button on Windows installs them from the folder of openEMS. If they are ready, a window compares the engines that work on this computer.
 - **Elmer FEM:** it solves a small thermal model and a small EM model. Elmer EM models need an Elmer build with the direct solver MUMPS; the check says so if yours has none. If no Elmer is found, it says how to install it.
 
 With **Elmer thermal** chosen, the check solves only the thermal model.
 
-## Starting the applications
+## Starting setupSim
 
-With the venv activated, simply type `setupEM` to start the S-parameter GUI:
+Start setupSim from the menu of your system, if you have added it there, or type `setupSim` in a terminal. After an installation with pip, activate its Python environment first.
 
 <img src="./png/start.png" alt="start" width="700">
 
-Type `setupThermal` to start the thermal GUI instead - see chapter "[setupThermal](#setupthermal)".
+setupSim starts with Palace. To start with another simulator: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`). `setupSimThermal` starts with a thermal model.
+
+These programs also run on their own: `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`.
 
 ## User interface overview
 
-Both apps organize the workflow into tabs, guiding you through model setup and simulation. Behind the scenes, the GUI builds a Python model script for gds2palace, viewable and (auto-refreshing) editable on the **Code** tab.
+The tabs lead you through the model, from the input files to the simulation. Behind the scenes, setupSim writes a Python model script. The **Code** tab shows it.
 
-Colors in the user interface: **yellow** input fields always require your attention; **white** fields can usually be left at their default values. To keep these colors readable, setupEM and setupThermal always use a light look, also when your system uses a dark theme.
+Colors in the user interface: **yellow** input fields always require your attention; **white** fields can usually be left at their default values. To keep these colors readable, setupSim always uses a light look, also when your system uses a dark theme.
 
-setupEM can build models for **either** solver: the **Simulator** menu (**Simulator > Palace FEM** / **Elmer FEM**) switches between them, changing the window title and showing/hiding solver-specific settings on the Mesh and Boundaries tab (adaptive mesh refinement settings for Palace; solver/MPI settings for Elmer). setupThermal always targets Elmer's thermal solver and has no Simulator menu.
+The menu **Simulator** chooses the solver: AWS Palace, Elmer EM, openEMS or Elmer thermal. The tabs show the settings that this simulator has. For Elmer thermal, the tabs Frequencies and Ports give way to heat sources and fixed temperatures, see "[Thermal models](#thermal-models)".
+
+When you change the simulator, layout, stackup and ports stay. Mesh and solver settings go along between Palace and Elmer EM. openEMS has its own, because a good cell size for Palace is a poor one for openEMS. When you change back, the earlier values are there again.
 
 ## Input Files tab
 
@@ -114,7 +114,7 @@ On this tab, you configure the two input files every model needs:
 
 Both fields support drag & drop or the **Browse...** button.
 
-Some layout pre-processing is defined here too: **Merge via arrays with spacing** merges nearby vias on `Type="via"` layers into one larger via box (speeds up meshing; default 2 µm, set your own default in **Preferences**, 0 = off). Merging fills the gaps between the vias with via material, so the merged box conducts better than the real via array; with **Correction for via array cross section** enabled (the default), the conductivity of each merged via box (heat conductivity in setupThermal) is multiplied by its fill factor (original via area / merged box area). Layouts with **polygons with holes/cutouts** need no preprocessing: gds2palace handles them natively.
+Some layout pre-processing is defined here too: **Merge via arrays with spacing** merges nearby vias on `Type="via"` layers into one larger via box (speeds up meshing; default 2 µm, set your own default in **Preferences**, 0 = off). Merging fills the gaps between the vias with via material, so the merged box conducts better than the real via array; with **Correction for via array cross section** enabled (the default), the conductivity of each merged via box (heat conductivity in a thermal model) is multiplied by its fill factor (original via area / merged box area). Layouts with **polygons with holes/cutouts** need no preprocessing: gds2sim handles them natively.
 
 **Show layout** (also **Tools > Layout Preview...**) opens a 2D view of the GDSII layers colored by the stackup, with ports and other markers. The mouse wheel zooms and dragging pans; the cursor position (X/Y in um, GDS orientation) is shown in the bottom bar. Press **M** to measure a distance: click the start point, click the end point, and the distance with its dx and dy components is shown on the line and in the bottom bar. A further click starts a new measurement; **M** or **Esc** leaves measure mode. **Ctrl+C** copies the view as an image.
 
@@ -129,11 +129,11 @@ The **Show stackup** button visualizes the chosen stackup and its material prope
 
 <img src="./png/showstackup3.png" alt="stackup" width="750">
 
-Note that stackup XML files for Palace/Elmer FEM simulation differ in some details (e.g. MIM modeling) from the XML used for the openEMS flow - each is optimized for its own solver. Using an openEMS stackup here can cause meshing errors; using this FEM stackup for openEMS can slow simulation down. A stackup can name the simulators it is made for (`Simulators` in stackup format 4.0); if it doesn't name the one you chose, a note under the stackup file says so.
+A stackup can name the simulators it is made for (`Simulators` in stackup format 4.0). If it doesn't name the one you chose, a note under the stackup file says so. Older stackup files are for one kind of simulator only, FEM (Palace, Elmer) or FDTD (openEMS). With a file of the other kind, a line at the top of the window warns you: it can cause meshing errors, wrong results or a very slow simulation.
 
-### The stackups that come with setupEM
+### The stackups that come with setupSim
 
-**Browse...** starts in the folder with the IHP stackups that come with setupEM:
+**Browse...** starts in the folder with the IHP stackups that come with setupSim:
 
 | File | Technology |
 |---|---|
@@ -143,11 +143,9 @@ Note that stackup XML files for Palace/Elmer FEM simulation differ in some detai
 | `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L |
 | `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer |
 
-They are for all simulators (FEM and FDTD). The earlier stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`: a settings file or script that names one of them finds it there, and the log names the file to use instead.
+They are for all simulators. The older stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`. A settings file or script that names one of them finds it there, and the log names the file to use instead. Don't use them for new models. The [stackup page](../../src/gds2sim/XML_stackups/README.md) describes what is in the files.
 
 All of them are for a total chip height of 300 µm, IHP's default. **For another height**, e.g. chips ordered at 200 µm, use the same file and enter 200 as override value of `total_thickness` (next section). The layers above the substrate stay the same, only the substrate thickness changes.
-
-The subfolder `previous` has the stackups of earlier setupEM versions. Saved projects that use one of them keep working; don't use them for new models.
 
 ### File description and overriding stackup Variables
 
@@ -159,13 +157,15 @@ Overridden values flow into the generated model script as a `variable_overrides`
 
 ## Frequencies tab
 
-Configure the frequency range for simulation. Palace uses an **adaptive frequency sweep** by default, so a dense output sweep is built from a limited number of actual EM simulations; more frequency points still generally means more simulation time.
+Configure the frequency range for simulation. The fields depend on the simulator: openEMS has start, stop and the number of frequency points, and no single frequencies. Palace uses an **adaptive frequency sweep** by default, so a dense output sweep is built from a limited number of actual EM simulations; more frequency points still generally means more simulation time.
 
-For **specific fixed frequencies**, use the "fpoint" field. To additionally **store the resulting fields to disk for Paraview visualization** at specific frequencies, use "fdump" instead. Both lists combine with the fstart/fstop/fstep sweep before simulation.
+For **specific fixed frequencies**, use the "fpoint" field. To additionally **store the resulting fields to disk for Paraview visualization** at specific frequencies, use "fdump" instead. Both lists combine with the fstart/fstop/fstep sweep before simulation. Elmer EM has no adaptive sweep: it solves every point, so use few of them.
+
+For openEMS, the frequencies for fields are in the same field. Check boxes below it choose the fields: E, H, J (current density in conductors) and rotH (total current density). The files can get large; the log says how large.
 
 <img src="./png/frequencies1.png" alt="frequencies" width="750">
 
-FEM simulation can't run at 0 Hz DC. If you set start frequency to 0, gds2palace handles this behind the scenes: two low frequency points are simulated instead, normally 10 MHz and 20 MHz, and the `_dc` result file adds a 0 Hz point extrapolated from them, in front of the simulated data. With a mesh finer than 0.5 µm (refined cellsize or a per-layer override), gds2palace moves the two points up, because Palace can't solve reliably at very low frequency on such a fine mesh: the first point is 5 MHz·µm divided by the smallest cell size, e.g. 25 MHz and 50 MHz for 0.2 µm.
+Palace and Elmer can't run at 0 Hz DC. If you set start frequency to 0, gds2sim handles this behind the scenes: two low frequency points are simulated instead, normally 10 MHz and 20 MHz, and the `_dc` result file adds a 0 Hz point extrapolated from them, in front of the simulated data. With a mesh finer than 0.5 µm (refined cellsize or a per-layer override), gds2sim moves the two points up, because Palace can't solve reliably at very low frequency on such a fine mesh: the first point is 5 MHz·µm divided by the smallest cell size, e.g. 25 MHz and 50 MHz for 0.2 µm.
 
 ## Ports tab
 
@@ -175,7 +175,7 @@ Make your settings in the upper part of the tab, then **Apply** to add/update th
 
 <img src="./png/ports1.png" alt="ports" width="700">
 
-Palace doesn't use the port **voltage** parameter physically - setupEM repurposes it to mark whether a port is "active" during simulation. For the full S-matrix, every port needs non-zero voltage (all ports get excited in turn). Setting a port's voltage to zero skips its excitation, for faster total simulation time; the corresponding rows/columns in the output file are then padded with zeros instead of simulated.
+The port **voltage** is not a physical voltage here. It marks whether a port is "active" during simulation (Palace and openEMS; Elmer always solves all ports). For the full S-matrix, every port needs non-zero voltage (all ports get excited in turn). Setting a port's voltage to zero skips its excitation, for faster total simulation time; the corresponding rows/columns in the output file are then padded with zeros instead of simulated.
 
 <img src="./png/ports2.png" alt="ports" width="700">
 
@@ -183,26 +183,26 @@ Palace doesn't use the port **voltage** parameter physically - setupEM repurpose
 
 ### Port walls (calibrated ports at the layout edge)
 
-A port at the edge of the layout can be calibrated instead of getting the estimated port inductance. Make that side a **Port wall** in **Mesh and Boundaries > Advanced...**: a PEC wall right at the layout edge, where the lines leave the layout. Draw the lines to the edge, the port polygon on the edge over the end of each line (its depth is the gap that gds2palace cuts out of the line), and let ground metal reach the edge next to the lines. See "Calibrated de-embedding at port walls" in the gds2palace user guide for why and how.
+A port at the edge of the layout can be calibrated instead of getting the estimated port inductance. This works with Palace and openEMS. Make that side a **Port wall** in **Mesh and Boundaries > Advanced...**: a PEC wall right at the layout edge, where the lines leave the layout. Draw the lines to the edge, the port polygon on the edge over the end of each line (its depth is the gap that is cut out of the line), and let ground metal reach the edge next to the lines. See "Calibrated de-embedding at port walls" in the gds2palace user guide for why and how.
 
 When a side is a port wall:
 
 - **Port overview** shows in the column **De-embedding** what happens at each port: "port wall xmin, calibrated", "estimated port inductance" for other ports, or in amber a port that lies on an edge which is not a port wall.
 - The **Direction** of a port on a port wall is set by the side (into the layout) and can't be changed.
-- A **via port** on a port wall, e.g. from the KLayout plug-in's export, stays in the list as you defined it; the De-embedding column says "via port used as a gap port on TopMetal2", and gds2palace makes it one when the model is written. This needs one end of the via port to be the line and the other a ground plane (or no metal); otherwise the check shows an error for that port wall.
+- A **via port** on a port wall, e.g. from the KLayout plug-in's export, stays in the list as you defined it; the De-embedding column says "via port used as a gap port on TopMetal2", and it is made one when the model is written. This needs one end of the via port to be the line and the other a ground plane (or no metal); otherwise the check shows an error for that port wall.
 - The group **Port walls** lists each port wall after **Check port walls**: its ports, the ground metal found at the cut, D, the lengths of the two calibration standards, the frequency up to which the calibration is valid, and warnings or the error. **Reference plane shift (µm)** moves the reference plane into the layout along the feed. **Extension (µm)** (blank, a length or `auto`) moves the port wall outward for a device close to the wall: the feed is extended by the cross-section at the wall and the reference plane shifted back to the layout edge, so a reference plane shift still counts from the layout edge; the layout preview shades the extension and draws the ports on the moved wall (the drawn ones at the layout edge dimmed). It is exact for lines over a plane, not for ground strips that end open before the device, see "Moving the port wall outward" in the gds2palace user guide.
 
 **Check port walls** reads the layout, without meshing. When a port lies on an edge that is not a port wall, it asks whether to make that side a port wall (once per side and session). **Create Model** runs the same check when a port wall is set, and stops when a port wall can't be calibrated, e.g. without ground metal at the cut.
 
 ## Mesh and Boundaries tab
 
-Controls the mesh used for simulation, trading off accuracy against simulation time.
+Controls the mesh used for simulation, trading off accuracy against simulation time. The fields are those of the chosen simulator, and each one has a tool tip. **Show advanced settings** on top of the tab shows more of them. The next paragraphs are for Palace and Elmer EM, see also "[openEMS models](#openems-models)".
 
-**Mesh refinement at the edges** (`refined_cellsize`) sets the mesh size along polygon edges. This is not a global lower bound on mesh size (unlike the IHP openEMS flow) - smaller geometry just gets a locally smaller mesh. 2-5 µm is a good starting point for most IHP SG13G2 models.
+**Mesh refinement at metal edges** (`refined_cellsize`) sets the mesh size along polygon edges. This is not a global lower bound on mesh size (unlike in openEMS) - smaller geometry just gets a locally smaller mesh. 2-5 µm is a good starting point for most IHP SG13G2 models.
 
 **Conductor model** (Palace only) chooses how conductors are modeled. In a model script, this is `settings['conductor_model']`:
 
-- **Surface impedance** (default, `'surface'`): a surface impedance on all conductor faces, so the mesh doesn't need to resolve the skin effect, unlike the openEMS flow (`gds2openEMS`). The fastest choice, and accurate for inductance, coupling, resonances, match and balance. Its loss is less accurate: the peak Q of coils on TopMetal1/TopMetal2 is 18-30 % too high, and thin layers that carry current on one face (ground planes, MIM plates) get up to twice their loss.
+- **Surface impedance** (default, `'surface'`): a surface impedance on all conductor faces, so the mesh doesn't need to resolve the skin effect, unlike in openEMS. The fastest choice, and accurate for inductance, coupling, resonances, match and balance. Its loss is less accurate: the peak Q of coils on TopMetal1/TopMetal2 is 18-30 % too high, and thin layers that carry current on one face (ground planes, MIM plates) get up to twice their loss.
 - **Solve inside (volume mesh)** (`'solve_inside'`): conductors are meshed as volumes. Use it for Q and loss while designing: a few percent pessimistic at a 2 µm mesh, at 1.25-1.7 times the run time of the surface model.
 - **Solve inside + skin layers** (`'solve_inside_skin'`): like **Solve inside**, plus thin layers along all conductor faces that resolve the skin effect. Use it for final Q and loss numbers: within about 3 % in Q and 0.05 dB in insertion loss, at 1.5-3.5 times the run time of the surface model. The skin layer depths follow from the highest simulation frequency; nothing to set.
 
@@ -210,54 +210,72 @@ Details and measured errors: "Choosing the conductor model" in the gds2palace us
 
 <img src="./png/mesh1.png" alt="mesh" width="700">
 
-**Mesh cell maximum size absolute** works together with cells/wavelength - the smaller of the two wins. **Mesh basis function** offers three levels: "faster, less accurate" (order 1), "recommended" (order 2, the default), and "slower, most accurate" (order 3, Palace only - Elmer has no cubic-order solver, so this option is disabled in Elmer mode). **Adaptive mesh iterations** (AMR) is usually unnecessary if you're already using the recommended order 2 with a ~2 µm initial mesh - a fine initial mesh without AMR is typically faster than a coarse mesh plus AMR. These settings are in the **Solver & Adaptive Mesh Refinement (AMR)** group. When AMR iterations is non-zero, **AMR goal** (relative error tolerance) and **AMR maximum DOF** control when Palace stops refining - whichever of the two is hit first. Next to **AMR maximum DOF**, setupEM shows the peak RAM that Palace needs at that size, for the selected order: typical for Palace 0.20, and up to the value for Palace 0.19, which needs about 1.6 times as much (the pip package palace-solver is 0.19). It turns into a warning when the upper value exceeds **Stop Palace if memory exceeds**. Both have sensible defaults and rarely need changing, so they are only shown when **Show advanced configuration** is set to **Yes**. By default, Palace refines the mesh nonconformally (with hanging nodes). **Conformal AMR (experimental)**, also an advanced setting, switches to conformal refinement instead (default **No**, changeable in **Preferences > Palace**). In the test cases so far it converged in fewer AMR iterations, but the mesh cell count grows faster per iteration. For the D-band balun, 2 conformal iterations gave about the same result as 4 nonconformal ones, in half the time.
+**Mesh cell maximum size absolute** works together with cells/wavelength - the smaller of the two wins. **Mesh basis function** offers three levels: "faster, less accurate" (order 1), "recommended" (order 2, the default), and "slower, most accurate" (order 3, Palace only). **Adaptive mesh iterations** (AMR) is usually unnecessary if you're already using the recommended order 2 with a ~2 µm initial mesh - a fine initial mesh without AMR is typically faster than a coarse mesh plus AMR. These settings are in the group **Adaptive mesh refinement**. When AMR iterations is non-zero, **AMR goal** (relative error tolerance) and **AMR maximum DOF** control when Palace stops refining - whichever of the two is hit first. Next to **AMR maximum DOF**, setupSim shows the peak RAM that Palace needs at that size, for the selected order: typical for Palace 0.20, and up to the value for Palace 0.19, which needs about 1.6 times as much (the pip package palace-solver is 0.19). It turns into a warning when the upper value exceeds the memory limit in **Preferences > Run**. Both have sensible defaults and rarely need changing, so they are only shown with **Show advanced settings**. By default, Palace refines the mesh nonconformally (with hanging nodes). **Conformal AMR (experimental)**, also an advanced setting, switches to conformal refinement instead (default **No**, changeable in **Preferences > AWS Palace**). In the test cases so far it converged in fewer AMR iterations, but the mesh cell count grows faster per iteration. For the D-band balun, 2 conformal iterations gave about the same result as 4 nonconformal ones, in half the time.
 
-The same group holds Palace's linear solver setting. It is also only shown with **Show advanced configuration** set to **Yes**. Keep **Complex coarse solve** at **Yes** (the default, changeable in **Preferences > Palace**). **No** saves RAM, but some models then don't converge at some frequencies and get **wrong S-parameters** there, which can't be predicted from the settings. Choose **No** only if a model doesn't fit into memory, and watch the log: setupEM marks every frequency where Palace didn't converge, and lists them again at the end of the run. The RAM estimate next to **AMR maximum DOF** assumes **Yes**. **Maximum solver iterations** (default 400) and **Solver tolerance** (default 1e-6) rarely need changing, so they are set in **Preferences > Palace** only and apply to every project. A smaller **Solver tolerance** such as 1e-8 makes the result more exact and the run longer. It is worth it only for the small loss of short lines with a coarse skin-layer mesh, and when the Palace log says that the adaptive sweep did not reproduce the lowest frequency point (`still does not`), see [the gds2palace FAQ](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/FAQ.md#when-should-i-make-settingssolver_tol-smaller-than-its-default-1e-6). Because it applies to every project, set it back to 1e-6 afterwards. These settings require gds2palace v0.8.0 or later; with an older version they are hidden.
+The group **Solver** holds Palace's linear solver setting. It is also only shown with **Show advanced settings**. Keep **Complex coarse solve** at **Yes** (the default, changeable in **Preferences > AWS Palace**). **No** saves RAM, but some models then don't converge at some frequencies and get **wrong S-parameters** there, which can't be predicted from the settings. Choose **No** only if a model doesn't fit into memory, and watch the log: setupSim marks every frequency where Palace didn't converge, and lists them again at the end of the run. The RAM estimate next to **AMR maximum DOF** assumes **Yes**. **Maximum solver iterations** (default 400) and **Solver tolerance** (default 1e-6) rarely need changing, so they are set in **Preferences > AWS Palace** only and apply to every project. A smaller **Solver tolerance** such as 1e-8 makes the result more exact and the run longer. It is worth it only for the small loss of short lines with a coarse skin-layer mesh, and when the Palace log says that the adaptive sweep did not reproduce the lowest frequency point (`still does not`), see [the gds2palace FAQ](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/FAQ.md#when-should-i-make-settingssolver_tol-smaller-than-its-default-1e-6). Because it applies to every project, set it back to 1e-6 afterwards.
 
-The **Boundary settings** group sets the boundary condition on the outside of the simulation box: **Absorbing**, **PEC** or **PMC**. The oversize of dielectrics from the drawn geometry, and the additional air layer around everything, are also set here. Both can be 0, but **the air layer can't be 0 on all six sides**: no air volume is left then, and the model stops with an error.
+The **Boundary settings** group sets the boundary condition on the outside of the simulation box: **Absorbing**, **PEC** or **PMC**. openEMS has two absorbing boundaries, **MUR** and **PML_8**: PML_8 reflects less and takes much longer. The oversize of dielectrics from the drawn geometry, and the additional air layer around everything, are also set here. Both can be 0, but **the air layer can't be 0 on all six sides**: no air volume is left then, and the model stops with an error.
 
 **Advanced...** next to **Boundary conditions** sets the boundary condition, the dielectric oversize and the air layer thickness for single sides of the simulation box: xmin, xmax, ymin, ymax, zmin (bottom) and zmax (top). The oversize has no z sides, because the stackup sets the z range of the dielectrics. A blank entry uses the value from the tab. The button shows how many sides have their own setting, and its tooltip lists them. A typical use is a backside ground plane: **PEC** at zmin with 0 µm air puts the boundary right at the bottom of the substrate, instead of an air layer below it. With 0 µm oversize and 0 µm air on a side, metal at the edge of the drawing ends directly at the boundary. An **Absorbing** boundary right at a conductor or sheet resistor changes its result, and the log shows a warning, so keep some air there unless you have checked this; see "Conductors at the simulation boundary" in the gds2palace user guide.
 
-**Port wall** (xmin, xmax, ymin and ymax, Palace only) is a PEC wall at the layout edge for calibrated ports, see "[Port walls](#port-walls-calibrated-ports-at-the-layout-edge)" in the Ports tab chapter. Choosing it sets the oversize and the air of that side to 0 and locks them. The layout preview draws the simulation box around the layout: one frame per side, not to scale, with the side's boundary, oversize and air as a label, and a port wall as a white line on the layout edge. A click on a label opens this dialog.
+**Port wall** (xmin, xmax, ymin and ymax; Palace and openEMS) is a PEC wall at the layout edge for calibrated ports, see "[Port walls](#port-walls-calibrated-ports-at-the-layout-edge)" in the Ports tab chapter. Choosing it sets the oversize and the air of that side to 0 and locks them. The layout preview draws the simulation box around the layout: one frame per side, not to scale, with the side's boundary, oversize and air as a label, and a port wall as a white line on the layout edge. A click on a label opens this dialog.
 
 <img src="./png/mesh2.png" alt="box sides" width="460">
 
-When **Simulator > Elmer FEM** is selected (setupEM only), this tab additionally shows Elmer-specific settings (direct vs. iterative solver, optional MPI thread count) in place of the Palace-only **Solver & Adaptive Mesh Refinement (AMR)** group.
+For Elmer EM, the group **Solver** has the choice between the direct and the iterative solver, and the number of processes.
+
+**Model temperature** (Palace, Elmer EM, openEMS) sets the temperature of the whole model in °C. Metals and resistors that have temperature coefficients in the stackup get their conductivity at this temperature, and the log names them. Empty: the values of the stackup.
+
+### openEMS models
+
+- **Mesh**: openEMS needs cells that are small enough for the gaps and widths in the layout. The cells don't have to be of the same size everywhere, but one very small cell anywhere makes the whole simulation slower.
+- **Energy limit**: the simulation ends when the energy in the model has fallen by this amount. A model with a sharp resonance takes long to get there. **Resonance estimation** can end such a run earlier.
+- **openEMS engine** (advanced): normally the one chosen for this computer. When you choose openEMS for the first time, setupSim offers a faster engine if one works here, on the CPU or the graphics card. Change the choice with **Simulator > Check openEMS Installation**.
+- **Port walls** and **field output** work as with Palace.
+- An unstable simulation ends with an error. It can happen with **PML_8** next to silicon or metal: use **MUR** on these sides.
 
 ## Create Model tab
 
 Specify the target directory for the generated Python model and simulation results, and a model name (defaults to the GDSII file's name, editable).
 
-The buttons work top-down: **preview** the model geometry first, then **create the mesh** (and inspect it in the gmsh viewer if you like) - close the gmsh window after each step.
+The buttons work top-down: **preview** the model geometry first, then **create the mesh** (and inspect it in the gmsh viewer if you like) - close the gmsh window after each step. For openEMS, the preview opens the viewer AppCSXCAD with model and mesh. You can go directly to **Start Simulation** there: it creates the model files first.
+
+Preview and Create Model also save the settings file and the model script, see "[File menu](#file-menu)".
 
 <img src="./png/createmodel1.png" alt="create" width="700">
 
 <img src="./png/createmodel2.png" alt="create" width="700">
 
-**Start Simulation** runs the solver: on Linux this starts Palace via script `run_sim` directly; on Windows it runs the same `run_sim` script inside the Windows Subsystem for Linux (WSL), automatically - no terminal window opens, and Palace's console output streams live into the Log panel below, the same as on Linux. This works for simulation directories on a LOCAL drive only - WSL cannot reach a network drive. **Terminate** stops a running simulation, including one running inside WSL on Windows.
+**Start Simulation** runs the solver and shows its output in the Log panel. Palace runs in WSL on Windows, the other solvers directly. WSL can't reach a network drive, so keep Palace models on a local drive. The status line shows the step, port, frequency or energy, and the memory. **Terminate** stops the simulation.
 
-If the output directory already holds results from a previous run, **Start Simulation** asks first whether to delete them or keep them (default: delete), so stale results don't linger alongside a rerun with different settings. Only the solver's own output is a deletion candidate - the mesh, `config.json`, and the run script that Create Mesh just wrote are never touched.
+The simulation can go on when you close setupSim. Open the model again later and press **Start Simulation**: you see the running simulation again.
+
+If the output directory already holds results from a previous run, **Start Simulation** asks first whether to delete them or keep them (default: delete), so stale results don't linger alongside a rerun with different settings. Only the solver's own output is a deletion candidate - the mesh, `config.json`, and the run script that Create Mesh just wrote are never touched. For openEMS there is no question: a port whose model has not changed is not simulated again, and the others are.
 
 <img src="./png/createmodel3.png" alt="create" width="700">
 
-This needs a `run_sim` script configured as described in the [gds2palace documentation](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/gds2palace_workflow_userguide.pdf) (template in that repository's `scripts` directory); on Windows, the same requirement applies inside your WSL environment, e.g. `run_palace` needs to be reachable there via `PATH` (usually set up in `~/.profile`).
+Palace is started with the command `run_palace`. If it is missing, use **Simulator > Check Palace Installation**.
+
+Errors in the log are red, warnings amber. Below the log, the count of both leads to the first error. **F8** goes to the next one, **Shift+F8** to the one before.
 
 When a Palace simulation finishes, a **results summary** is appended to the Log panel automatically: degrees of freedom, mesh elements, simulation time, peak RAM, and the mesh-adaptation error indicators (Norm/Max/Mean), read from Palace's own `palace.json`/`error-indicators.csv` output. For a run using adaptive mesh refinement, this is a table with one row per refinement iteration.
 
-If Palace's linear solver reaches **Maximum solver iterations** without converging, Palace still carries on and writes S-parameters for that frequency, but they are unreliable. setupEM watches for this: each such frequency gets a ⚠ warning in the Log panel as soon as it happens, and all of them are listed again after the results summary, with a hint on what to change.
+If Palace's linear solver reaches **Maximum solver iterations** without converging, Palace still carries on and writes S-parameters for that frequency, but they are unreliable. setupSim watches for this: each such frequency gets a ⚠ warning in the Log panel as soon as it happens, and all of them are listed again after the results summary, with a hint on what to change.
 
-To convert simulation results to Touchstone SnP format, use script `combine_snp` (see the `scripts` directory) - it scans your working directory and below, and supports both Palace and Elmer S-parameter output. This already runs automatically as the last step of `run_sim`.
+The S-parameters are converted to Touchstone files (`.sNp`) at the end of the run.
+
+**Without setupSim**, start the simulation with the script in the model folder: `run_sim` (Palace), `run_elmer` (Elmer) or `run_openems` (openEMS). With `--combine`, they only write the S-parameter files, from the results that are there.
 
 ### A split region (pieces)
 
-The KLayout plug-in klayout_em_export can split a large region into pieces (Split Region). Each piece is simulated as its own model, and setupEM joins the results into one result of the whole region. Open the export's `<name>.simcfg` as usual:
+The KLayout plug-in klayout_em_export can split a large region into pieces (Split Region), for Palace. Each piece is simulated as its own model, and setupSim joins the results into one result of the whole region. Open the export's `<name>.simcfg` as usual:
 
 - **Pieces** (the list above the log) shows p1, p2, ... with their position and size, and an unticked **full (check)** row: the whole region as one model, to compare with the joined result.
 - **One set of settings for the whole region.** Frequencies, mesh, solver and boundaries are the same for all pieces: whichever piece is selected, a change in the tabs applies to all of them ("Changed for all pieces: ..." in the log). The boundaries are those of the whole region. The sides of a piece follow from them: a cut is a port wall in both pieces. A port wall of the region is a port wall for the pieces with a port on that edge; where a piece has none of its ports, that stretch is PEC, moved outward by the same length as the port wall (its extension, when that is a length and not Auto), as in the full model. These sides are locked in **Advanced...** ("split"); the bar at the top of the Mesh and Boundaries tab lists them.
 - **An own mesh for one piece.** Tick **Own mesh settings for p2** in that bar, e.g. for a finer mesh in one difficult piece; the mesh settings of the tab are then p2's own, everything else stays shared. The Pieces list shows "own mesh" in its row. Untick it to go back to the region's mesh.
 - **Start Simulation** runs the ticked pieces one after another, without a gmsh window, so it needs nobody at the screen: Create Mesh (skipped when the piece was meshed with the same settings before), then the simulation. Then it joins their results at the cuts and writes `<name>_deembedded.sNp` where a single model of the whole region would have it (`palace_model/<name>_data/output/<name>/`). Its ports are the outer ports of the region; the header names each port's piece. **View S-Parameters** shows the joined result first ("Joined result of <name>"), the pieces' results below it. **Model Fit** fits the joined result (`<name>_dc_deembedded.sNp` if the sweep did not start at 0 Hz, else `<name>_deembedded.sNp`), whichever piece is selected.
-- **Unchanged pieces are reused.** A piece whose layout, settings and gds2palace version are the same as at its last run is not simulated again ("unchanged, reused"). After a Palace update, tick **Run unchanged pieces too**.
-- **Join Pieces** joins again, e.g. after you ran the pieces elsewhere. Command line: `python -m setupEM.join_pieces <name>.simcfg`.
+- **Unchanged pieces are reused.** A piece whose layout, settings and gds2sim version are the same as at its last run is not simulated again ("unchanged, reused"). After a Palace update, tick **Run unchanged pieces too**.
+- **Join Pieces** joins again, e.g. after you ran the pieces elsewhere. Command line: `python -m setupsim.join_pieces <name>.simcfg`.
 
 Why the join is exact: where two pieces meet, each has a port wall port on the line crossing the cut, calibrated with its reference plane on the cut. The two ports meet at the same plane, so their results connect directly. What the joined result does not contain: coupling between the pieces other than through those lines (the cut is a metal wall in both pieces). The wall runs through the whole stack, the substrate included: the join was checked with ground metal along the cut lines; where a line's return current flows in the substrate instead (no ground metal near it), check the joined result against the full model.
 
@@ -265,22 +283,26 @@ The pieces live in `<name>_pieces/` next to the export: `p1.simcfg`, `p1.py` (on
 
 ## Code tab
 
-The generated Python model script - what the GUI would otherwise ask you to write by hand. It refreshes automatically every time you switch to this tab, so it always reflects the current state of every other tab (including any Variable overrides on the Input Files tab). This does mean any manual edit made directly in this text box is lost the next time you leave and return to the tab, so treat it as a live preview, not a place to hand-patch the script.
+The Code tab shows the Python model script that setupSim makes from the other tabs. It is up to date each time you open the tab.
+
+A setting has its own color. Point at it, and a tool tip says what it does, with unit, default and allowed values. A red line marks a mistyped name, a value that is not allowed, or a layer that the stackup doesn't have. **Ctrl+click** on a setting goes to its field in the other tabs.
+
+**The generated script is read-only**, because the tabs are the model. To change the text, press **Edit this script in place** above it. setupSim then writes the script into the model folder, and from now on the script is the model. You can type in it, and the other tabs show the new values. While you type, a list suggests settings, values and layers; **Ctrl+Space** opens it. This is also the way to use a setting that has no field in the tabs. See "[Edit \*.py model in place](#edit-py-model-in-place)".
 
 <img src="./png/code1.png" alt="code" width="700">
 
-Use **File > Export to \*.py model** to save the current code to disk without running it (only available while this tab is active). The Create Model tab's Preview/Create Mesh/Start Simulation buttons also save the script to the target directory before running it.
+Use **File > Export to \*.py model** to save the current code to disk without running it (only available while this tab is active).
 
 ## Result Viewer and Model Fit
 
-setupEM includes two built-in tools for working with simulation results directly, without external scripts:
+setupSim includes two built-in tools for working with simulation results directly, without external scripts:
 
-- **Result Viewer** (Create Model tab > **View Results...**) plots Touchstone S-parameter results — dB/phase, Smith chart, zoomed Smith chart — for one or many result files at once, right inside setupEM. See chapter "[Result Viewer](#result-viewer)".
+- **Result Viewer** (Create Model tab > **View S-Parameters...**) plots Touchstone S-parameter results — dB/phase, Smith chart, zoomed Smith chart — for one or many result files at once, right inside setupSim. See chapter "[Result Viewer](#result-viewer)".
 - **Model Fit** (Create Model tab > **Model Fit...**) launches [snp2le](https://github.com/iic-jku/snp2le), an external open-source tool that extracts a lumped-element SPICE/Spectre netlist from S-parameter results — offering to install it via pip automatically if it isn't already present. See chapter "[Model Fit](#model-fit)".
 
 ## Result Viewer
 
-Once you have Touchstone SnP results, click **View Results...** on the Create Model tab to open the built-in **Result Viewer** - no need to run the standalone `plot_snp.py` script by hand.
+Once you have Touchstone SnP results, click **View S-Parameters...** on the Create Model tab to open the built-in **Result Viewer** - no need to run the standalone `plot_snp.py` script by hand.
 
 <img src="./png/resultviewer_button.png" alt="view results button" width="700">
 
@@ -311,15 +333,15 @@ If the calibration itself reports a problem, the viewer shows "Calibration doubt
 
 The matplotlib toolbar above the plot (pan/zoom/save as PNG) works as usual. A file with only a single simulated frequency point is marked with a dot instead of a line, since there's nothing to draw a line between.
 
-Result Viewer can also run standalone, without the full setupEM GUI: `python result_viewer.py [target_dir]`, or via the `resultViewer` console script installed with the package.
+Result Viewer can also run standalone, without the full setupSim GUI: `setupSimResultViewer [target_dir]`.
 
 ## Model Fit
 
-Click **Model Fit...** on the Create Model tab (next to **View Results...**) to extract a lumped-element netlist from the current run's S-parameter result, using [snp2le](https://github.com/iic-jku/snp2le) - an external, open-source tool, not part of setupEM.
+Click **Model Fit...** on the Create Model tab (next to **View S-Parameters...**) to extract a lumped-element netlist from the current run's S-parameter result, using [snp2le](https://github.com/iic-jku/snp2le) - an external, open-source tool, not part of setupSim.
 
 <img src="./png/resultviewer_button.png" alt="model fit button" width="700">
 
-If snp2le isn't installed, setupEM offers to install it for you via pip:
+If snp2le isn't installed, setupSim offers to install it for you via pip:
 
 <img src="./png/modelfit1.png" alt="snp2le not installed" width="350">
 
@@ -351,70 +373,77 @@ The smallest drawn arrow is 15 % of the longest in every mode except Fixed.
 
 **Color scheme:** right-click the 3D view and choose Color Scheme: the default of the field, Plasma (blue to yellow) or Hot (black, red, yellow, white). The choice stays for all fields until the viewer is closed.
 
-Choose Built-in or ParaView as the default viewer in Preferences > Viewer. If ParaView is selected but not found on your system, setupEM falls back to the built-in viewer automatically.
+Choose Built-in or ParaView as the default viewer in Preferences > Viewer. If ParaView is selected but not found on your system, setupSim falls back to the built-in viewer automatically.
 
-The built-in viewer also runs on its own, without setupEM: `fieldViewer <result file>` (installed with setupEM; `--help` lists the options, `--screenshot out.png` writes a picture without opening a window, `--temp-unit K` shows temperatures in kelvin instead of °C).
+The built-in viewer also runs on its own, without setupSim: `setupSimFieldViewer <result file>` (`--help` lists the options, `--screenshot out.png` writes a picture without opening a window, `--temp-unit K` shows temperatures in kelvin instead of °C).
 
 ## File menu
 
-Save and load simulation configurations (JSON, extension `.simcfg` for setupEM / `.tsimcfg` for setupThermal). Create Model also writes the settings to `<model>.simcfg` / `<model>.tsimcfg` next to the model script, so that a layout tool's next export keeps them and the KLayout plug-in finds the layout's stackup, datatypes and thermal objects; it overwrites only a settings file of the same application. The script stays the model. Default values for new models are set in **Preferences ...** (see below). You can also drag & drop a `.simcfg`/`.tsimcfg` file onto the main window to load it, instead of using **Load Config ...**. A GDSII or stackup file named with a relative path (also `../../stackup.xml`, e.g. for several model folders that share one stackup) is taken from the settings file's folder, wherever setupEM was started; saving writes the path relative again.
+**A settings file is a model.** It has the extension `.simcfg` for an EM model and `.tsimcfg` for a thermal model. **Load Config ...**, **Open Recent** or drag & drop opens it. The model script (`.py`) is the result: Create Model writes it from the settings file. [Which file is which](../../README.md#which-file-is-which) says more.
 
-**File > Save** (Ctrl+S) saves what you opened, under its name in the menu:
-- a settings file (`.simcfg` / `.tsimcfg`), e.g. the export of the KLayout plug-in opened with **Open in setupEM**: the settings go back into that file, and its other entries (such as the plug-in's link to the model script) stay;
-- a script edited in place: the changes go into the script (see below);
-- a piece of a split region: that piece's settings.
+A GDSII or stackup file named with a relative path (also `../../stackup.xml`, e.g. for several model folders that share one stackup) is taken from the settings file's folder; saving writes the path relative again.
 
-A new model (File > New) has no file yet: Ctrl+S asks for one, as **Save Config ...** does. Closing setupEM, opening another file or File > New asks whether to save changes made since the settings file was opened or saved.
+- **File > Save** (Ctrl+S) saves what you opened, under its name in the menu: a settings file, a script edited in place, or a piece of a split region. Entries of a settings file that setupSim doesn't know stay in it.
+- **Create Model** and **Preview** save the open settings file too. A model that has none yet gets `<model>.simcfg` or `<model>.tsimcfg` next to its script.
+- **Another name is another model.** A new model name on the Create Model tab, or **Save Config ...** under a new name, gives a new settings file with its own script and results. The first model stays as it was.
+- **A script that you changed by hand is not lost.** When you open the settings file, a bar at the top says that the script was changed, with a button that opens the script. Create Model asks before it writes the script again, and keeps a copy of yours.
 
-**Open Recent** lists your last 10 files of each kind for quick reopening, in three sections: configs, imported \*.py models and \*.py models edited in place. Saving a config file adds it to the list too. A file reopens the same way it was opened before. "Clear Recent Files" empties all three sections.
+Closing setupSim, opening another file or File > New asks whether to save changes.
 
-setupEM warns when a \*.py script is a thermal model (use setupThermal for those), and setupThermal warns for EM models; a `*.simcfg` or `*.tsimcfg` file from the other app is refused with a note naming the right app.
+**Open Recent** lists your last 10 files of each kind: settings files, imported \*.py models and \*.py models edited in place. A file reopens the same way it was opened before.
 
-**Import from \*.py model** loads settings from existing model code (e.g. the examples in the gds2palace repository). setupEM then writes its own script.
+**Import from \*.py model** loads the settings of a model script into the tabs, as a new model.
 
-- For a gds2palace script, setupEM runs it, but without the slow parts: no GDSII file is read and no mesh is made. The run stops where the script would build the model, so a solver start after that never happens. This way the import gets exactly what gds2palace would get, also values and ports the script computes, for example ports made in a loop. A script that builds several models (a sweep) gives its first one.
+- For a Palace or Elmer script, setupSim runs the script, but without the slow parts: no GDSII file is read and no mesh is made. The run stops where the script would build the model, so a solver start after that never happens. This way the import also gets values and ports that the script computes, for example ports made in a loop. A script that builds several models (a sweep) gives its first one.
 - The script's own code before that point does run. A script that generates its GDSII file, for example, writes it.
-- If the run fails (a missing input file, a module that isn't installed, more than 60 s), setupEM reads the known keywords from the script text instead, with or without the `settings[...]` dict syntax, and the bar below the menu says why. Values it can't read that way are listed in the Create Model log.
+- If the run fails (a missing input file, a module that isn't installed, more than 60 s), setupSim reads the known settings from the script text instead, and the bar below the menu says why. Values it can't read that way are listed in the Create Model log.
+- An openEMS script that sets up and runs the simulation itself is only read, never run. It gives a new openEMS model, and the script stays as it is. Its own code, for example for plots, is not taken over.
 
-As before, Create Model writes the new script over the imported one (**Preferences > Files > When importing a \*.py model: ask before writing over it** asks first; answering No writes *script*`_new.py` instead). A script that setupEM didn't generate itself is copied to *script*`_backup_`*date*`_`*time*`.py` before it is overwritten the first time. An openEMS script is never overwritten, the new model goes to *script*`_new.py`. Importing also works for openEMS Python models (read from the script text, they are not run), though you'll likely need to adjust `refined_cellsize` afterward (openEMS models the MIM differently and typically needs a finer mesh).
+Before Create Model writes over a script that setupSim didn't write, it keeps a copy.
+
+### Examples
+
+**File > Examples** lists models for each solver, with a picture, the model size and a search. **Copy and Open** copies one to a folder of your choice and opens the copy.
 
 ### Edit \*.py model in place
 
-**Edit \*.py model in place** keeps a gds2palace script as it is and edits it directly. This suits scripts that setupEM didn't write: a script from the gds2palace MCP server, an example, or your own code. Their loops, comments and custom code stay.
+**Edit \*.py model in place** keeps a model script as it is and edits it directly. This suits scripts that setupSim didn't write, such as an example or your own code. It works with scripts for gds2sim, gds2palace and gds2openEMS. Their loops, comments and custom code stay.
 
-- Create Model and **File > Save** *script* write only the values you change, nothing else in the script changes. **File > Revert** *script* goes back to the saved file. The title bar shows the script's name, with a `*` while there are unsaved changes.
+- Create Model and **File > Save** *script* write only the values you change in the tabs, nothing else in the script changes. You can also type in the Code tab. **File > Revert** *script* goes back to the saved file. The title bar shows the script's name, with a `*` while there are unsaved changes.
 - Settings the script computes itself (e.g. from a loop variable or another name) are greyed out, the tooltip says why. Change them in the script.
 - A script that builds several models of one kind, like a parameter sweep, lists them on the Create Model tab, and Start Simulation runs the ticked ones one after another.
-- Only gds2palace (Palace / Elmer) scripts that build one kind of model can be edited this way. For any other script, setupEM offers to import its settings instead.
+- A script must build one kind of model, and an openEMS script must use `create_openems()`. For any other script, setupSim offers to import its settings instead.
 
-When you import a script that setupEM didn't write, a bar below the menu offers **Edit in place instead**, in case you want to keep the script's own code. Close it with × if importing was what you wanted.
+When you import a script that setupSim didn't write, a bar below the menu offers **Edit in place instead**, in case you want to keep the script's own code. Close it with × if importing was what you wanted.
 
-#### After a new export from the layout tool
+### After a new export from the layout tool
 
-A layout tool such as the KLayout plug-in klayout_em_export writes the GDSII file and a `.simcfg` next to it, and writes both again when you change the layout: same file names, new ports. The ports are numbered 1, 2, 3, ... without gaps, so a new or removed port can shift the numbers of others. Your model script still has the old ports. The settings you made in setupEM since (frequencies, mesh, ...) are in the script, and in the `.simcfg` only if Create Model wrote that file with the script.
+When you change the layout and export again, a layout tool such as the KLayout plug-in klayout_em_export writes the GDSII file and the settings file next to it again. The settings file has the new ports, and your other settings stay in it. Ports are numbered 1, 2, 3, ... without gaps, so a new or removed port can shift the numbers of others.
 
-setupEM therefore takes from the `.simcfg` only what belongs to the layout: the ports, GDSII file, stackup, cell and purpose. Everything else stays as in the script, including your own code. As always when editing in place, Create Model or **File > Save** writes the changes into the script.
+- **The settings file is open in setupSim:** a bar at the top says that the ports changed. **Update from it** takes them over.
+- **Another model of the same layout is open**, for example one with a finer mesh or for openEMS: the bar appears there too. Only ports, heat sources and what else belongs to the layout are taken over. Stackup, simulator and all other settings stay.
+- **A script is edited in place:** the same bar. Create Model or **File > Save** then writes the ports into the script. Your own code stays.
 
-- **Opening the `.simcfg`** (Load Config, or Open in setupEM in the layout tool) when it is linked to a model script: setupEM continues with the script (edits it in place and takes the ports and layout settings from the `.simcfg`).
-  - Create Model makes the link. It writes `<model>.simcfg` with the script; when you opened the model from a `.simcfg` of another name, such as the layout tool's `<layout>.simcfg`, it also writes the script's name into that file. The layout tool keeps the link when it exports again.
-  - setupEM asks only when the `.simcfg` has other settings than the script, for example other frequencies or another boundary, and lists them: **Continue with the script** or **Start from the config** (the `.simcfg`'s settings for a new model). It also asks when the script was changed after Create Model saved its settings, since they can't be compared then.
-  - A script that only reads the same GDSII file is not linked, so setupEM opens the `.simcfg` and names the script in the log. To continue with it, use **File > Edit \*.py model in place**; the next Create Model links it.
-  - On the command line, `--continue-with-script` or `--start-from-config` (with `-simcfg`) gives the answer, so setupEM doesn't ask.
-- **Loading the `.simcfg` while editing a script in place:** setupEM lists the ports and layout settings that differ and asks whether to **Update the script from it** or **Open it as a new model**.
-- **While editing a script in place**, when a `.simcfg` for the same GDSII file is newer than the script and has other ports or layout settings, the bar below the menu says so, with **Update from it**.
+### Preferences
 
-**Preferences ...** changes the built-in defaults that a brand-new/blank field starts out showing (e.g. fstart/fstop, mesh refinement, dielectric oversize margin, the Ports tab's auto-assign source layer range, the Palace tab's complex coarse solve, AMR goal/maximum DOF and conformal AMR) - saved per-user via Qt's settings mechanism, separate from any project's `.simcfg`/`.tsimcfg` file. The Palace tab's **Maximum solver iterations** and **Solver tolerance** are the exception: they are not just defaults but are used for every Palace run, since no project tab has a field for them.
+**File > Preferences ...** sets the values that a new model starts with. Each simulator has its own tab with all settings of the Mesh tab. The start value for Palace doesn't change the one for openEMS. Purpose, via merge distance and frequency range are the same for all simulators. The tab **Run** (Preferences of an EM model) has the memory limit: a solver that needs more is stopped.
 
-The **Units** tab sets the temperature unit, °C (the default) or K. In setupThermal it is the unit of the temperatures you see and type: constant-temperature boundaries, the results in the log and the field viewer. In both programs, new thermal tables of the Stackup Editor get it. Settings files, model scripts and result files stay in kelvin, so files from either setting open the same way.
+**Maximum solver iterations** and **Solver tolerance** of Palace are used for every Palace model, because the Mesh tab has no field for them.
+
+The **Units** tab sets the temperature unit, °C (the default) or K. In thermal models it is the unit of the temperatures you see and type: constant-temperature boundaries, the results in the log and the field viewer. New thermal tables of the Stackup Editor get it. Settings files, model scripts and result files stay in kelvin, so files from either setting open the same way.
 
 <img src="./png/preferences1.png" alt="preferences" width="500">
 
 <img src="./png/filemenu1.png" alt="file" width="700">
 
 
-## Help menu and version check
+## Models menu
 
-Links to relevant documentation. **Help > Version Information** shows the installed versions.
+The menu **Models** lists the settings files in the folder of the open model, EM and thermal, with their simulators. Choose one to open it. This way you change between several models of one layout.
+
+## Help menu
+
+Links to this guide, the FAQ, the installation page and the examples. **Help > Version information** shows the installed versions. Add them when you report a problem.
 
 To update: see [Installation](../../doc/installation.md#update).
 
@@ -422,50 +451,26 @@ To update: see [Installation](../../doc/installation.md#update).
 
 <img src="./png/klayout1.png" alt="klayout" width="700">
 
-setupEM can be launched directly from **KLayout** through a helper script:
+The plug-in [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) prepares a layout in KLayout: it draws ports, exports the part that you want to simulate, and writes a settings file for it. Open this `.simcfg` or `.tsimcfg` file in setupSim.
 
-<https://github.com/VolkerMuehlhaus/setupEM/blob/main/src/scripts/klayout_setupEM.py>
+The plug-in can also start the program itself. Its button is named "in setupEM", because the plug-in was made for it. When it asks where setupEM is, choose setupSim: `Scripts\setupSim.exe` (Windows) or `bin/setupSim` (Linux) in the Python environment of setupSim. For thermal exports, choose `setupSimThermal` there. If you have chosen setupEM before, the plug-in remembers it and doesn't ask again: open the file in setupSim yourself.
 
-### Linux
+## Thermal models
 
-Download `klayout_setupEM.py` somewhere, e.g. `~/scripts`, then start KLayout with:
+Choose **Simulator > Elmer thermal**, or open a `.tsimcfg` file. `setupSimThermal` starts setupSim with a thermal model. Layout and stackup go over from an EM model, and Palace is not needed.
 
-```bash
-#!/bin/bash
-/usr/bin/klayout -e -rm ~/scripts/klayout_setupEM.py $1 $2 $3
-```
+### Differences from EM models
 
-A new menu item then appears: **Tools > setupEM**.
+The tabs work as described above, with these differences:
 
-### Windows desktop shortcut
-
-1. Right-click → **New → Shortcut**
-2. Set target:
-
-```text
-"<Path to KLayout>\klayout_app.exe" -e -rm "<Path to script>\klayout_setupEM.py"
-```
-
-3. Name it, e.g., **setupEM via KLayout**.
-
-## setupThermal
-
-### Starting setupThermal
-
-With the venv activated, type `setupThermal`. It uses the same gds2palace stackup workflow as setupEM, so layout and stackup files work identically - AWS Palace is not used/required for thermal models.
-
-### Differences from setupEM
-
-setupThermal reuses the same **Input Files**, **Mesh**, **Create Model**, **Code**, and **File** menu machinery as setupEM (everything described above applies unchanged - including the Variable overrides grid and Recent Files menus), with these differences:
-
-- No **Frequencies** tab and no **Simulator** menu - a thermal model is a single steady-state solve, not a frequency sweep, and always targets Elmer.
+- There is no **Frequencies** tab: a thermal model has one steady-state solution.
 - The **Ports** tab is replaced by **Thermal Sources + Boundaries** (see below).
-- The Mesh tab omits the Palace-only adaptive mesh refinement group and any Palace/Elmer solver switch (always Elmer).
+- The Mesh tab has the groups Mesh, Solver and Thermal, without adaptive mesh refinement.
 - The layer purposes (datatypes) are 0 and 20 by default, not only 0. IHP's npn cells draw the silicon around each emitter on Activ.mask (1/20), not on Activ. Without it, the heat sources sit in oxide, and the temperatures come out much too high. Datatypes saved in your Preferences take precedence.
 
 ### Thermal Sources + Boundaries tab
 
-Instead of ports, a thermal model needs **heat sources** and **constant-temperature boundaries**, defined the same structural way ports are in setupEM: draw marker polygons on dedicated GDSII layers, then map each one here.
+Instead of ports, a thermal model needs **heat sources** and **constant-temperature boundaries**, defined the same way as ports: draw marker polygons on dedicated GDSII layers, then map each one here.
 
 For each thermal object, specify:
 - **Geometry on layer number** - the GDSII layer the marker polygon is drawn on.
@@ -474,39 +479,39 @@ For each thermal object, specify:
 - **Thermal power source (W)** - dissipated power, for `source` objects.
 - **Constant temp. boundary (°C)** - fixed temperature, for `constanttemp` objects, in the unit of Preferences > Units: °C by default, or K. The settings file and the model script keep it in kelvin.
 
-Apply each entry to the list below, the same way ports are added in setupEM's Ports tab.
+Apply each entry to the list below, as in the Ports tab.
 
 <img src="./png/thermalobjects1.png" alt="thermalobjects" width="750">
 
 A model needs **both** a source and a constant-temperature boundary to be solvable - heat has to enter somewhere and leave somewhere.
 
-**Powers from a circuit simulation.** The thermal export of the [KLayout EM Export plug-in](https://github.com/VolkerMuehlhaus/klayout_em_export) makes one heat source per transistor and resistor and writes `<layout>_thermalmap.json` next to the GDSII file. It says which device each heat source layer belongs to and, from LVS, its schematic instance name. The list then shows that name next to each heat source, and **Load powers...** below the list sets the powers from a file of your circuit simulation: one line per device with the instance name (as in the LVS netlist, e.g. `Q1` or `Xcore.Q1`) and the power in W, separated by a comma, semicolon, tab or spaces (`Xcore.Q1, 2.5m`). Heat sources without a power keep theirs; names that match no heat source, or several, are listed and not used. Without setupThermal: `python -m gds2palace.util_thermal_map <layout>_thermalmap.json powers.csv <layout>.tsimcfg`.
+**Powers from a circuit simulation.** The thermal export of the [KLayout EM Export plug-in](https://github.com/VolkerMuehlhaus/klayout_em_export) makes one heat source per transistor and resistor and writes `<layout>_thermalmap.json` next to the GDSII file. It says which device each heat source layer belongs to and, from LVS, its schematic instance name. The list then shows that name next to each heat source, and **Load powers...** below the list sets the powers from a file of your circuit simulation: one line per device with the instance name (as in the LVS netlist, e.g. `Q1` or `Xcore.Q1`) and the power in W, separated by a comma, semicolon, tab or spaces (`Xcore.Q1, 2.5m`). Heat sources without a power keep theirs; names that match no heat source, or several, are listed and not used. Without setupSim: `python -m gds2sim.core.thermal.map <layout>_thermalmap.json powers.csv <layout>.tsimcfg`.
 
 **Boundary of a thermal export.** The export also writes the outline of the exported region on a layer of its own (201) and, as long as the model has no boundary yet, a constant-temperature row on it without a target layer. The list shows it as "region outline: choose the target layer": pick the stackup layer where the temperature is fixed (e.g. the substrate backside) and Apply. Create Model refuses a boundary without a target layer.
 
-### Mesh tab (setupThermal)
+### Mesh tab (thermal models)
 
-**Mesh size at heat sources** sets the mesh in a box around each heat source: the source plus this distance on each side. Away from the sources, the mesh grows slowly to **Mesh cell maximum size**: the cell size grows by 0.3 µm per µm of distance. Unlike in setupEM, metal edges are not refined: a thermal model needs its fine mesh where the heat is generated.
+**Mesh size at heat sources** sets the mesh in a box around each heat source: the source plus this distance on each side. Away from the sources, the mesh grows slowly to **Mesh cell maximum size**: the cell size grows by 0.3 µm per µm of distance. Unlike in an EM model, metal edges are not refined: a thermal model needs its fine mesh where the heat is generated.
 
 Choose the value from the smallest heat source. An npn's heat areas are its emitter fingers, about 0.17 µm wide. The slow growth matters as much as the small value: the temperature falls steeply next to a small source, and a mesh that grows too fast there gives too low a temperature. For an npn13G2 with 8 fingers at 0.25 µm, the temperature rise came out about 20 % too low when the mesh grew to the maximum size within 30 times the mesh size.
 
 **Advanced...** next to the mesh size sets a different value for single heat sources or metal layers. A heat source is listed as `source_<GDS layer>`. Use it when one source needs a much finer mesh than the others, e.g. an npn's emitter fingers next to large resistors: a fine mesh at every source makes the mesh large for nothing. A metal layer in the list gets a fine mesh along its edges, which is not done otherwise. Use it where a thin metal carries the heat away from a source.
 
-**Device heat sources** chooses how the transistors of a thermal export are modelled. **detailed** (the default) uses each device's own heat shapes: they need a mesh fine enough for them, so check the result with a run at a finer mesh. It suits single devices and cells. **coarse** replaces each transistor by one rectangle, its footprint from the thermal map, so that a whole chip can be meshed coarsely; the device temperature then comes from a correction in the results (see "Temperature per device" below). The mesh size at the heat sources must be 2 µm or less: choosing coarse sets it to 2 µm. coarse is offered when the layout's thermal map has footprints (KLayout EM Export with footprints) and gds2palace has device data for its technology; the note next to the choice says what is missing. Devices without a footprint stay detailed. Resistors have no coarse model and stay detailed too; at 2 µm their temperature comes out much too low, so choosing coarse also gives each heated resistor of the thermal map a finer mesh: an eighth of its body width (e.g. 0.0625 µm for a 0.5 µm wide resistor), from a study whose result ships with gds2palace's device data. A resistor at 0 W gets none: its temperature is that of the chip around it, which the coarse mesh resolves. Set the powers before choosing coarse. These sizes are entered under **Advanced...** next to the mesh size, as `source_<layer>`; a value you already set there for a heat source is kept, and you can change them. The choice is saved as `settings['device_heat_sources']`.
+**Device heat sources** chooses how the transistors of a thermal export are modelled. **detailed** (the default) uses each device's own heat shapes: they need a mesh fine enough for them, so check the result with a run at a finer mesh. It suits single devices and cells. **coarse** replaces each transistor by one rectangle, its footprint from the thermal map, so that a whole chip can be meshed coarsely; the device temperature then comes from a correction in the results (see "Temperature per device" below). The mesh size at the heat sources must be 2 µm or less: choosing coarse sets it to 2 µm. coarse is offered when the layout's thermal map has footprints (KLayout EM Export with footprints) and gds2sim has device data for its technology; the note next to the choice says what is missing. Devices without a footprint stay detailed. Resistors have no coarse model and stay detailed too; at 2 µm their temperature comes out much too low, so choosing coarse also gives each heated resistor of the thermal map a finer mesh: an eighth of its body width (e.g. 0.0625 µm for a 0.5 µm wide resistor), from a study whose result ships with the device data of gds2sim. A resistor at 0 W gets none: its temperature is that of the chip around it, which the coarse mesh resolves. Set the powers before choosing coarse. These sizes are entered under **Advanced...** next to the mesh size, as `source_<layer>`; a value you already set there for a heat source is kept, and you can change them. The choice is saved as `settings['device_heat_sources']`.
 
 **Advanced...** next to the dielectric oversize sets it for single sides: xmin, xmax, ymin and ymax. A blank entry uses the value from the tab.
 
-**Solver** chooses Elmer's direct or iterative solver. There is no adaptive mesh refinement: a steady-state thermal solve doesn't sweep frequency, so there's nothing to adapt against. Also, no air material around the stackup.
+**Iterative solver** chooses between Elmer's iterative (Yes) and direct solver (No). There is no adaptive mesh refinement: a steady-state thermal solve doesn't sweep frequency, so there's nothing to adapt against. Also, no air material around the stackup.
 
-**Result output: Heat flux and temperature gradient** also writes these two quantities to the result file (`settings['heat_flux_output']`). In the field viewer, choose `temperature flux` (W/m²) or `temperature grad` (K/m) in the Field panel; Show arrows draws their direction. They are computed per body: at an interface between two materials, the heat flux normal to the interface is continuous and the gradient jumps by the ratio of the thermal conductivities, and the result file keeps that jump. It costs a few seconds per run, and the result file gets about 50 % larger.
+**Heat flux and temperature gradient** also writes these two quantities to the result file (`settings['heat_flux_output']`). In the field viewer, choose `temperature flux` (W/m²) or `temperature grad` (K/m) in the Field panel; Show arrows draws their direction. They are computed per body: at an interface between two materials, the heat flux normal to the interface is continuous and the gradient jumps by the ratio of the thermal conductivities, and the result file keeps that jump. It costs a few seconds per run, and the result file gets about 50 % larger.
 
-### Heat flow per boundary (setupThermal)
+### Heat flow per boundary
 
 The results summary in the log lists the heat that leaves the model through each constant-temperature boundary, in W and as a share of the input power. With one heat sink, it takes all the power. With several, the list shows where the heat goes; a negative value means that heat flows into the model there, e.g. at a sink that is hotter than its surroundings. The total always equals the input power, on any mesh, so it is no check of the mesh: for that, run the model again with a smaller mesh size and compare the temperatures.
 
-### Temperature per device (setupThermal)
+### Temperature per device
 
-After a run, the log lists the temperature of each heat source below the results summary, and setupThermal writes the same table to `<model>_temperatures.csv` next to the model script. For a thermal export from the KLayout plug-in, each row carries the device's schematic instance name, so the temperatures can go back to the circuit simulation.
+After a run, the log lists the temperature of each heat source below the results summary, and setupSim writes the same table to `<model>_temperatures.csv` next to the model script. For a thermal export from the KLayout plug-in, each row carries the device's schematic instance name, so the temperatures can go back to the circuit simulation.
 
 When you open a model that was simulated earlier, the log is empty. **Show results** on the Create Model tab writes the results summary and this table into the log again, from the result files of the last run. It only reads: `<model>_temperatures.csv` stays as it is.
 
@@ -518,21 +523,21 @@ Heat sources of IHP devices belong in the stackup's heat target layers: `HEAT_TR
 
 The temperatures include the heat of all devices in the model. For the self-heating of one device alone, run the model with only its power set.
 
-**Coarse device models.** With Device heat sources set to coarse, T mean and T max are those of the footprint, which is cooler than the device. The table then also has **Device T mean** and **Device T max**: the footprint's temperature plus the device's own correction, from device data in gds2palace. A device without data, or outside their range, gets no device temperature, and the Note column says why. The CSV file has the same columns (`T_device_mean_K`, `T_device_max_K`, their `dT_device_*`, `R_corr_*`, `method`, `note`) after the ones above, and the messages of the run as comment lines. Metal connected to a transistor is not part of the correction: where it carries heat away, the device temperature is on the hot side.
+**Coarse device models.** With Device heat sources set to coarse, T mean and T max are those of the footprint, which is cooler than the device. The table then also has **Device T mean** and **Device T max**: the footprint's temperature plus the device's own correction, from device data in gds2sim. A device without data, or outside their range, gets no device temperature, and the Note column says why. The CSV file has the same columns (`T_device_mean_K`, `T_device_max_K`, their `dT_device_*`, `R_corr_*`, `method`, `note`) after the ones above, and the messages of the run as comment lines. Metal connected to a transistor is not part of the correction: where it carries heat away, the device temperature is on the hot side.
 
 The temperatures per heat source come from `thermal_sources.dat`, which Elmer writes for the whole model, also when it runs on several processes.
 
-Without the GUI: `python -m setupEM.thermal_results <model>.tsimcfg` prints the table and writes the same file.
+Without the GUI: `python -m setupsim.thermal_results <model>.tsimcfg` prints the table and writes the same file.
 
 ## The Stackup Editor
 
 The Stackup Editor is a standalone graphical tool for creating and editing the XML stackup files used throughout this workflow - materials, the dielectric stack, drawn metal/via layers, derived layers, named Variables, and thermal conductivity tables. It replaces hand-editing this XML in a text editor.
 
-Edits appear live in the cross-section preview. Clicking a shape there selects the matching row in the Dielectric Stack/Layers tables (and vice versa), and shows its properties in a flyout. While the stackup has errors, the preview can't be redrawn: it keeps the last valid drawing, dimmed and crossed by a thin red line, with a banner above it. **Show errors** in that banner opens the XML Preview tab, which lists the errors. The editor closes itself automatically if a different stackup file is chosen in the main app and there's nothing unsaved to lose.
+Edits appear live in the cross-section preview. Clicking a shape there selects the matching row in the Dielectric Stack/Layers tables (and vice versa), and shows its properties in a flyout. While the stackup has errors, the preview can't be redrawn: it keeps the last valid drawing, dimmed and crossed by a thin red line, with a banner above it. **Show errors** in that banner opens the XML Preview tab, which lists the errors. The editor closes itself automatically if a different stackup file is chosen in setupSim and there's nothing unsaved to lose.
 
 ### Launching the editor
 
-From either app: **Tools > Edit Stackup XML...**. Standalone (no gds2palace model/simulation setup involved), run `stackupEditor` from a terminal with the venv activated, optionally with a filename: `stackupEditor mystackup.xml`.
+**Tools > Edit Stackup XML...**, or on its own from a terminal, optionally with a filename: `setupSimStackupEditor mystackup.xml`.
 
 ### Variables tab
 
@@ -550,7 +555,7 @@ Defines every material used by the stackup: name, type (conductor/dielectric/sem
 
 <img src="./png/materials1.png" alt="materials" width="750">
 
-Some materials conduct heat better along the wafer than through it, e.g. mold compound, laminates or a bump layer filled with underfill. The **…** button in the Thermal Cond. cell opens a dialog for values per direction: switch to **Lateral and vertical**, then give **Lateral (x, y)** and **Vertical (z)** a value each. A field takes a number, an `=` expression, or a table picked from its list (shown in blue). An empty field uses the **All directions** value, shown in grey in the field; that value is also the only one older gds2palace versions read. Such a material shows a summary in the Materials tab, e.g. `0.9 · z 0.3`; double-click it or use **…** to edit it. The file is then saved with `schemaVersion="3.2"`. In setupThermal's stackup preview, such a layer is labelled with both values and coloured by its vertical value.
+Some materials conduct heat better along the wafer than through it, e.g. mold compound, laminates or a bump layer filled with underfill. The **…** button in the Thermal Cond. cell opens a dialog for values per direction: switch to **Lateral and vertical**, then give **Lateral (x, y)** and **Vertical (z)** a value each. A field takes a number, an `=` expression, or a table picked from its list (shown in blue). An empty field uses the **All directions** value, shown in grey in the field; that value is also the only one that older programs read. Such a material shows a summary in the Materials tab, e.g. `0.9 · z 0.3`; double-click it or use **…** to edit it. The file is then saved with `schemaVersion="3.2"`. In the stackup preview of a thermal model, such a layer is labelled with both values and coloured by its vertical value.
 
 <img src="./png/thermal_directions_dialog.png" alt="thermal conductivity per direction" width="400">
 
@@ -572,7 +577,7 @@ Defines the drawn metal/via layers: GDSII layer number, material, and Zmin/Zmax 
 
 The optional **Datatype** column names the GDS datatype a layer is read from. Leave it empty for technologies with one layer number per layer, such as IHP SG13G2: the layer is then read from the datatype set on the Input Files tab, normally 0. With a Datatype, two layers can share one GDSII layer number, e.g. a metal and its keepout. The Input Files tab then says which layers take their datatype from the stackup.
 
-The Type **thermal** is for a layer that only thermal models have (stackup format 4.0): setupThermal builds it as a body that can take a heat source, setupEM leaves it out. It can share its GDSII layer number with an EM layer, e.g. a thin film resistor that is a resistive sheet for EM and a body with a heat source for thermal simulations. The Stackup Preview of setupThermal and of the Stackup Editor marks such a layer "thermal only"; setupEM's preview doesn't show it, and setupEM doesn't offer it for ports. See "Thermal-only layers" in [`XML_stackup_format.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md).
+The Type **thermal** is for a layer that only thermal models have (stackup format 4.0): a thermal model has it as a body that can take a heat source, an EM model leaves it out. It can share its GDSII layer number with an EM layer, e.g. a thin film resistor that is a resistive sheet for EM and a body with a heat source for thermal simulations. The stackup preview of a thermal model and of the Stackup Editor marks such a layer "thermal only". In an EM model it is not shown, and not offered for ports. See "Thermal-only layers" in [`XML_stackup_format.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md).
 
 <img src="./png/layers1.png" alt="layers" width="750">
 
@@ -584,7 +589,7 @@ Some simulation layers don't exist as drawn GDSII geometry - they need to be com
 
 ### Thermal Tables tab
 
-For materials whose thermal conductivity changes meaningfully with temperature (e.g. silicon substrate), a fixed constant isn't accurate enough. This tab is a master/detail view: the top grid lists every named `<Table>` (with a live point count), and selecting one shows its individual Temperature / Value (W/(m·K)) points below. Each table has its own **Temperature unit**, °C or K, and the Temperature column shows it. New tables are in the unit of Preferences > Units (°C by default; opened on its own, the editor uses °C); tables from files written before stackup format 4.0 have no unit and are in K. When you change a table's unit, the editor asks whether to convert the point temperatures, so the table keeps its meaning (298.15 K = 25 °C), or to keep the numbers, for a table typed in the wrong unit. A table in °C needs gds2palace 0.18.0 to read it. A Material's **Thermal Cond.** cell (on the Materials tab) then references a table by name - it can also hold an `=variable` expression of a text Variable, e.g. to switch between a literature and a measured dataset by overriding one Variable, with no XML edit at all.
+For materials whose thermal conductivity changes meaningfully with temperature (e.g. silicon substrate), a fixed constant isn't accurate enough. This tab is a master/detail view: the top grid lists every named `<Table>` (with a live point count), and selecting one shows its individual Temperature / Value (W/(m·K)) points below. Each table has its own **Temperature unit**, °C or K, and the Temperature column shows it. New tables are in the unit of Preferences > Units (°C by default; opened on its own, the editor uses °C); tables from files written before stackup format 4.0 have no unit and are in K. When you change a table's unit, the editor asks whether to convert the point temperatures, so the table keeps its meaning (298.15 K = 25 °C), or to keep the numbers, for a table typed in the wrong unit. gds2palace reads a table in °C from version 0.18.0 on. A Material's **Thermal Cond.** cell (on the Materials tab) then references a table by name - it can also hold an `=variable` expression of a text Variable, e.g. to switch between a literature and a measured dataset by overriding one Variable, with no XML edit at all.
 
 Points don't need to be entered in temperature order - they're sorted ascending automatically when the file is saved, since Elmer reads them as a piecewise-linear lookup curve.
 
@@ -592,11 +597,11 @@ Points don't need to be entered in temperature order - they're sorted ascending 
 
 ### File Description tab
 
-A free-text description stored as a `<!-- File description: ... -->` XML comment, shown on the Input Files tab of setupEM/setupThermal (see "[File description and overriding stackup Variables](#file-description-and-overriding-stackup-variables)") so a stackup file is self-documenting without opening it in the editor. On every save, the editor adds the date of the save as the last line of the description ("Last changed: YYYY-MM-DD"). The date is not part of the text you edit here; setupEM shows it with the description.
+A free-text description stored as a `<!-- File description: ... -->` XML comment, shown on the Input Files tab of setupSim (see "[File description and overriding stackup Variables](#file-description-and-overriding-stackup-variables)") so a stackup file is self-documenting without opening it in the editor. On every save, the editor adds the date of the save as the last line of the description ("Last changed: YYYY-MM-DD"). The date is not part of the text you edit here; setupSim shows it with the description.
 
 <img src="./png/filedescription1.png" alt="filedescription" width="750">
 
-Below the description, **Made for simulators** ticks the kinds of simulation the stackup is made for (`Simulators` on `<Stackup>`, stackup format 4.0): **FDTD** (openEMS), **FEM (EM)** (Palace, Elmer EM models) and **FEM (thermal)** (setupThermal). Setting up a model of a kind that isn't ticked gives a warning; it still works. Leave all three empty if the file doesn't say.
+Below the description, **Made for simulators** ticks the kinds of simulation the stackup is made for (`Simulators` on `<Stackup>`, stackup format 4.0): **FDTD** (openEMS), **FEM (EM)** (Palace, Elmer EM models) and **FEM (thermal)** (Elmer thermal). Setting up a model of a kind that isn't ticked gives a warning; it still works. Leave all three empty if the file doesn't say.
 
 ### XML Preview tab
 
@@ -612,10 +617,13 @@ Files using Reference-relative positioning or Derived Layers require `schemaVers
 
 ### Undo and Recent Files
 
-**Edit > Undo** steps back through your edit history for the currently open file. **File > Open Recent** lists your last opened/saved stackup files for quick reopening, with a "Clear Recent Files" option - shared across setupEM, setupThermal, and standalone `stackupEditor` launches, since they all edit the same kind of file.
+**Edit > Undo** steps back through your edit history for the currently open file. **File > Open Recent** lists your last opened/saved stackup files for quick reopening, with a "Clear Recent Files" option.
 
 ## See also
 
-- [gds2palace workflow user's guide](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/userguide_md_format/gds2palace_workflow_userguide.md) - the underlying Python workflow this GUI generates code for, in full depth (settings reference, port semantics, mesh strategy, Elmer EM/thermal specifics, examples).
+- [FAQ](../../doc/FAQ.md)
+- [Changes](../../doc/CHANGES.md): what is new in setupSim and gds2sim, and what differs from setupEM
+- [List of all settings](../../doc/architecture/settings.md)
+- [gds2palace workflow user's guide](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/userguide_md_format/gds2palace_workflow_userguide.md): ports, mesh and accuracy of Palace and Elmer models, in depth
 - [XML stackup format reference](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md) and [evolution of the stackup file format](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/evolution_of_stackup_file_format.md) - what every attribute means, and why the format grew the way it did.
-- [`CHANGES.md`](CHANGES.md) - the dated change log for setupEM/setupThermal.
+- [Change log of setupEM](CHANGES.md), from which setupSim was made

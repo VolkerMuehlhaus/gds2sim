@@ -1,10 +1,9 @@
 #!/bin/bash
-# Touchstone conversion and port de-embedding of the results in the current directory. Every model written by
-# gds2palace 0.10.0 or later carries its own combine_extend_snp.py (the version that matches the model); older
-# models use the one of the gds2palace installed in the venv. Adjust the venv path to your machine (the venv needs
-# gds2palace and scikit-rf).
-python=~/venv/palace/bin/python
+# Touchstone conversion and port de-embedding of the results in the current directory. Every model carries its own
+# combine_extend_snp.py (the version that matches the model); very old models use the one of the gds2sim installed in
+# the venv. Adjust the venv path to your machine (the venv needs gds2sim).
+python=~/venv/gds2sim/bin/python
 if [ -f ./combine_extend_snp.py ]; then
   exec "$python" ./combine_extend_snp.py "$@"
 fi
-exec "$python" -m gds2palace.scripts.combine_extend_snp "$@"
+exec "$python" -m gds2sim.scripts.combine_extend_snp "$@"
