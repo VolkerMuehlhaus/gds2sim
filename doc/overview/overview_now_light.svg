@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img" font-family="-apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<title>gds2sim: one library and one GUI for all solvers</title>
+<desc>The gds2sim repository has the GUI setupSim, the library gds2sim with code shared by all simulators, and one solver bridge each for Palace, Elmer EM, Elmer thermal and openEMS. simstackup is a separate lightweight package that reads the XML stackup. The solvers are installed separately.</desc>
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#59636e"/></marker></defs>
+<rect width="960" height="556" rx="10" fill="#ffffff"/>
+<text x="20" y="34" font-size="20" fill="#1f2328" text-anchor="start" font-weight="600">gds2sim: one library and one GUI for all solvers</text>
+<rect x="243" y="54" width="709" height="412" rx="12" fill="#f4f6f8" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="271" y="77" font-size="13" fill="#59636e" text-anchor="start" font-weight="600">This repository</text>
+<rect x="257" y="88" width="681" height="76" rx="8" fill="#3d4957" stroke="#3d4957" stroke-width="1.2"/>
+<text x="597.5" y="114.0" font-size="16" fill="#ffffff" text-anchor="middle" font-weight="600">setupSim: the joint GUI</text>
+<text x="597.5" y="131.0" font-size="12.5" fill="#d5dbe2" text-anchor="middle">EM and thermal models for all solvers in one window,</text>
+<text x="597.5" y="148.0" font-size="12.5" fill="#d5dbe2" text-anchor="middle">with stackup editor, result viewer and field viewer</text>
+<rect x="257" y="178" width="681" height="274" rx="10" fill="#ffffff" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="271" y="202" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">gds2sim: the library</text>
+<text x="271" y="224" font-size="13" fill="#59636e" text-anchor="start">Shared code, there once for all solvers</text>
+<rect x="271.0" y="236" width="122.6" height="58" rx="8" fill="#f4f6f8" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="332.3" y="261.5" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Layout</text>
+<text x="332.3" y="278.5" font-size="12.5" fill="#59636e" text-anchor="middle">GDSII reader</text>
+<rect x="403.6" y="236" width="122.6" height="58" rx="8" fill="#f4f6f8" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="464.90000000000003" y="261.5" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Ports</text>
+<text x="464.90000000000003" y="278.5" font-size="12.5" fill="#59636e" text-anchor="middle">and heat sources</text>
+<rect x="536.2" y="236" width="122.6" height="58" rx="8" fill="#f4f6f8" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="597.5" y="261.5" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Meshing</text>
+<text x="597.5" y="278.5" font-size="12.5" fill="#59636e" text-anchor="middle">3D mesh or grid</text>
+<rect x="668.8" y="236" width="122.6" height="58" rx="8" fill="#f4f6f8" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="730.0999999999999" y="261.5" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Run</text>
+<text x="730.0999999999999" y="278.5" font-size="12.5" fill="#59636e" text-anchor="middle">PC, WSL, server</text>
+<rect x="801.4" y="236" width="122.6" height="58" rx="8" fill="#f4f6f8" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="862.6999999999999" y="261.5" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Results</text>
+<text x="862.6999999999999" y="278.5" font-size="12.5" fill="#59636e" text-anchor="middle">S-param., fields</text>
+<text x="271" y="326" font-size="13" fill="#59636e" text-anchor="start">Solver bridges: write the solver&#x27;s input, start it, read its results</text>
+<rect x="271" y="340" width="143" height="98" rx="8" fill="#257de0" stroke="#257de0" stroke-width="1.8" fill-opacity="0.13"/>
+<text x="342.5" y="377.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">Palace</text>
+<text x="342.5" y="394.0" font-size="12.5" fill="#59636e" text-anchor="middle">bridge</text>
+<text x="342.5" y="411.0" font-size="12.5" fill="#59636e" text-anchor="middle">EM, finite elements</text>
+<rect x="441" y="340" width="143" height="98" rx="8" fill="#f47230" stroke="#f47230" stroke-width="1.8" fill-opacity="0.13"/>
+<text x="512.5" y="377.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">Elmer EM</text>
+<text x="512.5" y="394.0" font-size="12.5" fill="#59636e" text-anchor="middle">bridge</text>
+<text x="512.5" y="411.0" font-size="12.5" fill="#59636e" text-anchor="middle">EM, finite elements</text>
+<rect x="611" y="340" width="143" height="98" rx="8" fill="#f47230" stroke="#f47230" stroke-width="1.8" fill-opacity="0.13"/>
+<text x="682.5" y="377.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">Elmer thermal</text>
+<text x="682.5" y="394.0" font-size="12.5" fill="#59636e" text-anchor="middle">bridge</text>
+<text x="682.5" y="411.0" font-size="12.5" fill="#59636e" text-anchor="middle">temperatures</text>
+<rect x="781" y="340" width="143" height="98" rx="8" fill="#00b894" stroke="#00b894" stroke-width="1.8" fill-opacity="0.13"/>
+<text x="852.5" y="377.0" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">openEMS</text>
+<text x="852.5" y="394.0" font-size="12.5" fill="#59636e" text-anchor="middle">bridge</text>
+<text x="852.5" y="411.0" font-size="12.5" fill="#59636e" text-anchor="middle">EM, FDTD</text>
+<rect x="20" y="88" width="180" height="76" rx="8" fill="#ffffff" stroke="#c3cad2" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="110.0" y="114.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">Model scripts</text>
+<text x="110.0" y="131.0" font-size="12.5" fill="#59636e" text-anchor="middle">your own, in Python;</text>
+<text x="110.0" y="148.0" font-size="12.5" fill="#59636e" text-anchor="middle">old ones still run</text>
+<path d="M200,126 L220,126 L220,194 L255,194" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#tip)"/>
+<rect x="20" y="186" width="180" height="46" rx="8" fill="#ffffff" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="110.0" y="214.0" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">GDSII layout</text>
+<path d="M200,216 L255,216" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#tip)"/>
+<rect x="20" y="246" width="180" height="100" rx="8" fill="#f4f6f8" stroke="#59636e" stroke-width="2"/>
+<text x="110.0" y="275.5" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">simstackup</text>
+<text x="110.0" y="292.5" font-size="12.5" fill="#59636e" text-anchor="middle">separate, lightweight</text>
+<text x="110.0" y="309.5" font-size="12.5" fill="#59636e" text-anchor="middle">package: reads, checks,</text>
+<text x="110.0" y="326.5" font-size="12.5" fill="#59636e" text-anchor="middle">writes stackup files</text>
+<path d="M200,296 L255,296" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#tip)"/>
+<rect x="20" y="392" width="180" height="46" rx="8" fill="#ffffff" stroke="#c3cad2" stroke-width="1.2"/>
+<text x="110.0" y="411.5" font-size="14" fill="#1f2328" text-anchor="middle" font-weight="600">XML stackup</text>
+<text x="110.0" y="428.5" font-size="12.5" fill="#59636e" text-anchor="middle">one file for all solvers</text>
+<path d="M110,392 L110,349" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#tip)"/>
+<path d="M342.5,440 L342.5,495" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#tip)"/>
+<path d="M512.5,440 L512.5,495" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#tip)"/>
+<path d="M682.5,440 L682.5,495" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#tip)"/>
+<path d="M852.5,440 L852.5,495" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#tip)"/>
+<rect x="264" y="498" width="157" height="40" rx="20" fill="#257de0" fill-opacity="0.13" stroke="#257de0" stroke-width="1.8"/>
+<text x="342.5" y="523" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">Palace</text>
+<rect x="434" y="498" width="327" height="40" rx="20" fill="#f47230" fill-opacity="0.13" stroke="#f47230" stroke-width="1.8"/>
+<text x="597.5" y="523" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">Elmer</text>
+<rect x="774" y="498" width="157" height="40" rx="20" fill="#00b894" fill-opacity="0.13" stroke="#00b894" stroke-width="1.8"/>
+<text x="852.5" y="523" font-size="15" fill="#1f2328" text-anchor="middle" font-weight="600">openEMS</text>
+<text x="20" y="516" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Field solvers</text>
+<text x="20" y="533" font-size="12.5" fill="#59636e" text-anchor="start">installed separately</text>
+</svg>
