@@ -1,7 +1,7 @@
 {
     "title": "Transistor core with B, C and E ports",
     "simulator": "openems",
-    "order": 23,
+    "order": 24,
     "ports": 5,
     "frequency": "0-350 GHz",
     "size": "small",

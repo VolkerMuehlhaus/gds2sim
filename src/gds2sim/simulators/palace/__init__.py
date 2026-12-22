@@ -57,7 +57,7 @@ class Palace (Simulator):
         from ...mesh.gmsh import build as setup
         from .config import palace_config
         files = {'port_information': setup.write_port_information(model, geometry), 'config': self.config_name(model)}
-        config_data = palace_config(model, groups, self.result_folder(model), excite_ports)
+        config_data = palace_config(model, groups, self.result_folder(model), excite_ports, geometry.port_information)
         with open(files['config'], 'w', encoding='utf-8') as f:
             json.dump(config_data, f, ensure_ascii=False, indent=4)
         return files

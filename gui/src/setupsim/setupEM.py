@@ -36,6 +36,8 @@ from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QStandardPat
 
 from gds2sim.palace import *
 from gds2sim import run as solver_run       # the run plan that a build leaves in the folder of a model
+from gds2sim.core.messages import ModelError
+from gds2sim.core import ports as core_ports
 
 # shared building blocks used by both setupEM.py and setupThermal.py
 # __package__ is None/"" when this file is run directly (e.g. `python setupEM.py`)
@@ -113,12 +115,17 @@ PROGRAM_NAME = "setupSim"   # what the user sees
 saved_values = {} # dictionary of user input in this application
 simulation_ports = simulation_setup.all_simulation_ports() # store port settings
 
+# a row of the port table that is one more shape of the port in the row above (in parallel), on the item of column 0
+PARALLEL_ROLE = Qt.UserRole + 1
+
 
 
 def simulation_ports_to_struct (simulation_ports):
     # convert simulation ports to a strcuture that can be serialized to JSON output
     all_ports_list = []
-    for sim_port in simulation_ports.ports:
+    # a port on several layers: one entry for each layer, with the same number
+    for sim_port in sorted(simulation_ports.ports + getattr(simulation_ports, "elements", []),
+                           key=lambda p: p.portnumber):
         port = {}
         port['portnumber'] = sim_port.portnumber
         port['source_layernum'] = sim_port.source_layernum
@@ -667,6 +674,19 @@ class PortsTab(QWidget):
         self.voltage_layout.addWidget(QLabel(" (1=active, 0=passive)"))
         self.details_layout.addLayout(self.voltage_layout)
 
+        self.parallel_layout = QHBoxLayout()
+        label = QLabel("")
+        label.setFixedWidth(left_label_width)
+        self.parallel_layout.addWidget(label)
+        self.parallel_check = QCheckBox("Same port as the row above, in parallel")
+        self.parallel_check.setToolTip(
+            "For a port made of two shapes, e.g. a GSG pad: one row from the signal to the ground on each side, each "
+            "with its own layer and direction.\nThis row gets the port number, impedance and voltage of the row above, "
+            "and the result has one port for both. Palace and openEMS.")
+        self.parallel_layout.addWidget(self.parallel_check)
+        self.parallel_layout.addStretch()
+        self.details_layout.addLayout(self.parallel_layout)
+
 
         self.buttons_layout = QHBoxLayout()
 
@@ -819,9 +839,16 @@ class PortsTab(QWidget):
                     to_layer,
                     self.direction_box.currentText()]
 
+            parallel = self.parallel_check.isChecked() and selected_row > 0 and self._row_has_port(selected_row - 1)
+            if parallel:
+                # one port with the row above: its impedance and voltage
+                data[0], data[1] = (self.portslist.item(selected_row - 1, col).text() for col in (0, 1))
             for col, value in enumerate(data):
                 self.portslist.setItem(selected_row, col, QTableWidgetItem(str(value)))
+            self.portslist.item(selected_row, 0).setData(PARALLEL_ROLE, parallel)
+            self._copy_to_parallel_rows(selected_row)
             ensure_table_rows(self.portslist, selected_row + 1)     # empty rows below for the next ports
+            self.refresh_port_numbers()
 
             self.refresh_missing_layer_annotations()
 
@@ -861,6 +888,7 @@ class PortsTab(QWidget):
             safe_get_for_combobox(4,self.from_box,0)
             safe_get_for_combobox(5,self.to_box,0)
             safe_get_for_combobox(6,self.direction_box,2)
+            self.parallel_check.setChecked(self._row_is_parallel(selected_row))
 
 
     # callback when removing selected port settings
@@ -875,6 +903,56 @@ class PortsTab(QWidget):
                 # self.portslist.setItem(selected_row, col, QTableWidgetItem(str(value)))
                 self.portslist.setItem(selected_row, col, None)
             self.portslist.setItem(selected_row, 7, None)  # clear any "(missing in layout)" note too
+            self.refresh_port_numbers()
+
+    @staticmethod
+    def _add_port_of_row(via, portnumber, voltage, Z0, source_layer_num, target_name, from_name, to_name, direction):
+        """one row of the table into simulation_ports; ModelError for a row that doesn't fit the port above it"""
+        if via:
+            port = simulation_setup.simulation_port(portnumber=portnumber, voltage=voltage, port_Z0=Z0,
+                                                    source_layernum=source_layer_num, from_layername=from_name,
+                                                    to_layername=to_name, direction=direction)
+        else:
+            port = simulation_setup.simulation_port(portnumber=portnumber, voltage=voltage, port_Z0=Z0,
+                                                    source_layernum=source_layer_num, target_layername=target_name,
+                                                    direction=direction)
+        # the library's add_port(): ModelError, where the one for model scripts would end the program
+        core_ports.all_simulation_ports.add_port(simulation_ports, port)
+
+    # ---------------------------------------------------------------- port numbers of the rows
+
+    def _row_has_port(self, row):
+        item = self.portslist.item(row, 0)
+        return item is not None and item.text() != ""
+
+    def _row_is_parallel(self, row):
+        """one more shape of the port in the row above"""
+        return row > 0 and self._row_has_port(row) and bool(self.portslist.item(row, 0).data(PARALLEL_ROLE))
+
+    def row_port_numbers(self):
+        """the port number of each row: the next number, or the one of the row above for a row in parallel to it.
+        An empty row keeps its number, as before"""
+        numbers, number = [], 0
+        for row in range(self.portslist.rowCount()):
+            if not self._row_is_parallel(row):
+                number += 1
+            numbers.append(number)
+        return numbers
+
+    def port_number_of_row(self, row):
+        return self.row_port_numbers()[row]
+
+    def refresh_port_numbers(self):
+        """the row headers show the port number of each row"""
+        self.portslist.setVerticalHeaderLabels([str(number) for number in self.row_port_numbers()])
+
+    def _copy_to_parallel_rows(self, row):
+        """the rows in parallel below a row get its impedance and voltage"""
+        below = row + 1
+        while below < self.portslist.rowCount() and self._row_is_parallel(below):
+            for col in (0, 1):
+                self.portslist.item(below, col).setText(self.portslist.item(row, col).text())
+            below += 1
 
 
     def portslist_selection_changed(self):
@@ -958,10 +1036,11 @@ class PortsTab(QWidget):
 
     def _update_direction_lock(self, row):
         """a port on a port wall points into the layout: its direction is set by the side, not by the user"""
-        side = self._wall_of_port.get(row + 1)
+        number = self.port_number_of_row(row)
+        side = self._wall_of_port.get(number)
         self.direction_box.setEnabled(side is None)
-        if side and row + 1 in self._converted_port:
-            self.direction_note.setText(f" on port wall {side}: used as a gap port on {self._converted_port[row + 1]}, "
+        if side and number in self._converted_port:
+            self.direction_note.setText(f" on port wall {side}: used as a gap port on {self._converted_port[number]}, "
                                         f"pointing into the layout")
         elif side:
             self.direction_note.setText(f" on port wall {side}: points into the layout")
@@ -1260,12 +1339,13 @@ class PortsTab(QWidget):
 
     def _update_deembedding_column(self, edge, walls, error):
         """per port in words: calibrated at a port wall, or the estimated port inductance"""
+        numbers = self.row_port_numbers()
         for row in range(self.portslist.rowCount()):
             first = self.portslist.item(row, 0)
             if first is None or first.text() == "":
                 self.portslist.setItem(row, 8, None)
                 continue
-            port = row + 1
+            port = numbers[row]
             color = None
             if port in self._wall_of_port and port in self._converted_port:
                 # the row stays the via port as defined; the library makes it a gap port when writing the model
@@ -1291,9 +1371,12 @@ class PortsTab(QWidget):
     def save_values(self):
         # clear previous port data in simulation_ports instance
         simulation_ports.ports.clear()
+        simulation_ports.elements.clear()
+        simulation_ports.portlayers.clear()
         # loop over rows in ports table
+        numbers = self.row_port_numbers()
         for row in range(self.portslist.rowCount()):
-            portnumber = row+1
+            portnumber = numbers[row]
             testvalue = self.portslist.item(row, 0)
             if testvalue != None: # not an empty port line
                 if testvalue.text() != "":
@@ -1318,24 +1401,17 @@ class PortsTab(QWidget):
                                             "target layer (in-plane port), Z or -Z needs a from and a to layer "
                                             "(via port).")
                         return False
-                    # create port
-                    if via:
-                        # via port
-                        simulation_ports.add_port(simulation_setup.simulation_port(portnumber=portnumber,
-                                                                                voltage=voltage,
-                                                                                port_Z0=Z0,
-                                                                                source_layernum=source_layer_num,
-                                                                                from_layername=from_name,
-                                                                                to_layername=to_name,
-                                                                                direction=direction))
-                    else:
-                        # in-plane port
-                        simulation_ports.add_port(simulation_setup.simulation_port(portnumber=portnumber,
-                                                                                voltage=voltage,
-                                                                                port_Z0=Z0,
-                                                                                source_layernum=source_layer_num,
-                                                                                target_layername=target_name,
-                                                                                direction=direction))
+                    # create port (a row in parallel to the row above: one more element of that port)
+                    if self._row_is_parallel(row) and not self._row_has_port(row - 1):
+                        QMessageBox.warning(self, "Error", f"Port {portnumber}: the row above is empty, so there is "
+                                                           "no port to add this shape to in parallel.")
+                        return False
+                    try:
+                        self._add_port_of_row(via, portnumber, voltage, Z0, source_layer_num, target_name, from_name,
+                                              to_name, direction)
+                    except ModelError as error:
+                        QMessageBox.warning(self, "Error", str(error))
+                        return False
 
         # reference plane shift per port wall (only sides that are port walls, only values other than 0)
         walls = self.MainWindow.mesh_tab.port_wall_sides() if util_calibration is not None else []
@@ -1406,28 +1482,33 @@ class PortsTab(QWidget):
         # update ports from imported model code in our native JSON format
 
         self.portslist.clearContents()
-        numbers = [int(p["portnumber"]) for p in ports if p.get("portnumber") is not None]
-        ensure_table_rows(self.portslist, max(numbers, default=0))     # port n in row n-1
-        for port in ports:
-            # each port is a dictionary
-            portnum = port.get("portnumber", None)
-            if portnum is not None:
-                portnum = int(portnum)
+        # port n in row n-1, and a port on several layers in rows below each other: the later rows in parallel to the
+        # row above, and the rows of the ports after it one further down
+        rows, extra = [], 0
+        for port in sorted((p for p in ports if p.get("portnumber") is not None), key=lambda p: int(p["portnumber"])):
+            portnum = int(port["portnumber"])
+            parallel = bool(rows) and rows[-1][0] == portnum
+            if parallel:
+                extra += 1
+            rows.append((portnum, portnum - 1 + extra, parallel, port))
+        ensure_table_rows(self.portslist, max((row + 1 for _, row, _, _ in rows), default=0))
+        for portnum, row, parallel, port in rows:
+            self.portslist.setItem(row, 0, QTableWidgetItem(str(port.get("port_Z0",50))))
+            self.portslist.item(row, 0).setData(PARALLEL_ROLE, parallel)
+            self.portslist.setItem(row, 1, QTableWidgetItem(str(port.get("voltage",1.0))))
+            self.portslist.setItem(row, 2, QTableWidgetItem(str(port.get("source_layernum",""))))
 
-                self.portslist.setItem(portnum-1, 0, QTableWidgetItem(str(port.get("port_Z0",50))))
-                self.portslist.setItem(portnum-1, 1, QTableWidgetItem(str(port.get("voltage",1.0))))
-                self.portslist.setItem(portnum-1, 2, QTableWidgetItem(str(port.get("source_layernum",""))))
-
-                direction = str(port.get("direction","")).upper()
-                if "Z" in direction:
-                    self.portslist.setItem(portnum-1, 4, QTableWidgetItem(str(port.get("from_layername",""))))
-                    self.portslist.setItem(portnum-1, 5, QTableWidgetItem(str(port.get("to_layername",""))))
-                    self.portslist.setItem(portnum-1, 3, QTableWidgetItem(""))
-                else:
-                    self.portslist.setItem(portnum-1, 4, QTableWidgetItem(""))
-                    self.portslist.setItem(portnum-1, 5, QTableWidgetItem(""))
-                    self.portslist.setItem(portnum-1, 3, QTableWidgetItem(str(port.get("target_layername",""))))
-                self.portslist.setItem(portnum-1, 6, QTableWidgetItem(direction))
+            direction = str(port.get("direction","")).upper()
+            if "Z" in direction:
+                self.portslist.setItem(row, 4, QTableWidgetItem(str(port.get("from_layername",""))))
+                self.portslist.setItem(row, 5, QTableWidgetItem(str(port.get("to_layername",""))))
+                self.portslist.setItem(row, 3, QTableWidgetItem(""))
+            else:
+                self.portslist.setItem(row, 4, QTableWidgetItem(""))
+                self.portslist.setItem(row, 5, QTableWidgetItem(""))
+                self.portslist.setItem(row, 3, QTableWidgetItem(str(port.get("target_layername",""))))
+            self.portslist.setItem(row, 6, QTableWidgetItem(direction))
+        self.refresh_port_numbers()
 
 
         self.portslist.selectRow(1)

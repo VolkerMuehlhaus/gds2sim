@@ -323,7 +323,7 @@ class OpenEMS (Simulator):
         """The ports as objects of gds2openEMS, new for each build: building a model puts its CSXCAD ports into them.
         The ports of the settings can be the ones of gds2openEMS, or the ones that the other simulators use."""
         ports = setup.all_simulation_ports()
-        for port in given.ports:
+        for port in given.ports + getattr(given, 'elements', []):
             sign = '-' if getattr(port, 'reversed_direction', False) else ''
             ports.add_port(setup.simulation_port(port.portnumber, port.voltage, port.port_Z0, port.source_layernum,
                                                  port.target_layername, port.from_layername, port.to_layername,

@@ -153,21 +153,43 @@ class MultiElementPort:
 class all_simulation_ports:
   """
   all simulation ports object
+
+  A port number that is added twice, with another layer, is one port: the shapes on both layers are its elements, in
+  parallel (e.g. the two halves of a GSG port, from the signal to the ground on each side, each with its own
+  direction). .ports has the first definition of each port, .elements the others.
   """
   
   def __init__ (self):
       self.ports = []
+      self.elements = []
       self.portcount = 0
       self.portlayers = []
 
   def add_port (self, port):
+      existing = next((other for other in self.ports if other.portnumber == port.portnumber), None)
+      if existing is not None:
+          if any(other.source_layernum == port.source_layernum for other in self.parts(port.portnumber)):
+              raise ModelError(f'Port {port.portnumber} already exists on layer {port.source_layernum}, check for '
+                               f'duplicate port definitions!', setting='simulation_ports')
+          if port.port_Z0 != existing.port_Z0 or port.voltage != existing.voltage:
+              raise ModelError(f'Port {port.portnumber} is defined on layers {existing.source_layernum} and '
+                               f'{port.source_layernum}: that is one port with its shapes in parallel, so both need the '
+                               f'same impedance and voltage (now {existing.port_Z0:g} and {port.port_Z0:g} ohm, '
+                               f'voltage {existing.voltage:g} and {port.voltage:g})', setting='simulation_ports')
+          self.elements.append(port)
+          self.portlayers.append(port.source_layernum)
+          return
       self.ports.append(port)
       self.portcount = len(self.ports)
       self.portlayers.append(port.source_layernum)
 
+  def parts (self, portnum):
+      # the definitions of a port: one, or more for a port on several layers (see add_port), the first one first
+      return [port for port in self.ports + self.elements if port.portnumber == portnum]
+
   def get_port_by_layernumber (self, layernum):  # special GDSII layer for ports only, one port per layer, so we have 1:1 mapping
       found = None
-      for port in self.ports:
+      for port in self.ports + self.elements:
           if port.source_layernum == layernum:
               found = port
               break
@@ -199,7 +221,7 @@ class all_simulation_ports:
 
   def apply_layernumber_offset (self, offset):
       newportlayers = []    
-      for port in self.ports:
+      for port in self.ports + self.elements:
           port.source_layernum = port.source_layernum + offset
           newportlayers.append(port.source_layernum)
       self.portlayers = newportlayers        
@@ -863,6 +885,11 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
         if len(groups) < len(polys):
             print(f'Port layer {layernum}: {len(polys)} polygons, touching ones combined into {len(groups)} element(s)')
     port_elements = {}   # port number -> [element lumped ports]
+    # elements of each port number: over all its layers, for a port that is defined on several layers
+    number_elements = {}
+    for layernum, count in element_count.items():
+        number = simulation_ports.get_port_by_layernumber(layernum).portnumber
+        number_elements[number] = number_elements.get(number, 0) + count
 
     # add geometries on metal and via layers
     for poly in allpolygons.polygons:
@@ -916,12 +943,14 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
                     zmin = port_metal.zmin
                     zmax = port_metal.zmax
 
+                    # from the box as drawn: xmin/xmax are swapped above for a port with '-' in its direction, which
+                    # gave a negative length, and the estimated port inductance the wrong sign
                     if 'X' in port.direction.upper():
-                        length = xmax-xmin
-                        width  = ymax-ymin
+                        length = bx_max-bx_min
+                        width  = by_max-by_min
                     else:    
-                        length = ymax-ymin
-                        width  = xmax-xmin
+                        length = by_max-by_min
+                        width  = bx_max-bx_min
                     port_information_data['length'] = length                           
                     port_information_data['width']  = width      
 
@@ -984,7 +1013,7 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
 
                 # via port with '-z': from the upper to the lower metal, the opposite polarity of 'z'
                 zstart, zstop = (zmax, zmin) if (port.reversed_direction and port.target_layername == None) else (zmin, zmax)
-                n_elements = element_count.get(poly.layernum, 1)
+                n_elements = number_elements.get(portnum, 1)
                 if n_elements == 1:
                     CSX_port = FDTD.AddLumpedPort(portnum, port_Z0, [xmin, ymin, zstart], [xmax, ymax, zstop], port_direction, voltage, priority=150)
                     # store CSX_port in the port object, for evaluation later
@@ -996,7 +1025,8 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
                     element = FDTD.AddLumpedPort(portnum, port_Z0 * n_elements, [xmin, ymin, zstart], [xmax, ymax, zstop], port_direction,
                                                  voltage, priority=150, PortNamePrefix=f'e{len(elements) + 1}_')
                     elements.append(element)
-                    port.set_CSXport(MultiElementPort(elements, port_Z0))
+                    # on the first definition of the port: the results are read from there
+                    simulation_ports.parts(portnum)[0].set_CSXport(MultiElementPort(elements, port_Z0))
                     
         # store port metadata for use by external de-embedding algorithm
         all_port_information_struct['ports'] = all_port_information

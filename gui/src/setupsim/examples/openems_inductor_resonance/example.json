@@ -1,7 +1,7 @@
 {
     "title": "Inductor 5 nH with resonance estimation",
     "simulator": "openems",
-    "order": 20,
+    "order": 21,
     "ports": 2,
     "frequency": "0-14 GHz",
     "size": "small",

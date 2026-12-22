@@ -944,30 +944,51 @@ def patch_script(model, baseline, current, ignore_keys=(), baseline_ports=None, 
     return written, refused
 
 
+def _port_keys(baseline, current, calls):
+    """A key for each port definition: its number, and for a port on several layers (one call for each layer, with
+    the same number) also its layer. A port on one layer keeps the number only, so that a new layer is a change of its
+    call, not another call."""
+    def number_of(entry):
+        return int(entry.args.get("portnumber") if hasattr(entry, "args") else entry["portnumber"])
+
+    def layer_of(entry):
+        layer = entry.args.get("source_layernum") if hasattr(entry, "args") else entry.get("source_layernum")
+        try:
+            return int(layer)
+        except (TypeError, ValueError):
+            return str(layer)
+
+    several = set()
+    for entries in (baseline, current, calls):
+        numbers = [number_of(entry) for entry in entries]
+        several.update(number for number in numbers if numbers.count(number) > 1)
+    return lambda entry: (number_of(entry), layer_of(entry) if number_of(entry) in several else None)
+
+
 def _patch_ports(model, baseline, current, written, refused):
     by_number = {}
-    for cs in model.ports:
-        number = cs.args.get("portnumber")
-        if cs.static and number is not None:
-            by_number.setdefault(int(number), []).append(cs)
-    old = {int(p["portnumber"]): p for p in baseline}
-    new = {int(p["portnumber"]): p for p in current}
+    calls = [cs for cs in model.ports if cs.static and cs.args.get("portnumber") is not None]
+    key_of = _port_keys(baseline, current, calls)
+    for cs in calls:
+        by_number.setdefault(key_of(cs), []).append(cs)
+    old = {key_of(p): p for p in baseline}
+    new = {key_of(p): p for p in current}
     anchor = max((cs for cs in model.ports if cs.static), key=lambda c: c.stmt.end_lineno, default=None)
-    for number in sorted(set(old) | set(new)):
-        sites = by_number.get(number, [])
-        if number in old and number in new:
-            if _port_values(old[number]) == _port_values(new[number]):
+    for key in sorted(set(old) | set(new), key=lambda k: (k[0], str(k[1]))):
+        sites, number = by_number.get(key, []), key[0]
+        if key in old and key in new:
+            if _port_values(old[key]) == _port_values(new[key]):
                 continue
             if len(sites) != 1:
                 refused.append((f"port {number}", "not found as one plain simulation_port() call in the script"))
                 continue
-            values = _keep_spelling(model, sites[0], _port_values(new[number]))
+            values = _keep_spelling(model, sites[0], _port_values(new[key]))
             try:
                 model.set_call_arguments(sites[0], values, PORT_ARGS)
                 written.append(f"port {number}")
             except Refused as e:
                 refused.append((f"port {number}", str(e)))
-        elif number in old:
+        elif key in old:
             if len(sites) != 1:
                 refused.append((f"port {number}", "not found as one plain simulation_port() call in the script"))
                 continue
@@ -980,7 +1001,7 @@ def _patch_ports(model, baseline, current, written, refused):
             if anchor is None:
                 refused.append((f"port {number}", "the script has no port definition to add it after"))
                 continue
-            values = _port_values(new[number])
+            values = _port_values(new[key])
             args = ", ".join(f"{k}={values[k]}" for k in PORT_ARGS if k in values)
             line = _prefix_from(model, anchor, "") + args + ")" + _suffix_from(model, anchor)
             try:

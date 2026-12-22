@@ -44,6 +44,8 @@ def port_inductances (records, unit=1e-6):
     found = {}
     for record in records:
         number, length, width = record["portnumber"], record.get("length"), record.get("width")
+        # positive: models built before gds2sim 0.1.0 wrote a negative length for in-plane ports with '-x' or '-y'
+        length, width = (abs(value) if value else value for value in (length, width))
         pillar = ("Z" in record["direction"].upper()
                   and via_port_is_tube(record["xmax"] - record["xmin"], record["ymax"] - record["ymin"]))
         if pillar or not length or not width or found.get(number, 0) is None:

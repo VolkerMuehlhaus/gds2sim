@@ -1,7 +1,7 @@
 {
     "title": "Inductor 2 nH",
     "simulator": "openems",
-    "order": 19,
+    "order": 20,
     "ports": 2,
     "frequency": "0-30 GHz",
     "size": "medium",

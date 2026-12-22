@@ -101,12 +101,17 @@ class simulation_port:
 class all_simulation_ports:
   """
   all simulation ports object, provides .ports (list), .portcount (int) and portlayers (list)
+
+  A port number that is added twice, with another layer, is one port: the shapes on both layers are its elements, in
+  parallel (e.g. the two halves of a GSG port, from the signal to the ground on each side, each with its own
+  direction). .ports has the first definition of each port, .elements the others.
   """
   
   def __init__ (self):
       """Initialize new data structure that holds all port data
       """
       self.ports = []
+      self.elements = []
       self.portcount = 0
       self.portlayers = []
 
@@ -116,11 +121,20 @@ class all_simulation_ports:
       Args:
           port (simulation_port): simulation_port instance to be added
       """
-      # check if we already have that port number in list
+      # a port number that is there already: the new definition is one more element of that port, on its own layer
       existing = self.get_port_by_number(port.portnumber)
       if existing is not None:
-        raise ModelError(f'Port {port.portnumber} already exists, check for duplicate port definitions!',
-                         setting='simulation_ports')
+        if any(other.source_layernum == port.source_layernum for other in self.parts(port.portnumber)):
+          raise ModelError(f'Port {port.portnumber} already exists on layer {port.source_layernum}, check for '
+                           f'duplicate port definitions!', setting='simulation_ports')
+        if port.port_Z0 != existing.port_Z0 or port.voltage != existing.voltage:
+          raise ModelError(f'Port {port.portnumber} is defined on layers {existing.source_layernum} and '
+                           f'{port.source_layernum}: that is one port with its shapes in parallel, so both need the '
+                           f'same impedance and voltage (now {existing.port_Z0:g} and {port.port_Z0:g} ohm, voltage '
+                           f'{existing.voltage:g} and {port.voltage:g})', setting='simulation_ports')
+        self.elements.append(port)
+        self.portlayers.append(port.source_layernum)
+        return
 
       self.ports.append(port)
       self.portcount = len(self.ports)
@@ -135,11 +149,21 @@ class all_simulation_ports:
           simulation_port: port defined with that layer number
       """
       found = None
-      for port in self.ports:
+      for port in self.ports + self.elements:
           if port.source_layernum == layernum:
               found = port
               break
       return found       
+
+
+  def parts (self, portnum):
+      """The definitions of a port: one, or more for a port on several layers (see add_port)
+      Args:
+          portnum (integer): port number
+      Returns:
+          list of simulation_port: the first definition first
+      """
+      return [port for port in self.ports + self.elements if port.portnumber == portnum]
   
 
   def get_port_by_number (self, portnum):
@@ -163,7 +187,7 @@ class all_simulation_ports:
           offset (int): offset
       """
       newportlayers = []    
-      for port in self.ports:
+      for port in self.ports + self.elements:
           port.source_layernum = port.source_layernum + offset
           newportlayers.append(port.source_layernum)
       self.portlayers = newportlayers      
