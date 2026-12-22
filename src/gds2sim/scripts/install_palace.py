@@ -79,7 +79,7 @@ def check_machine():
     problems = []
     if platform.system() != "Linux":
         problems.append(f"palace-solver's Linux wheels run on Linux only; this is {platform.system()}. "
-                        "On Windows, Palace runs in WSL (see scripts/install_windows).")
+                        "On Windows, Palace runs in WSL: python -m gds2sim.scripts.setup_palace.")
         return problems
     if platform.machine() not in ("x86_64", "aarch64"):
         problems.append(f"no palace-solver wheel for the processor type {platform.machine()}.")
@@ -96,9 +96,8 @@ def check_machine():
 
 
 def alternatives():
-    print("   Alternatives: on a machine with Apptainer, use the Palace container image (see")
-    print("   doc/building-palace-apptainer.md); or run Palace on another Linux computer with run_palace_remote")
-    print("   (see scripts/README.md).")
+    print("   Alternatives: on a machine with Apptainer, use the Palace container")
+    print("   (python -m gds2sim.scripts.setup_palace); or run Palace on another Linux computer.")
 
 
 def palace_solver_info():
@@ -165,7 +164,7 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
-    print("Palace from palace-solver (pip) for gds2palace")
+    print("Palace from palace-solver (pip)")
     problems = check_machine()
     if problems:
         print("ERROR: this machine cannot run palace-solver:")
@@ -222,11 +221,11 @@ def main(argv=None):
 
     print()
     print("   What you have:")
-    print(f"   - Palace {version} as a pip package, one machine, any number of its cores. The Apptainer image of the")
-    print(f"     installers has Palace {CONTAINER_PALACE}; results of different Palace versions can differ slightly.")
+    print(f"   - Palace {version} as a pip package, one machine, any number of its cores. The Apptainer container")
+    print(f"     of setup_palace has Palace {CONTAINER_PALACE}; results of different Palace versions can differ slightly.")
     print("   - About 5 to 10 % slower than a Palace built for this processor. Update with: pip install -U palace-solver")
-    print("   - To switch to the Apptainer image later: ask an administrator for Apptainer, then re-run the installer")
-    print("     with --palace apptainer, or see doc/building-palace-apptainer.md.")
+    print("   - To change to the container later: ask an administrator for Apptainer, then run")
+    print("     python -m gds2sim.scripts.setup_palace --route container --force")
     if not args.no_libs_check:
         try:
             try:

@@ -54,7 +54,7 @@ def test_scripts_are_those_of_the_package(tmp_path):
     touch(str(tmp_path / "scripts" / "check_palace.py"))
     assert solver_check.find_script("check_palace", str(tmp_path)) == os.path.normpath(tmp_path / "scripts" / "check_palace.py")
     assert solver_check.find_script("check_elmer", str(tmp_path)) is None
-    for name in ("check_palace", "check_elmer", "install_palace"):
+    for name in ("check_palace", "check_elmer", "install_palace", "setup_palace"):
         assert os.path.dirname(os.path.dirname(solver_check.find_script(name))) == solver_check.gds2sim_dir()
 
 
@@ -96,7 +96,7 @@ def test_native_checks_and_install_use_this_python():
     program, arguments = solver_check.check_command("/v/check_elmer.py", "/v/elmer_smoke", wsl=False,
                                                     extra=("--thermal-only",))
     assert arguments == ["-u", "/v/check_elmer.py", "--testdata", "/v/elmer_smoke", "--thermal-only"]
-    assert solver_check.install_command("/v/install_palace.py") == (sys.executable, ["-u", "/v/install_palace.py", "--install"])
+    assert solver_check.install_command("/v/setup_palace.py") == (sys.executable, ["-u", "/v/setup_palace.py"])
 
 
 # ---------- the window ----------
@@ -151,7 +151,7 @@ def test_no_palace_offers_the_install_button_which_runs_in_the_same_window(app):
     try:
         wait(dialog)
         assert dialog.install_button.isVisibleTo(dialog)
-        assert dialog.status.text().startswith("No Palace found. Install it without sudo")
+        assert dialog.status.text().startswith("No Palace found. The button below installs it")
         dialog.install_button.click()
         wait(dialog)
         assert installs == [1]
@@ -186,14 +186,41 @@ def test_failed_install_is_reported(app):
         dialog.close()
 
 
-def test_no_palace_on_windows_names_the_windows_installer(app):
-    dialog = dialog_for(NO_PALACE)
+def test_an_installation_in_another_window_is_followed_by_a_new_check(app):
+    """Windows: Palace is installed in WSL in a console window, which can ask for the Linux password"""
+    dialog = dialog_for(NO_PALACE, install=lambda: solver_check.PALACE_IN_OTHER_WINDOW)
     try:
         wait(dialog)
-        assert not dialog.install_button.isVisibleTo(dialog)
-        assert "Windows installer" in dialog.status.text() and "WSL" in dialog.status.text()
+        assert "WSL" in dialog.status.text() and not dialog.again_button.isVisibleTo(dialog)
+        dialog.install_button.click()
+        assert dialog.status.text() == solver_check.PALACE_IN_OTHER_WINDOW
+        assert dialog.again_button.isVisibleTo(dialog) and not dialog.install_button.isVisibleTo(dialog)
+        dialog._check = (sys.executable, ["-c", "print('Palace 0.20.0 is ready')"])
+        dialog.again_button.click()
+        wait(dialog)
+        assert dialog.status.text() == "Palace is ready." and not dialog.again_button.isVisibleTo(dialog)
     finally:
         dialog.close()
+
+
+@pytest.mark.parametrize("code", [1, 2])
+def test_openems_modules_that_are_missing_or_do_not_load_offer_the_button(app, code):
+    from gds2sim.simulators.openems import python_modules
+    assert python_modules.NOT_READY == solver_check.NO_OPENEMS
+    dialog = dialog_for(["-c", f"print('{solver_check.NO_OPENEMS}: ...'); raise SystemExit({code})"], solver="openEMS",
+                        missing_mark=solver_check.NO_OPENEMS, missing_text=solver_check.OPENEMS_MISSING_WINDOWS,
+                        install=lambda: None, install_text="Install from openEMS Folder...", missing_codes=(1, 2))
+    try:
+        wait(dialog)
+        assert dialog.install_button.isVisibleTo(dialog)
+        assert "choose its folder" in dialog.status.text()
+    finally:
+        dialog.close()
+
+
+def test_nothing_sends_the_user_to_the_installer_of_gds2palace():
+    texts = [value for name, value in vars(solver_check).items() if name.isupper() and isinstance(value, str)]
+    assert len(texts) > 5 and not any("gds2palace" in text for text in texts)
 
 
 def test_no_elmer_names_the_elmer_installer_without_a_button(app):
@@ -313,13 +340,19 @@ def test_check_says_which_program_is_missing(monkeypatch, window):
 
 
 def test_install_confirmation_returns_the_command_and_puts_run_palace_on_path(monkeypatch, window):
-    asked = []
-    monkeypatch.setattr(solver_check, "find_script", lambda name, package_dir=None: "/v/install_palace.py")
+    asked, started = [], []
+    monkeypatch.setattr(solver_check, "find_script", lambda name, package_dir=None: f"/v/{name}.py")
+    monkeypatch.setattr(solver_check, "install_in_own_window", started.append)
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda parent, title, text, *a: asked.append(text) or QMessageBox.Yes))
     monkeypatch.setenv("PATH", "")
-    assert window._confirm_palace_install() == (sys.executable, ["-u", "/v/install_palace.py", "--install"])
-    assert "palace-solver" in asked[0] and solver_check.default_bin_dir() in asked[0]
-    assert os.environ["PATH"].split(os.pathsep)[0] == solver_check.default_bin_dir()
+    if os.name == "nt":
+        assert window._confirm_palace_install() == solver_check.PALACE_IN_OTHER_WINDOW
+        assert started == ["/v/setup_palace.py"] and "WSL" in asked[0] and "Linux password" in asked[0]
+        assert os.environ["PATH"] == "", "run_palace is in WSL"
+    else:
+        assert window._confirm_palace_install() == (sys.executable, ["-u", "/v/setup_palace.py"])
+        assert not started and "palace-solver" in asked[0] and solver_check.default_bin_dir() in asked[0]
+        assert solver_check.default_bin_dir() in os.environ["PATH"].split(os.pathsep)
 
 
 def test_install_declined(monkeypatch, window):

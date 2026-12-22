@@ -33,14 +33,13 @@ openEMS runs in a process of its own here: an engine that crashes must not end t
 """
 
 import dataclasses
-import json
 import os
 import re
 import subprocess
 import sys
 
-CHOICE_ENV = "GDS2SIM_OPENEMS"
-DEFAULT_FILE = os.path.join("~", ".gds2sim", "openems.json")
+from . import this_computer
+from .this_computer import CHOICE_ENV, choice_path, read_choice     # noqa: F401  (also used from here)
 
 DEFAULT, CPU, GPU = "", "cpu", "gpu"
 ENGINES = (DEFAULT, CPU, GPU)
@@ -64,20 +63,6 @@ SPEED_LINES = (re.compile(r"^Speed after the trials: ([\d.eE+]+) MCells/s", re.M
 
 # -------------------------------------------------------------------------------- the engine chosen for this computer
 
-def choice_path ():
-    return os.path.expanduser(os.environ.get(CHOICE_ENV) or DEFAULT_FILE)
-
-
-def read_choice ():
-    """What is stored for this computer: {"engine": "gpu", "seen": <version of openEMS>}. Empty if nothing is."""
-    try:
-        with open(choice_path(), encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
 def chosen ():
     """The engine for models that name none: "cpu", "gpu", or "" for the default engine of openEMS"""
     engine = read_choice().get("engine")
@@ -88,12 +73,7 @@ def store (**values):
     """Change what is stored: engine, or seen (the version of openEMS that the designer was asked about)."""
     if values.get("engine", DEFAULT) not in ENGINES:
         raise ValueError(f"There is no engine {values['engine']!r}. Engines: cpu, gpu, or nothing for the default.")
-    path = choice_path()
-    data = {**read_choice(), **values}
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path + ".new", "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4)
-    os.replace(path + ".new", path)
+    this_computer.store(**values)
 
 
 def installed_version ():

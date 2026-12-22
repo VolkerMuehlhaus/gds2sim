@@ -179,6 +179,8 @@ def main(argv=None):
                         help=f"seconds after which a Palace run is treated as hung (default {TIMEOUT_S})")
     parser.add_argument("--keep", action="store_true", help="keep the temporary run folder and print its path")
     parser.add_argument("--testdata", default=None, help="folder with config.json, mesh and expected port-S.csv (default: the shipped one)")
+    parser.add_argument("--no-touchstone", action="store_true",
+                        help="leave out the conversion to Touchstone files (setupSim on Windows does it itself, outside WSL)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
@@ -188,8 +190,8 @@ def main(argv=None):
         return 2
     run_palace = args.run_palace or shutil.which("run_palace")
     if run_palace is None or not os.access(run_palace, os.X_OK):
-        print("ERROR: no run_palace on PATH. Palace is started through this wrapper script, see scripts/README.md "
-              "of gds2palace. Install Palace and write run_palace, or pass --run-palace PATH.")
+        print("ERROR: no run_palace on PATH. Palace is started through this script. "
+              "python -m gds2sim.scripts.setup_palace installs Palace and writes it, or pass --run-palace PATH.")
         return 2
 
     with open(os.path.join(data, "config.json")) as f:
@@ -278,10 +280,11 @@ def main(argv=None):
         if not ok:
             failed.append("the thru line does not look like a thru line")
 
-        ok, how, message = convert_touchstone(workdir, sys.executable)
-        print(f"\n-- Touchstone conversion with {how}: {'ok, ' + message if ok else 'FAILED: ' + message}")
-        if not ok:
-            failed.append("Touchstone conversion failed")
+        if not args.no_touchstone:
+            ok, how, message = convert_touchstone(workdir, sys.executable)
+            print(f"\n-- Touchstone conversion with {how}: {'ok, ' + message if ok else 'FAILED: ' + message}")
+            if not ok:
+                failed.append("Touchstone conversion failed")
 
     print("\n-- run times: " + ", ".join(f"{n} rank{'s' if n != 1 else ''} {s:.1f} s" for n, s in timings.items())
           + " (the model solves in seconds on a workstation and may take a minute or more on a laptop or in WSL)")

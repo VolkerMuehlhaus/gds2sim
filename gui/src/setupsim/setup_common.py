@@ -5892,6 +5892,8 @@ class MainWindowBase(QMainWindow):
         if solver is not None:
             self.check_solver_installation(solver, thermal_only=self.PHYSICS == "thermal")
             return
+        if self.simulator.python_modules is not None and not self.check_python_modules():
+            return
         found = self.simulator.installed()
         label = self.simulator.label
         if found:
@@ -6072,16 +6074,18 @@ class MainWindowBase(QMainWindow):
             QMessageBox.warning(self, "Test model missing", f"The {solver} smoke test model of gds2sim was not found.")
             return None
         if palace:
-            program, arguments = solver_check.check_command(script, testdata, wsl=os.name == "nt")
+            # on Windows, setupSim writes the Touchstone files itself: nothing for it is needed in WSL
+            program, arguments = solver_check.check_command(script, testdata, wsl=os.name == "nt",
+                                                            extra=("--no-touchstone",) if os.name == "nt" else ())
             where = "in WSL, " if os.name == "nt" else ""
-            intro = (f"Solves a small thru line {where}with run_palace on 1 and 2 cores, converts the result with "
-                     "combine_snp and compares it with stored values. This checks the Palace installation that "
+            intro = (f"Solves a small thru line {where}with run_palace on 1 and 2 cores and compares the result with "
+                     "stored values. This checks the Palace installation that "
                      "Start Simulation uses. Run time is no criterion: seconds on a workstation, a minute or more "
                      "on a laptop.")
             kwargs = dict(missing_mark=solver_check.NO_PALACE,
                           missing_text=solver_check.PALACE_MISSING_WINDOWS if os.name == "nt"
                           else solver_check.PALACE_MISSING_LINUX,
-                          install=None if os.name == "nt" else self._confirm_palace_install)
+                          install=self._confirm_palace_install)
         else:
             program, arguments = solver_check.check_command(script, testdata, wsl=False,
                                                             extra=("--thermal-only",) if thermal_only else ())
@@ -6106,27 +6110,81 @@ class MainWindowBase(QMainWindow):
             self.solver_check_window = None
 
     def _confirm_palace_install(self):
-        """The install button of the Palace check window (Linux, no Palace found): asks, then returns the command
-        that runs gds2palace's install_palace, which ends with the smoke test; None when the user declines."""
-        script = self._gds2palace_script("install_palace")
+        """The install button of the Palace check window (no Palace found): asks, then returns the command that runs
+        gds2sim's setup_palace, which ends with the smoke test; None when the user declines. On Windows it runs in a
+        window of its own: returns the text to show meanwhile."""
+        script = self._gds2palace_script("setup_palace")
         if script is None:
             return None
         solver_check = self._solver_check_module()
         bin_dir = solver_check.default_bin_dir()
-        answer = QMessageBox.question(
-            self, "Install Palace",
-            "This installs Palace from the pip package palace-solver (about 100 MB download) into the Python "
-            f"environment of this program, writes the run_palace command into {bin_dir} and runs the check again. "
-            "No sudo is needed. It takes a few minutes.\n\nContinue?",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if os.name == "nt":
+            text = ("This installs Palace in WSL (Linux on Windows): the ready-made container, about 310 MB. If the program "
+                    "Apptainer is missing there, it is installed too, and you are asked for your Linux password. "
+                    "Without WSL, the window says how to get it.")
+        else:
+            text = ("This installs Palace: the ready-made container (about 310 MB) if Apptainer is on this computer, else "
+                    f"the pip package palace-solver (about 100 MB). It writes the command run_palace into {bin_dir} and "
+                    "runs the check. No sudo is needed.")
+        answer = QMessageBox.question(self, "Install Palace", text + " It takes a few minutes.\n\nContinue?",
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         if answer != QMessageBox.Yes:
             return None
+        if os.name == "nt":
+            solver_check.install_in_own_window(script)
+            return solver_check.PALACE_IN_OTHER_WINDOW
         # Start Simulation looks for run_palace on this process's PATH: add the folder for this session if it is
-        # missing (install_palace prints the line for ~/.profile, for the next sessions)
+        # missing (setup_palace writes the line into ~/.profile, for the next sessions)
         path = os.environ.get("PATH", "")
         if os.path.realpath(bin_dir) not in [os.path.realpath(p) for p in path.split(os.pathsep) if p]:
-            os.environ["PATH"] = bin_dir + os.pathsep + path
+            os.environ["PATH"] = path + os.pathsep + bin_dir
         return solver_check.install_command(script)
+
+    def check_python_modules(self):
+        """Check Solver Installation for a solver that works through Python modules (openEMS): do they load? If not, the
+        window installs them from the folder of the solver. True if they load, without a window."""
+        modules = self.simulator.python_modules
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            ready = not modules.missing() and not modules.load_error()
+        finally:
+            QApplication.restoreOverrideCursor()
+        if ready:
+            return True
+        window = getattr(self, "solver_check_window", None)
+        if window is not None:
+            window.close()
+        solver_check = self._solver_check_module()
+        windows = os.name == "nt"
+        program, arguments = solver_check.openems_command()
+        window = solver_check.SolverCheckDialog(
+            f"Check {self.simulator.label} Installation",
+            "Loads the Python modules of openEMS, CSXCAD and openEMS, which setupSim uses to build and run models.",
+            program, arguments, solver=self.simulator.label, missing_mark=solver_check.NO_OPENEMS,
+            missing_text=solver_check.OPENEMS_MISSING_WINDOWS if windows else solver_check.OPENEMS_MISSING_LINUX,
+            install=self._choose_openems_folder if windows else None, install_text="Install from openEMS Folder...",
+            missing_codes=(1, 2))
+        window.destroyed.connect(lambda _=None, w=window: self._forget_solver_check_window(w))
+        self.solver_check_window = window
+        window.show()
+        return False
+
+    def _choose_openems_folder(self):
+        """The install button of the openEMS check window: the command for the folder that the user chooses, or None."""
+        modules = self.simulator.python_modules
+        if modules is None:         # another simulator was chosen meanwhile
+            return None
+        chosen = QFileDialog.getExistingDirectory(self, "Folder of openEMS (with openEMS.exe)", modules.find_folder() or "")
+        if not chosen:
+            return None
+        folder = modules.openems_folder(chosen)
+        if folder is None:
+            QMessageBox.warning(self, "No openEMS there",
+                                f"There is no openEMS in {chosen}.\n\nChoose the folder with openEMS.exe and CSXCAD.dll.")
+            return None
+        if modules.WINDOWS and not modules.has_dlls(os.environ.get(modules.VARIABLE)):
+            os.environ[modules.VARIABLE] = folder       # for this window, which starts the previews and runs
+        return self._solver_check_module().openems_command("--folder", folder)
 
     def _warn_if_gds2palace_outdated(self):
         missing = []

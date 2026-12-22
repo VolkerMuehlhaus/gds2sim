@@ -29,11 +29,14 @@ Installation...: run gds2palace's smoke test of the solver and show its output i
   ElmerGrid and ElmerSolver, compared with stored values). Elmer runs natively on Windows and Linux,
   as setupEM's run_elmer does.
 
-When the check finds no solver, the window offers the one install route of this machine: for Palace
-on Linux a button that runs gds2palace's install_palace (the pip package palace-solver, no sudo); for
-Palace on Windows the Windows installer, which installs Palace in WSL; for Elmer the Elmer installer
-or package. The scripts come with gds2sim (from gds2palace) and are run as files, not with
-python -m gds2sim.scripts.X: in WSL there is no gds2sim.
+- openEMS: whether its Python modules load (gds2sim.simulators.openems.python_modules). Its engines
+  have a window of their own (engine_window.py).
+
+When the check finds no solver, the window offers a button: for Palace gds2sim's setup_palace, in this
+window on Linux (Apptainer container, or the pip package palace-solver without sudo), in a window of its
+own on Windows (in WSL, which can ask for the Linux password); for openEMS the installation of the Python
+modules from its folder. Elmer is installed by the user. The Palace scripts come with gds2sim and are run
+as files, not with python -m gds2sim.scripts.X: in WSL there is no gds2sim.
 """
 
 import os
@@ -50,11 +53,20 @@ import gds2sim
 NO_PALACE = "no run_palace on PATH"
 NO_ELMER = "Elmer not found"
 
-PALACE_MISSING_WINDOWS = ("No Palace found in WSL. The Windows installer of gds2palace installs it there "
-                          "(scripts/install_windows in the gds2palace repository).")
-PALACE_MISSING_LINUX = ("No Palace found. Install it without sudo, from the pip package palace-solver, with the "
-                        "button below. On a machine with sudo, the Linux installer of gds2palace can install the "
-                        "Apptainer container instead (scripts/install_linux).")
+NO_OPENEMS = "The Python modules of openEMS are not ready"
+
+INSTALLATION = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md"
+PALACE_MISSING_WINDOWS = ("No Palace found in WSL (Linux on Windows). The button below installs it there, in a window of "
+                          "its own.")
+PALACE_MISSING_LINUX = ("No Palace found. The button below installs it without sudo. To install the Apptainer container "
+                        "on a computer where you have sudo, run this in a terminal instead: "
+                        "python -m gds2sim.scripts.setup_palace")
+PALACE_IN_OTHER_WINDOW = "Palace is installed in the other window. When it is finished there, press Check Again."
+OPENEMS_MISSING_WINDOWS = ("setupSim can't use openEMS yet: its Python modules are missing here or don't load. If openEMS is "
+                           "not installed, get it from https://github.com/thliebig/openEMS-Project/releases first. Then "
+                           "choose its folder with the button below.")
+OPENEMS_MISSING_LINUX = ("setupSim can't use openEMS yet: its Python modules are missing here or don't load. They are built "
+                         f"from the source of openEMS, see {INSTALLATION}#openems")
 ELMER_MISSING = ("No Elmer found. Install Elmer FEM from https://www.elmerfem.org/ (on Windows with its installer, "
                  "then set ELMER_HOME to its folder; on Linux with your distribution's Elmer package), and "
                  "restart this program.")
@@ -101,15 +113,24 @@ def check_command(script, testdata, wsl, extra=()):
 
 
 def default_bin_dir():
-    """Where install_palace writes run_palace: the venv's bin folder, else ~/.local/bin (its own rule)."""
-    if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
-        return os.path.join(sys.prefix, "bin")
+    """Where setup_palace writes run_palace."""
     return os.path.join(os.path.expanduser("~"), ".local", "bin")
 
 
 def install_command(script):
-    """(program, arguments) that install Palace from palace-solver into this Python environment."""
-    return sys.executable, ["-u", script, "--install"]
+    """(program, arguments) that set up Palace (setup_palace.py). Without a terminal it doesn't ask for a password."""
+    return sys.executable, ["-u", script]
+
+
+def install_in_own_window(script):
+    """Windows: start setup_palace.py in a console window, where it can ask for the Linux password."""
+    import subprocess
+    subprocess.Popen([sys.executable, "-u", script, "--pause"], creationflags=subprocess.CREATE_NEW_CONSOLE)
+
+
+def openems_command(*arguments):
+    """(program, arguments) that check the Python modules of openEMS, or install them with --folder."""
+    return sys.executable, ["-u", "-m", "gds2sim.simulators.openems.python_modules", *arguments]
 
 
 class SolverCheckDialog(QDialog):
@@ -117,10 +138,12 @@ class SolverCheckDialog(QDialog):
 
     When the output contains `missing_mark` and the check ends with exit code 2, there is no solver: the
     window shows `missing_text`, and with `install` also a button that runs an installation in the same
-    window. `install()` asks the user and returns (program, arguments), or None."""
+    window. `install()` asks the user and returns (program, arguments), or None, or a text to show when it
+    has started the installation somewhere else: then the button checks again."""
 
     def __init__(self, title, intro, program, arguments, solver="Palace", missing_mark=NO_PALACE,
-                 missing_text=PALACE_MISSING_WINDOWS, install=None, parent=None):
+                 missing_text=PALACE_MISSING_WINDOWS, install=None, install_text="Install Palace...",
+                 missing_codes=(2,), parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle(title)
@@ -130,6 +153,8 @@ class SolverCheckDialog(QDialog):
         self._missing_mark = missing_mark
         self._missing_text = missing_text
         self._install = install
+        self._missing_codes = missing_codes
+        self._check = (program, arguments)
         self._installing = False
 
         layout = QVBoxLayout(self)
@@ -150,10 +175,14 @@ class SolverCheckDialog(QDialog):
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        self.install_button = QPushButton("Install Palace without sudo (pip package palace-solver)")
+        self.install_button = QPushButton(install_text)
         self.install_button.setVisible(False)
         self.install_button.clicked.connect(self._start_install)
         buttons.addWidget(self.install_button)
+        self.again_button = QPushButton("Check Again")
+        self.again_button.setVisible(False)
+        self.again_button.clicked.connect(self._check_again)
+        buttons.addWidget(self.again_button)
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(self.stop)
         buttons.addWidget(self.stop_button)
@@ -189,7 +218,7 @@ class SolverCheckDialog(QDialog):
 
     def _set_status(self, text, color):
         self.status.setText(text)
-        self.status.setStyleSheet(f"color: {color}; font-weight: bold;")
+        self.status.setStyleSheet(f"color: {color}; font-weight: bold;" if color else "font-weight: bold;")
         self.stop_button.setEnabled(False)
 
     def _finished(self, exit_code, exit_status):
@@ -199,11 +228,11 @@ class SolverCheckDialog(QDialog):
             self._set_status("Stopped.", "red")
         elif exit_code == 0:
             self._set_status(f"{self._solver} is ready.", "green")
-        elif exit_code == 1:
-            self._set_status("The smoke test failed: see the output above.", "red")
-        elif exit_code == 2 and not self._installing and self._missing_mark in self.output.toPlainText():
+        elif exit_code in self._missing_codes and not self._installing and self._missing_mark in self.output.toPlainText():
             self._set_status(self._missing_text, "red")
             self.install_button.setVisible(self._install is not None)
+        elif exit_code == 1:
+            self._set_status("The smoke test failed: see the output above.", "red")
         elif exit_code == 2 and self._installing:
             self._set_status(f"{self._solver} could not be installed: see the output above.", "red")
         else:
@@ -214,9 +243,18 @@ class SolverCheckDialog(QDialog):
         if command is None:
             return
         self.install_button.setVisible(False)
+        if isinstance(command, str):
+            self._set_status(command, "")
+            self.again_button.setVisible(True)
+            return
         self._installing = True
         self.output.appendPlainText("")
         self._start(*command)
+
+    def _check_again(self):
+        self.again_button.setVisible(False)
+        self.output.clear()
+        self._start(*self._check)
 
     def _error(self, error):
         if error == QProcess.FailedToStart:
