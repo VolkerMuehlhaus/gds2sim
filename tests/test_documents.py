@@ -48,6 +48,13 @@ def test_links_have_a_target(path):
     assert not wrong
 
 
+def test_the_faq_has_every_question_in_its_contents():
+    text = (ROOT / "doc/FAQ.md").read_text(encoding="utf-8")
+    contents, _, rest = text.partition("## Contents")[2].partition("\n## ")
+    questions = re.findall(r"^#{2,3} (.*)$", re.sub(r"^ *```.*?^ *```", "", "## " + rest, flags=re.S | re.M), re.M)
+    assert re.findall(r"^ *- \**\[(.*)\]\(#", contents, re.M) == questions
+
+
 def test_commands_exist():
     """python -m gds2sim....: a module that was moved must not stay in a text."""
     wrong = {f"{path.relative_to(ROOT).as_posix()}: {name}" for path in DOCUMENTS if path.name != "migration.md"

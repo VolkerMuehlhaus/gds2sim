@@ -42,6 +42,9 @@ _ERROR = re.compile(r"(ERROR\b|Error\s*:|Traceback \(most recent call last\)|⚠
 _EXCEPTION = re.compile(r"[A-Za-z_][\w.]*(Error|Exception)(: |$)")        # the last line of a Python traceback
 _WARNING = re.compile(r"(WARNING\b|Warning\s*:|\w*Warning: |⚠)")
 _NOTE = re.compile(r"Note:")
+# gmsh writes this after almost every mesh with thin layers, and there is nothing to do about it: gds2sim checks the
+# finished mesh itself (zero_volume_elements() in mesh/gmsh/repair.py) and stops if it is not usable
+_NO_WARNING = re.compile(r"Warning\s*:\s*\d+ ill-shaped tets?\b")
 # Palace; a Python warning names its file first; the layout simplifier (gds_prepare_for_EM)
 _ANYWHERE_WARNING = re.compile(r"did NOT converge|\b\w*Warning: |: WARNING\b|COULD NOT AUTO-REPAIR")
 
@@ -50,10 +53,14 @@ def classify(line):
     """ERROR, WARNING, NOTE or None for one line of the log."""
     text = line.lstrip()
     if text.startswith(STDERR_PREFIX):
+        if _NO_WARNING.match(text[len(STDERR_PREFIX):]):
+            return None
         # the error output of the process: a warning or a note there is what it says, anything else counts as error
         return classify(text[len(STDERR_PREFIX):]) or ERROR
     if _ERROR.match(text) or _EXCEPTION.match(text):
         return ERROR
+    if _NO_WARNING.match(text):
+        return None
     if _WARNING.match(text) or _ANYWHERE_WARNING.search(text):
         return WARNING
     if _NOTE.match(text):

@@ -37,7 +37,9 @@ from test_one_window import program  # noqa: E402,F401
     ("  Iteration 12 did NOT converge", WARNING),                           # Palace
     ("⚠️ Not written into the script:", WARNING),
     ("⚠ No model ticked in the list above.", WARNING),
-    ("[Error] Warning : 1 ill-shaped tet", WARNING),                        # error output, but a warning
+    ("[Error] Warning : 3 elements remain invalid", WARNING),               # error output, but a warning
+    ("Warning : 11 ill-shaped tets are still in the mesh", None),          # normal with thin layers, gds2sim checks
+    ("[Error] Warning : 1 ill-shaped tets are still in the mesh", None),
     ("C:\\x.py:12: UserWarning: deprecated", WARNING),                    # a Python warning names the file first
     ("UserWarning: deprecated", WARNING),
     ("Final validity check: WARNING - 2 polygon(s) could not be auto-repaired", WARNING),     # Simplify GDS

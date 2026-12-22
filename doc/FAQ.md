@@ -2,7 +2,73 @@
 
 Short answers for users of setupSim and gds2sim. The [user's guide](../gui/doc/setupEM_userguide.md) describes every tab and window, and [Installation](installation.md) all steps of the installation.
 
-[Getting started](#getting-started) · [Coming from setupEM, gds2palace or gds2openEMS](#coming-from-setupem-gds2palace-or-gds2openems) · [Solvers](#solvers) · [Layout and stackup](#layout-and-stackup) · [Ports](#ports) · [Settings and mesh](#settings-and-mesh) · [Running a simulation](#running-a-simulation) · [Results](#results) · [Scripts and automation](#scripts-and-automation)
+## Contents
+
+- **[Getting started](#getting-started)**
+  - [What is what: gds2sim, setupSim, simstackup?](#what-is-what-gds2sim-setupsim-simstackup)
+  - [Is it ready for real work?](#is-it-ready-for-real-work)
+  - [What do I need for a first model?](#what-do-i-need-for-a-first-model)
+  - [What does it cost?](#what-does-it-cost)
+  - [I know HFSS, ADS Momentum or Sonnet. What is different here?](#i-know-hfss-ads-momentum-or-sonnet-what-is-different-here)
+- **[Coming from setupEM, gds2palace or gds2openEMS](#coming-from-setupem-gds2palace-or-gds2openems)**
+  - [Can I install setupSim next to setupEM?](#can-i-install-setupsim-next-to-setupem)
+  - [Can I open my settings files and scripts?](#can-i-open-my-settings-files-and-scripts)
+  - [And back: can setupEM open a model of setupSim?](#and-back-can-setupem-open-a-model-of-setupsim)
+  - [Where is setupThermal?](#where-is-setupthermal)
+  - [My script says `from gds2palace import *`. Must I change it?](#my-script-says-from-gds2palace-import--must-i-change-it)
+  - [Why do I get slightly different results than before?](#why-do-i-get-slightly-different-results-than-before)
+  - [I open a file of setupEM and get a note about a legacy stackup. What should I do?](#i-open-a-file-of-setupem-and-get-a-note-about-a-legacy-stackup-what-should-i-do)
+- **[Solvers](#solvers)**
+  - [Which solver should I use?](#which-solver-should-i-use)
+  - [How do I install a solver?](#how-do-i-install-a-solver)
+  - [I already have Palace. Is it used?](#i-already-have-palace-is-it-used)
+  - [Does Palace run on Windows?](#does-palace-run-on-windows)
+  - [Elmer works for thermal models but not for EM models on Windows. Why?](#elmer-works-for-thermal-models-but-not-for-em-models-on-windows-why)
+  - [The openEMS modules can't be installed. Why?](#the-openems-modules-cant-be-installed-why)
+  - [Can openEMS use my graphics card?](#can-openems-use-my-graphics-card)
+  - [Can I solve on a server?](#can-i-solve-on-a-server)
+- **[Layout and stackup](#layout-and-stackup)**
+  - [Which stackup file should I take?](#which-stackup-file-should-i-take)
+  - [My chip is 200 µm high, not 300 µm.](#my-chip-is-200-µm-high-not-300-µm)
+  - [Can I use one stackup for Palace and for openEMS?](#can-i-use-one-stackup-for-palace-and-for-openems)
+  - [How do I make a stackup for another technology?](#how-do-i-make-a-stackup-for-another-technology)
+  - [Can I simulate a PCB?](#can-i-simulate-a-pcb)
+  - [My layout has density fill and huge via arrays. What now?](#my-layout-has-density-fill-and-huge-via-arrays-what-now)
+  - [Can I simulate at another temperature?](#can-i-simulate-at-another-temperature)
+- **[Ports](#ports)**
+  - [How do I place a port?](#how-do-i-place-a-port)
+  - [How do I make a port for a GSG pad?](#how-do-i-make-a-port-for-a-gsg-pad)
+  - [Are there wave ports?](#are-there-wave-ports)
+  - [Are the results de-embedded?](#are-the-results-de-embedded)
+  - [Why does a port have a voltage?](#why-does-a-port-have-a-voltage)
+  - [Can I define a differential port?](#can-i-define-a-differential-port)
+- **[Settings and mesh](#settings-and-mesh)**
+  - [Where do I find all settings?](#where-do-i-find-all-settings)
+  - [A setting has no field in setupSim. How do I set it?](#a-setting-has-no-field-in-setupsim-how-do-i-set-it)
+  - [Which mesh size is right?](#which-mesh-size-is-right)
+  - [My inductor has a higher Q than expected.](#my-inductor-has-a-higher-q-than-expected)
+  - [Why does the sweep not start at 0 Hz?](#why-does-the-sweep-not-start-at-0-hz)
+  - [Can I use symmetry to save time?](#can-i-use-symmetry-to-save-time)
+- **[Running a simulation](#running-a-simulation)**
+  - [Can I close setupSim while a simulation runs?](#can-i-close-setupsim-while-a-simulation-runs)
+  - [Can I start the simulation without setupSim?](#can-i-start-the-simulation-without-setupsim)
+  - [The check of the solver passes, but my model fails.](#the-check-of-the-solver-passes-but-my-model-fails)
+  - [The log says "ill-shaped tets are still in the mesh".](#the-log-says-ill-shaped-tets-are-still-in-the-mesh)
+  - [The log says "did NOT converge".](#the-log-says-did-not-converge)
+  - [An openEMS simulation is not stable.](#an-openems-simulation-is-not-stable)
+  - [How many processes does Palace use?](#how-many-processes-does-palace-use)
+- **[Results](#results)**
+  - [Where are my results?](#where-are-my-results)
+  - [Can I see fields?](#can-i-see-fields)
+  - [Can I get a circuit model?](#can-i-get-a-circuit-model)
+- **[Scripts and automation](#scripts-and-automation)**
+  - [Is setupSim needed, or are scripts enough?](#is-setupsim-needed-or-are-scripts-enough)
+  - [Can I run a model or an example from the command line?](#can-i-run-a-model-or-an-example-from-the-command-line)
+  - [Can I run a parameter sweep?](#can-i-run-a-parameter-sweep)
+  - [I changed a script by hand. Will setupSim write over it?](#i-changed-a-script-by-hand-will-setupsim-write-over-it)
+  - [Can an AI agent write the models?](#can-an-ai-agent-write-the-models)
+  - [How do I report a problem?](#how-do-i-report-a-problem)
+  - [How do I cite it?](#how-do-i-cite-it)
 
 ## Getting started
 
@@ -67,6 +133,7 @@ Nothing, if you only want to repeat the old model. For a new design, choose the 
 |---|---|
 | S-parameters of a passive component or an interconnect | Palace. It has the most features here: conductor models for accurate loss, adaptive frequency sweep, adaptive mesh |
 | A second opinion with a completely different method | openEMS. It works in the time domain, on a rectangular grid |
+| Antennas | openEMS, see example. |
 | A second opinion with finite elements | Elmer EM. It solves every frequency point, so use few of them |
 | Temperatures | Elmer thermal |
 
@@ -204,6 +271,10 @@ Then the problem is in the model. The log on the Create Model tab marks errors i
 - a port on the wrong layer, or drawn as a box in place of a line
 - a mesh that needs more memory than there is
 
+### The log says "ill-shaped tets are still in the mesh".
+
+You can ignore this line. gmsh writes it for almost every model, because the layers of a chip are very thin compared with their width. gds2sim checks the finished mesh itself: "Mesh check passed" in the log means that the solver can use it. If not, gds2sim meshes again, and stops with an error if that doesn't help.
+
 ### The log says "did NOT converge".
 
 The S-parameters at this frequency are not reliable. Keep **Complex coarse solve** switched on, and look for a problem in the model. The [FAQ of gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/FAQ.md#palaces-log-says-gmres-solver-did-not-converge-what-does-that-mean) says more.
@@ -235,6 +306,18 @@ Yes. Enter the frequencies in "Field output" on the Frequencies tab before you s
 ### Is setupSim needed, or are scripts enough?
 
 Scripts are enough: `pip install gds2sim`. setupSim writes such scripts too. You see yours on the Code tab, and File > Export saves it.
+
+### Can I run a model or an example from the command line?
+
+Yes. Create the model in setupSim once. This writes the script, with the name of the model, into the folder that you chose. Start it with the Python of the environment where setupSim is installed:
+
+```
+python my_model.py
+```
+
+This creates the model files. To solve too, set `start_simulation = True` at the top of the script, or start the run script in the folder of the model, see [Can I start the simulation without setupSim?](#can-i-start-the-simulation-without-setupsim) A Palace script can't start Palace from Windows: start `run_sim` in WSL, or use setupSim.
+
+For Palace and Elmer models, the script shows the geometry and then the mesh in gmsh, and goes on when you close the window. With `settings['no_gui'] = True` there is no window.
 
 ### Can I run a parameter sweep?
 
