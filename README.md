@@ -172,7 +172,15 @@ Simulator > Check Solver Installation in setupSim says whether the chosen solver
 
 **For openEMS models**, also install the Python modules CSXCAD and openEMS into this environment. Take them from your openEMS installation, not from PyPI (the package openEMS there is only a placeholder so far):
 
-- Windows: install the two `.whl` files in the folder `python` of your openEMS installation. Take those for your Python version, for example `cp313` for Python 3.13: `pip install <csxcad file> <openems file>`
+- Windows: here for openEMS in `C:\openEMS`, the folder with `openEMS.exe`. Change the path if yours is another one:
+
+  ```
+  pip install numpy h5py matplotlib
+  pip install --no-index --find-links C:\openEMS\python openEMS
+  setx CSXCAD_INSTALL_PATH C:\openEMS
+  ```
+
+  Then open a new Command Prompt and activate the environment again: only new windows know the variable. "DLL load failed" means that it is missing or names the wrong folder. "No matching distribution found" means that this openEMS has no modules for your Python version; openEMS 0.37.0 has them for Python 3.13 and 3.14.
 - Linux: build them from the source folder of openEMS (`openEMS-Project`). Set both paths to the folder where openEMS is installed:
 
   ```
