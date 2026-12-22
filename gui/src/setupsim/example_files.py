@@ -25,6 +25,7 @@ The folders are a part of the package, so they are there after an installation w
 are never opened in place: copy_example() makes a copy for the designer. No Qt in here.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -34,6 +35,8 @@ FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "examples")
 ABOUT = "example.json"
 PICTURE = "layout.png"
 README = "README.md"        # if an example has one, it opens with the example (its pictures are copied with it)
+# in a copy: the files of the example as they were copied, to tell a copy of an older version from one that was changed
+STAMP = ".example_version.json"
 
 # the groups of the table, by simulator
 GROUPS = {"palace": "FEM EM (AWS Palace)", "elmer": "FEM EM (Elmer)", "openems": "FDTD (openEMS)",
@@ -143,12 +146,45 @@ def readme_of_copy(example, model):
     return copied if os.path.isfile(copied) else example.readme
 
 
+def _files_to_copy(example):
+    left_out = (ABOUT,) if example.readme else (ABOUT, PICTURE)       # a README shows the layout picture
+    return [name for name in sorted(os.listdir(example.folder))
+            if name not in left_out and os.path.isfile(os.path.join(example.folder, name))]
+
+
+def _checksum(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def _example_checksums(example):
+    return {name: _checksum(os.path.join(example.folder, name)) for name in _files_to_copy(example)}
+
+
 def copy_example(example, place):
     """Copy an example to the new folder place. Returns the file to open. OSError if that is not possible."""
     os.makedirs(place)
-    left_out = (ABOUT,) if example.readme else (ABOUT, PICTURE)       # a README shows the layout picture
-    for name in os.listdir(example.folder):
-        source = os.path.join(example.folder, name)
-        if name not in left_out and os.path.isfile(source):
-            shutil.copyfile(source, os.path.join(place, name))      # not the rights: an installation can be read-only
+    for name in _files_to_copy(example):
+        # not the rights: an installation can be read-only
+        shutil.copyfile(os.path.join(example.folder, name), os.path.join(place, name))
+    with open(os.path.join(place, STAMP), "w", encoding="utf-8") as f:
+        json.dump({"example": example.name, "files": _example_checksums(example)}, f, indent=1)
     return copied_model(example, place)
+
+
+def state_of_copy(example, place):
+    """An earlier copy of an example: "current", "older" (copied from an older version of the example), or
+    "differs" (a copy without the record of what was copied, whose files are not the example's: from an older
+    version, or changed since)"""
+    try:
+        with open(os.path.join(place, STAMP), encoding="utf-8") as f:
+            copied = json.load(f)["files"]
+    except (OSError, ValueError, KeyError, TypeError):
+        copied = None
+    if copied is not None:
+        return "current" if copied == _example_checksums(example) else "older"
+    for name, checksum in _example_checksums(example).items():
+        path = os.path.join(place, name)
+        if not os.path.isfile(path) or _checksum(path) != checksum:
+            return "differs"
+    return "current"

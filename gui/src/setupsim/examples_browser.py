@@ -191,12 +191,22 @@ class ExamplesBrowser(QDialog):
         if folder:
             self.folder_edit.setText(folder)
 
-    def _ask_about_copy(self, place):
-        """There is an earlier copy: "open" it, make a "new" one, or None to do nothing"""
-        box = QMessageBox(QMessageBox.Question, "Examples", f"There is already a copy of this example:\n{place}",
-                          QMessageBox.Cancel, self)
+    COPY_NOTES = {
+        "older": "This copy is from an older version of the example. Make a new copy to get the current one.",
+        "differs": "This copy is not the same as the example in this version of setupSim: it is from an older "
+                   "version of the example, or was changed since. Make a new copy to get the current one.",
+    }
+
+    def _ask_about_copy(self, place, state="current"):
+        """There is an earlier copy: "open" it, make a "new" one, or None to do nothing. A copy that is not the
+        current example says so, with "new" as the default"""
+        text = f"There is already a copy of this example:\n{place}"
+        if state in self.COPY_NOTES:
+            text += "\n\n" + self.COPY_NOTES[state]
+        box = QMessageBox(QMessageBox.Question, "Examples", text, QMessageBox.Cancel, self)
         open_button = box.addButton("Open That Copy", QMessageBox.AcceptRole)
         new_button = box.addButton("Make a New Copy", QMessageBox.ActionRole)
+        box.setDefaultButton(new_button if state in self.COPY_NOTES else open_button)
         box.exec()
         return {open_button: "open", new_button: "new"}.get(box.clickedButton())
 
@@ -206,7 +216,7 @@ class ExamplesBrowser(QDialog):
             return
         place = example_files.place_for(example, folder)
         earlier = example_files.copied_model(example, place)
-        answer = self._ask_about_copy(place) if earlier else "new"
+        answer = self._ask_about_copy(place, example_files.state_of_copy(example, place)) if earlier else "new"
         if answer is None:
             return
         if answer == "open":

@@ -2,8 +2,10 @@
 
     python -m pytest tests/test_examples.py
 """
+import dataclasses
 import json
 import os
+import shutil
 
 import pytest
 
@@ -96,10 +98,48 @@ def test_copy(tmp_path):
     assert model == os.path.join(place, "palace_inductor_measured.simcfg") and os.path.isfile(model)
     names = os.listdir(place)
     assert "example.json" not in names and "layout.png" not in names
-    assert "meas_L5_6n2_THRU_deemb.S2P" in names and len(names) == 4
+    assert "meas_L5_6n2_THRU_deemb.S2P" in names and len(names) == 5 and example_files.STAMP in names
     assert os.access(model, os.W_OK)
     assert example_files.copied_model(example, place) == model
     assert example_files.free_place_for(example, str(tmp_path / "new" / "folder")) == place + "_2"
+
+
+def test_a_copy_knows_whether_it_is_from_an_older_version(tmp_path):
+    example = by_name("openems_resistor")
+    place = str(tmp_path / "copy")
+    model = example_files.copy_example(example, place)
+    assert example_files.state_of_copy(example, place) == "current"
+    # the designer changes the copy: it is still a copy of the current example
+    with open(model, "a") as f:
+        f.write("\n")
+    assert example_files.state_of_copy(example, place) == "current"
+    # the example changes with a new version of setupSim
+    newer = tmp_path / "newer"
+    shutil.copytree(example.folder, newer)
+    with open(newer / os.path.basename(example.model), "a") as f:
+        f.write("\n")
+    assert example_files.state_of_copy(dataclasses.replace(example, folder=str(newer)), place) == "older"
+    # a copy from before the record: its files are compared, so a changed copy differs too
+    os.remove(os.path.join(place, example_files.STAMP))
+    assert example_files.state_of_copy(example, place) == "differs"
+    shutil.copyfile(example.model, model)
+    assert example_files.state_of_copy(example, place) == "current"
+
+
+def test_the_question_about_an_earlier_copy(browser, monkeypatch):
+    seen = {}
+
+    def exec_(box):
+        seen["text"], seen["default"] = box.text(), box.defaultButton().text()
+        return 0
+    monkeypatch.setattr(QMessageBox, "exec", exec_)
+    browser._ask_about_copy("C:/copies/x", "current")
+    assert "older" not in seen["text"] and seen["default"] == "Open That Copy"
+    browser._ask_about_copy("C:/copies/x", "older")
+    assert "This copy is from an older version of the example." in seen["text"]
+    assert seen["default"] == "Make a New Copy"
+    browser._ask_about_copy("C:/copies/x", "differs")
+    assert "or was changed since" in seen["text"] and seen["default"] == "Make a New Copy"
 
 
 def test_copy_with_readme(tmp_path):
@@ -180,7 +220,7 @@ def test_open(browser, tmp_path, monkeypatch):
     for answer, model in ((None, None), ("open", first), ("new", first.replace("openems_resistor" + os.sep,
                                                                              "openems_resistor_2" + os.sep))):
         browser.model = None
-        monkeypatch.setattr(browser, "_ask_about_copy", lambda place, answer=answer: answer)
+        monkeypatch.setattr(browser, "_ask_about_copy", lambda place, state, answer=answer: answer)
         browser.open_example()
         assert browser.model == model
     browser.folder_edit.setText("  ")
