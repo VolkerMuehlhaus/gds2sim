@@ -32,7 +32,7 @@ requires-python = ">=3.9"
 test = ["pytest"]
 
 [project.urls]
-Repository = "https://github.com/volkermuehlhaus-claude/gds2sim"
+Repository = "https://github.com/VolkerMuehlhaus/gds2sim"
 
 [project.scripts]
 setupSim = "setupsim.setupEM:main"
