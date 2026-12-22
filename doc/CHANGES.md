@@ -10,7 +10,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 ## 0.1.0 (in development)
 
-First test version for PyPI: 0.1.0b1. New since then: the start script, and the set-up of Palace and of the openEMS modules (the first three points below).
+Test versions on PyPI: 0.1.0b1 and 0.1.0b2. New in 0.1.0b2 are the first four points below: the start script, the set-up of Palace and of the openEMS modules, and the name of the check in the menu Simulator.
 
 **New**
 
