@@ -1,6 +1,6 @@
-# GUI test (offscreen): a port of two rows in the Ports table, e.g. the two halves of a GSG pad. The second row is
-# "Same port as the row above, in parallel": it gets the port number, impedance and voltage of the row above, and the
-# library makes one port of both. Saving, loading, the model script and the comparison of ports keep both rows.
+# GUI test (offscreen): a port of two rows in the Ports table, e.g. the two halves of a GSG pad. Both rows have the same
+# port number, impedance and voltage, and the library makes one port of both. The table shows one Port, Z0 and Voltage
+# cell over both rows. Saving, loading, the model script and the comparison of ports keep both rows.
 
 import json
 import os
@@ -59,8 +59,9 @@ def load(window, tmp_path, ports, name="gsg.simcfg"):
     return window.ports_tab
 
 
-def headers(table, rows):
-    return [table.verticalHeaderItem(row).text() for row in range(rows)]
+def port_cells(table, rows):
+    from setupsim.setupEM import PORT_COLUMN
+    return [table.item(row, PORT_COLUMN).text() if table.item(row, PORT_COLUMN) else "" for row in range(rows)]
 
 
 def test_two_rows_of_one_port_load_save_and_load_again(window, tmp_path):
@@ -68,8 +69,11 @@ def test_two_rows_of_one_port_load_save_and_load_again(window, tmp_path):
     tab = load(window, tmp_path, gsg_ports())
     table = tab.portslist
     assert [table.item(row, 2).text() for row in range(4)] == ["201", "202", "203", "204"]
-    assert [tab._row_is_parallel(row) for row in range(5)] == [False, True, False, True, False]
-    assert tab.row_port_numbers()[:5] == [1, 1, 2, 2, 3] and headers(table, 5) == ["1", "1", "2", "2", "3"]
+    assert tab.row_port_numbers()[:5] == [1, 1, 2, 2, None] and port_cells(table, 5) == ["1", "1", "2", "2", ""]
+    from setupsim.setupEM import PORT_COLUMN
+    assert [(table.rowSpan(row, PORT_COLUMN), table.rowSpan(row, 0), table.rowSpan(row, 2)) for row in (0, 2)] == [
+        (2, 2, 1)] * 2
+    assert tab._port_starts == {2}, "a line above port 2"
     assert tab.save_values()
     ports = setupem.simulation_ports
     assert [p.portnumber for p in ports.ports] == [1, 2] and [p.source_layernum for p in ports.parts(2)] == [203, 204]
@@ -91,39 +95,62 @@ def test_a_later_port_moves_down_by_the_extra_rows(window, tmp_path):
     tab = load(window, tmp_path, ports)
     assert [tab.portslist.item(row, 2).text() if tab.portslist.item(row, 2) else "" for row in range(6)] == [
         "201", "202", "203", "204", "", "205"]
-    assert tab.row_port_numbers()[:6] == [1, 1, 2, 2, 3, 4]
+    assert tab.row_port_numbers()[:6] == [1, 1, 2, 2, None, 4]
 
 
-def test_apply_with_the_tick_takes_number_impedance_and_voltage_of_the_row_above(window, tmp_path):
+def test_the_number_of_an_existing_port_adds_a_part_to_it(window, tmp_path):
     import setupsim.setupEM as setupem
     tab = load(window, tmp_path, gsg_ports()[:1])
     table = tab.portslist
     table.selectRow(1)
+    assert tab.portnumber_edit.text() == "2", "a new row: the next free number"
     tab.impedance_edit.setText("75")
-    tab.voltage_edit.setText("1")
     tab.sourcelayer_edit.setText("202")
     tab.direction_box.setCurrentText("-Y")
-    tab.parallel_check.setChecked(True)
+    # typing 1: the impedance and voltage of port 1, and the hint that it is the one of the whole port
+    tab.portnumber_edit.setText("1")
+    tab.portnumber_edit.textEdited.emit("1")
+    assert tab.impedance_edit.text() == "50.0" and tab.impedance_edit.isEnabled()
+    assert tab.impedance_note.text() == " (whole port 1: 2 parts in parallel)"
     tab.apply_port_values_to_table()
-    assert table.item(1, 0).text() == "50.0" and tab.row_port_numbers()[:3] == [1, 1, 2]
-    # the tick shows when the row is selected again; not on the first row
-    table.selectRow(0)
-    assert not tab.parallel_check.isChecked()
-    table.selectRow(1)
-    assert tab.parallel_check.isChecked()
+    assert tab.row_port_numbers()[:3] == [1, 1, None] and table.rowSpan(0, 0) == 2
+    assert table.item(0, 0).toolTip() == ("Port 1 has 2 parts in parallel. 50.0 ohm is for the whole port, not for "
+                                          "each part (like 2 × 100 ohm in parallel).")
 
-    # a new impedance in the row above goes to the row in parallel too
-    table.selectRow(0)
+    # a new impedance in either row goes to the whole port
+    table.selectRow(1)
     tab.impedance_edit.setText("100")
     tab.apply_port_values_to_table()
-    assert table.item(1, 0).text() == "100"
+    assert [table.item(row, 0).text() for row in (0, 1)] == ["100", "100"]
     assert tab.save_values() and len(setupem.simulation_ports.parts(1)) == 2
 
-    # without the tick, the row is a port of its own again
+    # another number: a port of its own again
     table.selectRow(1)
-    tab.parallel_check.setChecked(False)
+    tab.portnumber_edit.setText("2")
     tab.apply_port_values_to_table()
-    assert tab.row_port_numbers()[:2] == [1, 2] and headers(table, 2) == ["1", "2"]
+    assert tab.row_port_numbers()[:2] == [1, 2] and table.rowSpan(0, 0) == 1 and tab.impedance_note.text() == ""
+
+
+def test_the_parts_of_a_port_are_put_together(window, tmp_path):
+    ports = gsg_ports()
+    tab = load(window, tmp_path, [ports[0], ports[2]])          # port 1 in row 0, port 2 in row 1
+    table = tab.portslist
+    table.selectRow(2)
+    tab.sourcelayer_edit.setText("202")
+    tab.direction_box.setCurrentText("-Y")
+    tab.portnumber_edit.setText("1")
+    tab.apply_port_values_to_table()
+    assert [table.item(row, 2).text() for row in range(3)] == ["201", "202", "203"]
+    assert tab.row_port_numbers()[:3] == [1, 1, 2] and table.selectedIndexes()[0].row() == 1
+
+
+def test_a_port_number_must_be_one_or_more(window, tmp_path):
+    tab = load(window, tmp_path, gsg_ports()[:1])
+    tab.portslist.selectRow(1)
+    tab.sourcelayer_edit.setText("202")
+    tab.portnumber_edit.setText("")
+    tab.apply_port_values_to_table()
+    assert not tab._row_has_port(1) and "port number" in window.statusBar().currentMessage()
 
 
 def test_rows_that_dont_fit_together_are_refused_with_the_reason(window, tmp_path, app):

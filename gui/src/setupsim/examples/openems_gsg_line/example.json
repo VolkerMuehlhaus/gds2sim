@@ -6,7 +6,7 @@
     "frequency": "0-350 GHz",
     "size": "small",
     "run": "about 5 minutes, less than 1 GB of memory, 2.2 million mesh cells",
-    "text": "A line between two probe pads. Each GSG pad is one port of 50 ohm, made of two halves from the signal pad to the ground on each side: two rows in the Ports tab, the second one 'Same port as the row above, in parallel'. The result is a 2-port, as the probes measure it.",
+    "text": "A line between two probe pads. Each GSG pad is one port of 50 ohm, made of two halves from the signal pad to the ground on each side: two rows in the Ports tab with the same port number. The impedance is the one of the whole port. The result is a 2-port, as the probes measure it.",
     "keywords": [
         "line",
         "transmission line",

@@ -28,9 +28,10 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit,QComboBox,QTableWidget,QHeaderView,
     QPushButton, QFileDialog, QTabWidget, QMessageBox, QGroupBox,
     QCheckBox, QAbstractItemView,QStyleFactory,QTableWidgetItem, QPlainTextEdit, QDialog,
-    QDialogButtonBox, QSplitter, QStyle,
+    QDialogButtonBox, QSplitter, QStyle, QStyledItemDelegate,
     )
-from PySide6.QtGui import QAction, QColor, QTextCharFormat, QFont, QFontMetrics, QSyntaxHighlighter, QPainter, QPen, QActionGroup
+from PySide6.QtGui import QAction, QColor, QTextCharFormat, QFont, QFontMetrics, QSyntaxHighlighter, QPainter, QPen, QActionGroup, \
+    QIntValidator, QPalette
 from PySide6.QtCore import Qt, QRegularExpression, QProcess, QRect, QStandardPaths, QTimer
 
 
@@ -115,8 +116,28 @@ PROGRAM_NAME = "setupSim"   # what the user sees
 saved_values = {} # dictionary of user input in this application
 simulation_ports = simulation_setup.all_simulation_ports() # store port settings
 
-# a row of the port table that is one more shape of the port in the row above (in parallel), on the item of column 0
-PARALLEL_ROLE = Qt.UserRole + 1
+# the column of the port number in the port table: the last one of the model, shown first. A port number twice is
+# one port with the shapes of all its rows in parallel (e.g. the two halves of a GSG pad)
+PORT_COLUMN = 9
+
+
+class PortGroupDelegate(QStyledItemDelegate):
+    """the port table: a line above the first row of each port after the first, so that the rows of a port of
+    several parts read as one"""
+
+    def __init__(self, tab):
+        super().__init__(tab.portslist)
+        self.tab = tab
+
+    def paint(self, painter, option, index):
+        super().paint(painter, option, index)
+        if index.row() in self.tab._port_starts:
+            painter.save()
+            color = QColor(option.palette.color(QPalette.ColorRole.Text))
+            color.setAlpha(130)
+            painter.setPen(QPen(color, 2))
+            painter.drawLine(option.rect.left(), option.rect.top() + 1, option.rect.right(), option.rect.top() + 1)
+            painter.restore()
 
 
 
@@ -565,13 +586,18 @@ class PortsTab(QWidget):
         self.portslist.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.bottom_layout.addWidget(self.portslist)
 
-        self.portslist.setColumnCount(9)
+        self.portslist.setColumnCount(10)
         self.portslist.setHorizontalHeaderLabels(["Z0", "Voltage", "Source layer", "Target layer", "From layer", "To layer","Direction","",
-                                                  "De-embedding"])
+                                                  "De-embedding", "Port"])
         header = self.portslist.horizontalHeader()
-        for col in range(self.portslist.columnCount()-1):
-            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
-        header.setStretchLastSection(True)
+        for col in range(self.portslist.columnCount()):
+            if col != 8:
+                header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        header.moveSection(PORT_COLUMN, 0)      # the port number first; the code keeps the columns of setupEM
+        header.setStretchLastSection(True)      # De-embedding, the last one on the screen
+        self.portslist.verticalHeader().hide()  # the Port column has the numbers
+        self._port_starts = set()
+        self.portslist.setItemDelegate(PortGroupDelegate(self))
 
         self.portslist.setRowCount(32)
         self.portslist.selectRow(0)
@@ -581,6 +607,22 @@ class PortsTab(QWidget):
         self.details_layout = QVBoxLayout()
 
         left_label_width = 230
+
+        self.portnumber_layout = QHBoxLayout()
+        label = QLabel("Port number")
+        self.portnumber_layout.addWidget(label)
+        label.setFixedWidth(left_label_width)
+        self.portnumber_edit = QLineEdit("1")
+        self.portnumber_edit.setFixedWidth(80)
+        self.portnumber_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
+        self.portnumber_edit.setValidator(QIntValidator(1, 9999, self))
+        self.portnumber_edit.setToolTip(
+            "The number of an existing port makes this row one more part of that port, in parallel, e.g. the second "
+            "half of a GSG pad.\nAll parts of a port have the same impedance and voltage. Palace and openEMS.")
+        self.portnumber_layout.addWidget(self.portnumber_edit)
+        self.portnumber_layout.addStretch()
+        self.details_layout.addLayout(self.portnumber_layout)
+        self.portnumber_edit.textEdited.connect(self._port_number_edited)
 
         self.sourcelayer_layout =  QHBoxLayout()
         label = QLabel("Port geometry on layer number")
@@ -658,6 +700,9 @@ class PortsTab(QWidget):
         self.impedance_edit.setFixedWidth(80)
         self.impedance_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
         self.impedance_layout.addWidget(self.impedance_edit)
+        # for a port of several parts: the impedance is the one of the whole port
+        self.impedance_note = QLabel("")
+        self.impedance_layout.addWidget(self.impedance_note)
 
         self.impedance_layout.addStretch()
         self.details_layout.addLayout(self.impedance_layout)
@@ -674,20 +719,6 @@ class PortsTab(QWidget):
         self.voltage_layout.addWidget(QLabel(" (1=active, 0=passive)"))
         self.details_layout.addLayout(self.voltage_layout)
 
-        self.parallel_layout = QHBoxLayout()
-        label = QLabel("")
-        label.setFixedWidth(left_label_width)
-        self.parallel_layout.addWidget(label)
-        self.parallel_check = QCheckBox("Same port as the row above, in parallel")
-        self.parallel_check.setToolTip(
-            "For a port made of two shapes, e.g. a GSG pad: one row from the signal to the ground on each side, each "
-            "with its own layer and direction.\nThis row gets the port number, impedance and voltage of the row above, "
-            "and the result has one port for both. Palace and openEMS.")
-        self.parallel_layout.addWidget(self.parallel_check)
-        self.parallel_layout.addStretch()
-        self.details_layout.addLayout(self.parallel_layout)
-
-
         self.buttons_layout = QHBoxLayout()
 
         button_width = 100
@@ -700,7 +731,7 @@ class PortsTab(QWidget):
         # Return in a text field of the form applies it, like the button. Not the combo boxes (Return there also
         # confirms an open list), and not on focus loss (a click on another row would write into the old one).
         self.apply_button.setToolTip("Write these settings into the selected row. Return in a text field does the same.")
-        for edit in (self.sourcelayer_edit, self.impedance_edit, self.voltage_edit):
+        for edit in (self.portnumber_edit, self.sourcelayer_edit, self.impedance_edit, self.voltage_edit):
             edit.returnPressed.connect(self.apply_from_return)
 
         self.remove_button = QPushButton(text="Remove")
@@ -839,16 +870,24 @@ class PortsTab(QWidget):
                     to_layer,
                     self.direction_box.currentText()]
 
-            parallel = self.parallel_check.isChecked() and selected_row > 0 and self._row_has_port(selected_row - 1)
-            if parallel:
-                # one port with the row above: its impedance and voltage
-                data[0], data[1] = (self.portslist.item(selected_row - 1, col).text() for col in (0, 1))
+            try:
+                number = int(self.portnumber_edit.text())
+            except ValueError:
+                number = 0
+            if number < 1:
+                self.MainWindow.statusBar().showMessage("The port number must be 1 or more.", 5000)
+                return
             for col, value in enumerate(data):
                 self.portslist.setItem(selected_row, col, QTableWidgetItem(str(value)))
-            self.portslist.item(selected_row, 0).setData(PARALLEL_ROLE, parallel)
-            self._copy_to_parallel_rows(selected_row)
+            self.portslist.setItem(selected_row, PORT_COLUMN, QTableWidgetItem(str(number)))
+            # one port, one impedance and voltage: the ones just applied go to all parts of the port
+            for row in self._rows_of_port(number):
+                for col in (0, 1):
+                    self.portslist.item(row, col).setText(str(data[col]))
+            selected_row = self._keep_parts_together(selected_row)
             ensure_table_rows(self.portslist, selected_row + 1)     # empty rows below for the next ports
             self.refresh_port_numbers()
+            self.portslist.selectRow(selected_row)
 
             self.refresh_missing_layer_annotations()
 
@@ -888,7 +927,7 @@ class PortsTab(QWidget):
             safe_get_for_combobox(4,self.from_box,0)
             safe_get_for_combobox(5,self.to_box,0)
             safe_get_for_combobox(6,self.direction_box,2)
-            self.parallel_check.setChecked(self._row_is_parallel(selected_row))
+            safe_get_for_lineedit(PORT_COLUMN, self.portnumber_edit, str(self._free_port_number()))
 
 
     # callback when removing selected port settings
@@ -903,6 +942,8 @@ class PortsTab(QWidget):
                 # self.portslist.setItem(selected_row, col, QTableWidgetItem(str(value)))
                 self.portslist.setItem(selected_row, col, None)
             self.portslist.setItem(selected_row, 7, None)  # clear any "(missing in layout)" note too
+            self.portslist.setItem(selected_row, 8, None)
+            self.portslist.setItem(selected_row, PORT_COLUMN, None)
             self.refresh_port_numbers()
 
     @staticmethod
@@ -925,34 +966,117 @@ class PortsTab(QWidget):
         item = self.portslist.item(row, 0)
         return item is not None and item.text() != ""
 
-    def _row_is_parallel(self, row):
-        """one more shape of the port in the row above"""
-        return row > 0 and self._row_has_port(row) and bool(self.portslist.item(row, 0).data(PARALLEL_ROLE))
+    def _row_number(self, row):
+        """the port number in a row with a port; a row from before the Port column: its row number, as in setupEM"""
+        item = self.portslist.item(row, PORT_COLUMN)
+        try:
+            return int(item.text())
+        except (AttributeError, ValueError):
+            return row + 1
 
     def row_port_numbers(self):
-        """the port number of each row: the next number, or the one of the row above for a row in parallel to it.
-        An empty row keeps its number, as before"""
-        numbers, number = [], 0
-        for row in range(self.portslist.rowCount()):
-            if not self._row_is_parallel(row):
-                number += 1
-            numbers.append(number)
-        return numbers
+        """the port number of each row, None for an empty row"""
+        return [self._row_number(row) if self._row_has_port(row) else None for row in range(self.portslist.rowCount())]
 
     def port_number_of_row(self, row):
         return self.row_port_numbers()[row]
 
-    def refresh_port_numbers(self):
-        """the row headers show the port number of each row"""
-        self.portslist.setVerticalHeaderLabels([str(number) for number in self.row_port_numbers()])
+    def _rows_of_port(self, number):
+        return [row for row, n in enumerate(self.row_port_numbers()) if n == number]
 
-    def _copy_to_parallel_rows(self, row):
-        """the rows in parallel below a row get its impedance and voltage"""
-        below = row + 1
-        while below < self.portslist.rowCount() and self._row_is_parallel(below):
-            for col in (0, 1):
-                self.portslist.item(below, col).setText(self.portslist.item(row, col).text())
-            below += 1
+    def _free_port_number(self):
+        """the smallest number that no port has: the number of a new port"""
+        used = set(self.row_port_numbers())
+        number = 1
+        while number in used:
+            number += 1
+        return number
+
+    def _keep_parts_together(self, row):
+        """the rows of a port below each other, in the order of their first rows; empty rows stay where they are.
+        Returns where the given row is now"""
+        table = self.portslist
+        filled = [r for r in range(table.rowCount()) if self._row_has_port(r)]
+        numbers = {r: self._row_number(r) for r in filled}
+        first = {}
+        for r in filled:
+            first.setdefault(numbers[r], r)
+        order = sorted(filled, key=lambda r: (first[numbers[r]], r))
+        if order == filled:
+            return row
+        table.clearSpans()
+        contents = {r: [table.takeItem(r, col) for col in range(table.columnCount())] for r in filled}
+        for target, source in zip(filled, order):
+            for col, item in enumerate(contents[source]):
+                table.setItem(target, col, item)
+        return filled[order.index(row)] if row in order else row
+
+    def _port_groups(self):
+        """(first row, number of rows) of each run of rows with the same port number"""
+        groups = []
+        for row, number in enumerate(self.row_port_numbers()):
+            if number is None:
+                continue
+            if groups and groups[-1][0] + groups[-1][1] == row and groups[-1][2] == number:
+                groups[-1][1] += 1
+            else:
+                groups.append([row, 1, number])
+        return [tuple(group) for group in groups]
+
+    def refresh_port_numbers(self):
+        """a port of several rows: one Port cell over all its rows, also one Z0 and Voltage cell when they are the
+        same, and a line above the first row of each port"""
+        self.portslist.clearSpans()
+        groups = self._port_groups()
+        self._port_starts = {first for first, _, _ in groups[1:]}
+        for first, count, number in groups:
+            for col in (PORT_COLUMN, 0, 1):
+                item = self.portslist.item(first, col)
+                same = all(self.portslist.item(row, col) is not None and item is not None
+                           and self.portslist.item(row, col).text() == item.text()
+                           for row in range(first, first + count))
+                if count > 1 and same:
+                    self.portslist.setSpan(first, col, count, 1)
+                if item is not None:
+                    item.setToolTip(self._parallel_text(number, count, item.text()) if count > 1 and col == 0 else "")
+        self.portslist.viewport().update()
+        self._update_impedance_note()
+
+    @staticmethod
+    def _parallel_text(number, count, z0):
+        """what the impedance of a port of several rows means"""
+        try:
+            each = f" (like {count} × {float(z0) * count:g} ohm in parallel)"
+        except ValueError:
+            each = ""
+        return f"Port {number} has {count} parts in parallel. {z0} ohm is for the whole port, not for each part{each}."
+
+    def _port_number_edited(self, text):
+        """the number of another port: the row becomes a part of it, with its impedance and voltage"""
+        selected = self.portslist.selectedIndexes()
+        row = selected[0].row() if selected else -1
+        try:
+            number = int(text)
+        except ValueError:
+            number = None
+        others = [r for r in self._rows_of_port(number) if r != row] if number is not None else []
+        if others:
+            self.impedance_edit.setText(self.portslist.item(others[0], 0).text())
+            self.voltage_edit.setText(self.portslist.item(others[0], 1).text())
+        self._update_impedance_note()
+
+    def _update_impedance_note(self):
+        """next to the impedance field: for a port of several parts, that it is the impedance of the whole port"""
+        selected = self.portslist.selectedIndexes()
+        row = selected[0].row() if selected else -1
+        try:
+            number = int(self.portnumber_edit.text())
+        except ValueError:
+            number = None
+        count = len([r for r in self._rows_of_port(number) if r != row]) + 1 if number is not None else 1
+        self.impedance_note.setText(f" (whole port {number}: {count} parts in parallel)" if count > 1 else "")
+        self.impedance_note.setToolTip(self._parallel_text(number, count, self.impedance_edit.text()) if count > 1
+                                       else "")
 
 
     def portslist_selection_changed(self):
@@ -964,7 +1088,10 @@ class PortsTab(QWidget):
                 # assume that we have an line that is not empty, so get port details from this line
                 if item.text() != "":
                     self.get_port_values_from_table()
+            if not self._row_has_port(selected_row):
+                self.portnumber_edit.setText(str(self._free_port_number()))
             self._update_direction_lock(selected_row)
+            self._update_impedance_note()
             if item is None:
                 suggestion = self._suggest_source_layer()
                 if suggestion is not None:
@@ -1401,11 +1528,7 @@ class PortsTab(QWidget):
                                             "target layer (in-plane port), Z or -Z needs a from and a to layer "
                                             "(via port).")
                         return False
-                    # create port (a row in parallel to the row above: one more element of that port)
-                    if self._row_is_parallel(row) and not self._row_has_port(row - 1):
-                        QMessageBox.warning(self, "Error", f"Port {portnumber}: the row above is empty, so there is "
-                                                           "no port to add this shape to in parallel.")
-                        return False
+                    # create port (a port number twice: one more element of that port)
                     try:
                         self._add_port_of_row(via, portnumber, voltage, Z0, source_layer_num, target_name, from_name,
                                               to_name, direction)
@@ -1482,19 +1605,19 @@ class PortsTab(QWidget):
         # update ports from imported model code in our native JSON format
 
         self.portslist.clearContents()
-        # port n in row n-1, and a port on several layers in rows below each other: the later rows in parallel to the
-        # row above, and the rows of the ports after it one further down
+        self.portslist.clearSpans()
+        # port n in row n-1, and a port on several layers in rows below each other, with the rows of the ports after
+        # it one further down
         rows, extra = [], 0
         for port in sorted((p for p in ports if p.get("portnumber") is not None), key=lambda p: int(p["portnumber"])):
             portnum = int(port["portnumber"])
-            parallel = bool(rows) and rows[-1][0] == portnum
-            if parallel:
+            if rows and rows[-1][0] == portnum:
                 extra += 1
-            rows.append((portnum, portnum - 1 + extra, parallel, port))
-        ensure_table_rows(self.portslist, max((row + 1 for _, row, _, _ in rows), default=0))
-        for portnum, row, parallel, port in rows:
+            rows.append((portnum, portnum - 1 + extra, port))
+        ensure_table_rows(self.portslist, max((row + 1 for _, row, _ in rows), default=0))
+        for portnum, row, port in rows:
+            self.portslist.setItem(row, PORT_COLUMN, QTableWidgetItem(str(portnum)))
             self.portslist.setItem(row, 0, QTableWidgetItem(str(port.get("port_Z0",50))))
-            self.portslist.item(row, 0).setData(PARALLEL_ROLE, parallel)
             self.portslist.setItem(row, 1, QTableWidgetItem(str(port.get("voltage",1.0))))
             self.portslist.setItem(row, 2, QTableWidgetItem(str(port.get("source_layernum",""))))
 
