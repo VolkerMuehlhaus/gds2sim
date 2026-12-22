@@ -144,6 +144,6 @@ removes the menu entry and the commands. Then delete the folder of the environme
 
 **"No matching distribution found" or "no modules for this Python" with openEMS.** Your openEMS has modules for other Python versions. Make the environment with one of these.
 
-**"DLL load failed" when a script imports openEMS on Windows.** The folder of openEMS is not known: import gds2sim first, or set `CSXCAD_INSTALL_PATH` to the folder with `CSXCAD.dll`.
+**"DLL load failed" when a script imports openEMS on Windows.** The folder of openEMS is not known: import gds2sim first, or set `CSXCAD_INSTALL_PATH` to the folder with `CSXCAD.dll`. If the variable is set, it must name the openEMS that the Python modules come from.
 
 **You start setupEM with a script of your own?** Keep it as it is. Don't just change the environment in it to `gds2sim`: there is no command `setupEM` there, so the script would find itself and start itself again and again.

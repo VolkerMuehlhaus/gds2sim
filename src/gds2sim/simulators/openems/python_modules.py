@@ -143,7 +143,11 @@ def report ():
         return 2
     error = load_error()
     if error:
-        print(f"{NOT_READY}: they are installed, but don't load.\n{error}\n{dll_problem()}".rstrip())
+        problem = dll_problem()
+        if WINDOWS and not problem:
+            problem = (f"They use the openEMS in {os.environ[VARIABLE]} (variable {VARIABLE}). It must be the one that the "
+                       "modules come from.")
+        print(f"{NOT_READY}: they are installed, but don't load.\n{error}\n{problem}".rstrip())
         return 1
     from importlib import metadata
     print(f"openEMS {metadata.version('openEMS')} is ready.")

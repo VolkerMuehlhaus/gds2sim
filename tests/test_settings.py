@@ -398,3 +398,25 @@ def test_look_up():
     assert util_settings.look_up("filled_metals", "palace")[0] == "replaced"
     assert util_settings.look_up("refined_celsize", "palace") == ("unknown", "refined_celsize", "refined_cellsize")
     assert util_settings.look_up("qqqq", "palace") == ("unknown", "qqqq", "")
+
+
+def test_the_list_in_the_document_is_complete():
+    """doc/architecture/settings.md: every setting, the simulators that have it, and a star at the expert settings"""
+    path = os.path.join(os.path.dirname(__file__), "..", "doc", "architecture", "settings.md")
+    if not os.path.isfile(path):
+        pytest.skip("the documents are only in the repository")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    listed = {}
+    for line in text[text.index("## 4. Full list"):text.index("### Replaced settings")].splitlines():
+        cells = [cell.strip() for cell in line.split("|")]
+        if len(cells) == 9 and cells[1].startswith("`"):
+            listed[cells[1].split("`")[1]] = (cells[3:7], cells[1].endswith("*"))
+    described = {}
+    for column, simulator in enumerate(("palace", "elmer", "elmer_thermal", "openems")):
+        for key, setting in util_settings.describe(simulator).items():
+            marks, _ = described.setdefault(key, (["", "", "", ""], setting.level == "expert" and setting.scope in ("model", "run")))
+            marks[column] = "x"
+    for key in set(listed) & set(util_settings.INPUTS):      # objects that only openEMS scripts pass
+        del listed[key]
+    assert listed == described

@@ -1,8 +1,8 @@
 # Settings
 
-Status, 19 December 2026: built, for all four simulators. Part of the [gds2sim architecture](README.md).
+Status, 22 December 2026: built, for all four simulators. Part of the [gds2sim architecture](README.md).
 
-This document has three parts: how a setting is described, the rules for reading settings, and the full list of settings as they are in gds2palace 0.17.0 and gds2openEMS 0.10.0.
+This document has three parts: how a setting is described, the rules for reading settings, and the full list of settings.
 
 Sections 1 and 2 describe what is built, in `src/gds2sim/core/settings.py`, for all four simulators. This file is the place to look up or change a setting:
 
@@ -44,7 +44,7 @@ One more field may come with the next steps: other names for a setting, for `Bou
 
 A script without a setting must give the same result as last year. So the default in the library can't change easily.
 
-setupSim can start a new model with a better value. `fill_factor_correction` is an example: it is off in the library and on in setupEM. Both values are intended, so both are in the description.
+setupSim can start a new model with a better value. `fill_factor_correction` is an example: it is off in the library and on in setupSim. Both values are intended, so both are in the description.
 
 ### Scope
 
@@ -77,9 +77,9 @@ These are the points to solve when both packages become one.
 |---|---|---|---|
 | Type of the six box sides | `boundary` | `Boundaries` | `boundary`, other name accepted |
 | Largest mesh cell | `meshsize_max` | `max_cellsize` | keep both, the meaning is different, see below |
-| Frequency points | `fstep` | `numfreq` | keep both, setupEM shows the one that fits |
+| Frequency points | `fstep` | `numfreq` | keep both, setupSim shows the one that fits |
 | Parallel processes | `ELMER_MPI_THREADS` | `numThreads` | keep both |
-| Field output | `fdump` | `field_dumps` | keep both at first, they hold different things |
+| Field output | `fdump` | `field_dumps` | done: `fdump` for all, `field_dumps` still works in scripts |
 
 ### Same name, different meaning
 
@@ -109,23 +109,30 @@ When the designer changes the simulator, `PEC` and `PMC` stay. An open side beco
 
 ### Different start values
 
-| Setting | gds2palace | gds2openEMS | setupEM | setupThermal |
-|---|---|---|---|---|
-| `purpose` | `[0]` | `[0]` | `0` | `0, 20` |
-| `preprocess_gds` | off | off | on | on |
-| `merge_polygon_size` | 0 | 0 | 2 | 2 |
-| `fill_factor_correction` | off | off | on | on |
-| `refined_cellsize` | required | required | 5 | 5 |
-| `meshsize_max` | 70 | | 100 | 100 |
-| `margin` | required | required | 200 | 100 |
-| `air_around` | as `margin` | 0 | as `margin` | |
-| `fstart`, `fstop` | required, or `fpoint` | required | 0 and 50 GHz | |
+The first two columns are the defaults in the library, the others the start values of setupSim.
+
+| Setting | Palace, Elmer | openEMS | setupSim: Palace, Elmer EM | setupSim: Elmer thermal | setupSim: openEMS |
+|---|---|---|---|---|---|
+| `purpose` | `[0]` | `[0]` | `0` | `0, 20` | `0` |
+| `preprocess_gds` | off | off | on | on | on |
+| `merge_polygon_size` | 0 | 0 | 2 | 2 | 2 |
+| `fill_factor_correction` | off | off | on | on | on |
+| `refined_cellsize` | required | required | 5 | 5 | 1 |
+| `cells_per_wavelength` | 10 | `max_cellsize` is used | 10 | | 20 |
+| `meshsize_max` | 70 | | 100 | 100 | |
+| `margin` | required | required | 200 | 100 | 50 |
+| `air_around` | as `margin` | 0 | as `margin` | | 0 |
+| `boundary`, `Boundaries` | `ABC` | required | `ABC` | | `PEC` |
+| `fstart`, `fstop` | required, or `fpoint` | required | 0 and 50 GHz | | 0 and 50 GHz |
+| `energy_limit` | | required | | | -40 dB |
+| `iterative` | EM: off, thermal: on | | off | off | |
+| `ELMER_MPI_THREADS` | 1 | | 4 (Elmer EM) | | |
 
 ## 4. Full list
 
 Columns: **P** Palace, **E** Elmer EM, **T** Elmer thermal, **O** openEMS. An **x** means that the simulator uses the setting. The default is the one in the library. Lengths are in drawing units, normally µm. Frequencies are in Hz.
 
-"Not in setupEM" means that setupEM has no field for it today.
+A star (*) after the name: an expert setting. setupSim has no field for it. To use it, write it into the script: "Edit this script in place" on the Code tab.
 
 ### Layout and stackup
 
@@ -140,9 +147,9 @@ These are used when the files are read, before a simulator is involved.
 | `variable_overrides` | none | x | x | x | x | Other values for Variables in the stackup |
 | `preprocess_gds` | off | x | x | x | x | Safe handling of holes in polygons |
 | `merge_polygon_size` | 0 | x | x | x | x | Merge vias closer than this. 0: no merging |
-| `unit` | 1e-6 | x | x | x | x | Drawing unit in m. Required by `setupSimulation()` of gds2openEMS |
+| `unit` * | 1e-6 | x | x | x | x | Drawing unit in m. Required by `setupSimulation()` of gds2openEMS |
 | `fill_factor_correction` | off | x | x | x | x | Scale the conductivity of merged vias by their metal share |
-| `via_rectangles` | on for coarse models | | | x | | Draw via arrays as rectangles. Not in setupEM |
+| `via_rectangles` * | on for coarse models | | | x | | Draw via arrays as rectangles |
 
 ### Frequencies
 
@@ -153,8 +160,9 @@ These are used when the files are read, before a simulator is involved.
 | `fstep` | a hundredth of the range | x | x | | | Frequency step |
 | `numfreq` | 401 | | | | x | Number of points. Doesn't change the run time |
 | `fpoint` | none | x | x | | | Single frequencies, in addition to the sweep or instead |
-| `adaptive_sweep` | on | x | | | | Solve a few frequencies and interpolate. Not in setupEM |
-| `fdump` | none | x | x | | | Frequencies for field output |
+| `adaptive_sweep` * | on | x | | | | Solve a few frequencies and interpolate |
+| `fdump` | none | x | x | | x | Frequencies for field output |
+| `fdump_fields` | `['E']` | | | | x | Which fields: `E`, `H`, `J`, `rotH` |
 | `field_dumps` | none | | | | x | Object that defines the field output |
 
 Note: Palace and Elmer need `fstart` and `fstop`, or `fpoint`, or `fdump`. openEMS needs `fstart` and `fstop`.
@@ -167,7 +175,7 @@ Note: Palace and Elmer need `fstart` and `fstop`, or `fpoint`, or `fdump`. openE
 | `air_around` | as `margin`; openEMS: 0 | x | x | | x | Air around the dielectric. One value or 6 |
 | `boundary` | `ABC` on all sides | x | x | | | Type of the 6 box sides |
 | `Boundaries` | required | | | | x | The same for openEMS |
-| `wall_extension` | none | x | x | | | Continue the layout outward at a side, for pieces of a split region |
+| `wall_extension` | none | x | x | | | Continue the layout outward at a side, for pieces of a split region. setupSim sets it itself |
 
 ### Port walls and de-embedding
 
@@ -175,8 +183,8 @@ Note: Palace and Elmer need `fstart` and `fstop`, or `fpoint`, or `fdump`. openE
 |---|---|---|---|---|---|---|
 | `reference_plane_shift` | none | x | | | x | Move the reference plane into the layout, per port wall |
 | `port_wall_extension` | none | x | | | x | Move the port wall outward, per port wall |
-| `deembedding_length` | calculated | x | | | x | Length of the shorter calibration line. Not in setupEM |
-| `deembedding` | on | x | x | | x | `'none'`: no de-embedded file. Not in setupEM |
+| `deembedding_length` * | calculated | x | | | x | Length of the shorter calibration line |
+| `deembedding` * | on | x | x | | x | `'none'`: no de-embedded file |
 
 ### Mesh
 
@@ -186,14 +194,14 @@ Note: Palace and Elmer need `fstart` and `fstop`, or `fpoint`, or `fdump`. openE
 | `refined_cellsize_override` | none | x | x | x | | Other mesh size for single layers. Thermal: also for single heat sources |
 | `cells_per_wavelength` | 10; openEMS: none, then `max_cellsize` is needed | x | x | | x | Palace and Elmer: at least 10 |
 | `meshsize_max` | 70 | x | x | x | | Largest mesh cell, additional limit |
-| `max_cellsize` | calculated | | | | x | Largest mesh cell, only if it can't be calculated |
+| `max_cellsize` * | calculated | | | | x | Largest mesh cell, only if it can't be calculated |
 | `order` | 2 | x | x | | | Order of the FEM basis functions. Elmer: 1 or 2 |
-| `conductor_model` | `'surface'` | x | x | | | Conductors as surfaces, volumes, or volumes with skin layers. In setupEM for Palace only |
-| `substrate_refinement` | off | x | x | x | | Finer mesh at the top of the substrate. Not in setupEM |
-| `stacked_edge_refinement` | on | | | x | | Finer mesh where edges of several layers are on one line. Not in setupEM |
-| `mesh_random_seed` | gmsh's own | x | x | x | | Start value for the mesher, after a failed mesh. Not in setupEM |
-| `xy_mesh_function` | from the polygons | | | | x | Function that makes the mesh lines in x and y |
-| `z_mesh_function` | from the stackup | | | | x | Function that makes the mesh lines in z |
+| `conductor_model` | `'surface'` | x | x | | | Conductors as surfaces, volumes, or volumes with skin layers. In setupSim for Palace only |
+| `substrate_refinement` * | off | x | x | x | | Finer mesh at the top of the substrate |
+| `stacked_edge_refinement` * | on | | | x | | Finer mesh where edges of several layers are on one line |
+| `mesh_random_seed` * | gmsh's own | x | x | x | | Start value for the mesher, after a failed mesh |
+| `xy_mesh_function` * | from the polygons | | | | x | Function that makes the mesh lines in x and y |
+| `z_mesh_function` * | from the stackup | | | | x | Function that makes the mesh lines in z |
 
 Not in gds2sim: the mesher easyMesh4openEMS of gds2openEMS (`easyMesh`, `mesh_resolution`, `use_circle_detection`, `boundary_distance`, `handle_closely_placed_edges`). It is no longer supported. A script that sets `easyMesh` gets a warning, and its model is built with the standard mesh lines.
 
@@ -205,44 +213,52 @@ Not in gds2sim: the mesher easyMesh4openEMS of gds2openEMS (`easyMesh`, `mesh_re
 | `amr_tol` | 0.01 | x | | | | Refinement stops at this error |
 | `amr_max_dof` | 2,000,000 | x | | | | Refinement stops at this number of unknowns |
 | `adaptive_mesh_conformal` | off | x | | | | Mesh without hanging nodes |
-| `save_adaptive_mesh` | off | x | | | | Keep the refined mesh. Not in setupEM |
+| `save_adaptive_mesh` * | off | x | | | | Keep the refined mesh |
 
 ### Solver
 
 | Setting | Default | P | E | T | O | Meaning |
 |---|---|---|---|---|---|---|
 | `complex_coarse_solve` | on | x | | | | More robust solver, needs more memory |
-| `solver_maxits` | 400 | x | | | | Iteration limit. Preference in setupEM |
-| `solver_tol` | 1e-6 | x | | | | Solver tolerance. Preference in setupEM |
+| `solver_maxits` | 400 | x | | | | Iteration limit. In setupSim: File > Preferences |
+| `solver_tol` | 1e-6 | x | | | | Solver tolerance. In setupSim: File > Preferences |
 | `iterative` | EM: off, thermal: on | | x | x | | Iterative instead of direct solver |
 | `energy_limit` | required | | | | x | End of the run: remaining energy in dB |
 | `resonance_estimation` | off | | | | x | End the run when the extrapolated result has converged |
+
+### Temperature
+
+| Setting | Default | P | E | T | O | Meaning |
+|---|---|---|---|---|---|---|
+| `temperature` | values of the stackup | x | x | | x | Model temperature in °C, for metals and resistors with temperature coefficients |
 
 ### Thermal
 
 | Setting | Default | P | E | T | O | Meaning |
 |---|---|---|---|---|---|---|
 | `device_heat_sources` | `'detailed'` | | | x | | `'coarse'`: one heat source for each device |
-| `thermal_map` | file next to the layout | | | x | | List of the devices, from the KLayout plug-in. Not in setupThermal |
+| `thermal_map` * | file next to the layout | | | x | | List of the devices, from the KLayout plug-in |
 | `heat_flux_output` | off | | | x | | Also write the heat flux |
 
 ### Running
 
 | Setting | Default | P | E | T | O | Meaning |
 |---|---|---|---|---|---|---|
-| `ELMER_MPI_THREADS` | 1 | | x | x | | Number of processes. Also divides the mesh, so it is needed when the model is built |
+| `ELMER_MPI_THREADS` | 1 | | x | x | | Number of processes. Also divides the mesh, so it is needed when the model is built. In setupSim for EM only |
 | `numThreads` | 0 (automatic) | | | | x | Number of threads |
-| `engine` | openEMS default | | | | x | `'gpu'` for the GPU engine |
-| `gpu_device` | best GPU | | | | x | Which GPU |
+| `engine` | the one chosen for this computer | | | | x | `'gpu'` for the GPU engine |
+| `gpu_device` * | best GPU | | | | x | Which GPU |
 
 The number of processes for Palace is not a setting. It is in the user's `run_palace` script.
 
 ### Script control
 
+setupSim sets these itself.
+
 | Setting | Default | P | E | T | O | Meaning |
 |---|---|---|---|---|---|---|
 | `preview_only` | off | x | x | x | x | Show the geometry, then stop |
-| `no_preview` | off | x | x | x | | Don't show the geometry before meshing |
+| `no_preview` | off | x | x | x | x | Don't show the geometry before meshing |
 | `no_gui` | off | x | x | x | x | No window at all. gds2openEMS then also ignores `preview_only` |
 | `save_gmsh_unrolled` | off | x | x | x | | Also save the geometry without mesh |
 | `config_suffix` | none | x | x | | | Added to the names of the written files |

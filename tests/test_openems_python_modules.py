@@ -84,6 +84,17 @@ def test_what_can_not_be_installed_is_said(computer, monkeypatch):
     assert this_computer.read_choice() == {}
 
 
+def test_modules_of_another_openems_are_explained(computer, monkeypatch, capsys):
+    """The variable of the user names one openEMS, the modules are from another one."""
+    folder = openems(computer / "openEMS")
+    monkeypatch.setenv(this_computer.VARIABLE, folder)
+    monkeypatch.setattr(python_modules, "missing", lambda: [])
+    monkeypatch.setattr(python_modules, "load_error", lambda: "ImportError: DLL load failed")
+    assert python_modules.report() == 1
+    said = capsys.readouterr().out
+    assert said.startswith(python_modules.NOT_READY) and folder in said and "must be the one that the modules come from" in said
+
+
 def test_modules_without_their_dlls_are_a_problem_of_the_simulator(computer, monkeypatch):
     import importlib.util
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
