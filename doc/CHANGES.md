@@ -107,6 +107,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 **Fixes**
 
+- Import from a model script: the start values from the Preferences for the openEMS engine, GPU number, number of threads and number of Elmer processes are used when the script doesn't set them. Settings that change the result stay as in the script.
 - The error about the surrounding airbox now has the message of gmsh, so you see when the reason is not overlapping dielectrics.
 - If the folder of a model can't be created, the message says why, and the folder in the temporary directory that is used in its place is created.
 - Two programs that start a run in the same model folder at the same moment: only one run begins, the other program gets a message.

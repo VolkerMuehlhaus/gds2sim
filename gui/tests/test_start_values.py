@@ -245,3 +245,38 @@ def test_a_script_shows_what_it_does_not_the_start_values(store, tmp_path):
     assert window.save_current_file()
     with open(path, encoding="utf-8") as f:
         assert "settings['engine'] = 'gpu'" in f.read()
+
+
+def test_an_imported_script_gets_the_start_values_of_this_computer(store, tmp_path):
+    """Import makes a new model. What the script doesn't say about how the solver runs here (engine, threads) comes
+    from the Preferences; what changes the result stays as the script has it: the default of the simulator."""
+    from test_openems_window import layout, settings_file, write_script
+    from setupsim import one_window, setupEM
+    window = store("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30))
+    path = write_script(window, tmp_path)
+    with open(path, encoding="utf-8") as f:
+        text = "\n".join(line for line in f.read().splitlines()
+                         if not any(f"'{key}'" in line for key in ("engine", "numThreads", "cells_per_wavelength")))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    for key, value in (("engine", "gpu"), ("numThreads", "6"), ("cells_per_wavelength", "33")):
+        set_preference(EM, "openems/" + key, value)
+
+    def values():
+        return {key: one_window.current(window).mesh_tab.form.fields[key].value()
+                for key in ("engine", "numThreads", "cells_per_wavelength")}
+    window.load_configuration_from_file(path)
+    assert values() == {"engine": "gpu", "numThreads": 6, "cells_per_wavelength": None}
+    current = one_window.current(window)
+    current.save_all_tabs()
+    assert setupEM.saved_values["engine"] == "gpu", "the new model has it"
+    # an engine in the script counts
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text.replace("settings={}\n", "settings={}\nsettings['engine'] = 'cpu'\n", 1))
+    current.load_configuration_from_file(path)
+    assert values()["engine"] == "cpu"
+    # edited in place: what the script does
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    one_window.current(window).load_configuration_from_file(path, in_place=True)
+    assert values()["engine"] is None

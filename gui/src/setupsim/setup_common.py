@@ -5695,6 +5695,7 @@ class MainWindowBase(QMainWindow):
         # True while the tabs show the values of a model script: a setting that it doesn't have shows the default of
         # the simulator, not the start value of a new model (which the script would never get)
         self.showing_a_script = False
+        self.importing_a_script = False     # True in addition while a new model is made from the script (Import)
         # what the Code tab was filled with in edit-in-place mode: (the text, the same as the editor gives it back,
         # True if it differs from the file). None: not filled since the script was opened
         self._code_shown = None
@@ -6648,11 +6649,11 @@ class MainWindowBase(QMainWindow):
                 self._import_notes = []
                 self.apply_python_import_data(file_path)
 
-                self.showing_a_script = True
+                self.showing_a_script, self.importing_a_script = True, not in_place
                 try:
                     self.load_all_tabs()
                 finally:
-                    self.showing_a_script = False
+                    self.showing_a_script = self.importing_a_script = False
 
                 # everything not imported / not editable: (name, reason), shown as one
                 # short line in the dialog and in full in the Create Model log
@@ -6783,6 +6784,12 @@ class MainWindowBase(QMainWindow):
                 for setting in settings:
                     import_mapping.setdefault(setting.key, setting.key)
         return import_mapping
+
+    def start_values_to_show(self):
+        """For SettingsForm.load(): which settings without a value get their start value. All of a new model, none
+        of a script that is edited in place. An imported script makes a new model that gives the same result: only
+        the settings that say how the solver runs on this computer."""
+        return {"start_values": not self.showing_a_script, "start_values_for_run": self.importing_a_script}
 
     def _start_values_of_a_script(self):
         """Before the values of a model script are read: no old values that the script doesn't have."""

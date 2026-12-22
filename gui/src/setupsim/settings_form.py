@@ -498,13 +498,15 @@ class SettingsForm(QWidget):
         valid value."""
         return {key: field.value() for key, field in self.fields.items()}
 
-    def load(self, values, start_values=True):
+    def load(self, values, start_values=True, start_values_for_run=False):
         """Show these values. A setting without a value gets its start value, or with start_values=False the default
-        of the simulator: what a model script that doesn't set it gets, so the field shows what the script does."""
+        of the simulator: what a model script that doesn't set it gets, so the field shows what the script does.
+        start_values_for_run: the settings that say how the solver runs on this computer (engine, threads) get their
+        start value also then."""
         for key, field in self.fields.items():
             if values.get(key) is not None:
                 field.set_value(values[key])
-            elif start_values:
+            elif start_values or (start_values_for_run and field.setting.scope == "run"):
                 field.reset()
             else:
                 field.set_value(field.setting.default)

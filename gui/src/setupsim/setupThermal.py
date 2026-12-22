@@ -891,7 +891,7 @@ class MeshTab(QWidget):
         app_name = self.MainWindow.APP_NAME
         # a setting without a value gets its start value: the stored preference, else the one of the description.
         # Older settings files without device_heat_sources are detailed
-        self.form.load(dict(saved_values), start_values=not self.MainWindow.showing_a_script)
+        self.form.load(dict(saved_values), **self.MainWindow.start_values_to_show())
         self._refined_cellsize_override = list(saved_values.get("refined_cellsize_override", []))
         self._update_refined_override_button_label()
         margin_text, self._margin_overrides = margin_from_saved(saved_values.get("margin", self._stored("margin", "100")))
