@@ -1,0 +1,56 @@
+# Runs the tests of the library (tests/) and of setupSim (gui/tests). No solver runs: tests that need openEMS,
+# WSL or a server skip. No build and no release: those are done by hand.
+# simstackup is a private repository too: the secret SIMSTACKUP_KEY is the private half of a read-only deploy key of it.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "gui/**", "tests/**", "compat/**", "pyproject.toml", ".github/workflows/tests.yml"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: library
+            folder: "."
+          - name: setupSim
+            folder: gui
+    name: ${{ matrix.name }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: volkermuehlhaus-claude/simstackup
+          ssh-key: ${{ secrets.SIMSTACKUP_KEY }}
+          path: simstackup
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Libraries that gmsh and Qt need
+        run: >
+          sudo apt-get update && sudo apt-get install -y libglu1-mesa libgl1 libegl1 libxcursor1 libxft2 libxinerama1
+          libxrender1 libxkbcommon0 libdbus-1-3 libfontconfig1
+      - name: Install
+        run: |
+          pip install -e ./simstackup
+          pip install -e . -e ./gui pytest
+          pip install --no-deps -e compat/gds2palace -e compat/gds2openEMS
+      - name: Tests
+        working-directory: ${{ matrix.folder }}
+        run: python -m pytest tests -q

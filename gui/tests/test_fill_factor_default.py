@@ -33,7 +33,8 @@ def win(monkeypatch):
     for name, answer in (("information", QMessageBox.Ok), ("warning", QMessageBox.Ok),
                          ("question", QMessageBox.Yes)):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, answer=answer, **k: answer))
-    from setupsim.setupEM import MainWindow
+    from setupsim.setupEM import MainWindow, saved_values
+    saved_values.clear()        # what another test file left there
     window = MainWindow()
     yield window
     window._script_dirty = False

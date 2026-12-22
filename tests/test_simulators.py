@@ -1,5 +1,6 @@
 """The simulators: a program uses them through one interface, and the functions of model scripts are short callers."""
 import importlib
+import importlib.util
 import inspect
 import os
 import subprocess
@@ -56,6 +57,8 @@ def test_what_the_model_scripts_of_a_simulator_do():
         ("elmer_thermal", "elmer_model", "gds2sim.palace", "create_elmer_thermal"),
         ("openems", "output", "gds2sim.openems", "create_openems")]
     for simulator in simulators.SIMULATORS:
+        if simulator.name == "openems" and importlib.util.find_spec("CSXCAD") is None:
+            continue        # its modules for scripts need openEMS
         # the script function is where "from <package> import *" puts it: simulation_setup
         for_scripts = importlib.import_module(simulator.script_package).simulation_setup
         assert callable(getattr(for_scripts, simulator.script_function)), simulator.name

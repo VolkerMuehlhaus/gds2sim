@@ -52,7 +52,7 @@ if __package__ in (None, ""):
         VectorWidget, PopUpWindow, CreateModelTabBase, MainWindowBase, RefinedCellsizeOverrideDialog,
         MARGIN_SIDES, as_side_values, format_number_text, most_common_value, margin_from_saved, margin_to_saved,
         epsilon_to_color, default_stackup_dielectric_label, default_stackup_metal_label,
-        next_available_source_layer, update_missing_layer_column, ensure_table_rows,
+        next_available_source_layer, update_missing_layer_column, ensure_table_rows, TABLE_MIN_ROWS,
         get_preference, get_preference_bool, set_preference, clear_preferences, simulator_preference,
         TEMPERATURE_UNITS, TEMPERATURE_UNIT_PREFERENCE,
         eval_simple_python_expression, collect_module_level_constants,
@@ -77,7 +77,7 @@ else:
         VectorWidget, PopUpWindow, CreateModelTabBase, MainWindowBase, RefinedCellsizeOverrideDialog,
         MARGIN_SIDES, as_side_values, format_number_text, most_common_value, margin_from_saved, margin_to_saved,
         epsilon_to_color, default_stackup_dielectric_label, default_stackup_metal_label,
-        next_available_source_layer, update_missing_layer_column, ensure_table_rows,
+        next_available_source_layer, update_missing_layer_column, ensure_table_rows, TABLE_MIN_ROWS,
         get_preference, get_preference_bool, set_preference, clear_preferences, simulator_preference,
         TEMPERATURE_UNITS, TEMPERATURE_UNIT_PREFERENCE,
         eval_simple_python_expression, collect_module_level_constants,
@@ -547,7 +547,7 @@ class FrequenciesTab(QWidget):
                       else (self.fields_at_chosen_frequencies() and "fdump" in saved_values)
         discrete_freqs_given = (self.has("fpoint") and "fpoint" in saved_values) or fdump_given
         if self.more_form is not None:
-            self.more_form.load(saved_values, start_values=not self.MainWindow.showing_a_script)
+            self.more_form.load(saved_values, **self.MainWindow.start_values_to_show())
         fstart_default = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstart", "0"))
         fstop_default  = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstop", "50"))
         self.start_edit.setText(str(saved_values.get("fstart",fstart_default)))
@@ -1619,17 +1619,23 @@ class PortsTab(QWidget):
 
     def update_port_from_import (self, ports):
         # update ports from imported model code in our native JSON format
+        # Returns a message for each port that can't be in the table: port numbers start at 1
+        left_out = [port for port in ports if port.get("portnumber") is not None and int(port["portnumber"]) < 1]
+        ports = [port for port in ports if port not in left_out]
 
         self.portslist.clearContents()
         self.portslist.clearSpans()
         # port n in row n-1, and a port on several layers in rows below each other, with the rows of the ports after
         # it one further down
+        # (without the empty rows of missing numbers if a number is so high that there would be a lot of them)
         rows, extra = [], 0
+        highest = max((int(p["portnumber"]) for p in ports if p.get("portnumber") is not None), default=0)
+        leave_gaps = highest <= TABLE_MIN_ROWS + len(ports)
         for port in sorted((p for p in ports if p.get("portnumber") is not None), key=lambda p: int(p["portnumber"])):
             portnum = int(port["portnumber"])
             if rows and rows[-1][0] == portnum:
                 extra += 1
-            rows.append((portnum, portnum - 1 + extra, port))
+            rows.append((portnum, portnum - 1 + extra if leave_gaps else len(rows), port))
         ensure_table_rows(self.portslist, max((row + 1 for _, row, _ in rows), default=0))
         for portnum, row, port in rows:
             self.portslist.setItem(row, PORT_COLUMN, QTableWidgetItem(str(portnum)))
@@ -1652,6 +1658,8 @@ class PortsTab(QWidget):
 
         self.portslist.selectRow(1)
         self.portslist.selectRow(0)
+        return [f"WARNING: Port {int(port['portnumber'])} (layer {port.get('source_layernum', '?')}) is left out: "
+                "port numbers start at 1." for port in left_out]
 
 
 
@@ -2480,7 +2488,7 @@ class MeshTab(QWidget):
         # older .simcfg files and model scripts have filled_metals (True = 'solve_inside') instead
         if "conductor_model" not in values and values.get("filled_metals", False):
             values["conductor_model"] = "solve_inside"
-        self.form.load(values, start_values=not self.MainWindow.showing_a_script)
+        self.form.load(values, **self.MainWindow.start_values_to_show())
         self._refined_cellsize_override = list(saved_values.get("refined_cellsize_override", []))
         self._update_refined_override_button_label()
 
@@ -3606,9 +3614,11 @@ class MainWindow(MainWindowBase):
     # ---------- Native config (*.simcfg) / Python import hooks ----------
     def apply_native_config_data(self, data):
         # update ports, they are separate from the other internal data
-        self.ports_tab.update_port_from_import(data.get("ports", []))
+        # returns messages for the log
+        messages = self.ports_tab.update_port_from_import(data.get("ports", []))
         # restore the simulator (not part of saved_values, see native_config_extra_struct)
         self.set_simulator(simulator_choice.from_config(data, self.PHYSICS).name)
+        return messages
 
     def apply_python_import_data(self, file_path, text=None):
         # text: of a script edited in place, instead of what is in the file
@@ -3632,7 +3642,9 @@ class MainWindow(MainWindowBase):
                     self._import_notes.append((f"port {number}" if number is not None else "a port", c.reason))
         else:
             ports = parse_python_ports_definitions(file_path)
-        self.ports_tab.update_port_from_import(ports)
+        for message in self.ports_tab.update_port_from_import(ports):
+            port, _, reason = message.removeprefix("WARNING: ").partition(" is left out: ")
+            self._import_notes.append((port, reason))
 
         # Elmer/Palace mode isn't captured by the general settings-dict import
         # (parse_assignments() skips lines whose value contains "settings", and
