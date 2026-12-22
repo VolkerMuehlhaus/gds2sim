@@ -1,7 +1,7 @@
 {
     "title": "Dual dipole antenna, 245 GHz",
     "simulator": "openems",
-    "order": 24,
+    "order": 25,
     "ports": 1,
     "frequency": "200-300 GHz",
     "size": "large",

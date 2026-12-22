@@ -27,7 +27,7 @@ def by_name(name):
 # ---------------------------------------------------------------- the examples themselves
 
 def test_the_list():
-    assert len(EXAMPLES) == 26 and len(set(NAMES)) == 26
+    assert len(EXAMPLES) == 27 and len(set(NAMES)) == 27
     groups = [example.group for example in EXAMPLES]
     assert sorted(set(groups), key=groups.index) == ["FEM EM (AWS Palace)", "FDTD (openEMS)", "FEM thermal (Elmer)"]
     assert groups == sorted(groups, key=list(example_files.GROUPS.values()).index), "a group is in one piece"
@@ -50,7 +50,8 @@ def test_what_the_table_says(example):
     for key in ("GdsFile", "SubstrateFile"):
         assert values[key] == os.path.basename(values[key]), "next to the settings file"
         assert os.path.isfile(os.path.join(example.folder, values[key]))
-    assert len(data.get("ports", ())) == example.ports
+    # a port on two layers (GSG pad) has two entries with its number
+    assert len({port["portnumber"] for port in data.get("ports", ())}) == example.ports
     if example.simulator != "elmer_thermal":
         assert example.frequency == f"{values['fstart']:g}-{values['fstop']:g} GHz"
 
@@ -72,7 +73,7 @@ def test_they_are_in_the_package():
     ("fdtd mim", {"openems_rfmim"}),
     ("thermal", {"thermal_heat_source"}),
     ("5 ports hbt palace", {"palace_transistor_core"}),
-    ("port wall", {"palace_line_port_walls", "palace_rfmim_port_walls"}),
+    ("port wall", {"palace_line_port_walls", "palace_rfmim_port_walls", "openems_cpw_port_walls"}),
 ])
 def test_search(words, found):
     hits = {example.name for example in EXAMPLES if example_files.matches(example, words)}

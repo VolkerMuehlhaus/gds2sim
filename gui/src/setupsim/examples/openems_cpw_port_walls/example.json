@@ -1,0 +1,23 @@
+{
+    "title": "Coplanar line with port walls, up to 350 GHz",
+    "simulator": "openems",
+    "order": 19,
+    "ports": 2,
+    "frequency": "0-350 GHz",
+    "size": "medium",
+    "run": "about 18 minutes, less than 1 GB of memory, 1.0 million mesh cells and four calibration lines",
+    "text": "The line of the GSG example without its pads: cut at both ends, with a calibrated port on each port wall. The ground planes have density holes, so the cross-section changes right at the cut: the port walls are moved 28 µm outward (Extension in the Ports tab), and the reference plane stays at the cut.",
+    "keywords": [
+        "line",
+        "transmission line",
+        "coplanar",
+        "CPW",
+        "calibrated port",
+        "port wall",
+        "de-embedding",
+        "reference plane",
+        "mm-wave",
+        "SG13G2"
+    ],
+    "more": "gds2palace:doc/userguide_md_format/gds2palace_workflow_userguide.md#calibrated-de-embedding-at-port-walls"
+}
