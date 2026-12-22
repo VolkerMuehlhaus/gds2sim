@@ -385,6 +385,11 @@ def write_script(window, folder, name="line_model.py"):
     return path
 
 
+NEEDS_OPENEMS = pytest.mark.skipif(any(importlib.util.find_spec(module) is None for module in ("CSXCAD", "openEMS")),
+                                   reason="needs the Python modules of openEMS")
+
+
+@NEEDS_OPENEMS
 def test_a_script_with_the_old_name_is_read_the_same(program, tmp_path):  # noqa: F811
     """Until 2026-12-19, setupSim wrote "from gds2openEMS import *". The two names are the same modules here."""
     window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30, energy_limit=-45))
@@ -400,6 +405,7 @@ def test_a_script_with_the_old_name_is_read_the_same(program, tmp_path):  # noqa
         assert window._in_place_problem(path) == ""
 
 
+@NEEDS_OPENEMS
 def test_the_script_of_setupsim_is_read_back_and_edited_in_place(program, tmp_path):  # noqa: F811
     window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30, energy_limit=-45,
                                               Boundaries=["PEC", "PEC", "MUR", "MUR", "PEC", "PEC"]))
@@ -563,6 +569,7 @@ def test_an_openems_script_that_simulates_is_never_run_by_the_import(program, tm
     assert not simulator_choice.sets_up_openems_itself("# no runSimulation() here\nsimulation_setup.create_openems(p, s)")
 
 
+@NEEDS_OPENEMS
 def test_own_code_after_create_openems(program, tmp_path):  # noqa: F811
     """The import stops at create_openems(). The own code after it runs when the files are created."""
     window = program("-simcfg", settings_file(tmp_path, layout(tmp_path), fstop=30, refined_cellsize=2))
@@ -580,6 +587,7 @@ def test_own_code_after_create_openems(program, tmp_path):  # noqa: F811
     assert (tmp_path / "own_code.txt").exists()
 
 
+@NEEDS_OPENEMS
 def test_the_runner_of_scripts_knows_the_run_command_and_the_simulator(tmp_path):
     command = OPENEMS.script_start.run_command[0].split("=", 1)[1].strip()
     assert "gds2sim.simulators.openems.run" in command
@@ -643,10 +651,6 @@ def test_create_mesh_builds_the_model_and_its_run_plan(program, tmp_path):  # no
 
 
 # ---------------------------------------------------------------- Start Simulation creates the files first
-
-NEEDS_OPENEMS = pytest.mark.skipif(any(importlib.util.find_spec(module) is None for module in ("CSXCAD", "openEMS")),
-                                   reason="needs the Python modules of openEMS")
-
 
 def built_here(tab):
     """Wait until the files are created, and until what comes after it is done."""

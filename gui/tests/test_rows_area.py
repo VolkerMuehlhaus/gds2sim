@@ -54,7 +54,8 @@ def wheel(widget):
 @pytest.mark.parametrize("simulator", SIMULATORS)
 def test_the_rows_do_not_set_the_height_of_the_window(program, simulator):  # noqa: F811
     window, tab = low_window(program, simulator)
-    assert window.height() == 640
+    # as low as asked for, or as low as the other tabs allow (larger fonts on some systems)
+    assert window.height() == max(640, window.minimumSizeHint().height())
     assert tab.minimumSizeHint().height() < 200
     # every row can be reached
     for field in tab.form.fields.values():

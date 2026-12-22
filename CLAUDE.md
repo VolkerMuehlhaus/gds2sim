@@ -133,6 +133,8 @@ The repository of setupEM arrives in `gui/`, its package `src/setupEM` in `gui/s
 
 ## Tests
 
+On GitHub, `.github/workflows/tests.yml` runs both suites on Linux for pull requests and for pushes to `main`, without openEMS (those tests skip), and by hand. It only tests: no build, no release (decision of the user). It needs the secret `SIMSTACKUP_KEY` (a read-only deploy key of the private repository simstackup). Before a change of the workflow, try it on hpz2 in a new environment with an empty HOME: a test that needs openEMS must skip without it.
+
 ```bash
 # what is new here, 80 s (half a minute of it are two openEMS runs)
 /d/venv/gds2sim/Scripts/python.exe -m pytest
