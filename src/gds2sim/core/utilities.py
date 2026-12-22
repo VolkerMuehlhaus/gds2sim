@@ -274,6 +274,22 @@ def get_stackup_path (filename=None):
     return stackup_path(filename)
 
 
+# OpenMPI loads hwloc, whose OpenGL plug-in asks every X display. On a Linux desktop with a display that doesn't answer,
+# a solver waits there forever. The same line is in run/shell.py, for the runs that gds2sim starts itself
+NO_DISPLAY_SEARCH = 'export HWLOC_COMPONENTS="${HWLOC_COMPONENTS--gl}"\n'
+
+
+def _s_parameter_lines (own_command, wrapper_lines):
+    """The end of a run script in bash: the S-parameter files, made by the Python that built the model, as in a run
+    that gds2sim starts. The command combine_snp is for a model that was copied to another computer, and for WSL, where
+    the Python of Windows is no use."""
+    if os.name == 'nt':
+        return wrapper_lines + 'combine_snp\n'
+    python = shlex.quote(sys.executable)
+    return (f'if [ -x {python} ]; then\n  {python} {own_command}\nelse\n'
+            + ''.join('  ' + line + '\n' for line in (wrapper_lines + 'combine_snp').splitlines()) + 'fi\n')
+
+
 def create_run_script (destination_path):
     """Create run script that can be used to start Palace simulation and then run postprocessing.
     With port walls, the calibration standards listed in port_information.json are solved first (an earlier result
@@ -284,6 +300,7 @@ def create_run_script (destination_path):
     """
     from . import port_walls as util_calibration
     txt = '#!/bin/bash\n'
+    txt = txt + NO_DISPLAY_SEARCH
     txt = txt + '# ./run_sim --combine: no simulation, only the S-parameter files from the results that are there\n'
     txt = txt + 'if [ "$1" != "--combine" ]; then\n'
     for line in util_calibration.run_script_lines(destination_path):
@@ -293,12 +310,14 @@ def create_run_script (destination_path):
     # the model's own copy of combine_extend_snp.py, from the gds2palace that wrote the model: the combine_snp
     # wrapper runs it when it is there, so the result conversion can't be older than the model (a wrapper from
     # before gds2palace 0.10.0 runs the copy in ~/scripts instead, which may lack e.g. the port wall calibration)
+    own_command, wrapper_lines = '-m gds2sim.scripts.combine_extend_snp .', ''
     if copy_combine_script(destination_path):
-        txt = txt + 'wrapper=$(command -v combine_snp)\n'
-        txt = txt + ('if [ -n "$wrapper" ] && ! grep -q "\\./combine_extend_snp.py" "$wrapper"; then echo "WARNING: your '
+        own_command = './combine_extend_snp.py'
+        wrapper_lines = ('wrapper=$(command -v combine_snp)\n'
+                     'if [ -n "$wrapper" ] && ! grep -q "\\./combine_extend_snp.py" "$wrapper"; then echo "WARNING: your '
                      'combine_snp runs the copy of combine_extend_snp.py in ~/scripts, not the one written next to '
                      'this model; update combine_snp from gds2palace/scripts (see scripts/README.md)"; fi\n')
-    txt = txt + 'combine_snp\n'
+    txt = txt + _s_parameter_lines(own_command, wrapper_lines)
 
     cmd_filename = os.path.join(destination_path, 'run_sim')
     with open(cmd_filename, "w", newline='\n') as f:  # write with UNIX EOL
@@ -322,7 +341,8 @@ def create_elmer_run_script (destination_path, settings):
     from ..simulators import elmer_files as util_elmer
     ELMER_MPI_THREADS = util_elmer.get_ELMER_MPI_THREADS(settings)
     s_parameters = not settings.get('elmer_thermal')
-    # without the command combine_snp, the Python that built the model does the same
+    # Linux: made by the Python that built the model, or by the command combine_snp if that Python isn't there.
+    # Windows: the other way round
     combine_module = 'gds2sim.scripts.combine_extend_snp'
 
     if platform.system() == "Windows":
@@ -346,7 +366,7 @@ def create_elmer_run_script (destination_path, settings):
         with open(cmd_filename, "w", newline='\r\n', encoding='oem' if os.name == 'nt' else None, errors='replace') as f:
             f.write(txt)
     else:
-        txt = '#!/bin/bash\n'
+        txt = '#!/bin/bash\n' + NO_DISPLAY_SEARCH
         if s_parameters:
             txt = txt + '# ./run_elmer --combine: no simulation, only the S-parameter files from the results that are there\n'
             txt = txt + 'if [ "$1" != "--combine" ]; then\n'
@@ -356,8 +376,7 @@ def create_elmer_run_script (destination_path, settings):
             txt = txt + f'mpirun -np {ELMER_MPI_THREADS} ElmerSolver case.sif\n'
         if s_parameters:
             txt = txt + 'fi\n'
-            txt = txt + 'if command -v combine_snp > /dev/null; then\n  combine_snp\n'
-            txt = txt + f'else\n  {shlex.quote(sys.executable)} -m {combine_module} .\nfi\n'
+            txt = txt + _s_parameter_lines(f'-m {combine_module} .', '')
 
         cmd_filename = os.path.join(destination_path, 'run_elmer')
         with open(cmd_filename, "w", newline='\n') as f:  # write with UNIX EOL
