@@ -2,6 +2,27 @@
 
 In development: one Python library that builds and runs simulation models from chip layouts (GDSII) and stackup files (XML), for several field solvers: Palace, Elmer (EM and thermal) and openEMS. Its graphical user interface is setupSim.
 
+## What is included
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/overview/overview_now_dark.svg">
+  <img src="doc/overview/overview_now_light.svg" alt="gds2sim overview: the GUI setupSim on top of the library gds2sim, with shared code and one bridge each for Palace, Elmer EM, Elmer thermal and openEMS. simstackup is a separate package that reads the stackup. The solvers are installed separately.">
+</picture>
+
+- **setupSim**, the joint GUI: EM and thermal models for all solvers in one window.
+- **gds2sim**, the library: the code that all solvers share, and one bridge for each of them. A bridge writes the input of its solver, starts it and reads the results.
+- **[simstackup](https://github.com/volkermuehlhaus-claude/simstackup)**, a separate lightweight package that reads, checks and writes the XML stackup files. It needs no other packages and knows no solver, so other tools can use it too.
+- **Not included**: the solvers Palace, Elmer and openEMS. You install them separately.
+
+**Until now**, there are separate packages. gds2palace and gds2openEMS each have their own code for the same tasks, and the GUI setupEM is for Palace and Elmer only:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/overview/overview_before_dark.svg">
+  <img src="doc/overview/overview_before_light.svg" alt="The separate packages: setupEM and setupThermal are the GUI for gds2palace with Palace, Elmer EM and Elmer thermal. gds2openEMS supports openEMS from model scripts, setupEM does not. Both packages have their own layout reader, stackup reader and code for ports, mesh and run.">
+</picture>
+
+## Which package to use today
+
 **Not released yet.** For real work, use the released packages:
 
 - [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2) for Palace and Elmer
