@@ -29,7 +29,7 @@ def by_name(name):
 # ---------------------------------------------------------------- the examples themselves
 
 def test_the_list():
-    assert len(EXAMPLES) == 27 and len(set(NAMES)) == 27
+    assert len(EXAMPLES) == 28 and len(set(NAMES)) == 28
     groups = [example.group for example in EXAMPLES]
     assert sorted(set(groups), key=groups.index) == ["FEM EM (AWS Palace)", "FDTD (openEMS)", "FEM thermal (Elmer)"]
     assert groups == sorted(groups, key=list(example_files.GROUPS.values()).index), "a group is in one piece"
