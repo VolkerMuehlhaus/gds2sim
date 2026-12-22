@@ -121,6 +121,8 @@ Programs that write or read settings files (`.simcfg`, `.tsimcfg`) find these ke
 | `script_state` | checksum of the model script, so that setupSim knows whether it was changed by hand |
 | `written_with` | the file name of the model script that was made from this file |
 
+**A port number can appear twice** in the list `ports`, with different `source_layernum`: that is one port with the shapes of both layers in parallel, for example the two halves of a GSG pad. Each entry has its own `direction`, and `port_Z0` and `voltage` are the same in all of them: they are for the whole port. Read the list entry by entry, not into a table by port number, which would lose a part. A program that can't have such ports should say so and not open the file. The same holds for the `simulation_port()` calls of a model script.
+
 **The settings file is the model**: setupSim opens, changes and saves it, and the script is made from it.
 
 **Name the settings file like the layout file** (`coil.gds`, `coil.simcfg` or `coil.tsimcfg`). setupSim then finds it for every other model of the same layout, and offers the new ports there.
