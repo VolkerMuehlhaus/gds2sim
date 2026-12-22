@@ -21,15 +21,15 @@ In development: one Python library that builds and runs simulation models from c
   <img src="doc/overview/overview_before_light.svg" alt="The separate packages: setupEM and setupThermal are the GUI for gds2palace with Palace, Elmer EM and Elmer thermal. gds2openEMS supports openEMS from model scripts, setupEM does not. Both packages have their own layout reader, stackup reader and code for ports, mesh and run.">
 </picture>
 
-## Which package to use today
+## Ready to try
 
-**Not released yet.** For real work, use the released packages:
+gds2sim works for all four simulators, and you are welcome to try it: [Try it](#try-it) shows how to install it. It gets a Python environment of its own, so your present installation stays as it is. Feedback is welcome.
+
+It is a preview: there is no release yet, and details can still change. The released packages stay available and get their fixes as before:
 
 - [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2) for Palace and Elmer
 - [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) for openEMS
 - [setupEM](https://github.com/VolkerMuehlhaus/setupEM) as the graphical user interface for Palace and Elmer
-
-They stay available and get their fixes as before. gds2sim is developed next to them, in this repository only.
 
 ## In a nutshell: for users
 
