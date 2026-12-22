@@ -63,6 +63,7 @@ from gds2sim.core import messages as core_messages, utilities as core_utilities
 if __package__ in (None, ""):
     import gds_hierarchy_scan
     from code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
+    from log_marks import LogMarks
     from script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from script_probe import probe_script
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
@@ -78,6 +79,7 @@ if __package__ in (None, ""):
 else:
     from . import gds_hierarchy_scan
     from .code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
+    from .log_marks import LogMarks
     from .script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from .script_probe import probe_script
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
@@ -4411,11 +4413,17 @@ class CreateModelTabBase(QWidget):
         log_font.setPointSize(9)
         self.log_area.setFont(log_font)
         self.actions_layout.addWidget(self.log_area)
+        # errors and warnings of the log in color, their count and F8 / Shift+F8 to go to them (log_marks.py)
+        self.log_marks = LogMarks(self.log_area, shortcut_parent=self)
 
-        # where the run is, below the log: from the lines of the log (simulator.progress()) and the record of the run
+        # where the run is, below the log: from the lines of the log (simulator.progress()) and the record of the run;
+        # to its right the count of errors and warnings
         self.status_line = QLabel()
         self.status_line.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.actions_layout.addWidget(self.status_line)
+        status_row = QHBoxLayout()
+        status_row.addWidget(self.status_line, 1)
+        status_row.addWidget(self.log_marks.bar())
+        self.actions_layout.addLayout(status_row)
 
         self.actions_group.setLayout(self.actions_layout)
 
