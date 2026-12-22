@@ -64,7 +64,8 @@ def test_they_are_in_the_package():
     with open(os.path.join(os.path.dirname(__file__), "..", "pyproject.toml"), "rb") as f:
         assert "examples/*/*" in tomllib.load(f)["tool"]["setuptools"]["package-data"]["setupsim"]
     for example in EXAMPLES:
-        assert all(os.path.isfile(os.path.join(example.folder, name)) for name in os.listdir(example.folder)), \
+        assert all(os.path.isfile(os.path.join(example.folder, name)) for name in os.listdir(example.folder)
+                   if name != "__pycache__"), \
             "no folder in the folder of an example"
 
 
