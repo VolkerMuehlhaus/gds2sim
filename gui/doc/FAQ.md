@@ -20,11 +20,11 @@ The short version of the biggest mindset shift: this is not an integrated layout
 
 ### I installed setupSim with pip, but there is no Palace. How do I get it?
 
-`pip install setupsim` installs the programs that create the models, but not the solvers that run them. For Palace, use **Simulator > Check Solver Installation...**: when it finds no Palace, a button installs it, on Windows in WSL. For Elmer and openEMS, see [Installation](../../doc/installation.md).
+`pip install setupsim` installs the programs that create the models, but not the solvers that run them. For Palace, use **Simulator > Check Palace Installation...**: when it finds no Palace, a button installs it, on Windows in WSL. For Elmer and openEMS, see [Installation](../../doc/installation.md).
 
 ### How do I know that Palace or Elmer is installed correctly?
 
-Use **Simulator > Check Solver Installation...**. It checks the solver selected in the Simulator menu: it solves a small test model the same way Start Simulation does (for Palace on Windows: in WSL) and compares the result with stored values. It ends with "... is ready" or says what failed; for Elmer it also says whether your build has MUMPS, which Elmer EM models need. In setupThermal, the entry is **Tools > Check Elmer Installation...**. If a model fails but the check passes, the problem is in the model, not in the installation.
+Use **Simulator > Check Palace Installation...** or **Check Elmer Installation...**: the menu shows the one for the simulator that is chosen there. It solves a small test model the same way Start Simulation does (for Palace on Windows: in WSL) and compares the result with stored values. It ends with "... is ready" or says what failed; for Elmer it also says whether your build has MUMPS, which Elmer EM models need. With Elmer thermal chosen, it solves only a thermal model. If a model fails but the check passes, the problem is in the model, not in the installation.
 
 ### I'm on Windows. Does the solver actually run here, or only the model setup?
 

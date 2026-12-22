@@ -158,7 +158,7 @@ The script puts setupSim into the menu and asks whether to set up the solver Pal
 
 **Or with pip**, into a new environment: `pip install setupsim`
 
-**The solvers**: setupSim finds the Palace and Elmer that you already use. For a new Palace, and for the Python modules of openEMS on Windows, there is a button in Simulator > Check Solver Installation. Elmer and openEMS are separate downloads. [Installation](doc/installation.md) has the steps for each solver, and for update and removal.
+**The solvers**: setupSim finds the Palace and Elmer that you already use. For a new Palace, and for the Python modules of openEMS on Windows, there is a button in the menu Simulator, in the entry that checks the chosen solver (Check Palace Installation). Elmer and openEMS are separate downloads. [Installation](doc/installation.md) has the steps for each solver, and for update and removal.
 
 **First steps:** File > Examples has models for each solver. setupSim starts with Palace. Choose another simulator in the menu Simulator, or at the start: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`).
 

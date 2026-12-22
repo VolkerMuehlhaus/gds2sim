@@ -228,7 +228,7 @@ def main (argv=None):
         palace = "ready" if code == 0 else "not ready, see above"
     else:
         say("   Not now.")
-        palace = "not set up. Later: Simulator > Check Solver Installation in setupSim"
+        palace = "not set up. Later: Simulator > Check Palace Installation in setupSim"
 
     say(f"""
 ---------------------------------------------------------------

@@ -5876,16 +5876,25 @@ class MainWindowBase(QMainWindow):
 
         # solver installation: gds2palace's check_palace / check_elmer, see solver_check.py
         self.simulator_menu.addSeparator()
-        self.check_solver_action = QAction("Check Solver Installation...", self)
-        self.check_solver_action.setToolTip(
-            "Palace, Elmer: solve small test models with the selected solver and compare with stored results. "
-            "Without the solver, it says how to install it.\n"
-            "openEMS: which engines (CPU, GPU) work on this computer, how fast they are, and which one is used.")
+        self.check_solver_action = QAction(self)
+        self._name_check_action()
         self.check_solver_action.triggered.connect(self.check_selected_solver)
         self.simulator_menu.addAction(self.check_solver_action)
 
+    def _check_title(self):
+        """Name of the check of the chosen solver: menu entry and title of its windows"""
+        return f"Check {simulator_choice.SOLVER_CHECKS.get(self.simulator.name, self.simulator.label)} Installation"
+
+    def _name_check_action(self):
+        self.check_solver_action.setText(self._check_title() + "...")
+        self.check_solver_action.setToolTip(
+            "Solves small test models and compares with stored results. Without the solver, it says how to install it."
+            if self.simulator.name in simulator_choice.SOLVER_CHECKS else
+            "Which engines (CPU, GPU) work on this computer, how fast they are, and which one is used. If something is "
+            "missing, it says how to install it.")
+
     def check_selected_solver(self):
-        """Simulator > Check Solver Installation, for the simulator of the window. Palace and Elmer solve small test
+        """Simulator > Check ... Installation, for the simulator of the window. Palace and Elmer solve small test
         models. Another simulator says what it misses on this computer (Simulator.installed() of gds2sim), or shows its
         engines."""
         solver = simulator_choice.SOLVER_CHECKS.get(self.simulator.name)
@@ -5897,12 +5906,12 @@ class MainWindowBase(QMainWindow):
         found = self.simulator.installed()
         label = self.simulator.label
         if found:
-            QMessageBox.warning(self, "Check Solver Installation",
+            QMessageBox.warning(self, self._check_title(),
                                 f"{label} on this computer:\n\n" + "\n\n".join(str(message) for message in found))
         elif self.simulator.engines is not None:
             self.choose_engine()
         else:
-            QMessageBox.information(self, "Check Solver Installation",
+            QMessageBox.information(self, self._check_title(),
                                     f"{label}: what setupSim needs to build and run models was found in this "
                                     "Python environment. No test model was solved.")
 
@@ -5950,7 +5959,7 @@ class MainWindowBase(QMainWindow):
             if action == "use gpu":
                 engines.store(engine=engines.GPU)
                 self.show_info_bar("openEMS models run on the GPU now, unless a model names another engine. To change "
-                                   "this: Simulator > Check Solver Installation.")
+                                   "this: Simulator > Check openEMS Installation.")
             elif action == "compare":
                 self.choose_engine(found)
             elif action == "guide":
@@ -6022,6 +6031,7 @@ class MainWindowBase(QMainWindow):
         self.simulator = simulator_choice.get(name)
         if hasattr(self, "simulator_actions"):
             self.simulator_actions[name].setChecked(True)
+            self._name_check_action()
         self.look_for_engines()
 
     def showEvent(self, event):
@@ -6141,7 +6151,7 @@ class MainWindowBase(QMainWindow):
         return solver_check.install_command(script)
 
     def check_python_modules(self):
-        """Check Solver Installation for a solver that works through Python modules (openEMS): do they load? If not, the
+        """The check for a solver that works through Python modules (openEMS): do they load? If not, the
         window installs them from the folder of the solver. True if they load, without a window."""
         modules = self.simulator.python_modules
         QApplication.setOverrideCursor(Qt.WaitCursor)
@@ -6158,7 +6168,7 @@ class MainWindowBase(QMainWindow):
         windows = os.name == "nt"
         program, arguments = solver_check.openems_command()
         window = solver_check.SolverCheckDialog(
-            f"Check {self.simulator.label} Installation",
+            self._check_title(),
             "Loads the Python modules of openEMS, CSXCAD and openEMS, which setupSim uses to build and run models.",
             program, arguments, solver=self.simulator.label, missing_mark=solver_check.NO_OPENEMS,
             missing_text=solver_check.OPENEMS_MISSING_WINDOWS if windows else solver_check.OPENEMS_MISSING_LINUX,

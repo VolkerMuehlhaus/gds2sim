@@ -297,8 +297,7 @@ def fake_check(monkeypatch):
 
 def test_setupem_simulator_menu_has_one_check_entry(window):
     texts = [a.text() for a in window.simulator_menu.actions()]
-    assert "Check Solver Installation..." in texts
-    assert not any(t.startswith("Install") or "Palace Installation" in t for t in texts)
+    assert [t for t in texts if "Install" in t] == ["Check Palace Installation..."]
 
 
 def test_check_follows_the_selected_solver(monkeypatch, window):

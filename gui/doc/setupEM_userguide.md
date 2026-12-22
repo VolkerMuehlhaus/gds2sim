@@ -55,7 +55,7 @@ This chapter gives a brief overview of the major features of the last months. Fo
 - **Assemblies of dies**: chiplet_xml_composer's **Split at the bumps** writes the interposer and each die as pieces of one set, which setupEM runs and joins like a split region — see "[A split region (pieces)](#a-split-region-pieces)" and the composer's [Split the EM model at the bumps](https://github.com/volkermuehlhaus-claude/chiplet_xml_composer/blob/master/doc/GUI.md#split-the-em-model-at-the-bumps).
 - **setupThermal: coarse device models**: a whole chip meshed coarsely, with the temperature of each transistor from a correction — see "[Mesh tab (setupThermal)](#mesh-tab-setupthermal)".
 - **Feed lines at port walls**: the Result Viewer plots line impedance, effective permittivity and loss of the feed line at each port wall — see "[Feed lines at port walls](#feed-lines-at-port-walls)".
-- **Check Solver Installation**: solves a small test model and says whether Palace or Elmer is ready, or what failed — see "[Checking the solver installation](#checking-the-solver-installation)".
+- **Check Palace Installation**, **Check Elmer Installation**: solves a small test model and says whether Palace or Elmer is ready, or what failed — see "[Checking the solver installation](#checking-the-solver-installation)".
 - **Stackup Editor**: overlapping materials (Priority), thermal conductivity lateral and vertical, limits for stackup variables, datatype per layer — see chapter "[The Stackup Editor](#the-stackup-editor)".
 - **setupThermal with the KLayout plug-in's thermal export**: powers by instance name, temperature per device, heat flux and heat flow per boundary — see "[Temperature per device](#temperature-per-device-setupthermal)" and "[Heat flow per boundary](#heat-flow-per-boundary-setupthermal)".
 - **Port walls**: a box side can be a **Port wall**, and the ports on it are calibrated with standards instead of the estimated port inductance — see "[Port walls](#port-walls-calibrated-ports-at-the-layout-edge)".
@@ -81,13 +81,13 @@ See [Installation](../../doc/installation.md): setupSim, the solvers Palace, Elm
 
 ### Checking the solver installation
 
-**Simulator > Check Solver Installation...** tests the solver selected in the Simulator menu, the way **Start Simulation** uses it, and compares the result with stored values. It ends with "Palace is ready" or "Elmer is ready", or says what failed.
+The Simulator menu has an entry that checks the solver selected there: **Check Palace Installation...**, **Check Elmer Installation...** or **Check openEMS Installation...**. It tests the solver the way **Start Simulation** uses it, and compares the result with stored values. It ends with "Palace is ready" or "Elmer is ready", or says what failed.
 
 - **Palace:** it solves a small test model with `run_palace`, in WSL on Windows. If it finds no Palace, a button installs it: on Windows in WSL, in a window of its own, on Linux without sudo.
 - **openEMS:** it loads the Python modules of openEMS. If they are missing or don't load, a button on Windows installs them from the folder of openEMS. If they are ready, a window compares the engines that work on this computer.
 - **Elmer FEM:** it solves a small thermal model and a small EM model. Elmer EM models need an Elmer build with the direct solver MUMPS; the check says so if yours has none. If no Elmer is found, it says how to install it.
 
-In setupThermal, the entry is **Tools > Check Elmer Installation...**, and it solves only the thermal model.
+With **Elmer thermal** chosen, the check solves only the thermal model.
 
 ## Starting the applications
 

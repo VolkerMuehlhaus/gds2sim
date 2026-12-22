@@ -286,6 +286,14 @@ def test_field_output_and_the_via_correction_for_openems(program):  # noqa: F811
     assert "fdump" not in script_text(window), "which fields: only with field output"
 
 
+def test_the_check_names_the_chosen_solver(program):  # noqa: F811
+    window = program()
+    for name, solver in (("elmer", "Elmer"), ("openems", "openEMS"), ("palace", "Palace")):
+        window.set_simulator(name)
+        assert window.check_solver_action.text() == f"Check {solver} Installation..."
+    assert "engines" not in window.check_solver_action.toolTip()
+
+
 def test_check_solver_installation_says_what_openems_misses(program, monkeypatch):  # noqa: F811
     window = program("--simulator", "openems")
     shown_engines = []
@@ -308,7 +316,7 @@ def test_check_solver_installation_says_what_openems_misses(program, monkeypatch
     window.check_solver_action.trigger()
     assert not started, "no test models of gds2palace for openEMS"
     title, text = program.boxes[-1]
-    assert title == "Check Solver Installation" and "openEMS" in text and "CSXCAD" in text and not shown_engines
+    assert title == "Check openEMS Installation" and "openEMS" in text and "CSXCAD" in text and not shown_engines
     monkeypatch.setattr(type(window.simulator), "installed", lambda self: [])
     window.check_solver_action.trigger()
     assert len(shown_engines) == 1 and not started, "nothing is missing: the window with the engines"

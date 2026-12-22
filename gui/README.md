@@ -8,7 +8,7 @@
 - **Assemblies of dies**: interposer and dies from [chiplet_xml_composer](https://github.com/volkermuehlhaus-claude/chiplet_xml_composer), split at the bumps, simulated and joined
 - **setupThermal: coarse device models**: a whole chip meshed coarsely, with the temperature of each transistor
 - **Feed lines at port walls**: line impedance, effective permittivity and loss in the Result Viewer
-- **Check Solver Installation**: solves a small test model and says whether Palace or Elmer is ready
+- **Check Palace Installation**, **Check Elmer Installation**: solves a small test model and says whether Palace or Elmer is ready
 - **Stackup Editor**: overlapping materials (Priority), thermal conductivity lateral and vertical, limits for stackup variables, datatype per layer
 - **setupThermal**: powers and temperature per device from the KLayout plug-in's thermal export, heat flux and heat flow per boundary
 - **Port walls**: calibrated ports at the layout edge, de-embedded results

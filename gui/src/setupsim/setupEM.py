@@ -3546,6 +3546,7 @@ class MainWindow(MainWindowBase):
         """Set the window up for a simulator of gds2sim ('palace', 'elmer'): the tabs show what it has."""
         self.simulator = simulator_choice.get(name)
         self.simulator_actions[name].setChecked(True)
+        self._name_check_action()
         self.setWindowTitle(self.window_title())
         self.frequencies_tab.simulator_changed()
         self.mesh_tab.simulator_changed()

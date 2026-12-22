@@ -64,7 +64,7 @@ Only the library, for model scripts: `pip install gds2sim`.
 
 ## Palace
 
-**In setupSim**: Simulator > Check Solver Installation, with Palace chosen. If there is no Palace, a button installs it. If there is one, a small test model shows that it works.
+**In setupSim**: choose Palace in the menu Simulator, then Simulator > Check Palace Installation. If there is no Palace, a button installs it. If there is one, a small test model shows that it works.
 
 **In a terminal**, with the environment activated: `python -m gds2sim.scripts.setup_palace`
 
@@ -86,7 +86,7 @@ Get it from [elmerfem.org](https://www.elmerfem.org/). setupSim finds it through
 - **EM models** need an Elmer with the direct solver MUMPS. The Windows download has none: run them on Linux or in WSL. Thermal models also work on Windows.
 - **Several processes** need MPI: OpenMPI or MPICH on Linux, [Microsoft MPI](https://learn.microsoft.com/en-us/message-passing-interface/microsoft-mpi) on Windows.
 
-Simulator > Check Solver Installation, with Elmer chosen, solves test models and says what is missing.
+Choose Elmer in the menu Simulator. Simulator > Check Elmer Installation then solves test models and says what is missing.
 
 ## openEMS
 
@@ -95,7 +95,7 @@ setupSim needs openEMS and its two Python modules, CSXCAD and openEMS. Take the 
 **Windows**
 
 1. Get openEMS from its [release page](https://github.com/thliebig/openEMS-Project/releases) and unpack it, for example to `C:\openEMS`.
-2. In setupSim, choose openEMS in the menu Simulator, then Simulator > Check Solver Installation. The button there asks for the folder of openEMS and installs the modules from it.
+2. In setupSim, choose openEMS in the menu Simulator, then Simulator > Check openEMS Installation. The button there asks for the folder of openEMS and installs the modules from it.
 
 In a Command Prompt with the environment activated, step 2 is:
 
