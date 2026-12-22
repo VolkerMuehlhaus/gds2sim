@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,12 +7,12 @@ name = "setupsim"
 dynamic = ["version"]
 description = "setupSim: GUI for gds2sim models (next generation of setupEM, in development)."
 license = "GPL-3.0-or-later"
-readme = "README.md"
+readme = "PYPI.md"
 authors = [
     { name = "Volker Muehlhaus", email = "volker@muehlhaus.com" }
 ]
 dependencies = [
-    "gds2sim",
+    "gds2sim>=0.1.0b1",
     "gds_prepare_for_EM>=1.10.0",
     "PySide6",
     "shiboken6",
@@ -32,7 +32,9 @@ requires-python = ">=3.9"
 test = ["pytest"]
 
 [project.urls]
+Homepage = "https://github.com/VolkerMuehlhaus/gds2sim"
 Repository = "https://github.com/VolkerMuehlhaus/gds2sim"
+Changelog = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/CHANGES.md"
 
 [project.scripts]
 setupSim = "setupsim.setupEM:main"

@@ -20,7 +20,7 @@ In development: one Python library that builds and runs simulation models from c
 
 gds2sim works for all four simulators, and you are welcome to try it: [Try it](#try-it) shows how to install it. It gets a Python environment of its own, so your present installation stays as it is. Feedback is welcome.
 
-It is a preview: there is no release yet, and details can still change. The released packages stay available and get their fixes as before:
+It is a preview: there are only test versions yet, and details can still change. The released packages stay available and get their fixes as before:
 
 - [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2) for Palace and Elmer
 - [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) for openEMS
@@ -138,9 +138,7 @@ That is enough to make an input field with its list, its name and its tool tip. 
 
 ## Try it
 
-gds2sim needs a Python environment of its own. Don't install it where you use gds2palace, gds2openEMS or setupEM: the two `compat` packages below take the place of gds2palace and gds2openEMS there.
-
-You need this repository and [simstackup](https://github.com/VolkerMuehlhaus/simstackup), the stackup reader, in two folders next to each other. Create the environment `gds2sim` outside of them and activate it.
+Install gds2sim into a Python environment of its own, not where you use gds2palace, gds2openEMS or setupEM.
 
 Windows:
 
@@ -156,15 +154,23 @@ python3 -m venv ~/venv/gds2sim
 source ~/venv/gds2sim/bin/activate
 ```
 
-Then, in the folder of this repository:
+Then:
 
 ```
-pip install -e ../simstackup -e . -e compat/gds2palace -e compat/gds2openEMS -e gui
+pip install setupsim
 ```
 
-The two `compat` packages are for running scripts for gds2palace or gds2openEMS from the command line. setupSim doesn't need them, it runs such scripts with gds2sim by itself. They have the names of the real packages, so install them from these folders, never from PyPI.
+This installs setupSim, gds2sim and simstackup. To update later: `pip install --upgrade setupsim gds2sim simstackup`.
 
-**For openEMS models**, also install the Python modules CSXCAD and openEMS into this environment. They come with openEMS, not from PyPI:
+**The solvers** are installed separately. setupSim finds the Palace and Elmer that you already use with setupEM. If you have none yet:
+
+- Palace: the install script of gds2palace, for [Linux](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/scripts/install_linux) or [Windows](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/scripts/install_windows). It also installs setupEM, in an environment of its own.
+- Elmer: from [elmerfem.org](https://www.elmerfem.org/)
+- openEMS: from [openems.de](https://www.openems.de/), and its Python modules as described next
+
+Simulator > Check Solver Installation in setupSim says whether the chosen solver is ready.
+
+**For openEMS models**, also install the Python modules CSXCAD and openEMS into this environment. Take them from your openEMS installation, not from PyPI (the package openEMS there is only a placeholder so far):
 
 - Windows: install the two `.whl` files in the folder `python` of your openEMS installation. Take those for your Python version, for example `cp313` for Python 3.13: `pip install <csxcad file> <openems file>`
 - Linux: build them from the source folder of openEMS (`openEMS-Project`). Set both paths to the folder where openEMS is installed:
@@ -194,19 +200,34 @@ exec ~/venv/gds2sim/bin/setupSim "$@"
 
 **You already start setupEM or setupThermal with such a script?** Keep it as it is: it still starts the released program. Don't just change the environment in it to `gds2sim`. There is no command `setupEM` or `setupThermal` in that environment, so the script would find itself and start itself again and again. Use the script above, with the full path in the last line. For thermal models, start `setupSim --simulator elmer_thermal`.
 
-**Or run a model script** for gds2palace or gds2openEMS, without changes. The script imports `gds2palace` or `gds2openEMS` and gets gds2sim. This shows which one you have:
+**Or run a model script.** Scripts for gds2palace or gds2openEMS work without changes when you open them in setupSim. To start one from the command line, change the name of the package in its import line:
 
 ```
-python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2sim
+from gds2sim.palace import *       # was: from gds2palace import *
+from gds2sim.openems import *      # was: from gds2openEMS import *
 ```
-
-**Not in the folder `workflow` of a gds2palace clone:** it has its own copy of gds2palace, and a script there uses that copy without a message. Start the script with `python -P script.py` (Python 3.11 or newer), or open it in setupSim. Then it runs with gds2sim.
 
 **List the settings** with their defaults and limits:
 
 ```
 python -m gds2sim.core.settings palace                              # or elmer, elmer_thermal, openems
 ```
+
+## For developers
+
+To work on gds2sim itself, install it from the source. You need this repository and [simstackup](https://github.com/VolkerMuehlhaus/simstackup) in two folders next to each other, and a Python environment of its own outside of them. In the folder of this repository:
+
+```
+pip install -e ../simstackup -e . -e compat/gds2palace -e compat/gds2openEMS -e gui
+```
+
+The two `compat` packages let scripts for gds2palace or gds2openEMS run from the command line without changes: the script imports `gds2palace` or `gds2openEMS` and gets gds2sim. They have the names of the real packages, so install them from these folders, never from PyPI, and never where you use the real ones. This shows which one you have:
+
+```
+python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2sim
+```
+
+**Not in the folder `workflow` of a gds2palace clone:** it has its own copy of gds2palace, and a script there uses that copy without a message. Start the script with `python -P script.py` (Python 3.11 or newer), or open it in setupSim. Then it runs with gds2sim.
 
 ## Documents
 

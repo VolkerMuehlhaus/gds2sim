@@ -10,8 +10,11 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 ## 0.1.0 (in development)
 
+First test version for PyPI: 0.1.0b1.
+
 **New**
 
+- **Installation with pip**: `pip install setupsim` installs setupSim, gds2sim and simstackup, without a clone of the repositories.
 - **One stackup for all simulators**: `SG13G2_FEM_FDTD_300um.xml` and its variants `_passicut` and `_passi3D`, `SG13CMOS5L_FEM_FDTD_300um.xml` and `IntM4TM2_FEM_FDTD_300um.xml` work for Palace, Elmer EM, Elmer thermal and openEMS. The MIM capacitor (SG13G2, IntM4TM2) of the MIM study (the plate as a sheet, so the series resistance is right with the surface model too), heights as in the PDK, SiO2 thermal conductivity 1.1 W/(m K) as the variable `k_SiO2`, field oxide (1.4 W/(m K)) only under the resistors (SG13G2, SG13CMOS5L), the thin film resistor of IntM4TM2 as a sheet of 25 ohm per square, in thermal models also as the volume `HEAT_TFR` (the target of a heat source in it). setupSim shows no stackup note for them, and openEMS scripts find them with `get_stackup_path()`. In stackup format 4.0, with the temperature coefficients of the metals and poly resistors from the SG13G2 process specification (also used for SG13CMOS5L and, for the metals, IntM4TM2; TNom 27 °C), the heat layers as thermal-only layers and the thermal tables in °C. See the [stackups README](../src/gds2sim/XML_stackups/README.md).
 - **Model temperature** for Palace, Elmer EM and openEMS models: `settings['temperature']` in °C, a field in the Mesh tab of setupSim. Metals and resistors with temperature coefficients in the stackup get their conductivity and sheet resistance at this temperature, and the log names them. Empty: the values of the stackup as they are. The new example "Line at three temperatures" (File > Examples) shows it on a TopMetal2 line at −40, 25 and 125 °C.
 - **openEMS models leave out the thermal-only layers** of a stackup, with their shapes in the layout, as Palace and Elmer EM models do.
