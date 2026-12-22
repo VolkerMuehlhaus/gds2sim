@@ -1792,7 +1792,8 @@ def read_model (settings, simulator, in_place=False):
             f_DC = low_frequency_point(smallest_cellsize, unit)
             f_discrete_list.append (f_DC)
             f_discrete_list.append (2*f_DC)
-            line = f'WARNING: Start frequency changed from DC to  {f_DC/1e9}  GHz!'
+            # intended, so a note: the solver doesn't run at 0 Hz, the lowest frequency stands in for DC
+            line = f'Note: Start frequency changed from DC to  {f_DC/1e9}  GHz (the solver does not run at 0 Hz)'
             if f_DC > LOW_FREQUENCY_POINT:
                 line += (f'\n  (above the usual {LOW_FREQUENCY_POINT/1e9:g} GHz because of the small mesh cell size {smallest_cellsize:g}: '
                          'the solver fails at lower frequencies on such a fine mesh)')

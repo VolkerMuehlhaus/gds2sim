@@ -6323,9 +6323,9 @@ class MainWindowBase(QMainWindow):
     def open_examples(self):
         """File > Examples: choose one in a table, and open a copy of it in the folder that the designer chooses."""
         if __package__ in (None, ""):
-            from examples_browser import ExamplesBrowser, default_folder
+            from examples_browser import ExamplesBrowser, ReadmeWindow, default_folder
         else:
-            from .examples_browser import ExamplesBrowser, default_folder
+            from .examples_browser import ExamplesBrowser, ReadmeWindow, default_folder
         store = QSettings(RECENT_FILES_ORG, PROGRAM_SETTINGS)
         browser = ExamplesBrowser(self, store.value("examples_folder", "") or default_folder())
         if browser.exec() != QDialog.Accepted or not browser.model:
@@ -6335,6 +6335,13 @@ class MainWindowBase(QMainWindow):
             self.edit_py_model(browser.model)
         else:
             self.load_configuration_from_file(browser.model)
+        if browser.readme:
+            # the window that is open now: opening the file can have handed over to the window of the other kind
+            window = _one_window().current(self)
+            window.readme_window = ReadmeWindow(browser.readme, window)
+            window.readme_window.show()
+            window.create_model_tab.log_area.appendPlainText(
+                f"README of the example (opened in its own window): {browser.readme}\n")
 
     def _warn_wrong_app_file(self, file_path, owner_app):
         owner_kind = next(kind for kind, app in MODEL_KIND_APPS.items() if app == owner_app)

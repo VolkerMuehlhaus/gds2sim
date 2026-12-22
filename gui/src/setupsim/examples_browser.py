@@ -20,11 +20,11 @@
 import html
 import os
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QPixmap, QTextDocument
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+    QSplitter, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 if __package__ in (None, ""):
     import example_files
@@ -42,6 +42,7 @@ class ExamplesBrowser(QDialog):
         self.setWindowTitle("Examples")
         self.resize(1000, 640)
         self.model = None
+        self.readme = ""        # the README to show with the opened example
         self.examples = example_files.load_examples() if examples is None else examples
 
         self.search_edit = QLineEdit()
@@ -175,6 +176,8 @@ class ExamplesBrowser(QDialog):
         if example.model.endswith(".py"):
             lines.insert(2, "<p>It opens as a script that is edited in place, because the tabs can't show all that it "
                             "does.</p>")
+        if example.readme:
+            lines.insert(2, "<p>Its README opens with it, in a window of its own, and is in the folder of the copy.</p>")
         if example.link:
             lines.append(f'<p><a href="{html.escape(example.link)}">More about it on GitHub</a></p>')
         self.text_label.setText("".join(lines))
@@ -214,7 +217,28 @@ class ExamplesBrowser(QDialog):
             except OSError as error:
                 QMessageBox.warning(self, "Examples", f"The example can't be copied to {folder}:\n{error.strerror}")
                 return
+        self.readme = example_files.readme_of_copy(example, self.model)
         self.accept()
+
+
+class ReadmeWindow(QDialog):
+    """The README of an example, with its pictures, next to the window: not modal, so the model can be looked at
+    while reading it. Links to web pages open in the browser."""
+
+    def __init__(self, path, parent=None):
+        super().__init__(parent)
+        self.path = path
+        self.setWindowTitle(f"{os.path.basename(os.path.dirname(path))} - README")
+        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.text = QTextBrowser()
+        self.text.setOpenExternalLinks(True)
+        self.text.setSource(QUrl.fromLocalFile(path), QTextDocument.MarkdownResource)     # pictures next to it
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.close)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.text)
+        layout.addWidget(buttons)
+        self.resize(820, 760)
 
 
 def default_folder():
