@@ -201,3 +201,58 @@ def test_edit_in_place_changes_only_the_call_of_the_changed_row(tmp_path):
     calls = [line for line in model.result().splitlines() if line.startswith("simulation_ports.add_port(")]
     assert len(calls) == 4 and "source_layernum=204, target_layername='TopMetal2', direction='Y'" in calls[3]
     assert "direction='-Y'" in calls[1]
+
+
+def type_text(edit, text):
+    """key by key, as a user does"""
+    from PySide6.QtTest import QTest
+    edit.selectAll()
+    QTest.keyClicks(edit, text)
+
+
+def test_typing_past_the_number_of_another_port_keeps_the_impedance(window, tmp_path):
+    tab = load(window, tmp_path, gsg_ports()[:1])
+    tab.portslist.selectRow(1)
+    type_text(tab.impedance_edit, "75")
+    type_text(tab.voltage_edit, "0")
+    type_text(tab.portnumber_edit, "1")
+    assert (tab.impedance_edit.text(), tab.voltage_edit.text()) == ("50.0", "1.0"), "a part of port 1"
+    type_text(tab.portnumber_edit, "12")
+    assert (tab.impedance_edit.text(), tab.voltage_edit.text()) == ("75", "0"), "a port of its own"
+
+    # changed after the number: that is what the designer wants, also with another number
+    type_text(tab.portnumber_edit, "1")
+    type_text(tab.impedance_edit, "100")
+    type_text(tab.portnumber_edit, "12")
+    assert (tab.impedance_edit.text(), tab.voltage_edit.text()) == ("100", "1.0")
+
+    # another row: nothing of the row before comes back
+    type_text(tab.portnumber_edit, "1")
+    tab.portslist.selectRow(0)
+    tab.portslist.selectRow(2)
+    before = tab.impedance_edit.text()
+    type_text(tab.portnumber_edit, "3")
+    assert tab.impedance_edit.text() == before
+
+
+def test_import_of_a_script_keeps_both_parts_of_a_port(window, tmp_path):
+    """the normal import runs the script and takes the ports that the model has"""
+    import setupsim.setupEM as setupem
+    script = tmp_path / "gsg.py"
+    calls = "".join(
+        f"simulation_ports.add_port(simulation_setup.simulation_port(portnumber={p['portnumber']}, voltage=1, "
+        f"port_Z0=50, source_layernum={p['source_layernum']}, target_layername='TopMetal2', "
+        f"direction='{p['direction']}'))\n" for p in gsg_ports())
+    script.write_text(f"""from gds2sim.palace import *
+settings = {{'unit': 1e-6, 'margin': 50, 'fstart': 0, 'fstop': 10e9, 'fstep': 1e9, 'refined_cellsize': 5}}
+simulation_ports = simulation_setup.all_simulation_ports()
+{calls}settings['simulation_ports'] = simulation_ports
+simulation_setup.create_palace(simulation_ports.all_active_excitations(), settings)
+""")
+    window.load_configuration_from_file(str(script))
+    tab = window.ports_tab
+    assert window._import_probe is not None, "the script was run"
+    assert tab.row_port_numbers()[:5] == [1, 1, 2, 2, None]
+    assert tab.save_values()
+    assert [(p["portnumber"], p["source_layernum"]) for p in
+            setupem.simulation_ports_to_struct(setupem.simulation_ports)] == [(1, 201), (1, 202), (2, 203), (2, 204)]

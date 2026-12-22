@@ -289,8 +289,9 @@ def _run_child(script, out_path, calls, captured):
             value = os.path.abspath(value)
         values[key] = value
 
-    ports = getattr(settings.get("simulation_ports"), "ports", None) or []
-    for port in ports:
+    # .elements: the other parts of a port on several layers (see all_simulation_ports.add_port())
+    given = settings.get("simulation_ports")
+    for port in list(getattr(given, "ports", None) or []) + list(getattr(given, "elements", None) or []):
         args = getattr(port, "_probe_args", None)
         if args is not None:
             result["ports"].append(_json_value(args)[0] or {})

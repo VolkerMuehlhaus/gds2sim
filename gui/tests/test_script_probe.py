@@ -181,3 +181,17 @@ simulation_ports.add_port(simulation_setup.simulation_port(portnumber=1, voltage
     in_folder = [{key: value for key, value in result.values.items() if key not in ("GdsFile", "sim_path")}
                  for result in results]
     assert in_folder[0] == in_folder[1] and in_folder[0]["fstop"] == 50e9
+
+
+def test_a_port_on_two_layers_keeps_both(tmp_path):
+    path = write(tmp_path, '''settings = {'fstart': 0, 'fstop': 10e9, 'refined_cellsize': 5}
+simulation_ports = simulation_setup.all_simulation_ports()
+for number, layer, direction in ((1, 201, 'y'), (1, 202, '-y'), (2, 203, 'y'), (2, 204, '-y')):
+    simulation_ports.add_port(simulation_setup.simulation_port(portnumber=number, voltage=1, port_Z0=50,
+        source_layernum=layer, target_layername='TopMetal2', direction=direction))
+''' + READ + '''simulation_setup.create_palace(simulation_ports.all_active_excitations(), settings)
+''')
+    result = probe_script(path)
+    assert result.ok, result.error
+    assert sorted((p["portnumber"], p["source_layernum"], p["direction"]) for p in result.ports) == [
+        (1, 201, "y"), (1, 202, "-y"), (2, 203, "y"), (2, 204, "-y")]
