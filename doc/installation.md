@@ -1,0 +1,149 @@
+# Installation
+
+setupSim, gds2sim and simstackup go into a Python environment of their own. The solvers are separate programs: install the ones that you want to use.
+
+- [setupSim with the start script](#setupsim-with-the-start-script), or [with pip](#setupsim-with-pip)
+- Solvers: [Palace](#palace), [Elmer](#elmer), [openEMS](#openems)
+- [Update](#update), [Remove](#remove), [Problems](#problems)
+
+**You already use setupEM or gds2palace?** They stay as they are: nothing here changes their environment. setupSim also uses the Palace and Elmer that you already have. It can't use the environment of setupEM.
+
+## setupSim with the start script
+
+It makes the environment, installs the packages, puts setupSim into the menu, and asks whether to set up Palace too.
+
+**Windows**, in a Command Prompt (cmd). You need Python; 3.13 or 3.14 if you want to use openEMS:
+
+```
+curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/installer/install_gds2sim.bat
+install_gds2sim.bat
+```
+
+Then start setupSim from the Start menu.
+
+**Linux**, also in WSL:
+
+```
+curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/installer/install_gds2sim.sh
+bash install_gds2sim.sh
+```
+
+Then open a new terminal and type `setupSim`, or take it from the application menu. Without a usable Python, the script offers to get one with [uv](https://docs.astral.sh/uv). It needs `sudo` only for missing system libraries and for Apptainer, and asks before.
+
+| Option | |
+|---|---|
+| `--venv-dir FOLDER` | another place for the environment. Default: `venv/gds2sim` in your user folder |
+| `--with-palace`, `--skip-palace` | set up Palace or not, without the question |
+| `--yes` | no questions, all answers are yes |
+
+## setupSim with pip
+
+Windows:
+
+```
+python -m venv %USERPROFILE%\venv\gds2sim
+%USERPROFILE%\venv\gds2sim\Scripts\activate
+pip install setupsim
+```
+
+Linux and macOS:
+
+```
+python3 -m venv ~/venv/gds2sim
+source ~/venv/gds2sim/bin/activate
+pip install setupsim
+```
+
+Type `setupSim` to start it. To start it from the menu, without activating the environment first, run this once (Windows and Linux):
+
+```
+python -m setupsim.set_up
+```
+
+Only the library, for model scripts: `pip install gds2sim`.
+
+## Palace
+
+**In setupSim**: Simulator > Check Solver Installation, with Palace chosen. If there is no Palace, a button installs it. If there is one, a small test model shows that it works.
+
+**In a terminal**, with the environment activated: `python -m gds2sim.scripts.setup_palace`
+
+What it does:
+
+- **A command `run_palace` is there already**, for example from gds2palace: it is only tested. `--force` sets up a new one.
+- **Linux with Apptainer, or with `sudo` to install it** (Ubuntu): the ready-made Palace container, about 370 MB.
+- **Linux without both**: the pip package [palace-solver](https://github.com/benvial/palace-solver). It needs no `sudo`.
+- **Windows**: the same in WSL (Linux on Windows), where Palace runs. If you don't have WSL yet, open PowerShell as administrator, run `wsl --install` and restart the computer.
+
+`run_palace` is a small file in `~/.local/bin` (on Windows: in WSL). It has the number of processes, which you can change there. You can also write your own, for example for a server or a queue: it gets the name of the file `config.json`, in the current folder.
+
+Other ways to get Palace: [build the container](building-palace-container.md), [build Palace with Spack](building-palace-spack.md), or the [Palace documentation](https://awslabs.github.io/palace/stable/).
+
+## Elmer
+
+Get it from [elmerfem.org](https://www.elmerfem.org/). setupSim finds it through the variable `ELMER_HOME` (Windows), or through `ElmerGrid` and `ElmerSolver` on the `PATH`.
+
+- **EM models** need an Elmer with the direct solver MUMPS. The Windows download has none: run them on Linux or in WSL. Thermal models also work on Windows.
+- **Several processes** need MPI: OpenMPI or MPICH on Linux, [Microsoft MPI](https://learn.microsoft.com/en-us/message-passing-interface/microsoft-mpi) on Windows.
+
+Simulator > Check Solver Installation, with Elmer chosen, solves test models and says what is missing.
+
+## openEMS
+
+setupSim needs openEMS and its two Python modules, CSXCAD and openEMS. Take the modules from your openEMS, not from PyPI: the package openEMS there is only a placeholder so far.
+
+**Windows**
+
+1. Get openEMS from its [release page](https://github.com/thliebig/openEMS-Project/releases) and unpack it, for example to `C:\openEMS`.
+2. In setupSim, choose openEMS in the menu Simulator, then Simulator > Check Solver Installation. The button there asks for the folder of openEMS and installs the modules from it.
+
+In a Command Prompt with the environment activated, step 2 is:
+
+```
+python -m gds2sim.simulators.openems.python_modules --folder C:\openEMS
+```
+
+setupSim and gds2sim remember the folder. The variable `CSXCAD_INSTALL_PATH`, if you have set it, comes first. A script that imports openEMS without gds2sim needs this variable.
+
+openEMS 0.37 has modules for Python 3.13 and 3.14 only. It calculates with its default engine. The faster CPU and GPU engines need a newer openEMS.
+
+**Linux**
+
+Build openEMS from its [source](https://docs.openems.de/). Then build the modules in the folder `openEMS-Project`, with the environment of setupSim activated. Set both paths to the folder where openEMS is installed:
+
+```
+export CSXCAD_INSTALL_PATH=~/opt/openEMS OPENEMS_INSTALL_PATH=~/opt/openEMS
+pip install setuptools setuptools_scm cython
+pip install --no-build-isolation ./CSXCAD/python
+pip install --no-build-isolation ./openEMS/python
+```
+
+## Update
+
+Run the start script again, or with the environment activated:
+
+```
+pip install --upgrade setupsim gds2sim simstackup
+```
+
+On Windows, close setupSim first. The solvers stay as they are.
+
+## Remove
+
+```
+python -m setupsim.set_up --remove
+```
+
+removes the menu entry and the commands. Then delete the folder of the environment, `venv/gds2sim` in your user folder. `run_palace` in `~/.local/bin` and the container `~/palace_0200.sif` stay: delete them if nothing else uses them. Your own settings are in `.gds2sim` in your user folder.
+
+## Problems
+
+**setupSim doesn't start on Linux, "could not load the Qt platform plugin xcb".** System libraries are missing. `python -m setupsim.set_up` finds them and offers to install them. Without `sudo`, give the command that it shows to an administrator.
+
+**"Bad : modifier in $" when the environment is activated.** Your shell is tcsh or csh: use `source ~/venv/gds2sim/bin/activate.csh`.
+
+**"No matching distribution found" or "no modules for this Python" with openEMS.** Your openEMS has modules for other Python versions. Make the environment with one of these.
+
+**"DLL load failed" when a script imports openEMS on Windows.** The folder of openEMS is not known: import gds2sim first, or set `CSXCAD_INSTALL_PATH` to the folder with `CSXCAD.dll`.
+
+**You start setupEM with a script of your own?** Keep it as it is. Don't just change the environment in it to `gds2sim`: there is no command `setupEM` there, so the script would find itself and start itself again and again.

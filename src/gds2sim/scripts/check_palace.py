@@ -17,7 +17,7 @@ It prints the differences and the run times, not only pass or fail. Run time is 
 Exit code 0 when everything passed, 1 when a check failed, 2 when it could not run (no run_palace, no
 test data).
 
-    python -m gds2palace.scripts.check_palace [--run-palace PATH] [--keep] [--tol-db X] [--tol-deg X]
+    python -m gds2sim.scripts.check_palace [--run-palace PATH] [--keep] [--tol-db X] [--tol-deg X]
 
 Standard library only. The Touchstone step needs scikit-rf, as combine_snp always does.
 """
@@ -169,7 +169,7 @@ def convert_touchstone(workdir, python):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Smoke test of the Palace installation used by gds2palace.")
+    parser = argparse.ArgumentParser(description="Smoke test of the Palace installation used by gds2sim.")
     parser.add_argument("--test", action="store_true", help="run the test (the default; accepted for clarity)")
     parser.add_argument("--run-palace", default=None, help="the run_palace wrapper to use (default: the one on PATH)")
     parser.add_argument("--np", type=int, default=2, help="ranks for the second run (default 2)")
@@ -186,7 +186,7 @@ def main(argv=None):
 
     data = args.testdata or testdata_dir()
     if data is None:
-        print("ERROR: the smoke test model was not found (gds2palace/testdata/palace_smoke). Is gds2palace installed?")
+        print("ERROR: the smoke test model was not found (gds2sim/testdata/palace_smoke). Is gds2sim installed?")
         return 2
     run_palace = args.run_palace or shutil.which("run_palace")
     if run_palace is None or not os.access(run_palace, os.X_OK):

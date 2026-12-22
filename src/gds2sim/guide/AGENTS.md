@@ -47,7 +47,7 @@ This file is at the root of the repository
 <https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2>. All links below
 are relative to that root.
 
-**If the user only installed the package** (`pip install gds2palace`), the
+**If the user only installed the package** (`pip install gds2sim`), the
 documentation and examples are not on their disk. Read them on
 GitHub (prefix the paths below with
 `https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/`), or
@@ -82,7 +82,7 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 | Files shared with setupEM and the KLayout plug-in (`.simcfg`, `.tsimcfg`, port map, thermal map) and the layer conventions inside the GDS (port layers, EM region, fill factor) | [`doc/file_formats/README.md`](doc/file_formats/README.md) |
 | Derived layers (layers computed by boolean operations) | [`doc/XML_stackup_format/derived_layers.md`](doc/XML_stackup_format/derived_layers.md) |
 | Stackup format tutorial, step by step | [`more_examples/XML_stackup_format_examples/`](more_examples/XML_stackup_format_examples/) |
-| Installing the Palace solver | [`doc/building-palace-apptainer.md`](doc/building-palace-apptainer.md), [`doc/building-palace-spack.md`](doc/building-palace-spack.md), [`scripts/install_linux/`](scripts/install_linux/README.md), [`scripts/install_windows/`](scripts/install_windows/README.md) |
+| Installing the Palace solver | `python -m gds2sim.scripts.setup_palace`, see [Installation of gds2sim](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md#palace) |
 | Running Palace, Touchstone conversion, run summary | [`scripts/README.md`](scripts/README.md) |
 | Basic example scripts | [`workflow/`](workflow/) (see [`workflow/README.md`](workflow/README.md)) |
 | Advanced examples, index | [`more_examples/README.md`](more_examples/README.md) |
@@ -430,10 +430,9 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
 3. **Run Palace** with `run_sim` in that folder, on Linux. It calls
    `run_palace config.json` (a wrapper the user adapts to their Palace
    installation: native, apptainer, number of processes) and then
-   `combine_snp`. On a Linux machine without sudo,
-   `python -m gds2palace.scripts.install_palace --install` (gds2palace 0.13.2 and newer)
-   installs Palace as the pip package palace-solver, writes `run_palace` and runs the smoke
-   test; the Linux installer does the same when it finds no sudo.
+   `combine_snp`. If there is no Palace, `python -m gds2sim.scripts.setup_palace` installs it
+   (as a container, or without sudo as the pip package palace-solver; on Windows in WSL),
+   writes `run_palace` and solves a test model.
    `run_palace_remote` copies the model to a remote Linux host
    by scp, runs it there and copies the results back; it needs passwordless
    SSH. See [`scripts/README.md`](scripts/README.md). Ask the user how they run
@@ -645,7 +644,7 @@ These are design decisions that the files can't tell you:
 
 | Tool | Use |
 |---|---|
-| [setupEM / setupThermal](https://github.com/VolkerMuehlhaus/setupEM) (`pip install setupEM`) | GUI that builds gds2palace models without writing Python, runs Palace, plots results, has a stackup editor, a layout simplifier and a 3D field viewer. Its generated model scripts are normal gds2palace scripts |
+| [setupSim](https://pypi.org/project/setupsim/) (`pip install setupsim`) | GUI that builds gds2palace models without writing Python, runs Palace, plots results, has a stackup editor, a layout simplifier and a 3D field viewer. Its generated model scripts are normal gds2sim scripts |
 | [gds_prepare_for_EM](https://github.com/VolkerMuehlhaus/gds_prepare_for_EM) (`pip install gds_prepare_for_EM`) | Simplifies tape-out GDSII before EM simulation: removes dummy fill and small cutouts, merges via arrays safely, replaces round pads |
 | [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) (`pip install gds2openEMS`) | The same kind of workflow for the openEMS FDTD solver. Same model script structure, but **its own stackup files** |
 | [plot_snp](https://github.com/VolkerMuehlhaus/plot_snp) | Plots Touchstone files: dB, phase, Smith chart |

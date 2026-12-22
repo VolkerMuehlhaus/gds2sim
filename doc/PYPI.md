@@ -16,7 +16,7 @@ Only the library, for model scripts:
 
     pip install gds2sim
 
-Use a Python environment of its own. The solvers are not included. How to add them, also the Python modules for openEMS models: [Try it](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/README.md#try-it).
+Use a Python environment of its own. [Installation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md) has a start script that makes one, and says how to add the solvers, which are not included.
 
 ## More
 

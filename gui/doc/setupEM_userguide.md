@@ -77,13 +77,14 @@ For the underlying workflow concepts (settings dictionary, port semantics, mesh 
 
 ## Installation
 
-How to install setupEM and the solvers is described in the **[Installation](../README.md#installation)** chapter of the README: the installation script that installs setupEM, gds2palace and the AWS Palace solver in one step (recommended), adding Palace to a setupEM installed with pip, installing by hand, Elmer FEM for setupThermal, and missing libraries on Linux.
+See [Installation](../../doc/installation.md): setupSim, the solvers Palace, Elmer and openEMS, update, removal, and missing libraries on Linux.
 
 ### Checking the solver installation
 
 **Simulator > Check Solver Installation...** tests the solver selected in the Simulator menu, the way **Start Simulation** uses it, and compares the result with stored values. It ends with "Palace is ready" or "Elmer is ready", or says what failed.
 
-- **Palace:** it solves a small test model with `run_palace` and `combine_snp`, in WSL on Windows. If it finds no Palace on Linux, a button installs Palace without sudo, from the pip package palace-solver, into setupEM's Python environment. On Windows, it points to the Windows installer, which installs Palace in WSL.
+- **Palace:** it solves a small test model with `run_palace`, in WSL on Windows. If it finds no Palace, a button installs it: on Windows in WSL, in a window of its own, on Linux without sudo.
+- **openEMS:** it loads the Python modules of openEMS. If they are missing or don't load, a button on Windows installs them from the folder of openEMS. If they are ready, a window compares the engines that work on this computer.
 - **Elmer FEM:** it solves a small thermal model and a small EM model. Elmer EM models need an Elmer build with the direct solver MUMPS; the check says so if yours has none. If no Elmer is found, it says how to install it.
 
 In setupThermal, the entry is **Tools > Check Elmer Installation...**, and it solves only the thermal model.
@@ -413,16 +414,9 @@ The **Units** tab sets the temperature unit, °C (the default) or K. In setupThe
 
 ## Help menu and version check
 
-Links to relevant documentation. **Help > Version Information** shows your installed **gds2palace** and **setupEM**/**setupThermal** versions alongside the latest available on PyPI.
+Links to relevant documentation. **Help > Version Information** shows the installed versions.
 
-<img src="./png/version1.png" alt="version" width="700">
-
-To upgrade both to the latest version:
-
-```
-pip install gds2palace --upgrade
-pip install setupEM --upgrade
-```
+To update: see [Installation](../../doc/installation.md#update).
 
 ## KLayout integration
 

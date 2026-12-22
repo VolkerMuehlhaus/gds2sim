@@ -161,7 +161,7 @@ def get_image (version):
     if os.path.isfile(path):
         say(f"   The container is there: {path}")
         return path
-    say("   Downloading the Palace container (about 310 MB) ...")
+    say("   Downloading the Palace container (about 370 MB) ...")
     part = path + ".part"       # an interrupted download must not look like the container
     if not run("apptainer", "pull", "--force", part, IMAGE.format(version=version)):
         raise SetupError("The container could not be downloaded, see above. Is there internet access?")

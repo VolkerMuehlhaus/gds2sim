@@ -290,9 +290,21 @@ def test_check_solver_installation_says_what_openems_misses(program, monkeypatch
     window = program("--simulator", "openems")
     shown_engines = []
     monkeypatch.setattr(type(window), "choose_engine", lambda self, *a, **k: shown_engines.append(a))
-    monkeypatch.setattr(type(window.simulator), "installed", lambda self: ["The Python module CSXCAD is not installed"])
     started = []
     monkeypatch.setattr(type(window), "check_solver_installation", lambda self, *a, **k: started.append(a))
+
+    # the Python modules are missing: the window that installs them
+    modules = window.simulator.python_modules
+    dialogs = []
+    monkeypatch.setattr(window._solver_check_module(), "SolverCheckDialog",
+                        lambda *a, **k: dialogs.append(k) or QDialog(window))
+    monkeypatch.setattr(modules, "missing", lambda: ["CSXCAD"])
+    window.check_solver_action.trigger()
+    assert len(dialogs) == 1 and dialogs[0]["solver"] == "openEMS" and not shown_engines and not program.boxes
+    monkeypatch.setattr(modules, "missing", lambda: [])
+    monkeypatch.setattr(modules, "load_error", lambda: "")
+
+    monkeypatch.setattr(type(window.simulator), "installed", lambda self: ["The Python module CSXCAD is not installed"])
     window.check_solver_action.trigger()
     assert not started, "no test models of gds2palace for openEMS"
     title, text = program.boxes[-1]

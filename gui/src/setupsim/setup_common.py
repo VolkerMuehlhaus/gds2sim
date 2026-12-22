@@ -6119,11 +6119,11 @@ class MainWindowBase(QMainWindow):
         solver_check = self._solver_check_module()
         bin_dir = solver_check.default_bin_dir()
         if os.name == "nt":
-            text = ("This installs Palace in WSL (Linux on Windows): the ready-made container, about 310 MB. If the program "
+            text = ("This installs Palace in WSL (Linux on Windows): the ready-made container, about 370 MB. If the program "
                     "Apptainer is missing there, it is installed too, and you are asked for your Linux password. "
                     "Without WSL, the window says how to get it.")
         else:
-            text = ("This installs Palace: the ready-made container (about 310 MB) if Apptainer is on this computer, else "
+            text = ("This installs Palace: the ready-made container (about 370 MB) if Apptainer is on this computer, else "
                     f"the pip package palace-solver (about 100 MB). It writes the command run_palace into {bin_dir} and "
                     "runs the check. No sudo is needed.")
         answer = QMessageBox.question(self, "Install Palace", text + " It takes a few minutes.\n\nContinue?",

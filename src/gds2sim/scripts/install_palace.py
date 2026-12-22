@@ -13,7 +13,7 @@ its libraries and its own MPI, installed with pip. This script makes it usable b
   5. runs the smoke test (gds2palace.scripts.check_palace) through the new wrapper,
   6. says what was installed and what its limits are.
 
-    python -m gds2palace.scripts.install_palace [--install] [--np N] [--force] [--bin-dir DIR]
+    python -m gds2sim.scripts.install_palace [--install] [--np N] [--force] [--bin-dir DIR]
 
 Exit code 0 when Palace is ready, 1 when the smoke test failed, 2 when the setup could not be done.
 """
@@ -153,7 +153,7 @@ def on_path(directory):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Set up Palace from the PyPI package palace-solver for gds2palace.")
+    parser = argparse.ArgumentParser(description="Set up Palace from the PyPI package palace-solver for gds2sim.")
     parser.add_argument("--install", action="store_true", help="pip install palace-solver into this Python if it is missing")
     parser.add_argument("--palace-version", default=None, help="install this palace-solver version instead of the newest")
     parser.add_argument("--np", type=int, default=None, help=f"default core count for run_palace (default: the machine's cores, at most {NP_CAP})")
@@ -246,7 +246,7 @@ def main(argv=None):
         except ImportError:
             from gds2sim.scripts import check_palace
     except ImportError:
-        print("   Smoke test skipped: gds2palace.scripts.check_palace not found (gds2palace too old?)")
+        print("   Smoke test skipped: gds2sim.scripts.check_palace not found (gds2sim too old?)")
         return 0
     env_path = bin_dir + os.pathsep + os.environ.get("PATH", "")
     os.environ["PATH"] = env_path

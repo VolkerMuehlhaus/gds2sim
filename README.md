@@ -52,7 +52,7 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 | User interface | Looks and works like setupEM. New: openEMS, and thermal models in the same window |
 | Stackup files | One stackup file for all simulators, for example `SG13G2_FEM_FDTD_300um.xml`. The stackup files of gds2palace and gds2openEMS still work, each for its own simulators |
 | Solvers | The same solvers, installed as before. openEMS must be in the Python environment of gds2sim |
-| Installation | Today from the source folders, into a Python environment of its own, see [Try it](#try-it). After the release, a normal installation with pip is planned |
+| Installation | With a start script or with pip, into a Python environment of its own, see [Installation](doc/installation.md) |
 
 ### Which file is which
 
@@ -138,75 +138,29 @@ That is enough to make an input field with its list, its name and its tool tip. 
 
 ## Try it
 
-Install gds2sim into a Python environment of its own, not where you use gds2palace, gds2openEMS or setupEM.
+setupSim, gds2sim and simstackup get a Python environment of their own. An installation of setupEM or gds2palace stays as it is.
 
-Windows:
-
-```
-python -m venv %USERPROFILE%\venv\gds2sim
-%USERPROFILE%\venv\gds2sim\Scripts\activate
-```
-
-Linux:
+**Windows**, in a Command Prompt (cmd), with Python installed:
 
 ```
-python3 -m venv ~/venv/gds2sim
-source ~/venv/gds2sim/bin/activate
+curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/installer/install_gds2sim.bat
+install_gds2sim.bat
 ```
 
-Then:
+**Linux**, also in WSL:
 
 ```
-pip install setupsim
+curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/installer/install_gds2sim.sh
+bash install_gds2sim.sh
 ```
 
-This installs setupSim, gds2sim and simstackup. To update later: `pip install --upgrade setupsim gds2sim simstackup`.
+The script puts setupSim into the menu and asks whether to set up the solver Palace too. On Linux, `setupSim` in a new terminal also starts it. Run the script again to update.
 
-**The solvers** are installed separately. setupSim finds the Palace and Elmer that you already use with setupEM. If you have none yet:
+**Or with pip**, into a new environment: `pip install setupsim`
 
-- Palace: the install script of gds2palace, for [Linux](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/scripts/install_linux) or [Windows](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/scripts/install_windows). It also installs setupEM, in an environment of its own.
-- Elmer: from [elmerfem.org](https://www.elmerfem.org/)
-- openEMS: from [openems.de](https://www.openems.de/), and its Python modules as described next
+**The solvers**: setupSim finds the Palace and Elmer that you already use. For a new Palace, and for the Python modules of openEMS on Windows, there is a button in Simulator > Check Solver Installation. Elmer and openEMS are separate downloads. [Installation](doc/installation.md) has the steps for each solver, and for update and removal.
 
-Simulator > Check Solver Installation in setupSim says whether the chosen solver is ready.
-
-**For openEMS models**, also install the Python modules CSXCAD and openEMS into this environment. Take them from your openEMS installation, not from PyPI (the package openEMS there is only a placeholder so far):
-
-- Windows: here for openEMS in `C:\openEMS`, the folder with `openEMS.exe`. Change the path if yours is another one:
-
-  ```
-  pip install numpy h5py matplotlib
-  pip install --no-index --find-links C:\openEMS\python openEMS
-  setx CSXCAD_INSTALL_PATH C:\openEMS
-  ```
-
-  Then open a new Command Prompt and activate the environment again: only new windows know the variable. "DLL load failed" means that it is missing or names the wrong folder. "No matching distribution found" means that this openEMS has no modules for your Python version; openEMS 0.37.0 has them for Python 3.13 and 3.14.
-- Linux: build them from the source folder of openEMS (`openEMS-Project`). Set both paths to the folder where openEMS is installed:
-
-  ```
-  export CSXCAD_INSTALL_PATH=~/opt/openEMS OPENEMS_INSTALL_PATH=~/opt/openEMS
-  pip install setuptools setuptools_scm cython
-  pip install --no-build-isolation ./CSXCAD/python
-  pip install --no-build-isolation ./openEMS/python
-  ```
-
-**Start the user interface:**
-
-```
-setupSim
-```
-
-It starts with Palace. Choose another simulator in the menu Simulator, or at the start: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`).
-
-**Start it without activating the environment first:** on Windows, make a shortcut to `%USERPROFILE%\venv\gds2sim\Scripts\setupSim.exe`. On Linux, save this as `setupSim` in a folder of your PATH and make it executable with `chmod +x`:
-
-```
-#!/bin/bash
-source ~/venv/gds2sim/bin/activate
-exec ~/venv/gds2sim/bin/setupSim "$@"
-```
-
-**You already start setupEM or setupThermal with such a script?** Keep it as it is: it still starts the released program. Don't just change the environment in it to `gds2sim`. There is no command `setupEM` or `setupThermal` in that environment, so the script would find itself and start itself again and again. Use the script above, with the full path in the last line. For thermal models, start `setupSim --simulator elmer_thermal`.
+**First steps:** File > Examples has models for each solver. setupSim starts with Palace. Choose another simulator in the menu Simulator, or at the start: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`).
 
 **Or run a model script.** Scripts for gds2palace or gds2openEMS work without changes when you open them in setupSim. To start one from the command line, change the name of the package in its import line:
 
@@ -239,6 +193,7 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2
 
 ## Documents
 
+- [Installation](doc/installation.md): setupSim, each solver, update, removal
 - [gds2sim for other tools](doc/FOR_OTHER_TOOLS.md): the lists of simulators and settings as data
 - [Architecture](doc/architecture/README.md)
 - [Settings](doc/architecture/settings.md): how settings are described, and the full list
