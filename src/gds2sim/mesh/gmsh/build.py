@@ -1028,13 +1028,14 @@ def add_dielectrics (materials_list, dielectrics_list, gds_layers_list, allpolyg
             for box_tag in airbox_tags:
                 gmsh.model.setEntityName(dim=3,tag=box_tag, name= 'airbox')
             gmsh.model.occ.synchronize()
-        except:
+        except Exception as error:      # gmsh raises Exception itself
             raise ModelError(
-                'Error when processing dieelectrics to create surrounding airbox.\n'
+                'Error when processing dielectrics to create surrounding airbox.\n'
+                f'  Message of gmsh: {error}\n'
                 '  One reason can be overlapping dielectrics in XML stackup file, that is not allowed.\n'
                 '  However, it is possible to define inserted dielectric material in the layers section of the XML file,\n'
                 '  which must then be drawn on the assigned GDSII layer. One example is localized backside etching, as shown below:\n'
-                '  <Layer Name="LBE" Type="dielectric" Zmin="-183.75" Zmax="0" Material="AIR" Layer="157"/>', exit_code=51)
+                '  <Layer Name="LBE" Type="dielectric" Zmin="-183.75" Zmax="0" Material="AIR" Layer="157"/>', exit_code=51) from error
 
         tags_created_3D['airbox'] = airbox_tags
 

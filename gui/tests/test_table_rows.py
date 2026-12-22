@@ -101,3 +101,23 @@ def test_thermal_objects(app, monkeypatch, tmp_path):
     win.thermal_tab.apply_port_values_to_table()
     assert table.rowCount() == rows + 8
     close(win, app)
+
+
+def test_unusual_port_numbers(app, monkeypatch, tmp_path):
+    """a high number makes no thousands of rows, and number 0 is not left out without a word"""
+    import setupsim.setupEM as setupem
+    win = open_window(setupem, monkeypatch)
+    ports = [{"portnumber": n, "source_layernum": layer, "from_layername": "Metal1", "to_layername": "TopMetal2",
+              "direction": "Z", "port_Z0": 50.0, "voltage": 1.0, "target_layername": None}
+             for n, layer in ((0, 200), (1, 201), (5000, 202), (5000, 203))]
+    simcfg = tmp_path / "unusual.simcfg"
+    simcfg.write_text(json.dumps({"application": "setupEM", "data_format": "1.0",
+                                  "saved_values": {"GdsFile": str(tmp_path / "unusual.gds")}, "ports": ports}))
+    win.load_configuration_from_file(str(simcfg))
+    tab = win.ports_tab
+    assert tab.portslist.rowCount() < 60 and tab.row_port_numbers()[:4] == [1, 5000, 5000, None]
+    log = win.create_model_tab.log_area.toPlainText()
+    assert "WARNING: Port 0 (layer 200) is left out: port numbers start at 1." in log
+    assert tab.save_values()
+    assert [p["portnumber"] for p in setupem.simulation_ports_to_struct(setupem.simulation_ports)] == [1, 5000, 5000]
+    close(win, app)

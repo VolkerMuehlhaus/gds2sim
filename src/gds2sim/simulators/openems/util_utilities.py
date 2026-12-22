@@ -52,11 +52,12 @@ def create_sim_path (script_path, model_basename, dirname='output'):
         sim_path = os.path.join(base_path, model_basename + '_data')
         if not os.path.exists(sim_path):
             os.makedirs(sim_path, exist_ok=True)
-    except:
-        messages.tell('[WARNING] Could not create simulation data directory ', sim_path)
+    except OSError as error:
+        messages.tell(f'[WARNING] Could not create simulation data directory {sim_path}: {error}')
         print('Now trying to use temp directory for simulation data!\n')
         base_path =  os.path.join(tempfile.gettempdir(), 'openEMS')
         sim_path = os.path.join(base_path, model_basename + '_data')
+        os.makedirs(sim_path, exist_ok=True)
 
     return sim_path
 

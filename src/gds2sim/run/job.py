@@ -28,7 +28,9 @@ every program finds it again by the folder of the model: find(folder). The log o
 gds2sim_run/log.txt, also when a step runs on a server.
 """
 
+import contextlib
 import datetime
+import errno
 import json
 import os
 import re
@@ -46,6 +48,7 @@ from .targets import RunError, Target, get_target
 JOB_FILE = os.path.join(RUN_FOLDER, "status.json")
 LOG = os.path.join(RUN_FOLDER, "log.txt")
 STOP = os.path.join(RUN_FOLDER, "stop")        # there while a stop is asked for
+LOCK = os.path.join(RUN_FOLDER, "start.lock")  # only one program at a time starts a run, see only_one()
 GOING = ("waiting", "running")      # the other states of a run: finished, failed, stopped, and interrupted (below)
 RUN_LINE = "[gds2sim]"      # in front of the lines of the log that are not from a program of the plan
 STEP_LINE_RE = re.compile(r"^\[gds2sim\] Step (\d+) of (\d+): (.*?)\s*$")
@@ -92,6 +95,39 @@ def write_record (record):
         except PermissionError:      # Windows: another program reads it just now
             time.sleep(0.05)
     os.replace(path + ".new", path)
+
+
+@contextlib.contextmanager
+def only_one (folder, timeout=10):
+    """Only one program at a time is inside this block for a folder, so that two that start a run at the same moment
+    don't both find that none is going on. The system gives the lock free when a program ends, also after a crash; the
+    empty file stays. On a drive that has no locks, the block runs without one."""
+    path = os.path.join(folder, LOCK)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    end = time.monotonic() + timeout
+    with open(path, "a+b") as f:
+        while True:
+            try:
+                _lock(f)
+                break
+            except OSError as error:
+                if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    break
+                if time.monotonic() > end:
+                    raise RunError(f"Another program is starting a run in {folder} just now.") from None
+                time.sleep(0.05)
+        yield       # closing the file gives the lock free
+
+
+def _lock (f):
+    """Lock an open file, or raise OSError if another program has it"""
+    if sys.platform == "win32":
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def alive (pid):
@@ -260,20 +296,21 @@ class Job:
 
     def resume (self):
         """Go on with an interrupted run: a step that runs on a server is followed again, the others start again."""
-        record = self.status()
-        if record["state"] != "interrupted":
-            raise RunError(f"The run in {self.folder} is {record['state']}, not interrupted.")
-        record = read_record(self.folder)
-        self._end_step(record, also_on_server=False)        # a step on this computer starts again
-        for step in record["steps"]:
-            if step["state"] == "running" and not step.get("remote_started"):
-                step["state"] = "waiting"
-        record["worker_pid"] = record["worker_mark"] = None
-        record["submitted"] = now()
-        record["state"], record["message"] = "waiting", ""
-        if os.path.exists(os.path.join(self.folder, STOP)):     # asked for when the worker was gone already
-            os.remove(os.path.join(self.folder, STOP))
-        write_record(record)
+        with only_one(self.folder):
+            record = self.status()
+            if record["state"] != "interrupted":
+                raise RunError(f"The run in {self.folder} is {record['state']}, not interrupted.")
+            record = read_record(self.folder)
+            self._end_step(record, also_on_server=False)        # a step on this computer starts again
+            for step in record["steps"]:
+                if step["state"] == "running" and not step.get("remote_started"):
+                    step["state"] = "waiting"
+            record["worker_pid"] = record["worker_mark"] = None
+            record["submitted"] = now()
+            record["state"], record["message"] = "waiting", ""
+            if os.path.exists(os.path.join(self.folder, STOP)):     # asked for when the worker was gone already
+                os.remove(os.path.join(self.folder, STOP))
+            write_record(record)
         _start_worker(self.folder)
         return self
 
@@ -321,6 +358,12 @@ def _start_worker (folder, detached=True):
         return subprocess.Popen(command, creationflags=flags, **options)
 
 
+def _refuse_second_run (folder):
+    previous = find(folder)
+    if previous is not None and previous.status()["state"] in GOING:
+        raise RunError(f"A run in {folder} is still going on. Stop it first, or wait.")
+
+
 def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_interval=10, detached=True):
     """Start a run plan on a target.
 
@@ -351,9 +394,7 @@ def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_int
             raise RunError(f"This run plan ('{steps[0].label}') runs on this computer only, not on the target "
                            f"'{_target(target).name}'. Start it without a target.")
     target = _target(target)
-    previous = find(folder)
-    if previous is not None and previous.status()["state"] in GOING:
-        raise RunError(f"A run in {folder} is still going on. Stop it first, or wait.")
+    _refuse_second_run(folder)
     for step in steps:
         target.command(step)        # a program that can't run there is an error now, not in the middle
         if target.type == "ssh" and step.program != "python" and not step.needs:
@@ -365,9 +406,6 @@ def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_int
                                "_ . - + = / * only).")
     if target.type == "wsl":
         shell.wsl_path(folder)
-    for name in (STOP, LOG):
-        if os.path.exists(os.path.join(folder, name)):
-            os.remove(os.path.join(folder, name))
     record = {"id": uuid.uuid4().hex[:8], "folder": folder, "target": target.as_dict(), "submitted": now(),
               "state": "waiting", "step": 0, "fields": bool(fields), "memory_limit_gb": memory_limit_gb,
               "memory_interval": memory_interval,
@@ -377,6 +415,11 @@ def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_int
         step["folder"] = folder
         for name in ("arguments", "makes", "needs", "results", "large"):
             step[name] = [str(value) for value in step[name]]
-    write_record(record)
+    with only_one(folder):
+        _refuse_second_run(folder)      # again: another program can have started one since
+        for name in (STOP, LOG):
+            if os.path.exists(os.path.join(folder, name)):
+                os.remove(os.path.join(folder, name))
+        write_record(record)
     _start_worker(folder, detached)
     return Job(folder)

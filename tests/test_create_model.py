@@ -2,6 +2,7 @@
 solver are written from the list of groups."""
 import ast
 import inspect
+import re
 
 import pytest
 
@@ -74,3 +75,36 @@ def test_elements_without_volume_stop_the_model(tmp_path, monkeypatch, capsys):
     assert "1 mesh element(s) with zero volume (also with Mesh.RandomSeed 2 and 3)" in text
     assert "SiO2: (1.000, 2.000, 3.000)" in text and "Metal1 30" in text
     assert not list(tmp_path.rglob("*.msh"))
+
+
+def test_the_reason_of_gmsh_is_in_the_message_about_the_airbox(tmp_path, monkeypatch):
+    import gmsh
+    from gds2sim import simulators
+    from gds2sim.core.messages import ModelError
+    from small_model import inputs
+
+    def cut(*args, **more):
+        raise Exception("Could not cut shapes")
+    monkeypatch.setattr(gmsh.model.occ, "cut", cut)
+    palace = simulators.get("palace")
+    with pytest.raises(ModelError, match="surrounding airbox[^$]*Message of gmsh: Could not cut shapes"):
+        palace.build(palace.read(inputs(tmp_path)))
+
+
+@pytest.mark.parametrize("module", ["gds2sim.core.utilities", "gds2sim.simulators.openems.util_utilities"])
+def test_no_folder_for_the_model_next_to_the_script(tmp_path, monkeypatch, capsys, module):
+    """the reason is said, and the folder in the temporary folder is there"""
+    import importlib
+    import os
+    import tempfile
+    utilities = importlib.import_module(module)
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(temp))
+    (tmp_path / "models").write_text("a file, no folder")
+    path = utilities.create_sim_path(str(tmp_path), "line", dirname="models")
+    assert os.path.isdir(path) and path.startswith(str(temp))
+    said = capsys.readouterr().out
+    assert "Could not create simulation data directory" in said and re.search(r"(Errno|WinError) \d+", said)
+    with pytest.raises(TypeError):      # a mistake in the script is no missing folder
+        utilities.create_sim_path(str(tmp_path), None, dirname="other")

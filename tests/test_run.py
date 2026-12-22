@@ -555,7 +555,7 @@ def test_a_run_through_bash(tmp_path, kind):
     # in the folder of the model: one folder with the record and the log of the run, not the files that started
     # its steps
     assert sorted(p.name for p in tmp_path.iterdir()) == ["data", "gds2sim_run", "input.txt", "out"]
-    assert sorted(p.name for p in (tmp_path / "gds2sim_run").iterdir()) == ["log.txt", "status.json"]
+    assert sorted(p.name for p in (tmp_path / "gds2sim_run").iterdir()) == ["log.txt", "start.lock", "status.json"]
     if kind == "ssh":
         assert "1 result files copied back" in text and not (tmp_path / "out" / "fields").exists()
 
@@ -597,3 +597,52 @@ def test_a_step_on_a_server_goes_on_without_the_worker_and_is_followed_again(tmp
     assert status["state"] == "finished", text
     assert text.count("started") == 1 and "Following the step on" in text and "solved" in text
     assert (tmp_path / "out" / "result.txt").read_text() == "42\n"
+
+
+def test_two_programs_that_start_at_the_same_moment(tmp_path, monkeypatch):
+    """both look for a run before one of them has written its record: only one run begins"""
+    both_have_looked = threading.Barrier(2, timeout=20)
+    first_look = threading.local()
+    look = jobs.find
+
+    def find(folder):
+        found = look(folder)
+        if not getattr(first_look, "done", False):
+            first_look.done = True
+            both_have_looked.wait()
+        return found
+    monkeypatch.setattr(jobs, "find", find)
+    outcome = []
+
+    def begin():
+        try:
+            outcome.append(run.start([tool(tmp_path, "wait", "import time; time.sleep(3)")], LOCAL, detached=False))
+        except RunError as error:
+            outcome.append(str(error))
+    threads = [threading.Thread(target=begin) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    started = [entry for entry in outcome if not isinstance(entry, str)]
+    refused = [entry for entry in outcome if isinstance(entry, str)]
+    assert len(started) == 1 and len(refused) == 1 and "still going on" in refused[0], outcome
+    assert finished(started[0])["state"] == "finished"
+
+
+def test_the_lock_of_another_program(tmp_path):
+    """a program that holds the lock is waited for, and one that crashed doesn't keep it"""
+    code = ("import sys, time; from gds2sim.run import job\n"
+            "with job.only_one(sys.argv[1]):\n    print('locked', flush=True); time.sleep(60)")
+    other = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert other.stdout.readline().strip() == "locked"
+        with pytest.raises(RunError, match="Another program is starting a run"):
+            with jobs.only_one(str(tmp_path), timeout=0.3):
+                pass
+    finally:
+        other.kill()
+        other.wait(20)
+        other.stdout.close()
+    with jobs.only_one(str(tmp_path), timeout=5):
+        pass

@@ -107,6 +107,10 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 **Fixes**
 
+- The error about the surrounding airbox now has the message of gmsh, so you see when the reason is not overlapping dielectrics.
+- If the folder of a model can't be created, the message says why, and the folder in the temporary directory that is used in its place is created.
+- Two programs that start a run in the same model folder at the same moment: only one run begins, the other program gets a message.
+- setupSim: a port number 0 in a settings file or script was left out without a message. A very high port number no longer makes thousands of empty rows in the Ports tab.
 - A script that is edited in place shows, for a setting that it doesn't set, what the script really uses: the default of the simulator. Before, the Mesh tab showed the start value from the Preferences, which was never written into the script; an openEMS engine chosen there ran as the default engine.
 - An openEMS simulation that is not stable ends with an error. Before, it ran for a long time and then wrote an S-parameter file without valid numbers. It can happen with `PML_8` sides next to silicon or metal: use `MUR` there.
 - Stopping or resuming a run that was interrupted, for example by a restart of the computer, could end another program that had got the same process number. Such a number could also make a finished run look as if it were still going on, and the model could not be simulated again. Processes are now recognised by their start time too.

@@ -6457,7 +6457,7 @@ class MainWindowBase(QMainWindow):
                     path_messages += simulator_choice.drop_unsupported(saved_values)
                     copy_note = "" if quiet else self._name_a_copy(file_path, data)
                     # update ports/thermal objects, separate from the other internal data
-                    self.apply_native_config_data(data)
+                    path_messages += self.apply_native_config_data(data) or []
                     self.load_all_tabs()
                     self._add_recent_file(RECENT_SETTINGS_KEY, file_path)
                     self.config_file = file_path    # Ctrl+S saves to this file
