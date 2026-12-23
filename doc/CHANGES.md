@@ -14,6 +14,7 @@ Test versions: 0.1.0b1 to 0.1.0b7. New in 0.1.0b2: the start script, the set-up 
 
 **New**
 
+- **Antenna pattern in the dual dipole example**: the example has the script `run_dual_dipole.py` again, which records the fields, and shows directivity, gain and efficiency at 245 GHz. The README that opens with the example shows how to run it. The settings file gives only the matching. (After 0.1.0b7.)
 - **openEMS without its Python modules**: Preview, Create and Start Simulation now say that the modules are missing and open the window that installs them, in place of a long Python error. On Linux, this window now has a button that builds the modules from the source of openEMS. A script of your own ends with two lines that say what is missing and how to install it. (From 0.1.0b7.) See [Installation](installation.md#openems).
 - **Field viewer: jump to a layer in EM results too**: right-click the Z slider and choose a metal, via or resistor of the model. The position line names the layer that the cut is in. For Palace, Elmer EM and openEMS, also for older results if their model files are still there. Before, only thermal results had this menu. (From 0.1.0b7.)
 - **Update with one click**: Help > Version information shows the installed and the newest versions. If there is a newer one, a button closes setupSim, installs it and starts setupSim again with the same settings file. setupSim looks for a newer version only when you open this window. See [Update](installation.md#update).
