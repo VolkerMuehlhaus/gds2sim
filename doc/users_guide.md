@@ -90,10 +90,10 @@ Do you use KLayout? The plug-in [klayout_em_export](https://github.com/VolkerMue
 
 **Remove what costs time and changes little:**
 
-- **Density fill** is hundreds of small metal pieces, each with its own mesh. **Tools > Simplify GDS** removes them.
+- **Dummy fill** is hundreds of small metal pieces, each with its own mesh. **Tools > Simplify GDS** removes them.
+- **Holes in ground planes** can create large models. **Tools > Simplify GDS** can fill these holes.
 - **Via arrays**: set **Merge via arrays with spacing** on the Input Files tab to a value a little larger than the gap between the vias, for example 2 µm. Each array becomes one block. Keep the **Correction for via array cross section** on: the block then conducts like the single vias.
 
-Holes in the metal are no problem.
 
 <img src="png/guide_files.png" alt="Input Files tab" width="700">
 
