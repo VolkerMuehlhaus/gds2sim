@@ -5,6 +5,7 @@
 # Run from the folder gui:   python -m pytest tests
 
 import os
+import re
 import sys
 import time
 
@@ -89,6 +90,7 @@ def test_a_run_is_followed_by_signals(app, tmp_path):
         time.sleep(0.05)
     assert ends == [(0, "finished")] and changes[-1] == "finished"
     shown = [line for line in lines if not line.startswith("[gds2sim] Run")]
+    shown = [re.sub(r"after \d+ s$", "after 0 s", line) for line in shown]     # a second on a busy computer
     assert shown == ["[gds2sim] Step 1 of 2: First", "one", "[gds2sim] First: done after 0 s",
                      "[gds2sim] Step 2 of 2: Second", "two", "[gds2sim] Second: done after 0 s"]
     follower.poll()

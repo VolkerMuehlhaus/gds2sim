@@ -1,6 +1,6 @@
 # setupSim: every tab and window
 
-Document version: 2026-12-23, setupSim 0.1.0b4
+Document version: 2026-12-23, setupSim 0.1.0b5
 
 This is the reference for looking things up. To learn setupSim step by step, start with the [user's guide](users_guide.md).
 
@@ -445,9 +445,7 @@ The menu **Models** lists the settings files in the folder of the open model, EM
 
 ## Help menu
 
-Links to this guide, the FAQ, the installation page and the examples. **Help > Version information** shows the installed versions. Add them when you report a problem.
-
-To update: see [Installation](installation.md#update).
+Links to this guide, the FAQ, the installation page and the examples. **Help > Version information** shows the installed versions and looks for newer ones on PyPI. If there is a newer version, a button updates setupSim and starts it again, see [Update](installation.md#update). Add the versions when you report a problem.
 
 ## KLayout integration
 

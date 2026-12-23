@@ -19,9 +19,7 @@
 
 import sys, json, os, ast, webbrowser, argparse, shutil, re, glob, subprocess, textwrap
 import numpy as np
-import importlib.metadata
 import importlib.util
-import requests
 from scipy.interpolate import interp1d
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
@@ -3592,24 +3590,7 @@ class MainWindow(MainWindowBase):
         self.result_viewer_window.show()
 
 
-    def show_version(self):
-        setupEM_version = self.get_setupEM_version()
-        # snp2le (used by Model Fit) is an optional dependency, not installed by default
-        try:
-            snp2le_version = importlib.metadata.version("snp2le")
-        except importlib.metadata.PackageNotFoundError:
-            snp2le_version = "not installed"
-        version_info = (f"Installed:\n{PROGRAM_NAME} {setupEM_version} (from setupEM {self.get_included_setupEM_version()})\n"
-                        f"gds2sim {self.get_gds2sim_version()}\nsnp2le {snp2le_version}")
-        # setupSim and gds2sim are in development and not on PyPI: no look-up of newer versions there. And no advice
-        # to upgrade gds2palace: setupSim doesn't use that package
-        version_info += f"\n\n{PROGRAM_NAME} and gds2sim are in development. They are updated from their repository."
-
-        QMessageBox.information(self,"Version information",version_info)
-
-
-    # get_latest_version() lives in MainWindowBase (setup_common.py), which
-    # also bounds the PyPI request with a timeout and try/except
+    # show_version(): MainWindowBase (setup_common.py), for both kinds of model
 
 
     # ---------- Native config (*.simcfg) / Python import hooks ----------

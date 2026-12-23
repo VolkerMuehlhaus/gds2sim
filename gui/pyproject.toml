@@ -12,12 +12,13 @@ authors = [
     { name = "Volker Muehlhaus", email = "volker@muehlhaus.com" }
 ]
 dependencies = [
-    "gds2sim>=0.1.0b4",
+    "gds2sim>=0.1.0b5",
     "gds_prepare_for_EM>=1.10.0",
     "PySide6",
     "shiboken6",
     "scipy",
     "requests",
+    "packaging",
     "scikit-rf",
     "matplotlib",
     "numpy",

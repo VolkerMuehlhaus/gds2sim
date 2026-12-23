@@ -2,6 +2,7 @@
 no simulator. The tests with WSL run only where WSL is, those on a server only with GDS2SIM_TEST_SSH=<host>: they
 leave small folders in claude/gds2sim/test_runs below the home folder there."""
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -181,7 +182,8 @@ def test_the_steps_run_in_order_with_one_log(tmp_path):
     status = finished(job)
     assert status["state"] == "finished" and [step["state"] for step in status["steps"]] == ["done", "done"]
     text, position = job.log()
-    lines = [line for line in text.splitlines() if not line.startswith("[gds2sim] Run")]
+    # the steps can take a second on a busy computer
+    lines = [re.sub(r"after \d+ s$", "after 0 s", line) for line in text.splitlines() if not line.startswith("[gds2sim] Run")]
     assert lines == ["[gds2sim] Step 1 of 2: First", "one", "[gds2sim] First: done after 0 s",
                      "[gds2sim] Step 2 of 2: Second", "two True", "[gds2sim] Second: done after 0 s"]
     assert job.log(position) == ("", position)
