@@ -14,6 +14,8 @@ Other questions: [FAQ](FAQ.md).
 
 It makes the environment, installs the packages, puts setupSim into the menu, and asks whether to set up Palace too.
 
+You need only one of the two: the Windows script on Windows, or the Linux script on Linux.
+
 **Windows**, in a Command Prompt (cmd). You need Python; 3.13 or 3.14 if you want to use openEMS:
 
 ```
@@ -23,14 +25,16 @@ install_gds2sim.bat
 
 Then start setupSim from the Start menu, or open a new terminal and type `setupSim`.
 
-**Linux**, also in WSL:
+**What about WSL?** setupSim itself doesn't need it. Only Palace does, because it runs in Linux, and WSL is the Linux inside Windows. If you say yes to Palace, the Windows script installs it in your WSL, and setupSim starts it there. You don't have to install anything in WSL yourself. If there is no WSL yet, the script says how to get it. You can also set up Palace later, see [Palace](#palace).
+
+**Linux:**
 
 ```
 curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/installer/install_gds2sim.sh
 bash install_gds2sim.sh
 ```
 
-Then open a new terminal and type `setupSim`, or take it from the application menu. Without a usable Python, the script offers to get one with [uv](https://docs.astral.sh/uv). It needs `sudo` only for missing system libraries and for Apptainer, and asks before.
+Then open a new terminal and type `setupSim`, or take it from the application menu. On Windows, use this script only if you want setupSim itself to run in WSL, for example for EM models with Elmer. Without a usable Python, the script offers to get one with [uv](https://docs.astral.sh/uv). It needs `sudo` only for missing system libraries and for Apptainer, and asks before.
 
 | Option | |
 |---|---|

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install setupSim and gds2sim on Linux, also in WSL. Run it again to update.
+# Install setupSim and gds2sim on Linux. Run it again to update.
+# Not needed after install_gds2sim.bat on Windows: that one installs Palace in WSL itself.
 #
 #   curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/installer/install_gds2sim.sh
 #   bash install_gds2sim.sh
