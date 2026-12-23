@@ -325,6 +325,58 @@ def test_check_solver_installation_says_what_openems_misses(program, monkeypatch
     assert started == [("Palace",)]
 
 
+def test_without_the_modules_no_script_is_started(program, tmp_path, monkeypatch):  # noqa: F811
+    window = program("--simulator", "openems")
+    tab, modules = window.create_model_tab, window.simulator.python_modules
+    created, dialogs = [], []
+    monkeypatch.setattr(type(tab), "create_model", lambda self: created.append(1))
+    monkeypatch.setattr(window._solver_check_module(), "SolverCheckDialog",
+                        lambda *a, **k: dialogs.append(k) or QDialog(window))
+    monkeypatch.setattr(modules, "missing", lambda: ["CSXCAD", "openEMS"])
+    files = dict(GdsFile=layout(tmp_path), SubstrateFile=FDTD_STACKUP)
+    window.saved_values.update(files)
+    for number, button in enumerate((tab.preview_model, tab.create_mesh, tab.start_simulation), 1):
+        tab.log_area.clear()
+        button()
+        text = tab.log_area.toPlainText()
+        assert len(dialogs) == number and not created
+        assert "was not started" in text and "Check openEMS Installation" in text and len(text.strip().splitlines()) == 1
+
+    # they are installed now: loaded once in a process of its own, then only looked for
+    loaded = []
+    monkeypatch.setattr(modules, "missing", lambda: [])
+    monkeypatch.setattr(modules, "load_error", lambda: loaded.append(1) or "")
+    tab.preview_model()
+    tab.create_mesh()
+    assert len(created) == 2 and len(loaded) == 1 and len(dialogs) == 3
+
+    # Palace needs none of it
+    monkeypatch.setattr(modules, "missing", lambda: ["CSXCAD", "openEMS"])
+    window.set_simulator("palace")
+    window.saved_values.update(files)
+    tab.preview_model()
+    assert len(created) == 3 and len(dialogs) == 3
+
+
+def test_on_linux_the_button_builds_the_modules(program, monkeypatch):  # noqa: F811
+    window = program("--simulator", "openems")
+    modules, solver_check = window.simulator.python_modules, window._solver_check_module()
+    monkeypatch.setattr(modules, "missing_tools", lambda: ["a C++ compiler (package g++)"])
+    assert window._choose_openems_source() is None
+    assert "g++" in program.boxes[-1][1], "said before the folders are asked for"
+    monkeypatch.setattr(modules, "missing_tools", lambda: [])
+
+    def choose(dialog):
+        dialog.source, dialog.folder = "/code/openEMS-Project", "/opt/openEMS"
+        return QDialog.Accepted
+    monkeypatch.setattr(solver_check.OpenEMSFoldersDialog, "exec", choose)
+    program_, arguments = window._choose_openems_source()
+    assert program_ == sys.executable
+    assert arguments[-4:] == ["--folder", "/opt/openEMS", "--source", "/code/openEMS-Project"]
+    monkeypatch.setattr(solver_check.OpenEMSFoldersDialog, "exec", lambda dialog: QDialog.Rejected)
+    assert window._choose_openems_source() is None
+
+
 # ---------------------------------------------------------------- the settings file
 
 def test_a_settings_file_names_openems(program, tmp_path):  # noqa: F811

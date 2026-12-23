@@ -289,6 +289,8 @@ def main(argv=None):
     # a script that says gds2palace or gds2openEMS runs with gds2sim too, as the program itself, whatever is installed
     from gds2sim.scripting import old_names
     old_names.redirect()
+    from gds2sim import simulators
+    simulators.get("openems").python_modules.say_what_is_missing()     # a script that imports CSXCAD itself
 
     script = os.path.abspath(args.script)
     for module in list(sys.modules.values()):

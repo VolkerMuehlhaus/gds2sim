@@ -35,7 +35,7 @@ Installation...: run gds2palace's smoke test of the solver and show its output i
 When the check finds no solver, the window offers a button: for Palace gds2sim's setup_palace, in this
 window on Linux (Apptainer container, or the pip package palace-solver without sudo), in a window of its
 own on Windows (in WSL, which can ask for the Linux password); for openEMS the installation of the Python
-modules from its folder. Elmer is installed by the user. The Palace scripts come with gds2sim and are run
+modules from its folder (Windows), or building them from its source (Linux). Elmer is installed by the user. The Palace scripts come with gds2sim and are run
 as files, not with python -m gds2sim.scripts.X: in WSL there is no gds2sim.
 """
 
@@ -45,7 +45,8 @@ import sys
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, Qt
 from PySide6.QtGui import QFont, QFontDatabase
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QPlainTextEdit, QPushButton, QVBoxLayout)
 
 import gds2sim
 
@@ -65,8 +66,9 @@ PALACE_IN_OTHER_WINDOW = "Palace is installed in the other window. When it is fi
 OPENEMS_MISSING_WINDOWS = ("setupSim can't use openEMS yet: its Python modules are missing here or don't load. If openEMS is "
                            "not installed, get it from https://github.com/thliebig/openEMS-Project/releases first. Then "
                            "choose its folder with the button below.")
-OPENEMS_MISSING_LINUX = ("setupSim can't use openEMS yet: its Python modules are missing here or don't load. They are built "
-                         f"from the source of openEMS, see {INSTALLATION}#openems")
+OPENEMS_MISSING_LINUX = ("setupSim can't use openEMS yet: its Python modules are missing here or don't load. The button "
+                         "below builds them from the source of openEMS. If openEMS itself is not installed, build it "
+                         f"first: {INSTALLATION}#openems")
 ELMER_MISSING = ("No Elmer found. Install Elmer FEM from https://www.elmerfem.org/ (on Windows with its installer, "
                  "then set ELMER_HOME to its folder; on Linux with your distribution's Elmer package), and "
                  "restart this program.")
@@ -129,8 +131,69 @@ def install_in_own_window(script):
 
 
 def openems_command(*arguments):
-    """(program, arguments) that check the Python modules of openEMS, or install them with --folder."""
+    """(program, arguments) that check the Python modules of openEMS, or install them with --folder (and --source)."""
     return sys.executable, ["-u", "-m", "gds2sim.simulators.openems.python_modules", *arguments]
+
+
+class OpenEMSFoldersDialog(QDialog):
+    """Linux: asks for the source of openEMS and for the folder where openEMS is installed, and suggests the ones that
+    are found. `modules` is python_modules.py of gds2sim. After OK, `source` and `folder` are right."""
+
+    def __init__(self, modules, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Build openEMS Modules")
+        self.resize(680, 0)
+        self._modules = modules
+        self.source = self.folder = None
+        layout = QVBoxLayout(self)
+        intro = QLabel("The Python modules of openEMS are built from its source, for the openEMS that you built from the "
+                       "same source. This takes a minute or more.")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        rows = QGridLayout()
+        self.source_edit = self._row(rows, 0, f"Source of openEMS ({modules.SOURCE_NAME}):", modules.find_source())
+        self.folder_edit = self._row(rows, 1, "openEMS is installed in:", modules.find_folder())
+        layout.addLayout(rows)
+        self.problem = QLabel("")
+        self.problem.setWordWrap(True)
+        self.problem.setStyleSheet("color: red;")
+        layout.addWidget(self.problem)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("Build")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _row(self, rows, number, label, suggestion):
+        edit = QLineEdit(suggestion or "")
+        browse = QPushButton("Browse...")
+        browse.setAutoDefault(False)
+        browse.clicked.connect(lambda: self._browse(edit, label))
+        rows.addWidget(QLabel(label), number, 0)
+        rows.addWidget(edit, number, 1)
+        rows.addWidget(browse, number, 2)
+        return edit
+
+    def _browse(self, edit, label):
+        chosen = QFileDialog.getExistingDirectory(self, label.rstrip(":"), edit.text() or os.path.expanduser("~"))
+        if chosen:
+            edit.setText(chosen)
+
+    def accept(self):
+        source, folder = self.source_edit.text().strip(), self.folder_edit.text().strip()
+        self.source = self._modules.source_folder(source) if source else None
+        self.folder = self._modules.openems_folder(folder) if folder else None
+        problems = []
+        if self.source is None:
+            problems.append("The first folder must be the source of openEMS, with the folders "
+                            f"{' and '.join(self._modules.SOURCE_PARTS)}.")
+        if self.folder is None:
+            problems.append("The second folder must be the one where openEMS is installed, with the folders bin, include "
+                            "and lib.")
+        if problems:
+            self.problem.setText("\n".join(problems))
+            return
+        super().accept()
 
 
 class SolverCheckDialog(QDialog):
@@ -235,6 +298,7 @@ class SolverCheckDialog(QDialog):
             self._set_status("The smoke test failed: see the output above.", "red")
         elif exit_code == 2 and self._installing:
             self._set_status(f"{self._solver} could not be installed: see the output above.", "red")
+            self.again_button.setVisible(True)      # shows the button for the installation again
         else:
             self._set_status(f"The check could not run (exit code {exit_code}): see the output above.", "red")
 
@@ -253,6 +317,7 @@ class SolverCheckDialog(QDialog):
 
     def _check_again(self):
         self.again_button.setVisible(False)
+        self._installing = False
         self.output.clear()
         self._start(*self._check)
 

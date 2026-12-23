@@ -115,7 +115,18 @@ openEMS 0.37 has modules for Python 3.13 and 3.14 only. It calculates with its d
 
 **Linux**
 
-Build openEMS from its [source](https://docs.openems.de/). Then build the modules in the folder `openEMS-Project`, with the environment of setupSim activated. Set both paths to the folder where openEMS is installed:
+1. Build openEMS from its [source](https://docs.openems.de/), the folder `openEMS-Project`.
+2. In setupSim, choose openEMS in the menu Simulator, then Simulator > Check openEMS Installation. The button there asks for the source and for the folder where openEMS is installed, and builds the modules. This takes a minute or more. If the C++ compiler or the header files of Python are missing, it names the package.
+
+Without setupSim, with its environment activated:
+
+```
+python -m gds2sim.simulators.openems.python_modules --folder ~/opt/openEMS --source ~/openEMS-Project
+```
+
+After an update of openEMS, build the modules again with this command.
+
+Or build them by hand in the folder `openEMS-Project`. Set both paths to the folder where openEMS is installed:
 
 ```
 export CSXCAD_INSTALL_PATH=~/opt/openEMS OPENEMS_INSTALL_PATH=~/opt/openEMS
