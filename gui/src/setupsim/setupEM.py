@@ -2064,8 +2064,10 @@ class MeshTab(QWidget):
         self._box_side_widgets = [self.label6, self.boundary_box, self.boundary_override_btn, self.label7,
                                   self.margins_edit, self.label8, self.label9, self.airaround_edit, self.label10]
 
-        self.build_form()
+        # first the layout: a widget that is made visible before it has a parent is a window of its own for a moment,
+        # and the GNOME desktop then shows the busy cursor for 15 s
         self.setLayout(self.main_layout)
+        self.build_form()
 
     # Groups of settings that are not in this tab: they have the Files, Frequencies and Ports tabs, or are set by
     # the program when it builds a model.

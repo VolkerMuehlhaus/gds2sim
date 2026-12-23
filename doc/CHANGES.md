@@ -126,6 +126,7 @@ Test versions: 0.1.0b1 to 0.1.0b6. New in 0.1.0b2: the start script, the set-up 
 
 **Fixes**
 
+- setupSim on Linux: the mouse pointer no longer shows "busy" for 15 seconds after the start. setupSim was ready all the time. (After 0.1.0b6.)
 - Stackup with conformal passivation (`_passi3D`): a layout with holes and slanted edges on TopMetal2, such as the Butler matrix example, stopped with "Polygon on conductor layer TopMetal2 touches another conductor layer". TopMetal2 and the oxide made around it now have exactly the same outline. Models without the message could have air gaps of less than 1 nm there, and get a simpler mesh now. (0.1.0b6)
 - Reading a layout: no more warning "could not auto-repair" for a shape that only touches itself. It is taken apart into its pieces, the shape stays the same.
 - Import from a model script: the start values from the Preferences for the openEMS engine, GPU number, number of threads and number of Elmer processes are used when the script doesn't set them. Settings that change the result stay as in the script.
