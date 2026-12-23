@@ -10,7 +10,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 ## 0.1.0 (in development)
 
-Test versions: 0.1.0b1 to 0.1.0b4. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New in 0.1.0b3: `start_simulation = True` works everywhere, the user's guide with examples for running a model, all documents in one folder, the command `setupSim` in every terminal on Windows, and `setupSimThermal` is gone. New in 0.1.0b4: Palace, set up by setupSim, also starts on computers with hyper-threading.
+Test versions: 0.1.0b1 to 0.1.0b5. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New in 0.1.0b3: `start_simulation = True` works everywhere, the user's guide with examples for running a model, all documents in one folder, the command `setupSim` in every terminal on Windows, and `setupSimThermal` is gone. New in 0.1.0b4: Palace, set up by setupSim, also starts on computers with hyper-threading. New in 0.1.0b5: Help > Version information looks for a newer version and updates setupSim.
 
 **New**
 
