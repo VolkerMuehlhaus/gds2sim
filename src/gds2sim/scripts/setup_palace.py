@@ -134,6 +134,19 @@ def sudo_works ():
                           subprocess.DEVNULL).returncode == 0
 
 
+def real_cores ():
+    """The number of real cores that this process may use. MPI starts no more processes than that, and os.cpu_count()
+    counts most cores twice (hyper-threading)."""
+    try:
+        cores = set()
+        for cpu in os.sched_getaffinity(0):
+            with open(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list") as f:
+                cores.add(f.read().strip())
+        return len(cores)
+    except (AttributeError, OSError):       # no Linux, or a Linux that doesn't tell
+        return max(1, (os.cpu_count() or 2) // 2)
+
+
 def run (*command):
     say("   > " + " ".join(shlex.quote(word) for word in command))
     return subprocess.run(command).returncode == 0
@@ -173,11 +186,7 @@ def make_room (folder):
     """Where the new run_palace goes. One that is there already and was not written by a setup is kept."""
     path = os.path.join(folder, "run_palace")
     if os.path.lexists(path):
-        ours = False
-        if os.path.isfile(path):
-            with open(path, errors="replace") as f:
-                head = f.read(400)
-            ours = any(marker in head for marker in MARKERS)
+        ours = written_here(path)
         keep = path + ".before_gds2sim"
         if ours or os.path.lexists(keep):       # only the first one is worth keeping
             os.remove(path)     # not written into: it can be a link to a script somewhere else
@@ -204,7 +213,7 @@ def container (args, folder):
     image = get_image(args.image)
     if not run("apptainer", "-q", "exec", image, "palace", "--version"):
         raise SetupError("The container is there, but Palace doesn't start in it, see above.")
-    write_run_palace(folder, image, args.np or min(os.cpu_count() or 4, MAX_PROCESSES))
+    write_run_palace(folder, image, args.np or min(real_cores(), MAX_PROCESSES))
 
 
 # ------------------------------------------------------------------------------------------------------------ pip package
@@ -215,8 +224,10 @@ def pip_python ():
         return sys.executable
     place = os.path.join(os.path.expanduser("~"), ".local", "share", "gds2sim", "palace")
     python = os.path.join(place, "bin", "python")
-    if not os.path.isfile(python) and not run(sys.executable, "-m", "venv", place):
-        raise SetupError("Python can't make an environment here. On Ubuntu and Debian, the package python3-venv is missing.")
+    # an environment without pip is left behind when python3-venv is missing: --clear makes it new
+    if not os.path.isfile(os.path.join(place, "bin", "pip")) and not run(sys.executable, "-m", "venv", "--clear", place):
+        raise SetupError("Python can't make an environment here. On Ubuntu and Debian, this helps, then start this setup "
+                         "again:\n   sudo apt update && sudo apt install python3-venv")
     return python
 
 
@@ -224,8 +235,7 @@ def pip_package (args, folder):
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "install_palace.py")
     make_room(folder)
     command = [pip_python(), "-u", script, "--install", "--bin-dir", folder, "--force", "--no-test", "--no-libs-check"]
-    if args.np:
-        command += ["--np", str(args.np)]
+    command += ["--np", str(args.np or min(real_cores(), MAX_PROCESSES))]
     if subprocess.run(command).returncode:
         raise SetupError("The pip package palace-solver can't be used here, see above.")
 
@@ -272,15 +282,28 @@ def check (run_palace, touchstone):
 
 # ------------------------------------------------------------------------------------------------------------------ main
 
+def written_here (path):
+    try:
+        with open(path, errors="replace") as f:
+            head = f.read(400)
+    except OSError:
+        return False
+    return any(marker in head for marker in MARKERS)
+
+
 def set_up (args):
+    folder = os.path.join(os.path.expanduser("~"), ".local", "bin")
     found = shutil.which("run_palace")
     if found and not args.force:
-        say(f"There is a run_palace already: {found}\nIt is not changed.\n")
+        say(f"There is a run_palace already: {found}\n")
         code = check(found, not args.no_touchstone)
-        if code:
-            say("\nThe run_palace that is there doesn't work, see above. To set up a new one, start this setup with --force.")
-        return code
-    folder = os.path.join(os.path.expanduser("~"), ".local", "bin")
+        if not code:
+            return 0
+        if not (written_here(found) and os.path.realpath(os.path.dirname(found)) == os.path.realpath(folder)):
+            say("\nThe run_palace that is there doesn't work, see above. It is not changed. To set up a new one, start this "
+                "setup with --force.")
+            return code
+        say("\nThis run_palace is from an earlier setup and doesn't work, see above. Setting it up again ...")
     os.makedirs(folder, exist_ok=True)
     try:
         if args.route == "pip":
@@ -312,7 +335,7 @@ def main (argv=None):
                         help="container: with Apptainer. pip: the package palace-solver, without sudo. auto (default): the "
                              "container if possible, else pip")
     parser.add_argument("--force", action="store_true", help="set up a new run_palace, also when there is one")
-    parser.add_argument("--np", type=int, help=f"number of processes in run_palace (default: the cores, at most {MAX_PROCESSES})")
+    parser.add_argument("--np", type=int, help=f"number of processes in run_palace (default: the real cores, at most {MAX_PROCESSES})")
     parser.add_argument("--image", default=IMAGE_VERSION, help="version of the container (default: %(default)s)")
     parser.add_argument("--yes", action="store_true", help="don't ask, answer all questions with yes")
     parser.add_argument("--pause", action="store_true", help="wait for Enter at the end, for a window that closes by itself")

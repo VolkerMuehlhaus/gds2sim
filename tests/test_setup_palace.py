@@ -2,13 +2,15 @@
 
     python -m pytest tests/test_setup_palace.py
 """
+import argparse
+import io
 import os
 import subprocess
 import sys
 
 import pytest
 
-from gds2sim.scripts import setup_palace
+from gds2sim.scripts import check_palace, setup_palace
 
 linux = pytest.mark.skipif(sys.platform == "win32", reason="sets up Palace on Linux")
 
@@ -55,11 +57,88 @@ def test_a_run_palace_that_is_there_is_only_checked(home, monkeypatch, capsys):
     monkeypatch.setattr(setup_palace.shutil, "which", lambda name: "/somewhere/run_palace" if name == "run_palace" else None)
     assert set_up(monkeypatch=monkeypatch) == 0
     assert calls == [("check", "/somewhere/run_palace")]
+    calls.clear()
     monkeypatch.setattr(setup_palace, "check", lambda run_palace, touchstone: 1)
     assert set_up(monkeypatch=monkeypatch) == 1
-    assert "--force" in capsys.readouterr().out
+    assert "--force" in capsys.readouterr().out and not calls
     set_up("--force", monkeypatch=monkeypatch)
     assert calls[-1][0] == "container"
+
+
+def test_a_broken_run_palace_of_an_earlier_setup_is_made_again(home, monkeypatch):
+    folder, calls = home
+    place = folder / ".local" / "bin"
+    place.mkdir(parents=True)
+    old = place / "run_palace"
+    monkeypatch.setattr(setup_palace.shutil, "which", lambda name: str(old) if name == "run_palace" else None)
+    results = [1, 0]
+    monkeypatch.setattr(setup_palace, "check", lambda run_palace, touchstone: results.pop(0))
+    old.write_text("#!/bin/bash\n# my own\n")
+    assert set_up(monkeypatch=monkeypatch) == 1 and not calls, "written by the user"
+    results[:] = [1, 0]
+    old.write_text(f"#!/bin/bash\n{setup_palace.MARKER}: Palace\n")
+    assert set_up(monkeypatch=monkeypatch) == 0 and calls == [("container", str(place))]
+
+
+@linux
+def test_real_cores_are_counted_not_threads(monkeypatch):
+    assert 1 <= setup_palace.real_cores() <= os.cpu_count()
+    siblings = {0: "0-1", 1: "0-1", 2: "2-3", 3: "2-3"}
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0, 1, 2}, raising=False)
+    monkeypatch.setattr("builtins.open", lambda path: io.StringIO(siblings[int(path.split("/cpu")[2].split("/")[0])] + "\n"))
+    assert setup_palace.real_cores() == 2
+
+
+def test_both_ways_give_the_real_cores_to_run_palace(tmp_path, monkeypatch):
+    monkeypatch.setattr(setup_palace, "real_cores", lambda: 6)
+    monkeypatch.setattr(setup_palace.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(setup_palace.shutil, "which", lambda name: name)
+    monkeypatch.setattr(setup_palace, "get_image", lambda version: "/palace.sif")
+    monkeypatch.setattr(setup_palace, "pip_python", lambda: "python")
+    commands = []
+    monkeypatch.setattr(subprocess, "run", lambda command, **_: commands.append(command) or subprocess.CompletedProcess(command, 0))
+    for np, expected in ((None, 6), (3, 3)):
+        args = argparse.Namespace(image="0200", np=np, yes=True)
+        setup_palace.container(args, str(tmp_path))
+        assert f"-{expected}}}}}" in (tmp_path / "run_palace").read_text()
+        setup_palace.pip_package(args, str(tmp_path))
+        assert commands[-1][-2:] == ["--np", str(expected)]
+    monkeypatch.setattr(setup_palace, "real_cores", lambda: 64)
+    setup_palace.container(argparse.Namespace(image="0200", np=None, yes=True), str(tmp_path))
+    assert "-16}}}" in (tmp_path / "run_palace").read_text(), "not the whole server"
+
+
+def test_an_incomplete_environment_is_made_new(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "prefix", sys.base_prefix)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    folder = tmp_path / ".local" / "share" / "gds2sim" / "palace" / "bin"
+    folder.mkdir(parents=True)
+    (folder / "python").write_text("")          # what is left when python3-venv is missing
+    commands = []
+    monkeypatch.setattr(setup_palace, "run", lambda *command: commands.append(command) or True)
+    setup_palace.pip_python()
+    assert "--clear" in commands[0]
+    (folder / "pip").write_text("")
+    setup_palace.pip_python()
+    assert len(commands) == 1
+
+
+@linux
+@pytest.mark.parametrize("own, code", [(8, 0), (16, 1)])
+def test_the_check_starts_palace_as_a_simulation_does(tmp_path, own, code, capsys):
+    """A Palace that starts at most 8 processes, as MPI on a computer with 8 real cores"""
+    data = os.path.join(os.path.dirname(os.path.dirname(setup_palace.__file__)), "testdata", "palace_smoke")
+    program = tmp_path / "run_palace"
+    program.write_text(f"""#!/bin/bash
+np=${{PALACE_NP:-{own}}}
+[ $np -gt 8 ] && exit 1
+echo "Running with $np MPI processes"
+mkdir -p output/smoke_line && cp '{data}/port-S.csv' output/smoke_line/
+""")
+    program.chmod(0o755)
+    assert check_palace.main(["--run-palace", str(program), "--testdata", data, "--no-touchstone"]) == code
+    assert ("its own number of processes" in capsys.readouterr().out) == bool(code)
 
 
 def test_a_run_palace_of_the_user_is_kept(tmp_path):

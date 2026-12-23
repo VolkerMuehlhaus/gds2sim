@@ -39,7 +39,7 @@ def test_it_waits_shows_the_log_and_returns_the_folder(model, capsys):
     assert text.count("first\n") == 1 and text.count("last\n") == 1 and "Ctrl+C stops it" in text
 
 
-@pytest.mark.parametrize("code, message", [("import sys; sys.exit(3)", "The simulation is failed")])
+@pytest.mark.parametrize("code, message", [("import sys; sys.exit(3)", "The simulation failed")])
 def test_a_failed_simulation_ends_the_script(model, capsys, code, message):
     with pytest.raises(SystemExit) as end:
         script.run_simulation(model(code))

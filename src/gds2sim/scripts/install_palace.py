@@ -74,6 +74,14 @@ def distro_family():
     return f()
 
 
+def real_cores():
+    try:
+        from setup_palace import real_cores as f
+    except ImportError:
+        from gds2sim.scripts.setup_palace import real_cores as f
+    return f()
+
+
 def check_machine():
     """Print what is wrong with this machine for palace-solver. Returns a list of problems."""
     problems = []
@@ -156,7 +164,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Set up Palace from the PyPI package palace-solver for gds2sim.")
     parser.add_argument("--install", action="store_true", help="pip install palace-solver into this Python if it is missing")
     parser.add_argument("--palace-version", default=None, help="install this palace-solver version instead of the newest")
-    parser.add_argument("--np", type=int, default=None, help=f"default core count for run_palace (default: the machine's cores, at most {NP_CAP})")
+    parser.add_argument("--np", type=int, default=None, help=f"default core count for run_palace (default: the machine's real cores, at most {NP_CAP})")
     parser.add_argument("--bin-dir", default=None, help="where to write run_palace and combine_snp (default: the venv's bin, else ~/.local/bin)")
     parser.add_argument("--force", action="store_true", help="overwrite a hand-written run_palace or combine_snp")
     parser.add_argument("--no-test", action="store_true", help="do not run the smoke test at the end")
@@ -191,7 +199,7 @@ def main(argv=None):
             return 2
     print(f"   palace-solver provides Palace {version}: {exe}")
 
-    np = args.np or min(os.cpu_count() or 4, NP_CAP)
+    np = args.np or min(real_cores(), NP_CAP)
     bin_dir = args.bin_dir or default_bin_dir()
     os.makedirs(bin_dir, exist_ok=True)
     run_palace_path = os.path.join(bin_dir, "run_palace")

@@ -285,7 +285,7 @@ An absorbing boundary `PML_8` next to silicon or metal can cause this. Use `MUR`
 
 ### How many processes does Palace use?
 
-If setupSim installed Palace, the number is in the file `~/.local/bin/run_palace` (on Windows: in WSL). For one run, set it in front: `PALACE_NP=8 ./run_sim`.
+One for each real core of the computer, at most 16, if setupSim installed Palace. The number is in the file `~/.local/bin/run_palace` (on Windows: in WSL). A larger number than real cores doesn't work: Palace then stops with "not enough slots available". Hyper-threading, which Windows shows as twice the number of cores, doesn't count. For one run, set it in front: `PALACE_NP=8 ./run_sim`.
 
 ## Results
 

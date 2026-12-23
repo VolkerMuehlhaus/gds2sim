@@ -308,6 +308,6 @@ The number in `.s2p` is the number of ports. Files with `_deembedded` or `_dc` i
 | `python` starts another Python, or `No module named 'gds2sim'` | The environment is not activated. See step 3 of [From the command line](#from-the-command-line) |
 | `ERROR: run_palace was not found in WSL` (or `on this computer`) | Install the solver, see [Installation](installation.md#palace) |
 | `ERROR: A run in ... is still going on` | The same model is running already, perhaps from setupSim. Wait, or stop it there with **Terminate** |
-| `ERROR: The simulation is failed` | The reason is in the lines above it, or in `gds2sim_run/log.txt` |
+| `ERROR: The simulation failed` | The reason is in the lines above it, or in `gds2sim_run/log.txt` |
 | The script stops at a gmsh window | Close the window, or set `settings['no_gui'] = True` |
 | The script creates the model but doesn't solve it | `start_simulation` is still `False`, or the script is from an older version of setupSim. Create the model again to get the new lines |
