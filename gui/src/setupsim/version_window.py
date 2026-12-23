@@ -29,8 +29,6 @@ from PySide6.QtCore import QObject, QProcess, Qt, Signal
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QGridLayout, QLabel, QMessageBox, QPushButton,
                                QVBoxLayout)
 
-from gds2sim.scripting import old_names
-
 if __package__ in (None, ""):
     import update
     from solver_check import SolverCheckDialog
@@ -41,16 +39,6 @@ else:
 LABELS = {"setupsim": "setupSim"}
 OFFLINE = "PyPI could not be reached, so the newest versions are not known. Is there an internet connection?"
 RUNNING = "A simulation is still running. Update setupSim when it is finished."
-
-
-def included_text():
-    """Which state of the older packages is in this version: for bug reports."""
-    from setupsim import SETUPEM_VERSION
-    versions = [("setupEM", SETUPEM_VERSION)] + [(name, package.version) for name, package in old_names.PACKAGES.items()]
-    return ("The code of setupSim and gds2sim started from older programs. This version has their changes up to "
-            + ", ".join(f"{name} {version}" for name, version in versions)
-            + ". These programs are not used and need not be installed.\n\n"
-            + f"Python {sys.version.split()[0]} in {sys.prefix}")
 
 
 class Answer(QObject):
@@ -84,22 +72,16 @@ class VersionWindow(QDialog):
         layout.addLayout(grid)
 
         self.status = QLabel("Looking for newer versions ...")
-        self.details = QLabel(included_text())
-        for label in (self.status, self.details):
+        python = QLabel(f"Python {sys.version.split()[0]} in {sys.prefix}")
+        python.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        for label in (self.status, python):
             label.setWordWrap(True)
             label.setMinimumWidth(440)
             layout.addWidget(label)
-        self.details.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.details.setVisible(False)
         layout.addStretch(1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.close)
-        self.details_button = QPushButton("Details")
-        self.details_button.setCheckable(True)
-        self.details_button.setAutoDefault(False)
-        self.details_button.toggled.connect(self._show_details)
-        buttons.addButton(self.details_button, QDialogButtonBox.ActionRole)
         self.update_button = QPushButton("Update and restart")
         self.update_button.clicked.connect(self.start_update)
         buttons.addButton(self.update_button, QDialogButtonBox.ActionRole)
@@ -137,10 +119,6 @@ class VersionWindow(QDialog):
                     "setupSim again. The solvers stay as they are. Let all simulations finish first.")
             self.update_button.setVisible(True)
         self.status.setText(text)
-        self.adjustSize()
-
-    def _show_details(self, on):
-        self.details.setVisible(on)
         self.adjustSize()
 
     def start_update(self):

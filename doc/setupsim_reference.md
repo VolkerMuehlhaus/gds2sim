@@ -445,7 +445,7 @@ The menu **Models** lists the settings files in the folder of the open model, EM
 
 ## Help menu
 
-Links to this guide, the FAQ, the installation page and the examples. **Help > Version information** shows the installed versions and looks for newer ones on PyPI. If there is a newer version, a button updates setupSim and starts it again, see [Update](installation.md#update). **Details** shows up to which version the changes of setupEM, gds2palace and gds2openEMS are included. Add all this when you report a problem.
+Links to this guide, the FAQ, the installation page and the examples. **Help > Version information** shows the installed versions and looks for newer ones on PyPI. If there is a newer version, a button updates setupSim and starts it again, see [Update](installation.md#update). Add the versions when you report a problem.
 
 ## KLayout integration
 

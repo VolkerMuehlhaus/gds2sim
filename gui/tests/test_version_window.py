@@ -13,7 +13,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QProcess  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget  # noqa: E402
 
 from setupsim import set_up, update, version_window  # noqa: E402
 
@@ -185,9 +185,8 @@ def open_window(monkeypatch):
 def test_what_the_window_says(open_window, latest, reason, text, button):
     window = open_window(latest, reason)
     assert text in window.status.text() and window.update_button.isHidden() != button
-    assert "setupEM" not in window.status.text() and window.details.isHidden()
-    window.details_button.setChecked(True)
-    assert not window.details.isHidden() and "gds2palace" in window.details.text()
+    shown = " ".join(label.text() for label in window.findChildren(QLabel))
+    assert not any(name in shown for name in ("setupEM", "gds2palace", "gds2openEMS")), "setupSim doesn't use them"
 
 
 def test_the_button(open_window, monkeypatch):
