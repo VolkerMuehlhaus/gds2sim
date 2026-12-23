@@ -4,7 +4,7 @@ setupSim, gds2sim and simstackup go into a Python environment of their own. The 
 
 - [setupSim with the start script](#setupsim-with-the-start-script), or [with pip](#setupsim-with-pip)
 - Solvers: [Palace](#palace), [Elmer](#elmer), [openEMS](#openems)
-- [Update](#update), [Remove](#remove), [Problems](#problems)
+- [Update](#update), [Commands](#the-commands), [Remove](#remove), [Problems](#problems)
 
 Other questions: [FAQ](FAQ.md).
 
@@ -21,7 +21,7 @@ curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/insta
 install_gds2sim.bat
 ```
 
-Then start setupSim from the Start menu.
+Then start setupSim from the Start menu, or open a new terminal and type `setupSim`.
 
 **Linux**, also in WSL:
 
@@ -56,7 +56,7 @@ source ~/venv/gds2sim/bin/activate
 pip install setupsim
 ```
 
-Type `setupSim` to start it. To start it from the menu, without activating the environment first, run this once (Windows and Linux):
+Type `setupSim` to start it. To start it without activating the environment first, from the menu or by typing `setupSim`, run this once (Windows and Linux):
 
 ```
 python -m setupsim.set_up
@@ -130,13 +130,25 @@ pip install --upgrade setupsim gds2sim simstackup
 
 On Windows, close setupSim first. The solvers stay as they are.
 
+## The commands
+
+| Command | Opens |
+|---|---|
+| `setupSim` | setupSim |
+| `setupSimThermal` | setupSim with a thermal model |
+| `setupSimStackupEditor` | the Stackup Editor |
+| `setupSimResultViewer` | the viewer for S-parameters |
+| `setupSimFieldViewer` | the viewer for fields and temperatures |
+
+They work in every new terminal. They are in `~/.local/bin` on Linux, and in `%LOCALAPPDATA%\Programs\setupSim\bin` on Windows. This folder is at the end of your PATH. The Python of setupSim is not on the PATH, so your own Python stays the first choice: to run a model script, activate the environment as shown in [Running a simulation](running.md).
+
 ## Remove
 
 ```
 python -m setupsim.set_up --remove
 ```
 
-removes the menu entry and the commands. Then delete the folder of the environment, `venv/gds2sim` in your user folder. `run_palace` in `~/.local/bin` and the container `~/palace_0200.sif` stay: delete them if nothing else uses them. Your own settings are in `.gds2sim` in your user folder.
+removes the menu entry and the commands, on Windows also from your PATH. Then delete the folder of the environment, `venv/gds2sim` in your user folder. `run_palace` in `~/.local/bin` and the container `~/palace_0200.sif` stay: delete them if nothing else uses them. Your own settings are in `.gds2sim` in your user folder.
 
 ## Problems
 

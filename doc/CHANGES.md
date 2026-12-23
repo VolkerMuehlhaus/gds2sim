@@ -10,12 +10,13 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 ## 0.1.0 (in development)
 
-Test versions on PyPI: 0.1.0b1 and 0.1.0b2. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New since then: `start_simulation = True` works everywhere.
+Test versions on PyPI: 0.1.0b1 and 0.1.0b2. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New since then: `start_simulation = True` works everywhere, the user's guide, and the command `setupSim` on Windows.
 
 **New**
 
 - **`start_simulation = True` works everywhere**: a model script of setupSim starts its solver itself, for Palace on Windows in WSL. It shows the log, waits for the end, and stops with a message if the simulation failed. So a script can use its results, or solve several models. Before, a Palace script started nothing on Windows. Your own command still works, for example for a queue: set `run_command` in the script. In your own scripts: `simulation_setup.run_simulation(settings)`.
 - **A start script installs setupSim** on Windows and Linux: Python environment, packages, menu entry, and Palace if you want it. Run it again to update. An installation of setupEM or gds2palace is not changed. See [Installation](installation.md).
+- **Typing `setupSim` in a terminal also works on Windows**, without activating the environment. The start script puts the commands of setupSim into a small folder on your PATH, without the Python of setupSim. See [The commands](installation.md#the-commands).
 - **setupSim installs Palace**, also on Windows (in WSL): Simulator > Check Palace Installation, or `python -m gds2sim.scripts.setup_palace`. It takes the ready-made container if Apptainer is there or can be installed, else the pip package palace-solver. A `run_palace` that you already have stays as it is.
 - **The openEMS modules on Windows with one button**: Simulator > Check openEMS Installation asks for the folder of openEMS and installs its Python modules from there. The variable `CSXCAD_INSTALL_PATH` is no longer needed for setupSim and gds2sim. The check also says when the modules are there but don't load.
 - **The check in the menu Simulator names its solver**: Check Palace Installation, Check Elmer Installation or Check openEMS Installation, for the simulator that is chosen. In setupEM it is always Check Solver Installation.

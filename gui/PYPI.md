@@ -12,7 +12,7 @@ In a new Python environment:
 
     pip install setupsim
 
-Then start it with `setupSim`. `python -m setupsim.set_up` puts it into the menu. File > Examples has models for each solver.
+Then start it with `setupSim`. `python -m setupsim.set_up` puts it into the menu, and makes the command work without activating the environment. File > Examples has models for each solver.
 
 The solvers are not included. How to add them, and a start script that does all of this: [Installation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md).
 

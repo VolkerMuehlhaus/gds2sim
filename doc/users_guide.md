@@ -45,7 +45,7 @@ You choose between four simulators, in the menu **Simulator**:
 
 | | Windows | Linux |
 |---|---|---|
-| Start | from the Start menu | from the application menu, or type `setupSim` in a terminal |
+| Start | from the Start menu, or type `setupSim` in a terminal | from the application menu, or type `setupSim` in a terminal |
 | Palace runs | in WSL, the Linux inside Windows. setupSim starts it there by itself | directly |
 | openEMS runs | directly | directly |
 | Elmer runs | directly. Temperatures only: the Windows version of Elmer can't solve EM models | directly |
