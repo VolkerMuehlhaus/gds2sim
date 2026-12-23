@@ -94,10 +94,7 @@ class OpenEMS (Simulator):
     # gds2openEMS call setupSimulation() and runSimulation() themselves, and solve inside the script.
     script_function = "create_openems"
     script_package = "gds2sim.openems"      # gds2openEMS from PyPI has no create_openems()
-    # the command of the run plan, started in the folder of the model
-    script_start = ScriptStart(
-        run_command=("run_command = f'\"{sys.executable}\" -u -m gds2sim.simulators.openems.run .'",),
-        made="openEMS model files")
+    script_start = ScriptStart(made="openEMS model files")
     mesh_kind = "grid"
     viewer = "AppCSXCAD"
     preview_shows = "model and mesh"    # the grid is a part of the model file

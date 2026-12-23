@@ -19,7 +19,7 @@
 
   1. A Python environment of its own (default: venv\\gds2sim in your user folder)
   2. setupSim, gds2sim and simstackup from PyPI into it
-  3. python -m setupsim.set_up: the entry in the Start menu, and Palace if you want it
+  3. python -m setupsim.set_up: the entry in the Start menu, the commands on your PATH, and Palace if you want it
 
 Run it again to update. Nothing else on the computer is changed, also not an installation of setupEM or gds2palace.
 Only the standard library.

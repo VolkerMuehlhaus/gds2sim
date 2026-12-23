@@ -12,7 +12,7 @@ OLD = re.compile(r"install_gds2palace|scripts/install_(linux|windows)|pip instal
                  r"|install(ation|er)s? (script )?of gds2palace|gds2palace installer|building-palace-apptainer")
 
 # what may name them: this file, the notes for developers, the lists of changes, and a leftover of setupEM's repository
-NOT_FOR_USERS = {"tests/test_installation_texts.py", "CLAUDE.md", "gui/doc/CHANGES.md", "gui/scripts/build_pypi_readme.py"}
+NOT_FOR_USERS = {"tests/test_installation_texts.py", "CLAUDE.md", "doc/CHANGES_setupEM.md", "gui/scripts/build_pypi_readme.py"}
 
 
 def texts():

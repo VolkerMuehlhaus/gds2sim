@@ -22,7 +22,7 @@
     job = run.start(run.read_plan(folder), "wsl")       # later, or in another program: a build leaves its plan
 
 targets.py: where a plan can run. job.py: start, status, log, stop. worker.py: the process that goes through the
-steps. Nothing here knows a simulator: a plan says which programs run, a target says how they are started there.
+steps. script.py: run_simulation() for model scripts. Nothing here knows a simulator: a plan says which programs run, a target says how they are started there.
 """
 
 from .job import Job, find, missing_programs, start

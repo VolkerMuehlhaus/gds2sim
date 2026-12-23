@@ -1,0 +1,25 @@
+# Documents
+
+**For users of setupSim and gds2sim**
+
+| Page | Content |
+|---|---|
+| [User's guide](users_guide.md) | Start here: from the first example to your own layout |
+| [Installation](installation.md) | setupSim and the solvers, on Windows and Linux |
+| [Running a simulation](running.md) | in setupSim and from the command line, with examples |
+| [setupSim reference](setupsim_reference.md) | every tab and window |
+| [FAQ](FAQ.md) | short answers |
+| [List of settings](architecture/settings.md) | all settings of all simulators |
+| [Changes](CHANGES.md) | what is new, and what differs from gds2palace, gds2openEMS and setupEM |
+
+**Palace, special cases**: [build the container](building-palace-container.md), [build Palace with Spack](building-palace-spack.md)
+
+**For developers**
+
+| Page | Content |
+|---|---|
+| [Architecture](architecture/README.md) | how gds2sim is built |
+| [gds2sim for other tools](FOR_OTHER_TOOLS.md) | settings and simulators as data, for other programs |
+| [Change log of setupEM](CHANGES_setupEM.md) | from which setupSim was made |
+
+`PYPI.md` is the text of the page on PyPI.

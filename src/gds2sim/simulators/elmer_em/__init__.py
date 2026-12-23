@@ -31,7 +31,7 @@ class ElmerEM (Simulator):
     model_folder = "elmer_model"
     script_function = "create_elmer"
     script_start = ScriptStart(
-        run_command=util_elmer.RUN_SCRIPT_COMMAND, made="Elmer model files", run_script="run_elmer",
+        made="Elmer model files", run_script="run_elmer",
         run_script_call="utilities.create_elmer_run_script(settings['sim_path'],settings)")
     physics = "em"
     programs = ("ElmerGrid", "ElmerSolver")

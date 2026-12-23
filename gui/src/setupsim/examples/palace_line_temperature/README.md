@@ -17,8 +17,10 @@ builds the same model three times. In setupSim:
 3. **Start Simulation** runs the ticked models one after the other.
 4. **View S-Parameters...** compares the results.
 
-Without setupSim: `python line_three_temperatures.py` in the Python where gds2sim is installed, then `run_sim` in
-each of the three model folders under `palace_model`.
+Without setupSim: set `start_simulation = True` at the top of the script, and start it with
+`python line_three_temperatures.py` in the Python where gds2sim is installed. It creates and solves the three models
+one after another, and then lists loss and resistance. See
+[Running a simulation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/running.md).
 
 ## The model
 

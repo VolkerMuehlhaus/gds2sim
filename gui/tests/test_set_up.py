@@ -1,5 +1,5 @@
 """python -m setupsim.set_up, the last step of an installation, and the start scripts in installer/ that call it.
-Nothing is installed, and the menu and home folder of the user are not touched.
+Nothing is installed, and the menu, the PATH and the home folder of the user are not touched.
 """
 import os
 import re
@@ -57,6 +57,16 @@ def test_a_command_of_the_user_is_kept(linux, capsys):
     assert mine.exists()
 
 
+def test_an_update_removes_a_command_that_is_gone(linux):
+    home, _ = linux
+    old = home / ".local" / "bin" / "setupSimThermal"
+    old.parent.mkdir(parents=True)
+    for text, kept in ((f"#!/bin/sh\n{set_up.MARKER}\n", False), ("#!/bin/sh\n# mine\n", True)):
+        old.write_text(text)
+        set_up.main(["--palace", "no"])
+        assert old.exists() == kept
+
+
 def test_palace_only_on_request(linux, monkeypatch):
     _, calls = linux
     monkeypatch.setattr(set_up, "confirm", lambda question, yes: yes)
@@ -70,11 +80,69 @@ def test_palace_only_on_request(linux, monkeypatch):
     assert set_up.main(["--palace", "yes"]) == 2
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Start menu")
-def test_start_menu_on_windows(tmp_path, monkeypatch, capsys):
+@pytest.fixture
+def windows(tmp_path, monkeypatch):
+    """Folders of their own for menu and commands, and another place in the registry for the PATH of the user"""
+    if sys.platform != "win32":
+        pytest.skip("Start menu and registry of Windows")
+    import winreg
+    key = rf"Software\setupSim-test-{os.getpid()}"
+    monkeypatch.setattr(set_up, "ENVIRONMENT", key)
     monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("PATH", os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0"))
+    scripts = tmp_path / "env"
+    scripts.mkdir()
+    for name in set_up.COMMANDS:
+        (scripts / f"{name}.exe").write_bytes(name.encode())
+    monkeypatch.setattr(set_up, "command_path", lambda name: str(scripts / f"{name}.exe"))
+    Path(set_up.shortcut_file()).parent.mkdir(parents=True)
+    winreg.CreateKey(winreg.HKEY_CURRENT_USER, key).Close()
+    yield Path(set_up.commands_folder())
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+
+
+@pytest.mark.parametrize("before", ["", r"%USERPROFILE%\bin;C:\a b;;C:\Tools\ ", "C:\\Tools;"])
+@pytest.mark.parametrize("kind", [1, 2])        # REG_SZ, REG_EXPAND_SZ
+def test_commands_and_path_on_windows(windows, before, kind, capsys):
+    set_up.store_user_path(before, kind)
+    assert set_up.main(["--palace", "no"]) == 0
+    assert {path.name for path in windows.iterdir()} == {f"{name}.exe" for name in set_up.COMMANDS} | {set_up.NOTE}
+    text, kind_now = set_up.user_path()
+    assert text.startswith(before) and text.endswith(str(windows)) and kind_now == kind
+    assert "type setupSim in a new terminal" in capsys.readouterr().out
+    assert set_up.main(["--palace", "no"]) == 0, "an update writes them again"
+    assert set_up.user_path() == (text, kind)
+    assert set_up.main(["--remove"]) == 0
+    assert set_up.user_path() == (before.removesuffix(";"), kind) and not windows.exists()
+
+
+def test_a_user_without_a_path_on_windows(windows):
+    set_up.main(["--palace", "no"])
+    assert set_up.user_path()[0] == str(windows)
+
+
+def test_a_folder_of_the_user_is_kept_on_windows(windows, capsys):
+    windows.mkdir(parents=True)
+    (windows / "setupSim.exe").write_bytes(b"mine")
+    set_up.main(["--palace", "no"])
+    out = capsys.readouterr().out
+    assert "is not changed" in out and "new terminal" not in out and set_up.user_path()[0] == ""
+    set_up.main(["--remove"])
+    assert (windows / "setupSim.exe").read_bytes() == b"mine" and len(list(windows.iterdir())) == 1
+
+
+def test_setupsim_is_open_during_an_update_on_windows(windows, monkeypatch, capsys):
+    def locked(source, target):
+        raise PermissionError(13, "Permission denied", target)
+    monkeypatch.setattr(set_up.shutil, "copyfile", locked)
+    assert set_up.main(["--palace", "no"]) == 0
+    out = capsys.readouterr().out
+    assert "Close setupSim" in out and "in the Start menu" in out and set_up.user_path()[0] == ""
+
+
+def test_start_menu_on_windows(windows, capsys):
     link = Path(set_up.shortcut_file())
-    link.parent.mkdir(parents=True)
     assert set_up.main(["--palace", "no"]) == 0
     assert set_up.is_our_shortcut(str(link)) and "in the Start menu" in capsys.readouterr().out
     assert set_up.main(["--remove"]) == 0 and not link.exists()

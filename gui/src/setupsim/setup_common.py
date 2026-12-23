@@ -3905,11 +3905,14 @@ MARGIN_SIDES = ("xmin", "xmax", "ymin", "ymax")
 
 # messages of Qt's platform layer in a child process's output (snp2le's window on Wayland, gmsh's), not the tool's:
 # harmless, and many of them, so they stay out of the log
+# also what gmsh says about its own file with window positions, when another version of gmsh has written it (setupEM next
+# to setupSim): one "Error" per option that it doesn't know, for a model that is fine
+_GMSH_SESSION_NOISE = re.compile(r"Error\s*: Unknown (string|number|color) option '(General|Solver|PostProcessing|Print)\.")
 QT_PLATFORM_NOISE = ("QtWaylandClient::QWaylandTextInputv3", "This plugin does not support propagateSizeHints()")
 
 
 def is_qt_platform_noise(line):
-    return any(text in line for text in QT_PLATFORM_NOISE)
+    return any(text in line for text in QT_PLATFORM_NOISE) or bool(_GMSH_SESSION_NOISE.search(line))
 
 
 def as_side_values(value, count=6):
@@ -5846,7 +5849,9 @@ class MainWindowBase(QMainWindow):
 
     # the documents of the menu Help
     HELP_ROOT = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/"
-    HELP_PAGES = (("User's guide", "gui/doc/setupEM_userguide.md"), ("FAQ", "doc/FAQ.md"),
+    HELP_PAGES = (("User's guide", "doc/users_guide.md"), ("Running a simulation", "doc/running.md"),
+                  ("All tabs and windows", "doc/setupsim_reference.md"),
+                  ("FAQ", "doc/FAQ.md"),
                   ("Installation and solvers", "doc/installation.md"), ("Changes", "doc/CHANGES.md"))
 
     def create_additional_menus(self, menu_bar):

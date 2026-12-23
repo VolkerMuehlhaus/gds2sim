@@ -86,9 +86,9 @@ READ_DEFAULTS = {"preprocess_gds": True, "variable_overrides": {}, "merge_polygo
 _DEFAULT_MODEL_FOLDER = "palace_model"
 
 # What a script looks like follows from the simulator itself: the package that it imports, the function that builds
-# the model, the folder, the settings that it has, and how the script starts the solver (script_start of the
-# simulator: the lines that set run_command, the call that writes a run script into the folder of the model, and what
-# the script has made by then). So a new simulator needs no table here.
+# the model, the folder, the settings that it has, and script_start of the simulator (the call that writes a run
+# script into the folder of the model, and what the script has made by then). The start of the solver is the same for
+# all: simulation_setup.run_simulation(). So a new simulator needs no table here.
 
 # The heading in a script for settings that the table of em_script_text() doesn't list, by the group that the
 # description of the settings gives them
@@ -181,7 +181,7 @@ def _setting_line(saved_values, key):
 
 def _header(lines, app_name, title, dirname, package="gds2sim.palace"):
     lines.append(f"# {title} created using " + app_name)
-    lines.append("import os, sys, subprocess")
+    lines.append("import os, sys")
     lines.append(f"\nfrom {package} import *")
     lines.append("\n# get path for this simulation file")
     lines.append("script_path = utilities.get_script_path(__file__)")
@@ -194,12 +194,13 @@ def _header(lines, app_name, title, dirname, package="gds2sim.palace"):
         lines.append("sim_path = utilities.create_sim_path (script_path,model_basename)")
 
 
-def _start_switch(lines, parts):
-    """start_simulation and run_command, at the top of the script. parts: script_start of the simulator."""
-    lines.append("# preview model/mesh only, without running solver?")
+def _start_switch(lines):
+    """start_simulation and run_command, at the top of the script."""
+    lines.append("# solve the model after creating its files? True or False")
     lines.append("start_simulation = False")
-    lines.append("\n# Command to start simulation")
-    lines.extend(parts.run_command)
+    lines.append("\n# None: gds2sim starts the solver (Palace on Windows: in WSL). Or your own command, which is run in the")
+    lines.append("# folder of the model, for example 'bash my_queue.sh'")
+    lines.append("run_command = None")
 
 
 def _write_run_script(lines, parts):
@@ -211,17 +212,9 @@ def _write_run_script(lines, parts):
 
 def _start_simulation(lines, parts):
     """The part at the end of the script that starts the solver when start_simulation is set."""
-    solver, run_script = parts.made, parts.run_script
-    lines.append(f"\n# run after creating mesh and {solver} ")
+    lines.append(f"\n# run after creating mesh and {parts.made}; waits until the simulation has ended")
     lines.append("if start_simulation:")
-    lines.append("  try:")
-    lines.append("      os.chdir(sim_path)")
-    if run_script:
-        lines.append("      if sys.platform.startswith('linux'):")
-        lines.append(f"          os.chmod('{run_script}', 0o755)")
-    lines.append("      subprocess.run(run_command, shell=True)")
-    lines.append("  except:")
-    lines.append(f"      print(f'Unable to run {solver.split()[0]} using command ',run_command)\n")
+    lines.append("    simulation_setup.run_simulation (settings, run_command)\n")
 
 
 def _read_geometry(lines, layers_from, em):
@@ -269,7 +262,7 @@ def em_script_text(saved_values, simulation_ports, simulator, app_name="setupEM"
             simulator.script_package)
 
     lines.append("\n# ========================= workflow settings ==========================")
-    _start_switch(lines, parts)
+    _start_switch(lines)
 
     lines.append("\n# ===================== input files and settings =======================")
     lines.append("settings={}")
@@ -390,7 +383,7 @@ def thermal_script_text(saved_values, thermal_objects, app_name="setupThermal", 
     _header(lines, app_name, "Thermal model for IHP OpenPDK workflow", simulator.model_folder)
 
     lines.append("\n# ========================= workflow settings ==========================")
-    _start_switch(lines, parts)
+    _start_switch(lines)
 
     lines.append("\n# ===================== input files and settings =======================")
     lines.append("settings={}")

@@ -69,10 +69,9 @@ class Capabilities:
 @dataclasses.dataclass(frozen=True)
 class ScriptStart:
     """How a model script that runs by itself starts the solver after it has built the model, for programs that
-    write such scripts. The script is in the folder of the model then."""
-    run_command: tuple          # the lines that set run_command in the script
+    write such scripts. The start itself is the same for all: simulation_setup.run_simulation()."""
     made: str                   # what the script has made by then, for a comment
-    run_script: str = ""        # a run script in the folder of the model, which must be made executable on Linux
+    run_script: str = ""        # a run script that the model script writes into the folder of the model
     run_script_call: str = ""   # the line that writes this run script into the folder
 
 

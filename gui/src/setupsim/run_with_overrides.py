@@ -99,6 +99,9 @@ def _skip_solver_starts():
     other): while it runs a script, the script's own solver start is skipped
     instead of running every simulation inside Create Mesh."""
     import subprocess
+    from gds2sim.run import script as solver_start
+
+    solver_start.started_by_program = True      # simulation_setup.run_simulation() of a script of setupSim
 
     def wrap(original, result):
         def call(*args, **kwargs):

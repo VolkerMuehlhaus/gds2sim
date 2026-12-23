@@ -1,4 +1,4 @@
-# The command lines at start (issue #52): --help and --version of the five commands before Qt is started, files
+# The command lines at start (issue #52): --help and --version of the commands before Qt is started, files
 # that cannot be opened reported on stderr with exit code 2, the solver of a settings file kept (Elmer), the
 # modules without Qt importable without it, and the command lines of join_pieces / thermal_results.
 #
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 import setupsim  # noqa: E402
 from setupsim import cli_common, join_pieces  # noqa: E402
 
-COMMANDS = {"setupEM": "setupSim", "setupThermal": "setupSimThermal", "stackupEditor": "setupSimStackupEditor",
+COMMANDS = {"setupEM": "setupSim", "setupThermal": "python -m setupsim.setupThermal", "stackupEditor": "setupSimStackupEditor",
             "result_viewer": "setupSimResultViewer", "field_viewer": "setupSimFieldViewer"}
 
 

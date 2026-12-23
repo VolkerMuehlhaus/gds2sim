@@ -21,3 +21,9 @@ def test_wayland_text_input_messages_are_noise():
 def test_real_errors_stay():
     assert not is_qt_platform_noise("Traceback (most recent call last):")
     assert not is_qt_platform_noise("ERROR: port wall xmin has no port")
+
+
+def test_gmsh_and_the_window_positions_of_another_gmsh():
+    assert is_qt_platform_noise("\x1b[1m\x1b[31mError   : Unknown number option 'General.DockWidth'\x1b[0m")
+    assert not is_qt_platform_noise("Error   : Unknown number option 'Mesh.NoSuchOption'")
+    assert not is_qt_platform_noise("Error   : Unable to recover the edge 12")

@@ -9,13 +9,20 @@
 #
 #     python line_three_temperatures.py           (needs gds2sim)
 #
+# With start_simulation = True, the script also solves the models one after another, and then lists loss and
+# resistance.
+#
 # The models are written to palace_model/line_three_temperatures_m40C, ..._25C and ..._125C next to this script.
 
 import os
 
 from gds2sim.palace import *
 
+# solve the models after creating them? True or False
+start_simulation = False
+
 TEMPERATURES = [-40, 25, 125]       # degC, within -40 to 125 degC, the range of the coefficients
+results = {}                        # temperature: S-parameter file
 
 script_path = utilities.get_script_path(__file__)
 os.chdir(script_path)
@@ -65,3 +72,19 @@ for temperature in TEMPERATURES:
 
     simulation_setup.create_palace(simulation_ports.all_active_excitations(), settings)
     utilities.create_run_script(settings['sim_path'])
+
+    if start_simulation:
+        # waits until this model is solved. None when setupSim runs the script: it starts the solver itself, later
+        model_folder = simulation_setup.run_simulation(settings)
+        if model_folder:
+            results[temperature] = os.path.join(model_folder, 'output', model_basename, model_basename + '.s2p')
+
+if results:
+    import numpy as np
+    import skrf
+
+    print('\nTemperature   |S21| at 100 GHz   R at the lowest frequency')
+    for temperature, filename in results.items():
+        s21 = skrf.Network(filename).s[:, 1, 0]
+        resistance = (100 * (1 - s21[0]) / s21[0]).real
+        print(f'{temperature:6d} degC {20 * np.log10(abs(s21[-1])):12.2f} dB {resistance:17.3f} ohm')

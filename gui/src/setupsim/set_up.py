@@ -18,8 +18,9 @@
 """The last step of an installation: python -m setupsim.set_up
 
   1. Linux: are the system libraries there that the window and the mesher need? Offers to install missing ones.
-  2. setupSim in the Start menu (Windows), or in the application menu and as a command in ~/.local/bin (Linux), so that
-     it starts without activating its Python environment.
+  2. setupSim in the menu, and its commands in a folder on the PATH, so that both start it without activating its Python
+     environment. The folder is ~/.local/bin on Linux and one of its own on Windows (commands_folder()): the folder
+     Scripts of the environment also has python.exe and pip.exe, which must not get on the PATH.
   3. Asks whether to set up Palace now (gds2sim.scripts.setup_palace).
 
 The start scripts in the folder installer/ call it. After an installation with pip it can be started by hand, and again
@@ -41,7 +42,8 @@ from gds2sim.scripts import check_system_libs, setup_palace
 from gds2sim.scripts.setup_palace import confirm, say
 
 MARKER = "# written by python -m setupsim.set_up"
-COMMANDS = ("setupSim", "setupSimThermal", "setupSimStackupEditor", "setupSimResultViewer", "setupSimFieldViewer")
+COMMANDS = ("setupSim", "setupSimStackupEditor", "setupSimResultViewer", "setupSimFieldViewer")
+OLD_COMMANDS = ("setupSimThermal",)     # of 0.1.0b2, on Linux: an update removes them
 WINDOWS = sys.platform == "win32"
 
 
@@ -105,6 +107,9 @@ Categories=Science;Engineering;Electronics;
 def start_on_linux ():
     folder = bin_folder()
     start = command_path("setupSim")
+    for name in OLD_COMMANDS:
+        if ours(os.path.join(folder, name)):
+            os.remove(os.path.join(folder, name))
     for name in COMMANDS:
         command, script = command_path(name), os.path.join(folder, name)
         if os.path.realpath(command) == os.path.realpath(script):       # installed there by pip itself
@@ -163,32 +168,136 @@ def is_our_shortcut (path):
     return done and os.path.basename(target).lower() == "setupsim.exe"
 
 
+ENVIRONMENT = "Environment"         # where Windows keeps the PATH of the user, in HKEY_CURRENT_USER
+NOTE = "made_by_setupsim.txt"       # in the folder with the commands: the folder was made here
+
+
+def commands_folder ():
+    return os.path.join(os.environ["LOCALAPPDATA"], "Programs", "setupSim", "bin")
+
+
+def user_path ():
+    """The PATH of the user as it is stored (with its %variables%), and its type in the registry"""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, ENVIRONMENT) as key:
+            return winreg.QueryValueEx(key, "Path")
+    except FileNotFoundError:
+        return "", winreg.REG_EXPAND_SZ
+
+
+def store_user_path (text, kind):
+    import ctypes
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, ENVIRONMENT) as key:
+        winreg.SetValueEx(key, "Path", 0, kind, text)
+    # tell the desktop, else new terminals only know it after the next login (WM_SETTINGCHANGE to all windows)
+    ctypes.windll.user32.SendMessageTimeoutW(ctypes.c_void_p(0xFFFF), 0x001A, None, ctypes.c_wchar_p(ENVIRONMENT), 2, 1000, None)
+
+
+def same_folder (entry, folder):
+    def plain (path):
+        return os.path.normcase(os.path.normpath(os.path.expandvars(path.strip().strip('"'))))
+    return bool(entry.strip()) and plain(entry) == plain(folder)
+
+
+def commands_on_windows ():
+    """Copies of the start programs that pip made: they contain the full path of their Python. True if they can be used."""
+    folder = commands_folder()
+    note = os.path.join(folder, NOTE)
+    if os.path.isdir(folder) and os.listdir(folder) and not os.path.isfile(note):
+        say(f"   {folder} is there already and is not changed.")
+        return False
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(note, "w", encoding="utf-8") as f:
+            f.write("The commands of setupSim. To remove them: python -m setupsim.set_up --remove\n")
+        for name in COMMANDS:
+            shutil.copyfile(command_path(name), os.path.join(folder, name + ".exe"))
+        text, kind = user_path()
+        if not any(same_folder(entry, folder) for entry in text.split(os.pathsep)):
+            # at the end, so that no other program of the user is hidden
+            store_user_path(text + (os.pathsep if text and not text.endswith(os.pathsep) else "") + folder, kind)
+            say(f"   {folder} added to your PATH.")
+    except OSError as error:
+        say(f"   The commands could not be made: {error}\n   Close setupSim if it is open, and try again.")
+        return False
+    first = shutil.which("setupSim")
+    if first and not any(same_folder(os.path.dirname(first), own) for own in (folder, os.path.dirname(command_path("setupSim")))):
+        say(f"   The command setupSim starts another file: {first}")
+        return False
+    say("   The command setupSim works in new terminals.")
+    return True
+
+
+def remove_commands_on_windows ():
+    """The files that were removed. The entry in the PATH goes too, the other entries stay as they are."""
+    folder = commands_folder()
+    note = os.path.join(folder, NOTE)
+    if not os.path.isfile(note):
+        return []
+    removed = []
+    for path in [os.path.join(folder, name + ".exe") for name in COMMANDS] + [note]:     # the note last: it says "ours"
+        if os.path.exists(path):
+            os.remove(path)
+            removed.append(path)
+    if not os.listdir(folder):
+        os.rmdir(folder)
+    text, kind = user_path()
+    entries = text.split(os.pathsep)
+    others = [entry for entry in entries if not same_folder(entry, folder)]
+    if others != entries:
+        store_user_path(os.pathsep.join(others), kind)
+        say(f"Removed from your PATH: {folder}")
+    return removed
+
+
 def start_on_windows ():
+    typed = commands_on_windows()
+    menu = menu_on_windows()
+    command = command_path("setupSim")
+    if menu and typed:
+        return "setupSim in the Start menu, or type setupSim in a new terminal"
+    if menu:
+        return f"setupSim in the Start menu   (or {command})"
+    return f"setupSim   (in a new terminal; or {command})" if typed else command
+
+
+def menu_on_windows ():
+    """True if setupSim is in the Start menu"""
     command, link = command_path("setupSim"), shortcut_file()
     if os.path.exists(link) and not is_our_shortcut(link):
         say(f"   {link} is there already and is not changed.")
-        return command
+        return False
     done, _ = powershell(SHORTCUT + "$s.TargetPath = $env:SETUPSIM_COMMAND; $s.WorkingDirectory = $env:USERPROFILE; "
                          "$s.Description = 'EM and thermal simulation of chip layouts'; $s.Save()",
                          SETUPSIM_LINK=link, SETUPSIM_COMMAND=command)
     if not done or not os.path.exists(link):
         say("   The entry in the Start menu could not be made.")
-        return command
+        return False
     say("   setupSim is in the Start menu.")
-    return f"setupSim in the Start menu   (or {command})"
+    return True
 
 
 # ------------------------------------------------------------------------------------------------------------------ main
 
 def remove ():
+    commands = []
     if WINDOWS:
+        try:
+            commands = remove_commands_on_windows()
+        except OSError as error:
+            say(f"Not removed: {error}\nClose setupSim if it is open, and try again.")
+            return 1
         files = [shortcut_file()] if os.path.exists(shortcut_file()) and is_our_shortcut(shortcut_file()) else []
     else:
-        files = [path for path in [os.path.join(bin_folder(), name) for name in COMMANDS] + [menu_file()] if ours(path)]
+        files = [path for path in [os.path.join(bin_folder(), name) for name in COMMANDS + OLD_COMMANDS] + [menu_file()]
+                 if ours(path)]
     for path in files:
         os.remove(path)
+    for path in commands + files:
         say(f"Removed: {path}")
-    if not files:
+    if not commands + files:
         say("No menu entry or command of setupSim to remove.")
     if sys.prefix != sys.base_prefix:
         say(f"To remove setupSim itself, delete the folder of its Python environment: {sys.prefix}")
@@ -208,7 +317,7 @@ def main (argv=None):
 
     complete = True
     if WINDOWS:
-        say("Start menu")
+        say("Command and Start menu")
         start = start_on_windows()
     else:
         if sys.platform.startswith("linux"):
