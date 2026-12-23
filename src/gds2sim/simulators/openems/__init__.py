@@ -76,7 +76,11 @@ _INPUTS = ("materials_list", "dielectrics_list", "metals_list", "allpolygons", "
 def __getattr__ (name):
     if name not in _SHORT_NAMES:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module = importlib.import_module(_SHORT_NAMES[name], __name__)
+    try:
+        module = importlib.import_module(_SHORT_NAMES[name], __name__)
+    except ModuleNotFoundError:
+        _python_modules().say_what_is_missing()     # if nobody catches it, two lines in place of the traceback
+        raise
     globals()[name] = module
     return module
 
@@ -203,7 +207,11 @@ class OpenEMS (Simulator):
               + (": this can take up to a minute while Windows checks the program." if os.name == "nt" else "."),
               flush=True)
         print("Close AppCSXCAD to end the preview.", flush=True)
-        subprocess.run([AppCSXCAD_BIN, next(iter(built.files.values()))], stderr=subprocess.DEVNULL)
+        try:
+            subprocess.run([AppCSXCAD_BIN, next(iter(built.files.values()))], stderr=subprocess.DEVNULL)
+        except FileNotFoundError:
+            raise ModelError(f"The viewer {AppCSXCAD_BIN} was not found. It comes with openEMS: add the folder with its "
+                             "programs to the PATH.") from None
         return built
 
     def build (self, model, excite_ports=None, *, mesh=True, viewer=None, standard_builder=None):

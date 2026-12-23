@@ -103,11 +103,13 @@ if __package__ in (None, ""):
     from thermal_results import find_thermal_paraview_file, temperature_key, is_temperature_array, THERMAL_ARRAY_UNITS, \
         read_body_names, read_source_devices
     from cli_common import add_version_argument
+    import em_layers
 else:
     from .palace_results import find_paraview_files, is_amr_iteration_path
     from .thermal_results import find_thermal_paraview_file, temperature_key, is_temperature_array, THERMAL_ARRAY_UNITS, \
         read_body_names, read_source_devices
     from .cli_common import add_version_argument
+    from . import em_layers
 
 
 # Axis name -> unit normal vector, for both the clip plane and the slider's bounds lookup.
@@ -1282,8 +1284,8 @@ class FieldViewerWindow(QDialog):
         self.clip_slider.sliderReleased.connect(self._schedule_redraw)
         clip_layout.addWidget(self.clip_slider)
 
-        # Z axis, Elmer thermal: right-click the slider for a menu of the layers (the bodies of the mesh, named after
-        # their stackup layers), see _layer_menu(). Without named bodies, there is no menu.
+        # Z axis: right-click the slider for a menu of the layers, see _refresh_layers() and _layer_menu(). Without
+        # known layers, there is no menu.
         self._layer_ranges = []
         self.clip_slider.setContextMenuPolicy(Qt.CustomContextMenu)
         self.clip_slider.customContextMenuRequested.connect(self._show_layer_menu)
@@ -2404,19 +2406,22 @@ class FieldViewerWindow(QDialog):
         self._schedule_redraw()
 
     def _update_layer_hint(self):
-        """Tell about the layer menu where it exists: on the Z axis of a result with named bodies (Elmer thermal)."""
+        """Tell about the layer menu where it exists: on the Z axis of a result with known layers."""
         has_menu = bool(self._layer_ranges) and self._current_axis == "Z"
         self.clip_slider.setToolTip("Right-click: clip at a layer" if has_menu else "")
 
     def _refresh_layers(self):
-        """Layers of the loaded mesh for the layer menu: the bodies of an Elmer thermal result, named in its
-        mesh/mesh.names, joined per z range (_layer_levels)."""
+        """Layers of the loaded result for the layer menu, joined per z range (_layer_levels). Elmer thermal: the bodies
+        of the mesh, named in its mesh/mesh.names. EM: the conductors, from the model files (em_layers.py)."""
         ranges = []
-        if self.source == _ELMER_THERMAL and self._full_mesh is not None:
+        if self._full_mesh is not None:
             try:
                 run_path = os.path.dirname(os.path.abspath(self.file_path))
-                ranges = _layer_levels(_body_z_ranges(self._full_mesh, read_body_names(run_path)),
-                                       read_source_devices(run_path))
+                if self.source == _ELMER_THERMAL:
+                    ranges = _layer_levels(_body_z_ranges(self._full_mesh, read_body_names(run_path)),
+                                           read_source_devices(run_path))
+                else:
+                    ranges = _layer_levels(em_layers.conductor_ranges(self.source, self.file_path))
             except Exception:
                 ranges = []     # the layer menu is a convenience: never block loading the result
         self._layer_ranges = ranges
@@ -2426,9 +2431,10 @@ class FieldViewerWindow(QDialog):
     def _layer_at(self, z):
         """(index in _layer_ranges, percent of its thickness from the bottom) of the layer that contains the z
         position (mesh units), or None. Layers inside others (a metal in the oxide) take precedence: the thinnest
-        layer at z wins."""
+        layer at z wins. A layer without thickness (a resistor) contains z within one step of the slider."""
+        step = (self._full_mesh.bounds[5] - self._full_mesh.bounds[4]) / _SLIDER_STEPS if self._full_mesh is not None else 0
         inside = [(zmax - zmin, index) for index, (_name, zmin, zmax) in enumerate(self._layer_ranges)
-                  if zmin <= z <= zmax]
+                  if zmin <= z <= zmax or (zmin == zmax and abs(z - zmin) <= step)]
         if not inside:
             return None
         index = min(inside)[1]
@@ -2444,15 +2450,17 @@ class FieldViewerWindow(QDialog):
         current = self._layer_at(self._slider_value_to_position())
         current_index = current[0] if current is not None else None
         if current_index is not None:
-            name = self._layer_ranges[current_index][0]
-            for where in ("top", "bottom"):
+            name, zmin, zmax = self._layer_ranges[current_index]
+            for where in ("top", "bottom") if zmax > zmin else ():
                 action = menu.addAction(f"{where.capitalize()} of {name}")
                 action.triggered.connect(lambda _checked=False, i=current_index, w=where: self._move_slider_to_layer(i, w))
-            menu.addSeparator()
+            if zmax > zmin:
+                menu.addSeparator()
         scale = _POSITION_SCALE_TO_UM.get(self.source, 1.0)
         for index, (name, zmin, zmax) in enumerate(self._layer_ranges):
             # after a tab: the right-aligned column (normally the shortcut), so the ranges line up
-            action = menu.addAction(f"{name}\t{zmin * scale:.3f} – {zmax * scale:.3f} µm")
+            heights = f"{zmin * scale:.3f} – {zmax * scale:.3f}" if zmax > zmin else f"{zmin * scale:.3f}"
+            action = menu.addAction(f"{name}\t{heights} µm")
             action.setCheckable(True)
             action.setChecked(index == current_index)
             action.triggered.connect(lambda _checked=False, i=index: self._move_slider_to_layer(i, "middle"))
@@ -2861,7 +2869,8 @@ class FieldViewerWindow(QDialog):
         text = f"Position: {position_um:.3f} um ({self._current_axis})"
         layer = self._layer_at(position) if self._current_axis == "Z" and self._layer_ranges else None
         if layer is not None:
-            text += f" · in {self._layer_ranges[layer[0]][0]} ({layer[1]:.0f} %)"
+            name, zmin, zmax = self._layer_ranges[layer[0]]
+            text += f" · in {name}" + (f" ({layer[1]:.0f} %)" if zmax > zmin else "")
         self.clip_position_label.setText(text)
 
     def _schedule_redraw(self, *_args):

@@ -4584,6 +4584,8 @@ class CreateModelTabBase(QWidget):
             return
         if self._process_purpose == "create_mesh" and self.refuse_while_busy():
             return      # the files of the model are being written
+        if not self.MainWindow.python_modules_ready("Start Simulation"):
+            return
         if getattr(self.MainWindow, "piece_set", None) is not None:
             self._start_pieces(simulate=True)
             return
@@ -5085,6 +5087,8 @@ class CreateModelTabBase(QWidget):
         # build the model and show it in the viewer of the simulator, without the final mesh and the solver files
         if self.refuse_while_simulating("Preview") or self.refuse_while_busy():
             return
+        if not self.MainWindow.python_modules_ready("Preview"):
+            return
         saved_values = self.MainWindow.saved_values
 
         # check if filenames are valid, maybe they are from different machine
@@ -5110,6 +5114,8 @@ class CreateModelTabBase(QWidget):
     def create_mesh(self):
         if self.refuse_while_simulating("Create Mesh" if self.MainWindow.simulator.mesh_is_a_step
                                         else "creating the model files") or self.refuse_while_busy():
+            return
+        if not self.MainWindow.python_modules_ready(self.create_files_text()):
             return
         # a split region: every ticked piece, one after another
         if getattr(self.MainWindow, "piece_set", None) is not None and self._piece_runner is None:
@@ -6150,6 +6156,21 @@ class MainWindowBase(QMainWindow):
             os.environ["PATH"] = path + os.pathsep + bin_dir
         return solver_check.install_command(script)
 
+    _modules_loaded = False     # the modules of openEMS were loaded once, for a quick check before each model
+
+    def python_modules_ready(self, what):
+        """Before a model script is started: True if the simulator has its Python modules, or needs none. Else nothing
+        is started: the window that installs them opens, and the log says it. `what`: the name of the button, for the log."""
+        modules = self.simulator.python_modules
+        if modules is None or (self._modules_loaded and not modules.missing()):
+            return True
+        if self.check_python_modules():
+            return True
+        self.create_model_tab.log_area.appendPlainText(
+            f"⚠️ \"{what}\" was not started: {self.simulator.label} can't be used yet, because its Python modules are missing "
+            f"in the environment of setupSim or don't load. The window \"{self._check_title()}\" installs them.\n")
+        return False
+
     def check_python_modules(self):
         """The check for a solver that works through Python modules (openEMS): do they load? If not, the
         window installs them from the folder of the solver. True if they load, without a window."""
@@ -6159,6 +6180,7 @@ class MainWindowBase(QMainWindow):
             ready = not modules.missing() and not modules.load_error()
         finally:
             QApplication.restoreOverrideCursor()
+        self._modules_loaded = ready
         if ready:
             return True
         window = getattr(self, "solver_check_window", None)
@@ -6172,12 +6194,29 @@ class MainWindowBase(QMainWindow):
             "Loads the Python modules of openEMS, CSXCAD and openEMS, which setupSim uses to build and run models.",
             program, arguments, solver=self.simulator.label, missing_mark=solver_check.NO_OPENEMS,
             missing_text=solver_check.OPENEMS_MISSING_WINDOWS if windows else solver_check.OPENEMS_MISSING_LINUX,
-            install=self._choose_openems_folder if windows else None, install_text="Install from openEMS Folder...",
+            install=self._choose_openems_folder if windows else self._choose_openems_source,
+            install_text="Install from openEMS Folder..." if windows else "Build openEMS Modules...",
             missing_codes=(1, 2))
         window.destroyed.connect(lambda _=None, w=window: self._forget_solver_check_window(w))
         self.solver_check_window = window
         window.show()
         return False
+
+    def _choose_openems_source(self):
+        """The install button of the openEMS check window on Linux: the command that builds the modules from the folders
+        that the user chooses, or None."""
+        modules = self.simulator.python_modules
+        if modules is None:         # another simulator was chosen meanwhile
+            return None
+        tools = modules.missing_tools()
+        if tools:
+            QMessageBox.warning(self, "Build openEMS Modules", modules.tools_text(tools))
+            return None
+        solver_check = self._solver_check_module()
+        dialog = solver_check.OpenEMSFoldersDialog(modules, self)
+        if dialog.exec() != QDialog.Accepted:
+            return None
+        return solver_check.openems_command("--folder", dialog.folder, "--source", dialog.source)
 
     def _choose_openems_folder(self):
         """The install button of the openEMS check window: the command for the folder that the user chooses, or None."""

@@ -19,7 +19,9 @@
 
     {"engine": "gpu", "seen": <version of openEMS that the designer was asked about>, "folder": "C:\\openEMS"}
 
-engines.py has the engine, python_modules.py the folder. This module is loaded with the package, those two are not:
+On Linux also "source": the folder that the Python modules of openEMS were built from.
+
+engines.py has the engine, python_modules.py the folders. This module is loaded with the package, those two are not:
 they are programs too (python -m), and Python warns about a program that is loaded already.
 """
 
@@ -31,6 +33,7 @@ CHOICE_ENV = "GDS2SIM_OPENEMS"
 DEFAULT_FILE = os.path.join("~", ".gds2sim", "openems.json")
 
 VARIABLE = "CSXCAD_INSTALL_PATH"    # where the Python modules of openEMS look for its DLLs (Windows)
+BUILT_WITH = (VARIABLE, "OPENEMS_INSTALL_PATH")     # which openEMS the modules are built for (Linux)
 DLL = "CSXCAD.dll"
 WINDOWS = sys.platform == "win32"
 
@@ -64,11 +67,19 @@ def has_dlls (folder):
 
 
 def use_folder ():
-    """Set the variable for this process and the ones that it starts, from the stored folder. Loads no openEMS."""
-    if WINDOWS and not os.environ.get(VARIABLE):
-        folder = read_choice().get("folder")
-        if has_dlls(folder):
+    """From the stored folder, for this process and the ones that it starts: set the variable (Windows), or let the
+    programs of openEMS be found, such as the viewer AppCSXCAD (Linux). Loads no openEMS."""
+    folder = read_choice().get("folder")
+    if not folder:
+        return
+    if WINDOWS:
+        if not os.environ.get(VARIABLE) and has_dlls(folder):
             os.environ[VARIABLE] = folder
+        return
+    programs = os.path.join(folder, "bin")
+    path = os.environ.get("PATH", "")
+    if programs not in path.split(os.pathsep) and os.path.isdir(programs):
+        os.environ["PATH"] = path + os.pathsep + programs if path else programs     # at the end: the user's own comes first
 
 
 def dll_problem ():

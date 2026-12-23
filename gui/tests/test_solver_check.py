@@ -182,6 +182,9 @@ def test_failed_install_is_reported(app):
         wait(dialog)
         assert dialog.status.text().startswith("Palace could not be installed")
         assert not dialog.install_button.isVisibleTo(dialog)
+        dialog.again_button.click()     # and it can be tried again
+        wait(dialog)
+        assert dialog.install_button.isVisibleTo(dialog) and not dialog.again_button.isVisibleTo(dialog)
     finally:
         dialog.close()
 
@@ -216,6 +219,21 @@ def test_openems_modules_that_are_missing_or_do_not_load_offer_the_button(app, c
         assert "choose its folder" in dialog.status.text()
     finally:
         dialog.close()
+
+
+def test_the_folders_for_building_the_openems_modules_are_suggested_and_checked(app, monkeypatch):
+    from gds2sim.simulators.openems import python_modules
+    monkeypatch.setattr(python_modules, "find_source", lambda: "/found/openEMS-Project")
+    monkeypatch.setattr(python_modules, "find_folder", lambda: None)
+    monkeypatch.setattr(python_modules, "source_folder", lambda path: path if "Project" in path else None)
+    monkeypatch.setattr(python_modules, "openems_folder", lambda path: path[:-4] if path.endswith("/bin") else None)
+    dialog = solver_check.OpenEMSFoldersDialog(python_modules)
+    assert dialog.source_edit.text() == "/found/openEMS-Project" and dialog.folder_edit.text() == ""
+    dialog.accept()
+    assert dialog.result() == 0 and "second folder" in dialog.problem.text() and "first" not in dialog.problem.text()
+    dialog.folder_edit.setText("/opt/openEMS/bin")
+    dialog.accept()
+    assert dialog.result() == 1 and (dialog.source, dialog.folder) == ("/found/openEMS-Project", "/opt/openEMS")
 
 
 def test_nothing_sends_the_user_to_the_installer_of_gds2palace():

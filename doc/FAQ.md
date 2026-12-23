@@ -140,7 +140,7 @@ Nothing, if you only want to repeat the old model. For a new design, choose the 
 ### How do I install a solver?
 
 - **Palace**: choose Palace in the menu Simulator, then Check Palace Installation. If there is no Palace, a button installs it.
-- **openEMS**: download and unpack it. On Windows, Check openEMS Installation then installs its Python modules. On Linux, build openEMS and the modules from source.
+- **openEMS**: download and unpack it. On Windows, Check openEMS Installation then installs its Python modules. On Linux, build openEMS from source. Check openEMS Installation then builds its Python modules.
 - **Elmer**: download and install it. Check Elmer Installation says whether it works.
 
 [Installation](installation.md) has the steps.
@@ -160,6 +160,8 @@ EM models need the direct solver MUMPS, and the Elmer download for Windows has n
 ### The openEMS modules can't be installed. Why?
 
 Most often it is the Python version: openEMS 0.37 for Windows has modules for Python 3.13 and 3.14 only. Make the environment of setupSim with one of these. The package openEMS on PyPI doesn't help, it is only a placeholder so far.
+
+On Linux the modules are built from the source of openEMS. It must be the source that your openEMS was built from.
 
 ### Can openEMS use my graphics card?
 
