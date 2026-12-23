@@ -18,6 +18,7 @@ dependencies = [
     "shiboken6",
     "scipy",
     "requests",
+    "packaging",
     "scikit-rf",
     "matplotlib",
     "numpy",

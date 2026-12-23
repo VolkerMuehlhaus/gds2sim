@@ -33,10 +33,8 @@ in setupEM.py / setupThermal.py, not here.
 """
 
 import sys, os, json, html, pathlib, ast, webbrowser, io, contextlib, subprocess, shutil, glob, re, copy, tempfile, time
-import importlib.metadata
 import xml.etree.ElementTree as ET
 import numpy as np
-import requests
 import shiboken6
 from scipy.interpolate import interp1d
 from PySide6.QtWidgets import (
@@ -56,7 +54,6 @@ from PySide6.QtCore import QEvent, Qt, QPoint, QProcess, QRect, QRectF, QPointF,
 
 import gds2sim
 from gds2sim.palace import *
-from gds2sim.scripting import old_names     # which versions of gds2palace and gds2openEMS gds2sim includes
 from gds2sim import run as solver_run       # runs the run plan of a model: start, log, state, stop
 from gds2sim.core import messages as core_messages, utilities as core_utilities
 
@@ -6212,54 +6209,14 @@ class MainWindowBase(QMainWindow):
             "features are disabled for now:\n\n" + "\n".join(missing)
             + "\n\nEverything else works as usual. To enable these features, update gds2sim from its repository.")
 
-    # ---------- Version check (PyPI) ----------
-    def get_setupEM_version(self):
-        """Live __version__ of the setupEM package (this distribution) - not
-           importlib.metadata.version("setupsim"), which is a static snapshot of
-           the dist-info written at install time. For an editable
-           ("pip install -e .") install, that snapshot goes stale the moment
-           __version__ is bumped in the source afterward without reinstalling -
-           confirmed in this workspace: metadata reported "0.3.13" while the
-           live source was already at "0.6.2". That silently under-reports how
-           current a local dev checkout is, and the version-check dialog would
-           offer a "pip install --upgrade" that's actively wrong advice for an
-           editable install. Falls back to importlib.metadata in the unlikely
-           case setupEM can't be self-imported (e.g. setupEM.py run directly,
-           unpackaged, with no setupEM package importable at all).
-        """
-        try:
-            from . import __version__
-            return __version__
-        except ImportError:
-            try:
-                return importlib.metadata.version("setupsim")
-            except importlib.metadata.PackageNotFoundError:
-                return "unknown"
-
-    def get_included_setupEM_version(self):
-        """The version of setupEM that this setupSim includes."""
-        try:
-            from . import SETUPEM_VERSION
-            return SETUPEM_VERSION
-        except ImportError:
-            return "unknown"
-
-    def get_gds2sim_version(self):
-        """The version of gds2sim, with the versions of the packages that it includes."""
-        included = ", ".join(f"{name} {package.version}" for name, package in old_names.PACKAGES.items())
-        return f"{gds2sim.__version__} (includes {included})"
-
-    def get_latest_version(self, package_name: str) -> str:
-        # Network call on the GUI thread: bounded with a short timeout and
-        # wrapped in try/except so a network failure or hang can't crash or
-        # freeze the app. On failure we just skip the check silently.
-        url = f"https://pypi.org/pypi/{package_name}/json"
-        try:
-            response = requests.get(url, timeout=5)
-            response.raise_for_status()
-            return response.json()["info"]["version"]
-        except Exception:
-            return "unknown"
+    # ---------- Versions and update ----------
+    def show_version(self):
+        if __package__ in (None, ""):
+            from version_window import VersionWindow
+        else:
+            from .version_window import VersionWindow
+        self.version_window = VersionWindow(self)
+        self.version_window.show()
 
     # ---------- Tab header coloring ----------
     def apply_tab_header_colors(self):

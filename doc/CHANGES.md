@@ -14,6 +14,7 @@ Test versions: 0.1.0b1 to 0.1.0b4. New in 0.1.0b2: the start script, the set-up 
 
 **New**
 
+- **Update with one click**: Help > Version information shows the installed and the newest versions. If there is a newer one, a button closes setupSim, installs it and starts setupSim again with the same settings file. setupSim looks for a newer version only when you open this window. The versions of setupEM, gds2palace and gds2openEMS that the code comes from are now under Details. See [Update](installation.md#update).
 - **`start_simulation = True` works everywhere**: a model script of setupSim starts its solver itself, for Palace on Windows in WSL. It shows the log, waits for the end, and stops with a message if the simulation failed. So a script can use its results, or solve several models. Before, a Palace script started nothing on Windows. Your own command still works, for example for a queue: set `run_command` in the script. In your own scripts: `simulation_setup.run_simulation(settings)`.
 - **A start script installs setupSim** on Windows and Linux: Python environment, packages, menu entry, and Palace if you want it. Run it again to update. An installation of setupEM or gds2palace is not changed. See [Installation](installation.md).
 - **Typing `setupSim` in a terminal also works on Windows**, without activating the environment. The start script puts the commands of setupSim into a small folder on your PATH, without the Python of setupSim. See [The commands](installation.md#the-commands).

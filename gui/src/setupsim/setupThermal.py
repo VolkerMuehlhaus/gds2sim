@@ -19,8 +19,6 @@
 
 import sys, json, os, pathlib, ast, webbrowser, argparse, math
 import numpy as np
-import importlib.metadata
-import requests
 from scipy.interpolate import interp1d
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
@@ -1843,18 +1841,7 @@ class MainWindow(MainWindowBase):
         self.create_simulator_menu(menu_bar)
         self.check_elmer_action = self.check_solver_action
 
-    def show_version(self):
-        setupEM_version = self.get_setupEM_version()
-        version_info = (f"Installed:\n{PROGRAM_NAME} {setupEM_version} (from setupEM {self.get_included_setupEM_version()})\n"
-                        f"gds2sim {self.get_gds2sim_version()}")
-        # no look-up of newer versions on PyPI, see show_version() in setupEM.py
-        version_info += f"\n\n{PROGRAM_NAME} and gds2sim are in development. They are updated from their repository."
-
-        QMessageBox.information(self,"Version information",version_info)
-
-
-    # get_latest_version() lives in MainWindowBase (setup_common.py), which
-    # also bounds the PyPI request with a timeout and try/except
+    # show_version(): MainWindowBase (setup_common.py), for both kinds of model
 
 
     # ---------- Native config (*.tsimcfg) / Python import hooks ----------

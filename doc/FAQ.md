@@ -333,7 +333,7 @@ Yes. gds2sim comes with a [guide for AI agents](../src/gds2sim/guide/AGENTS.md).
 
 ### How do I report a problem?
 
-Open an [issue](https://github.com/VolkerMuehlhaus/gds2sim/issues). Add the versions from Help > Version information, the log of the Create Model tab, and if possible the settings file with layout and stackup. An issue is public, so don't attach a confidential layout.
+Open an [issue](https://github.com/VolkerMuehlhaus/gds2sim/issues). Add the versions from Help > Version information, also those under Details, the log of the Create Model tab, and if possible the settings file with layout and stackup. An issue is public, so don't attach a confidential layout.
 
 ### How do I cite it?
 

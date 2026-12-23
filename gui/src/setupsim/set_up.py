@@ -24,7 +24,8 @@
   3. Asks whether to set up Palace now (gds2sim.scripts.setup_palace).
 
 The start scripts in the folder installer/ call it. After an installation with pip it can be started by hand, and again
-at any time. --remove takes away what step 2 made. A command or menu entry of the same name that was not made here is
+at any time. --update only renews what step 2 made, if it starts the setupSim of this Python environment: for the update
+from the version window (update.py). --remove takes it away. A command or menu entry of the same name that was not made here is
 never changed.
 
 Exit code: 0, or the one of setup_palace when Palace could not be set up.
@@ -305,13 +306,38 @@ def remove ():
     return 0
 
 
+def starts_this_one ():
+    """True if the menu entry or the command setupSim was made here for this Python environment"""
+    command = command_path("setupSim")
+    if WINDOWS:
+        done, target = powershell(SHORTCUT + "$s.TargetPath", SETUPSIM_LINK=shortcut_file())
+        return done and bool(target) and same_folder(target, command)
+    for path in (os.path.join(bin_folder(), "setupSim"), menu_file()):
+        if ours(path):
+            with open(path, encoding="utf-8") as f:
+                if command in f.read():
+                    return True
+    return False
+
+
+def renew ():
+    """After an update. An installation without menu entry and commands stays without, and another one keeps them."""
+    if starts_this_one():
+        say("Command and menu entry")
+        start_on_windows() if WINDOWS else start_on_linux()
+    return 0
+
+
 def main (argv=None):
     parser = argparse.ArgumentParser(prog="python -m setupsim.set_up",
                                      description="Finish the installation of setupSim: menu entry, libraries, Palace.")
     parser.add_argument("--palace", choices=("ask", "yes", "no"), default="ask", help="set up Palace too (default: ask)")
     parser.add_argument("--yes", action="store_true", help="don't ask, answer all questions with yes")
     parser.add_argument("--remove", action="store_true", help="remove the menu entry and the commands again")
+    parser.add_argument("--update", action="store_true", help="only renew the menu entry and the commands, if there are any")
     args = parser.parse_args(argv)
+    if args.update:
+        return renew()
     if args.remove:
         return remove()
 

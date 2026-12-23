@@ -1,0 +1,234 @@
+"""Help > Version information (version_window.py) and the update (update.py). Nothing is installed, PyPI is not asked, and
+the menu and the PATH of the user are not touched.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QProcess  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
+
+from setupsim import set_up, update, version_window  # noqa: E402
+
+HAVE = {"setupsim": "0.1.0b4", "gds2sim": "0.1.0b4", "simstackup": "0.1.0b1"}
+NEW = ["setupsim==0.1.0b5"]
+
+
+def test_newer_versions():
+    assert update.newer(HAVE, {"setupsim": "0.1.0b10", "gds2sim": "0.1.0", "simstackup": "0.1.0b1"}) == [
+        "setupsim==0.1.0b10", "gds2sim==0.1.0"]
+    assert update.newer({"setupsim": "0.2.0b1"}, {"setupsim": "0.1.0"}) == []
+    assert update.newer(HAVE, {}) == [] and update.newer(HAVE, {"setupsim": None}) == []
+
+
+@pytest.mark.parametrize("info, expected", [
+    ({"version": "0.2.0", "requires_python": ">=3.9"}, "0.2.0"), ({"version": "0.2.0", "requires_python": None}, "0.2.0"),
+    ({"version": "0.2.0", "requires_python": ">=4"}, None), ({"version": "0.2.0", "yanked": True}, None)])
+def test_newest_version_that_this_python_can_use(monkeypatch, info, expected):
+    import requests
+    answer = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"info": info})
+    monkeypatch.setattr(requests, "get", lambda address, timeout: answer)
+    assert update.newest("setupsim") == expected
+
+
+def test_no_update_of_a_working_copy(monkeypatch, tmp_path):
+    sources = {}
+    monkeypatch.setattr(update.importlib.metadata, "distribution",
+                        lambda name: SimpleNamespace(read_text=lambda file: sources.get(name)))
+    monkeypatch.setattr(update.sysconfig, "get_path", lambda name: str(tmp_path))
+    assert update.why_not() == ""
+    sources["simstackup"] = json.dumps({"url": "file:///x", "dir_info": {"editable": True}})
+    assert update.why_not() == update.WORKING_COPY
+    sources["simstackup"] = json.dumps({"url": "file:///x.whl", "archive_info": {}})
+    assert update.why_not() == ""
+    monkeypatch.setattr(update.os, "access", lambda folder, mode: False)
+    assert update.why_not() == update.NOT_WRITABLE
+
+
+def test_installed_versions_are_the_running_ones():
+    import setupsim
+    assert update.installed()["setupsim"] == setupsim.__version__ and set(update.OWN) <= set(update.installed())
+
+
+# ------------------------------------------------------------------------------------------------------ the update itself
+
+@pytest.fixture
+def commands(monkeypatch):
+    """The commands that the update runs; fail: a word in the one that fails"""
+    done = SimpleNamespace(run=[], started=[], fail=None)
+
+    def run(line, **_):
+        done.run.append(line[1:])
+        return SimpleNamespace(returncode=1 if done.fail in line else 0)
+    monkeypatch.setattr(update.subprocess, "run", run)
+    monkeypatch.setattr(update.subprocess, "Popen", lambda line, **_: done.started.append(line))
+    return done
+
+
+def test_update_installs_then_starts_setupsim_with_its_file(commands, tmp_path):
+    model = tmp_path / "coil.simcfg"
+    model.write_text("{}")
+    assert update.main(["--open", str(model), *NEW]) == 0
+    pip, menu = commands.run
+    assert pip[:3] == ["-m", "pip", "install"] and pip[-1] == NEW[0]
+    assert menu == ["-m", "setupsim.set_up", "--update"]
+    assert commands.started[0][-2:] == ["-simcfg", str(model)]
+    update.main(["--open", str(tmp_path / "gone.simcfg"), *NEW])
+    assert "-simcfg" not in commands.started[1]
+
+
+@pytest.mark.parametrize("fail", ["pip", "setupsim.set_up"])
+def test_a_failed_update_starts_nothing_and_keeps_its_window(commands, fail, monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr("builtins.input", lambda text: asked.append(text))
+    commands.fail = fail
+    assert update.main(["--pause", *NEW]) == 1
+    assert not commands.started and asked and "see above" in capsys.readouterr().out
+
+
+def test_the_program_part_needs_no_package(tmp_path):
+    """pip replaces the packages while it runs"""
+    done = subprocess.run([sys.executable, "-I", "-S", update.__file__, "--help"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows locks running programs")
+def test_windows_waits_for_setupsim(monkeypatch, tmp_path, capsys):
+    import shutil
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(update.sysconfig, "get_path", lambda name: str(tmp_path))
+    program = tmp_path / "setupSimStackupEditor.exe"
+    shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "ping.exe"), program)
+    running = subprocess.Popen([str(program), "-n", "3", "127.0.0.1"], stdout=subprocess.DEVNULL)
+    assert update.is_running(running.pid) and update.programs_in_use() == ["setupSimStackupEditor"]
+    update.wait_until_closed(running.pid, patience=0)
+    assert running.poll() is not None and not update.is_running(running.pid)
+    assert "Still open: setupSimStackupEditor" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------------------------------------ the menu entry afterwards
+
+def test_an_update_renews_only_its_own_menu_entry(monkeypatch, tmp_path):
+    monkeypatch.setattr(set_up, "WINDOWS", False)
+    monkeypatch.setattr(set_up, "bin_folder", lambda: str(tmp_path))
+    monkeypatch.setattr(set_up, "menu_file", lambda: str(tmp_path / "setupsim.desktop"))
+    monkeypatch.setattr(set_up, "command_path", lambda name: f"/my env/bin/{name}")
+    renewed = []
+    monkeypatch.setattr(set_up, "start_on_linux", lambda: renewed.append(True))
+    assert set_up.main(["--update"]) == 0 and not renewed, "never set up: stays so"
+    for env, expected in (("other env", 0), ("my env", 1)):
+        (tmp_path / "setupSim").write_text(set_up.START_SCRIPT.format(marker=set_up.MARKER, command=f"'/{env}/bin/setupSim'"))
+        set_up.main(["--update"])
+        assert len(renewed) == expected
+
+
+@pytest.mark.parametrize("target, expected", [("C:\\env\\Scripts\\setupSim.exe", 1), ("C:\\b\\Scripts\\setupSim.exe", 0), ("", 0)])
+@pytest.mark.skipif(sys.platform != "win32", reason="the Start menu of Windows")
+def test_an_update_renews_only_its_own_shortcut(monkeypatch, target, expected):
+    monkeypatch.setattr(set_up, "powershell", lambda script, **values: (True, target))
+    monkeypatch.setattr(set_up, "command_path", lambda name: f"C:\\env\\Scripts\\{name}.exe")
+    renewed = []
+    monkeypatch.setattr(set_up, "start_on_windows", lambda: renewed.append(True))
+    set_up.main(["--update"])
+    assert len(renewed) == expected
+
+
+# ------------------------------------------------------------------------------------------------------------- the window
+
+class MainWindow(QWidget):
+    running, closes = False, True
+
+    def __init__(self):
+        super().__init__()
+        self.create_model_tab = SimpleNamespace(simulation_running=lambda: self.running)
+
+    def closeEvent(self, event):
+        event.setAccepted(self.closes)
+
+    def _current_config_file(self):
+        return "coil.simcfg"
+
+
+@pytest.fixture
+def open_window(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    main = MainWindow()
+    monkeypatch.setattr(update, "installed", lambda: dict(HAVE))
+
+    def open_it(latest, reason=""):
+        def newest(name):
+            if latest is None:
+                raise OSError("no internet")
+            return latest[name]
+        monkeypatch.setattr(update, "newest", newest)
+        monkeypatch.setattr(update, "why_not", lambda: reason)
+        window = version_window.VersionWindow(main)
+        window.look_up.join(10)
+        app.processEvents()
+        return window
+    open_it.main = main
+    yield open_it
+    main.closes = True
+    main.close()
+
+
+@pytest.mark.parametrize("latest, reason, text, button", [
+    (HAVE, "", "up to date", False), ({**HAVE, "setupsim": "0.1.0b5"}, "", "newer version", True),
+    ({**HAVE, "setupsim": "0.1.0b5"}, update.WORKING_COPY, "repository", False), (None, "", "could not be reached", False)])
+def test_what_the_window_says(open_window, latest, reason, text, button):
+    window = open_window(latest, reason)
+    assert text in window.status.text() and window.update_button.isHidden() != button
+    assert "setupEM" not in window.status.text() and window.details.isHidden()
+    window.details_button.setChecked(True)
+    assert not window.details.isHidden() and "gds2palace" in window.details.text()
+
+
+def test_the_button(open_window, monkeypatch):
+    main, started, told = open_window.main, [], []
+    monkeypatch.setattr(version_window, "run_update", lambda *what: started.append(what))
+    monkeypatch.setattr(QMessageBox, "information", lambda *what: told.append(what[-1]))
+    window = open_window({**HAVE, "setupsim": "0.1.0b5"})
+    main.show()
+    main.running = True
+    window.start_update()
+    main.running, main.closes = False, False        # Cancel at the question about unsaved changes
+    window.start_update()
+    assert not started and told == [version_window.RUNNING]
+    main.closes = True
+    window.start_update()
+    assert started == [(NEW, "coil.simcfg")]
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_the_window_on_linux(monkeypatch, code):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(version_window.update, "WINDOWS", False)
+    monkeypatch.setattr(version_window.update, "command",
+                        lambda *what: [sys.executable, "-c", f"import time; print('hello'); time.sleep(1); raise SystemExit({code})"])
+    window = version_window.run_update(NEW, None)
+    assert window.process.waitForStarted(10000)
+    window.close()
+    assert window.isVisible(), "stays open while pip works"
+    end = time.time() + 30
+    while window.exit_code is None and time.time() < end:
+        app.processEvents()
+        time.sleep(0.02)
+    if code:
+        assert window.exit_code == 1 and window.process.state() == QProcess.NotRunning
+        assert "hello" in window.output.toPlainText() and "did not work" in window.status.text()
+        window.close()
+        assert not window.isVisible()
+    else:
+        assert window.exit_code == 0 and not window.isVisible()
+
+
+def test_both_kinds_of_model_have_the_window():
+    from setupsim import setupEM, setupThermal
+    assert setupEM.MainWindow.show_version is setupThermal.MainWindow.show_version
