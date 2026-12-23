@@ -10,7 +10,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 ## 0.1.0 (in development)
 
-Test versions: 0.1.0b1, 0.1.0b2 and 0.1.0b3. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New in 0.1.0b3: `start_simulation = True` works everywhere, the user's guide with examples for running a model, all documents in one folder, the command `setupSim` in every terminal on Windows, and `setupSimThermal` is gone.
+Test versions: 0.1.0b1, 0.1.0b2 and 0.1.0b3. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New in 0.1.0b3: `start_simulation = True` works everywhere, the user's guide with examples for running a model, all documents in one folder, the command `setupSim` in every terminal on Windows, and `setupSimThermal` is gone. New since then: Palace, set up by setupSim, also starts on computers with hyper-threading.
 
 **New**
 
@@ -18,6 +18,8 @@ Test versions: 0.1.0b1, 0.1.0b2 and 0.1.0b3. New in 0.1.0b2: the start script, t
 - **A start script installs setupSim** on Windows and Linux: Python environment, packages, menu entry, and Palace if you want it. Run it again to update. An installation of setupEM or gds2palace is not changed. See [Installation](installation.md).
 - **Typing `setupSim` in a terminal also works on Windows**, without activating the environment. The start script puts the commands of setupSim into a small folder on your PATH, without the Python of setupSim. See [The commands](installation.md#the-commands).
 - **One command for all models**: `setupSimThermal` is gone. Type `setupSim` and choose Elmer thermal in the menu Simulator, or start with `setupSim --simulator elmer_thermal`. A `.tsimcfg` file opens as a thermal model by itself.
+- **Palace starts with the right number of processes**: the set-up counted hyper-threading as cores, so on most notebooks Palace said "ready", and then each simulation stopped with "not enough slots available". It now takes the real cores, and the check also starts Palace as a simulation does. If you have this problem: run the start script again, or `python -m gds2sim.scripts.setup_palace`.
+- **Palace without `sudo`**: the set-up works after the missing package `python3-venv` was installed. Before, a first failed try blocked the next one.
 - **setupSim installs Palace**, also on Windows (in WSL): Simulator > Check Palace Installation, or `python -m gds2sim.scripts.setup_palace`. It takes the ready-made container if Apptainer is there or can be installed, else the pip package palace-solver. A `run_palace` that you already have stays as it is.
 - **The openEMS modules on Windows with one button**: Simulator > Check openEMS Installation asks for the folder of openEMS and installs its Python modules from there. The variable `CSXCAD_INSTALL_PATH` is no longer needed for setupSim and gds2sim. The check also says when the modules are there but don't load.
 - **The check in the menu Simulator names its solver**: Check Palace Installation, Check Elmer Installation or Check openEMS Installation, for the simulator that is chosen. In setupEM it is always Check Solver Installation.

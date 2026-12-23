@@ -11,6 +11,7 @@ combine_extend_snp.py) for the Touchstone file. It checks
     reported as a version effect, not as a failure (0.18.1 differs from 0.20.0 by 0.1 dB in |S11|),
   - the physics of a thru line: |S21| near 0 dB, |S11| well below -30 dB,
   - 1 rank against 2 ranks, where the wrapper honours PALACE_NP; otherwise it reports that,
+  - that run_palace also starts with its own number of processes, as a simulation uses it,
   - that the Touchstone conversion works.
 
 It prints the differences and the run times, not only pass or fail. Run time is never a criterion.
@@ -33,7 +34,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 # Tolerances, from measurements on 2026-12-04 with the shipped thru line: Palace 0.19.0 against the stored
 # 0.20.0 values differed by 8e-4 dB and 6e-4 deg; 1 against 2 ranks of 0.20.0 by 2.6e-4 dB and 1.5e-3 deg
@@ -127,8 +128,11 @@ def ranks_used(log_text):
 
 
 def run_palace_once(run_palace, workdir, np_value, config, output_dir, timeout):
-    """One Palace run through the wrapper. Returns (seconds, log_text, port_s_path or None)."""
-    env = dict(os.environ, PALACE_NP=str(np_value))
+    """One Palace run through the wrapper. Returns (seconds, log_text, port_s_path or None).
+    np_value None: as a simulation starts it, with the number of processes of the wrapper."""
+    env = dict(os.environ)
+    if np_value is not None:
+        env["PALACE_NP"] = str(np_value)
     t0 = time.time()
     with open(os.path.join(workdir, f"palace_np{np_value}.log"), "w") as log:
         try:
@@ -229,8 +233,19 @@ def main(argv=None):
         results[np_value] = read_port_s(port_s)
         saved = os.path.join(workdir, f"output_np{np_value}")
         shutil.copytree(os.path.join(workdir, output_dir), saved)
-        if np_value != args.np:
-            shutil.rmtree(os.path.join(workdir, output_dir))
+        shutil.rmtree(os.path.join(workdir, output_dir))       # the next run must not find these results
+
+    # the runs above say nothing about the number of processes that simulations will use. A wrapper that doesn't
+    # honour PALACE_NP has used its own number already.
+    if results and not (len(results) == 2 and ranks[1] == ranks[args.np]):
+        print("\n-- run as a simulation starts it, with the number of processes of run_palace")
+        seconds, text, port_s = run_palace_once(run_palace, workdir, None, "config.json", output_dir, args.timeout)
+        if port_s is None:
+            failed.append("run_palace doesn't start with its own number of processes. Palace needs one real core for each")
+            print(f"   Set a smaller number in {run_palace}, or run the start script of setupSim again.\n"
+                  "   With pip: python -m gds2sim.scripts.setup_palace (on Windows in the environment of setupSim, not in WSL)")
+        else:
+            print(f"   {ranks_used(text)} MPI processes, {seconds:.1f} s: ok")
 
     if len(results) == 2:
         if ranks[1] == ranks[args.np]:

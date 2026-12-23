@@ -108,7 +108,8 @@ def _run_plan (folder):
         job.stop()
         raise RunError("The simulation was stopped.") from None
     if status["state"] != "finished":
-        raise RunError(f"The simulation is {status['state']}. {status['message']}".rstrip())
+        ended = "failed" if status["state"] == "failed" else f"is {status['state']}"
+        raise RunError(f"The simulation {ended}. {status['message']}".rstrip())
 
 
 def _show (text):
