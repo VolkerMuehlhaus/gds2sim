@@ -134,8 +134,7 @@ On Windows, close setupSim first. The solvers stay as they are.
 
 | Command | Opens |
 |---|---|
-| `setupSim` | setupSim |
-| `setupSimThermal` | setupSim with a thermal model |
+| `setupSim` | setupSim, for all simulators. `setupSim --simulator elmer_thermal` starts with a thermal model |
 | `setupSimStackupEditor` | the Stackup Editor |
 | `setupSimResultViewer` | the viewer for S-parameters |
 | `setupSimFieldViewer` | the viewer for fields and temperatures |

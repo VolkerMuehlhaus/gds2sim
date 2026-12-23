@@ -2031,7 +2031,8 @@ def parse_python_thermal_definitions (file_path):
 def parse_arguments(argv=None):
     """The command line. Read before Qt starts, so that --help, --version and a wrong argument need no display;
     a file that cannot be opened ends here with a message on stderr and exit code 2."""
-    parser = argparse.ArgumentParser(prog="setupSimThermal", description="Set up Elmer thermal models with gds2sim: "
+    # no command of setupSim (that is setupSim --simulator elmer_thermal): for tests, and for the merges of setupEM
+    parser = argparse.ArgumentParser(prog="python -m setupsim.setupThermal", description="Set up Elmer thermal models with gds2sim: "
                                      "setupSim, started with the thermal simulator")
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")

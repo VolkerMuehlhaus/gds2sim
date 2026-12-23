@@ -93,7 +93,7 @@ Start setupSim from the menu of your system, if you have added it there, or type
 
 <img src="./png/start.png" alt="start" width="700">
 
-setupSim starts with Palace. To start with another simulator: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`). `setupSimThermal` starts with a thermal model.
+setupSim starts with Palace. To start with another simulator: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`).
 
 These programs also run on their own: `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`.
 
@@ -455,11 +455,11 @@ To update: see [Installation](installation.md#update).
 
 The plug-in [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) prepares a layout in KLayout: it draws ports, exports the part that you want to simulate, and writes a settings file for it. Open this `.simcfg` or `.tsimcfg` file in setupSim.
 
-The plug-in can also start the program itself. Its button is named "in setupEM", because the plug-in was made for it. When it asks where setupEM is, choose setupSim: `Scripts\setupSim.exe` (Windows) or `bin/setupSim` (Linux) in the Python environment of setupSim. For thermal exports, choose `setupSimThermal` there. If you have chosen setupEM before, the plug-in remembers it and doesn't ask again: open the file in setupSim yourself.
+The plug-in can also start the program itself. Its button is named "in setupEM", because the plug-in was made for it. When it asks where setupEM is, choose setupSim: `Scripts\setupSim.exe` (Windows) or `bin/setupSim` (Linux) in the Python environment of setupSim. It asks once more for thermal exports, for setupThermal: choose the same `setupSim`. If you have chosen setupEM before, the plug-in remembers it and doesn't ask again: open the file in setupSim yourself.
 
 ## Thermal models
 
-Choose **Simulator > Elmer thermal**, or open a `.tsimcfg` file. `setupSimThermal` starts setupSim with a thermal model. Layout and stackup go over from an EM model, and Palace is not needed.
+Choose **Simulator > Elmer thermal**, or open a `.tsimcfg` file. `setupSim --simulator elmer_thermal` starts setupSim with a thermal model. Layout and stackup go over from an EM model, and Palace is not needed.
 
 ### Differences from EM models
 

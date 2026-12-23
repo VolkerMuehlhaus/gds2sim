@@ -57,6 +57,16 @@ def test_a_command_of_the_user_is_kept(linux, capsys):
     assert mine.exists()
 
 
+def test_an_update_removes_a_command_that_is_gone(linux):
+    home, _ = linux
+    old = home / ".local" / "bin" / "setupSimThermal"
+    old.parent.mkdir(parents=True)
+    for text, kept in ((f"#!/bin/sh\n{set_up.MARKER}\n", False), ("#!/bin/sh\n# mine\n", True)):
+        old.write_text(text)
+        set_up.main(["--palace", "no"])
+        assert old.exists() == kept
+
+
 def test_palace_only_on_request(linux, monkeypatch):
     _, calls = linux
     monkeypatch.setattr(set_up, "confirm", lambda question, yes: yes)

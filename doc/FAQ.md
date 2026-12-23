@@ -111,7 +111,7 @@ Settings files of Palace and Elmer models: yes. Three things don't work there: a
 
 ### Where is setupThermal?
 
-In setupSim. Choose Elmer thermal in the menu Simulator, and the tabs change to a thermal model. The command `setupSimThermal` starts setupSim that way.
+In setupSim. Choose Elmer thermal in the menu Simulator, and the tabs change to a thermal model. `setupSim --simulator elmer_thermal` starts setupSim that way.
 
 ### My script says `from gds2palace import *`. Must I change it?
 

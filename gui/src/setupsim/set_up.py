@@ -42,7 +42,8 @@ from gds2sim.scripts import check_system_libs, setup_palace
 from gds2sim.scripts.setup_palace import confirm, say
 
 MARKER = "# written by python -m setupsim.set_up"
-COMMANDS = ("setupSim", "setupSimThermal", "setupSimStackupEditor", "setupSimResultViewer", "setupSimFieldViewer")
+COMMANDS = ("setupSim", "setupSimStackupEditor", "setupSimResultViewer", "setupSimFieldViewer")
+OLD_COMMANDS = ("setupSimThermal",)     # of 0.1.0b2, on Linux: an update removes them
 WINDOWS = sys.platform == "win32"
 
 
@@ -106,6 +107,9 @@ Categories=Science;Engineering;Electronics;
 def start_on_linux ():
     folder = bin_folder()
     start = command_path("setupSim")
+    for name in OLD_COMMANDS:
+        if ours(os.path.join(folder, name)):
+            os.remove(os.path.join(folder, name))
     for name in COMMANDS:
         command, script = command_path(name), os.path.join(folder, name)
         if os.path.realpath(command) == os.path.realpath(script):       # installed there by pip itself
@@ -287,7 +291,8 @@ def remove ():
             return 1
         files = [shortcut_file()] if os.path.exists(shortcut_file()) and is_our_shortcut(shortcut_file()) else []
     else:
-        files = [path for path in [os.path.join(bin_folder(), name) for name in COMMANDS] + [menu_file()] if ours(path)]
+        files = [path for path in [os.path.join(bin_folder(), name) for name in COMMANDS + OLD_COMMANDS] + [menu_file()]
+                 if ours(path)]
     for path in files:
         os.remove(path)
     for path in commands + files:

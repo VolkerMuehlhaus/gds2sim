@@ -38,7 +38,6 @@ Changelog = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/CHANGES.md
 
 [project.scripts]
 setupSim = "setupsim.setupEM:main"
-setupSimThermal = "setupsim.setupThermal:main"
 setupSimStackupEditor = "setupsim.stackupEditor:main"
 setupSimResultViewer = "setupsim.result_viewer:main"
 setupSimFieldViewer = "setupsim.field_viewer:main"
