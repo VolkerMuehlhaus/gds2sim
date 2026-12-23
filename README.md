@@ -147,14 +147,14 @@ curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/insta
 install_gds2sim.bat
 ```
 
-**Linux**, also in WSL:
+**Linux:**
 
 ```
 curl -fsSLO https://raw.githubusercontent.com/VolkerMuehlhaus/gds2sim/main/installer/install_gds2sim.sh
 bash install_gds2sim.sh
 ```
 
-The script puts setupSim into the menu and asks whether to set up the solver Palace too. On Linux, `setupSim` in a new terminal also starts it. Run the script again to update.
+The script puts setupSim into the menu and asks whether to set up the solver Palace too. You need only one of the two scripts: on Windows, it installs Palace in WSL (the Linux inside Windows) by itself. `setupSim` in a new terminal also starts setupSim. Run the script again to update.
 
 **Or with pip**, into a new environment: `pip install setupsim`
 
