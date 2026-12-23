@@ -10,7 +10,7 @@ setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are n
 
 ## 0.1.0 (in development)
 
-Test versions: 0.1.0b1 to 0.1.0b5. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New in 0.1.0b3: `start_simulation = True` works everywhere, the user's guide with examples for running a model, all documents in one folder, the command `setupSim` in every terminal on Windows, and `setupSimThermal` is gone. New in 0.1.0b4: Palace, set up by setupSim, also starts on computers with hyper-threading. New in 0.1.0b5: Help > Version information looks for a newer version and updates setupSim.
+Test versions: 0.1.0b1 to 0.1.0b6. New in 0.1.0b2: the start script, the set-up of Palace and of the openEMS modules, the name of the check in the menu Simulator, the FAQ with the renewed documents, and the mesh check in the log. New in 0.1.0b3: `start_simulation = True` works everywhere, the user's guide with examples for running a model, all documents in one folder, the command `setupSim` in every terminal on Windows, and `setupSimThermal` is gone. New in 0.1.0b4: Palace, set up by setupSim, also starts on computers with hyper-threading. New in 0.1.0b5: Help > Version information looks for a newer version and updates setupSim. New in 0.1.0b6: layouts with holes and slanted edges work with the conformal passivation stackup.
 
 **New**
 
@@ -126,7 +126,7 @@ Test versions: 0.1.0b1 to 0.1.0b5. New in 0.1.0b2: the start script, the set-up 
 
 **Fixes**
 
-- Stackup with conformal passivation (`_passi3D`): a layout with holes and slanted edges on TopMetal2, such as the Butler matrix example, stopped with "Polygon on conductor layer TopMetal2 touches another conductor layer". TopMetal2 and the oxide made around it now have exactly the same outline. Models without the message could have air gaps of less than 1 nm there, and get a simpler mesh now. (After 0.1.0b5.)
+- Stackup with conformal passivation (`_passi3D`): a layout with holes and slanted edges on TopMetal2, such as the Butler matrix example, stopped with "Polygon on conductor layer TopMetal2 touches another conductor layer". TopMetal2 and the oxide made around it now have exactly the same outline. Models without the message could have air gaps of less than 1 nm there, and get a simpler mesh now. (0.1.0b6)
 - Reading a layout: no more warning "could not auto-repair" for a shape that only touches itself. It is taken apart into its pieces, the shape stays the same.
 - Import from a model script: the start values from the Preferences for the openEMS engine, GPU number, number of threads and number of Elmer processes are used when the script doesn't set them. Settings that change the result stay as in the script.
 - The error about the surrounding airbox now has the message of gmsh, so you see when the reason is not overlapping dielectrics.

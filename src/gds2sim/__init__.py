@@ -17,7 +17,7 @@
 #
 ########################################################################
 
-__version__ = "0.1.0b5"   # version of gds2sim. The code is from gds2palace, see tools/update_from_gds2palace.py
+__version__ = "0.1.0b6"   # version of gds2sim. The code is from gds2palace, see tools/update_from_gds2palace.py
 
 # Importing the package loads nothing else. Its parts are imported where they are needed:
 #
