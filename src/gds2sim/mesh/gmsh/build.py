@@ -3142,6 +3142,8 @@ def generate_mesh (model, msh_name, stacked_edges, groups):
         degenerate = util_mesh_repair.zero_volume_elements()
     if degenerate:
         stop_on_zero_volume_elements(model, degenerate, seeds_tried, stacked_edges, msh_name)
+    # gmsh's own line about ill-shaped tets comes with almost every mesh of thin layers: this one says that it is fine
+    print('Mesh check passed: no elements with zero volume.')
 
     if highest_group and any(groups.number[dim] > highest_group[dim] for dim in (2, 3)):
         if os.path.exists(msh_name):

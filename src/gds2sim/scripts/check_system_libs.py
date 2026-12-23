@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Check the system libraries that gds2palace and setupEM need from this Linux machine.
+"""Check the system libraries that gds2sim and setupSim need from this Linux machine.
 
 Two groups, both found with `ldd` (no display needed, well under a second):
 
-- The mesher. gds2palace meshes with gmsh, whose library needs about ten X11 and OpenGL libraries from
+- The mesher. gds2sim meshes with gmsh, whose library needs about ten X11 and OpenGL libraries from
   the host even without a window: libGL, libGLU, libX11, libXcursor, libXext, libXfixes, libXft,
-  libXinerama, libXrender, fontconfig, libgomp. Without them `import gmsh` fails and gds2palace cannot
+  libXinerama, libXrender, fontconfig, libgomp. Without them `import gmsh` fails and gds2sim cannot
   generate a model on this machine. Required.
-- The setupEM window. PySide6 brings Qt, but its xcb platform plugin loads about 25 X11 libraries
+- The setupSim window. PySide6 brings Qt, but its xcb platform plugin loads about 25 X11 libraries
   from the host (libxcb and its helpers, libxkbcommon, libX11, libGL, dbus, fontconfig, freetype,
   glib). A server account may lack a few, most often the libxcb helpers that Qt 6.5 and newer require
   (libxcb-cursor0 on Ubuntu); Qt then stops with "could not load the Qt platform plugin xcb" and no
@@ -16,11 +16,10 @@ Two groups, both found with `ldd` (no display needed, well under a second):
 For each group with missing libraries, this prints them and the one-line install command for the
 administrator, with the package names of the detected distribution family.
 
-    python -m gds2palace.scripts.check_system_libs [--quiet]
+    python -m gds2sim.scripts.check_system_libs [--quiet]
 
 Exit code 0 when nothing is missing, 1 when only GUI libraries are missing, 3 when mesher libraries
-are missing, 2 when the check could not run (no ldd). Run it as a file (python .../check_system_libs.py)
-on a machine where `import gmsh` fails, because `python -m gds2palace...` imports gmsh first.
+are missing, 2 when the check could not run (no ldd).
 """
 
 import argparse
@@ -181,36 +180,36 @@ def report(quiet=False):
         missing = missing_libraries([gmsh_lib])
         if not missing:
             if not quiet:
-                print("Mesher libraries: all system libraries that gmsh (the mesher of gds2palace) needs are present.")
+                print("Mesher libraries: all system libraries that gmsh (the mesher of gds2sim) needs are present.")
         else:
             code = 3
-            print("Mesher libraries: gds2palace cannot generate models on this machine. Its mesher gmsh misses:")
+            print("Mesher libraries: gds2sim cannot generate models on this machine. Its mesher gmsh misses:")
             print("   " + " ".join(missing))
             admin_line(missing, family)
-            print("   Without them, `import gmsh` fails. Generate the models on another machine (a laptop with setupEM),")
+            print("   Without them, `import gmsh` fails. Generate the models on another machine (a laptop with setupSim),")
             print("   and run Palace here; the Palace solver itself does not need them.")
 
     plugin, qt_lib = pyside_plugin()
     if plugin is None:
         if not quiet:
-            print("GUI libraries: PySide6 (setupEM) is not installed in this Python, nothing to check.")
+            print("GUI libraries: PySide6 (setupSim) is not installed in this Python, nothing to check.")
     else:
         missing = missing_libraries([plugin, os.path.join(qt_lib, "libQt6XcbQpa.so.6")], qt_lib)
         if not missing:
             if not quiet:
-                print("GUI libraries: all X11 libraries that the setupEM window needs are present.")
+                print("GUI libraries: all X11 libraries that the setupSim window needs are present.")
         else:
             code = code or 1
-            print("GUI libraries: the setupEM window cannot start on this machine. PySide6's xcb plugin misses:")
+            print("GUI libraries: the setupSim window cannot start on this machine. PySide6's xcb plugin misses:")
             print("   " + " ".join(missing))
             admin_line(missing, family)
-            print("   The Palace solver and the headless workflow (model scripts, run_sim) work without them, and setupEM")
+            print("   The Palace solver and the headless workflow (model scripts, run_sim) work without them, and setupSim")
             print("   runs on a laptop with run_palace_remote. On a Wayland desktop session, Qt may start without xcb.")
     return code
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check the system libraries that gds2palace's mesher and the setupEM window need.")
+    parser = argparse.ArgumentParser(description="Check the system libraries that gds2sim's mesher and the setupSim window need.")
     parser.add_argument("--quiet", action="store_true", help="print nothing when nothing is missing")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)

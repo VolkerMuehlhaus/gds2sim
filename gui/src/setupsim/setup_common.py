@@ -5378,12 +5378,10 @@ class CreateModelTabBase(QWidget):
     # What to do when a program of the run plan is missing, by program and kind of target. A program without an
     # entry gets the plain message.
     PROGRAM_HINTS = {
-        ("run_palace", "wsl"): "Install Palace inside WSL (via apptainer/~/palace.sif, see "
-                               "https://awslabs.github.io/palace/stable/install/, or 'spack load palace'), and add "
-                               "the gds2palace scripts folder (run_palace) to PATH via ~/.profile inside WSL - see "
-                               "gds2palace's scripts/README.md.",
-        "run_palace": "Install Palace and make sure the script run_palace is on PATH (see the gds2palace "
-                      "scripts/README.md).",
+        ("run_palace", "wsl"): "Use Simulator > Check Palace Installation: a button there installs Palace in WSL. If "
+                               "you have a run_palace of your own, make sure that it is on PATH in WSL (~/.profile).",
+        "run_palace": "Use Simulator > Check Palace Installation: a button there installs Palace. If you have a "
+                      "run_palace of your own, make sure that it is on PATH.",
         "ElmerSolver": "Install Elmer FEM and make sure ElmerSolver is on PATH.",
         "mpiexec": "This model is set up for several MPI processes. On Windows, Elmer uses Microsoft MPI - download "
                    "and install it from https://learn.microsoft.com/en-us/message-passing-interface/microsoft-mpi "
@@ -5834,22 +5832,22 @@ class MainWindowBase(QMainWindow):
             QTimer.singleShot(0, self._warn_if_gds2palace_outdated)
 
         help_menu = menu_bar.addMenu("&Help")
-        self.web_manual1_action = QAction("Documentation gds2palace", self)
-        self.web_gds2palace_action = QAction("github gds2palace", self)
-        self.web_manual2_action = QAction("github setupEM", self)
+        self.web_actions = [QAction(text, self) for text, _ in self.HELP_PAGES]
+        for action, (_, page) in zip(self.web_actions, self.HELP_PAGES):
+            action.triggered.connect(lambda checked=False, address=self.HELP_ROOT + page: webbrowser.open(address))
         self.web_examples_action = QAction("Examples ...", self)
         self.version_action = QAction("Version information...", self)
-        self.web_gds2palace_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2"))
-        self.web_manual1_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/gds2palace_workflow_userguide.pdf"))
-        self.web_manual2_action.triggered.connect(lambda: webbrowser.open("https://github.com/VolkerMuehlhaus/setupEM"))
         self.web_examples_action.triggered.connect(lambda: self.open_examples())
         self.version_action.triggered.connect(lambda: self.show_version())
-        help_menu.addAction(self.web_manual1_action)
-        help_menu.addAction(self.web_gds2palace_action)
-        help_menu.addAction(self.web_manual2_action)
+        help_menu.addActions(self.web_actions)
         help_menu.addAction(self.web_examples_action)
         help_menu.addSeparator()
         help_menu.addAction(self.version_action)
+
+    # the documents of the menu Help
+    HELP_ROOT = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/"
+    HELP_PAGES = (("User's guide", "gui/doc/setupEM_userguide.md"), ("FAQ", "doc/FAQ.md"),
+                  ("Installation and solvers", "doc/installation.md"), ("Changes", "doc/CHANGES.md"))
 
     def create_additional_menus(self, menu_bar):
         # Hook for app-specific menus inserted between File and Help menus.
@@ -5876,31 +5874,42 @@ class MainWindowBase(QMainWindow):
 
         # solver installation: gds2palace's check_palace / check_elmer, see solver_check.py
         self.simulator_menu.addSeparator()
-        self.check_solver_action = QAction("Check Solver Installation...", self)
-        self.check_solver_action.setToolTip(
-            "Palace, Elmer: solve small test models with the selected solver and compare with stored results. "
-            "Without the solver, it says how to install it.\n"
-            "openEMS: which engines (CPU, GPU) work on this computer, how fast they are, and which one is used.")
+        self.check_solver_action = QAction(self)
+        self._name_check_action()
         self.check_solver_action.triggered.connect(self.check_selected_solver)
         self.simulator_menu.addAction(self.check_solver_action)
 
+    def _check_title(self):
+        """Name of the check of the chosen solver: menu entry and title of its windows"""
+        return f"Check {simulator_choice.SOLVER_CHECKS.get(self.simulator.name, self.simulator.label)} Installation"
+
+    def _name_check_action(self):
+        self.check_solver_action.setText(self._check_title() + "...")
+        self.check_solver_action.setToolTip(
+            "Solves small test models and compares with stored results. Without the solver, it says how to install it."
+            if self.simulator.name in simulator_choice.SOLVER_CHECKS else
+            "Which engines (CPU, GPU) work on this computer, how fast they are, and which one is used. If something is "
+            "missing, it says how to install it.")
+
     def check_selected_solver(self):
-        """Simulator > Check Solver Installation, for the simulator of the window. Palace and Elmer solve small test
+        """Simulator > Check ... Installation, for the simulator of the window. Palace and Elmer solve small test
         models. Another simulator says what it misses on this computer (Simulator.installed() of gds2sim), or shows its
         engines."""
         solver = simulator_choice.SOLVER_CHECKS.get(self.simulator.name)
         if solver is not None:
             self.check_solver_installation(solver, thermal_only=self.PHYSICS == "thermal")
             return
+        if self.simulator.python_modules is not None and not self.check_python_modules():
+            return
         found = self.simulator.installed()
         label = self.simulator.label
         if found:
-            QMessageBox.warning(self, "Check Solver Installation",
+            QMessageBox.warning(self, self._check_title(),
                                 f"{label} on this computer:\n\n" + "\n\n".join(str(message) for message in found))
         elif self.simulator.engines is not None:
             self.choose_engine()
         else:
-            QMessageBox.information(self, "Check Solver Installation",
+            QMessageBox.information(self, self._check_title(),
                                     f"{label}: what setupSim needs to build and run models was found in this "
                                     "Python environment. No test model was solved.")
 
@@ -5948,7 +5957,7 @@ class MainWindowBase(QMainWindow):
             if action == "use gpu":
                 engines.store(engine=engines.GPU)
                 self.show_info_bar("openEMS models run on the GPU now, unless a model names another engine. To change "
-                                   "this: Simulator > Check Solver Installation.")
+                                   "this: Simulator > Check openEMS Installation.")
             elif action == "compare":
                 self.choose_engine(found)
             elif action == "guide":
@@ -6020,6 +6029,7 @@ class MainWindowBase(QMainWindow):
         self.simulator = simulator_choice.get(name)
         if hasattr(self, "simulator_actions"):
             self.simulator_actions[name].setChecked(True)
+            self._name_check_action()
         self.look_for_engines()
 
     def showEvent(self, event):
@@ -6072,16 +6082,18 @@ class MainWindowBase(QMainWindow):
             QMessageBox.warning(self, "Test model missing", f"The {solver} smoke test model of gds2sim was not found.")
             return None
         if palace:
-            program, arguments = solver_check.check_command(script, testdata, wsl=os.name == "nt")
+            # on Windows, setupSim writes the Touchstone files itself: nothing for it is needed in WSL
+            program, arguments = solver_check.check_command(script, testdata, wsl=os.name == "nt",
+                                                            extra=("--no-touchstone",) if os.name == "nt" else ())
             where = "in WSL, " if os.name == "nt" else ""
-            intro = (f"Solves a small thru line {where}with run_palace on 1 and 2 cores, converts the result with "
-                     "combine_snp and compares it with stored values. This checks the Palace installation that "
+            intro = (f"Solves a small thru line {where}with run_palace on 1 and 2 cores and compares the result with "
+                     "stored values. This checks the Palace installation that "
                      "Start Simulation uses. Run time is no criterion: seconds on a workstation, a minute or more "
                      "on a laptop.")
             kwargs = dict(missing_mark=solver_check.NO_PALACE,
                           missing_text=solver_check.PALACE_MISSING_WINDOWS if os.name == "nt"
                           else solver_check.PALACE_MISSING_LINUX,
-                          install=None if os.name == "nt" else self._confirm_palace_install)
+                          install=self._confirm_palace_install)
         else:
             program, arguments = solver_check.check_command(script, testdata, wsl=False,
                                                             extra=("--thermal-only",) if thermal_only else ())
@@ -6106,27 +6118,81 @@ class MainWindowBase(QMainWindow):
             self.solver_check_window = None
 
     def _confirm_palace_install(self):
-        """The install button of the Palace check window (Linux, no Palace found): asks, then returns the command
-        that runs gds2palace's install_palace, which ends with the smoke test; None when the user declines."""
-        script = self._gds2palace_script("install_palace")
+        """The install button of the Palace check window (no Palace found): asks, then returns the command that runs
+        gds2sim's setup_palace, which ends with the smoke test; None when the user declines. On Windows it runs in a
+        window of its own: returns the text to show meanwhile."""
+        script = self._gds2palace_script("setup_palace")
         if script is None:
             return None
         solver_check = self._solver_check_module()
         bin_dir = solver_check.default_bin_dir()
-        answer = QMessageBox.question(
-            self, "Install Palace",
-            "This installs Palace from the pip package palace-solver (about 100 MB download) into the Python "
-            f"environment of this program, writes the run_palace command into {bin_dir} and runs the check again. "
-            "No sudo is needed. It takes a few minutes.\n\nContinue?",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if os.name == "nt":
+            text = ("This installs Palace in WSL (Linux on Windows): the ready-made container, about 370 MB. If the program "
+                    "Apptainer is missing there, it is installed too, and you are asked for your Linux password. "
+                    "Without WSL, the window says how to get it.")
+        else:
+            text = ("This installs Palace: the ready-made container (about 370 MB) if Apptainer is on this computer, else "
+                    f"the pip package palace-solver (about 100 MB). It writes the command run_palace into {bin_dir} and "
+                    "runs the check. No sudo is needed.")
+        answer = QMessageBox.question(self, "Install Palace", text + " It takes a few minutes.\n\nContinue?",
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         if answer != QMessageBox.Yes:
             return None
+        if os.name == "nt":
+            solver_check.install_in_own_window(script)
+            return solver_check.PALACE_IN_OTHER_WINDOW
         # Start Simulation looks for run_palace on this process's PATH: add the folder for this session if it is
-        # missing (install_palace prints the line for ~/.profile, for the next sessions)
+        # missing (setup_palace writes the line into ~/.profile, for the next sessions)
         path = os.environ.get("PATH", "")
         if os.path.realpath(bin_dir) not in [os.path.realpath(p) for p in path.split(os.pathsep) if p]:
-            os.environ["PATH"] = bin_dir + os.pathsep + path
+            os.environ["PATH"] = path + os.pathsep + bin_dir
         return solver_check.install_command(script)
+
+    def check_python_modules(self):
+        """The check for a solver that works through Python modules (openEMS): do they load? If not, the
+        window installs them from the folder of the solver. True if they load, without a window."""
+        modules = self.simulator.python_modules
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            ready = not modules.missing() and not modules.load_error()
+        finally:
+            QApplication.restoreOverrideCursor()
+        if ready:
+            return True
+        window = getattr(self, "solver_check_window", None)
+        if window is not None:
+            window.close()
+        solver_check = self._solver_check_module()
+        windows = os.name == "nt"
+        program, arguments = solver_check.openems_command()
+        window = solver_check.SolverCheckDialog(
+            self._check_title(),
+            "Loads the Python modules of openEMS, CSXCAD and openEMS, which setupSim uses to build and run models.",
+            program, arguments, solver=self.simulator.label, missing_mark=solver_check.NO_OPENEMS,
+            missing_text=solver_check.OPENEMS_MISSING_WINDOWS if windows else solver_check.OPENEMS_MISSING_LINUX,
+            install=self._choose_openems_folder if windows else None, install_text="Install from openEMS Folder...",
+            missing_codes=(1, 2))
+        window.destroyed.connect(lambda _=None, w=window: self._forget_solver_check_window(w))
+        self.solver_check_window = window
+        window.show()
+        return False
+
+    def _choose_openems_folder(self):
+        """The install button of the openEMS check window: the command for the folder that the user chooses, or None."""
+        modules = self.simulator.python_modules
+        if modules is None:         # another simulator was chosen meanwhile
+            return None
+        chosen = QFileDialog.getExistingDirectory(self, "Folder of openEMS (with openEMS.exe)", modules.find_folder() or "")
+        if not chosen:
+            return None
+        folder = modules.openems_folder(chosen)
+        if folder is None:
+            QMessageBox.warning(self, "No openEMS there",
+                                f"There is no openEMS in {chosen}.\n\nChoose the folder with openEMS.exe and CSXCAD.dll.")
+            return None
+        if modules.WINDOWS and not modules.has_dlls(os.environ.get(modules.VARIABLE)):
+            os.environ[modules.VARIABLE] = folder       # for this window, which starts the previews and runs
+        return self._solver_check_module().openems_command("--folder", folder)
 
     def _warn_if_gds2palace_outdated(self):
         missing = []

@@ -13,7 +13,7 @@ its libraries and its own MPI, installed with pip. This script makes it usable b
   5. runs the smoke test (gds2palace.scripts.check_palace) through the new wrapper,
   6. says what was installed and what its limits are.
 
-    python -m gds2palace.scripts.install_palace [--install] [--np N] [--force] [--bin-dir DIR]
+    python -m gds2sim.scripts.install_palace [--install] [--np N] [--force] [--bin-dir DIR]
 
 Exit code 0 when Palace is ready, 1 when the smoke test failed, 2 when the setup could not be done.
 """
@@ -79,7 +79,7 @@ def check_machine():
     problems = []
     if platform.system() != "Linux":
         problems.append(f"palace-solver's Linux wheels run on Linux only; this is {platform.system()}. "
-                        "On Windows, Palace runs in WSL (see scripts/install_windows).")
+                        "On Windows, Palace runs in WSL: python -m gds2sim.scripts.setup_palace.")
         return problems
     if platform.machine() not in ("x86_64", "aarch64"):
         problems.append(f"no palace-solver wheel for the processor type {platform.machine()}.")
@@ -96,9 +96,8 @@ def check_machine():
 
 
 def alternatives():
-    print("   Alternatives: on a machine with Apptainer, use the Palace container image (see")
-    print("   doc/building-palace-apptainer.md); or run Palace on another Linux computer with run_palace_remote")
-    print("   (see scripts/README.md).")
+    print("   Alternatives: on a machine with Apptainer, use the Palace container")
+    print("   (python -m gds2sim.scripts.setup_palace); or run Palace on another Linux computer.")
 
 
 def palace_solver_info():
@@ -154,7 +153,7 @@ def on_path(directory):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Set up Palace from the PyPI package palace-solver for gds2palace.")
+    parser = argparse.ArgumentParser(description="Set up Palace from the PyPI package palace-solver for gds2sim.")
     parser.add_argument("--install", action="store_true", help="pip install palace-solver into this Python if it is missing")
     parser.add_argument("--palace-version", default=None, help="install this palace-solver version instead of the newest")
     parser.add_argument("--np", type=int, default=None, help=f"default core count for run_palace (default: the machine's cores, at most {NP_CAP})")
@@ -165,7 +164,7 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
-    print("Palace from palace-solver (pip) for gds2palace")
+    print("Palace from palace-solver (pip)")
     problems = check_machine()
     if problems:
         print("ERROR: this machine cannot run palace-solver:")
@@ -222,11 +221,11 @@ def main(argv=None):
 
     print()
     print("   What you have:")
-    print(f"   - Palace {version} as a pip package, one machine, any number of its cores. The Apptainer image of the")
-    print(f"     installers has Palace {CONTAINER_PALACE}; results of different Palace versions can differ slightly.")
+    print(f"   - Palace {version} as a pip package, one machine, any number of its cores. The Apptainer container")
+    print(f"     of setup_palace has Palace {CONTAINER_PALACE}; results of different Palace versions can differ slightly.")
     print("   - About 5 to 10 % slower than a Palace built for this processor. Update with: pip install -U palace-solver")
-    print("   - To switch to the Apptainer image later: ask an administrator for Apptainer, then re-run the installer")
-    print("     with --palace apptainer, or see doc/building-palace-apptainer.md.")
+    print("   - To change to the container later: ask an administrator for Apptainer, then run")
+    print("     python -m gds2sim.scripts.setup_palace --route container --force")
     if not args.no_libs_check:
         try:
             try:
@@ -247,7 +246,7 @@ def main(argv=None):
         except ImportError:
             from gds2sim.scripts import check_palace
     except ImportError:
-        print("   Smoke test skipped: gds2palace.scripts.check_palace not found (gds2palace too old?)")
+        print("   Smoke test skipped: gds2sim.scripts.check_palace not found (gds2sim too old?)")
         return 0
     env_path = bin_dir + os.pathsep + os.environ.get("PATH", "")
     os.environ["PATH"] = env_path

@@ -1,6 +1,6 @@
 # Elmer smoke test models
 
-Two ready-made gds2palace models for `python -m gds2palace.scripts.check_elmer`, the smoke test of an
+Two ready-made models for `python -m gds2sim.scripts.check_elmer`, the smoke test of an
 Elmer FEM installation. Both use the layout of the Palace smoke test, a 120 µm line on TopMetal2 over
 a Metal1 ground, with the IHP SG13G2 stackup with a 25 µm chip and 40 µm of air, and a coarse mesh.
 

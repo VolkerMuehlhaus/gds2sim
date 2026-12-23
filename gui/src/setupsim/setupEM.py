@@ -176,7 +176,7 @@ def simulation_ports_to_struct (simulation_ports):
 _RAM_TYPICAL = {1: (1.2, 16.3), 2: (0.7, 8.9), 3: (1.2, 4.7)}
 _RAM_UPPER = {1: (1.8, 43.3), 2: (1.6, 15.0), 3: (2.0, 6.9)}
 _RAM_NOTE_TOOLTIP = ("Estimated peak RAM of Palace at this number of degrees of freedom, summed over all MPI ranks.\n"
-                     "Typical: Palace 0.20, the version of the installers' container. Up to: Palace 0.19, the\n"
+                     "Typical: Palace 0.20, the version that setupSim installs. Up to: Palace 0.19, the\n"
                      "version of the pip package palace-solver, which needs about 1.6 times as much.\n"
                      "Measured with 16 MPI ranks; fewer ranks usually need somewhat less.")
 
@@ -3546,6 +3546,7 @@ class MainWindow(MainWindowBase):
         """Set the window up for a simulator of gds2sim ('palace', 'elmer'): the tabs show what it has."""
         self.simulator = simulator_choice.get(name)
         self.simulator_actions[name].setChecked(True)
+        self._name_check_action()
         self.setWindowTitle(self.window_title())
         self.frequencies_tab.simulator_changed()
         self.mesh_tab.simulator_changed()

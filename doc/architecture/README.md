@@ -1,6 +1,6 @@
 # gds2sim architecture
 
-Status, 20 December 2026: the structure in this document is built, for Palace, Elmer EM, Elmer thermal and openEMS, with the GUI setupSim. Not built yet: the electro-thermal simulation ([section 13](#13-electro-thermal-simulation)). What else is missing is listed in the sections as "Not there yet". gds2sim is not released.
+Status, 22 December 2026: the structure in this document is built, for Palace, Elmer EM, Elmer thermal and openEMS, with the GUI setupSim. Not built yet: the electro-thermal simulation ([section 13](#13-electro-thermal-simulation)). What else is missing is listed in the sections as "Not there yet". Test versions of the packages are on PyPI, the release is not there yet.
 
 This document describes the structure of gds2sim and the reasons for it. It is written for the developers of the tools, people and AI coding agents.
 
@@ -19,7 +19,7 @@ The goals, in order of importance:
 3. **Existing model scripts keep running**, without changes.
 4. **Simulations can build on each other.** The first case is a thermal simulation followed by an EM simulation at the calculated temperature.
 
-Not planned: a new stackup format, a new script language, or a command line version of setupSim.
+Not planned: a new script language, or a command line version of setupSim.
 
 ## 2. Decisions
 
@@ -34,7 +34,8 @@ Not planned: a new stackup format, a new script language, or a command line vers
 | EMStudio | Can read its settings lists from gds2sim, as JSON | done in gds2sim; using it needs the EMStudio maintainer |
 | Old scripts | Keep running: the old package names forward to gds2sim | done |
 | Settings tab of setupSim | Generated from the settings description | done |
-| Stackup for openEMS | The designer chooses the stackup file for each simulator. setupSim never changes it | done |
+| Stackup | One stackup file for all simulators. The files for one kind of simulator are legacy files. setupSim never changes the file that the designer chose | done, see [migration.md](migration.md#the-unified-stackup) |
+| Installation | Packages on PyPI, and start scripts that make the Python environment. The solvers are not included. What helps to install them is in the packages | done, see [Installation](../installation.md) |
 | Structure of simulators | One flat class per simulator, no deep inheritance | done |
 | Order of the work | See [migration.md](migration.md) | steps 1 to 6 done |
 
@@ -79,6 +80,7 @@ The repository:
 ```
 src/gds2sim/       the library
 gui/              setupSim, a package of its own
+installer/        the start scripts for users, see doc/installation.md
 compat/           stand-ins for the old package names
 tools/            bring over changes of gds2palace, gds2openEMS and setupEM
 tests/
@@ -101,8 +103,11 @@ gds2sim/
     elmer_files.py  the file formats of Elmer, for both Elmer simulators
     elmer_progress.py   the lines of Elmer's log, for both
     elmer_results.py    result files of Elmer, for both
-    openems/        the simulator, the code of gds2openEMS that it builds its models with, and calibration_lines.py:
-                    the lines of port walls as models of their own
+    openems/        the simulator and the code of gds2openEMS that it builds its models with. Also:
+                    run.py (the command that solves a model), calibration_lines.py (the lines of port walls as
+                    models of their own), fields.py (field output), engines.py (which engines work here),
+                    python_modules.py (installs the Python modules of openEMS) and this_computer.py (what is
+                    stored for this computer)
   mesh/
     gmsh/
       build.py      geometry, groups, mesh sizes, mesh
@@ -133,7 +138,11 @@ gds2sim/
     messages.py     errors, warnings and notes for the designer
     utilities.py    paths of the stackups, run scripts for the model folder
   util_stackup_reader.py   forwards to simstackup
-  XML_stackups/     the IHP stackup files
+  scripts/          programs that also run on their own: set-up and check of the solvers, conversion and summary
+                    of results
+  XML_stackups/     the IHP stackup files, the ones for one kind of simulator in legacy/
+  guide/            the guide for AI agents
+  testdata/, thermal_data/   test models of the solver checks, device data of coarse thermal models
 ```
 
 The folders are listed from top to bottom. `scripting` is on top: it is the part for model scripts, as setupSim is a program on top of the library. It has the module name `util_simulation_setup` and all names of that gds2palace module.
@@ -292,7 +301,7 @@ The limits of each simulator are data too. setupSim uses them to offer only what
 | Port walls (calibrated ports) | yes | no | | yes |
 | Solve only some ports | yes | no, always all | | yes |
 | Heat sources, fixed temperatures | | | yes | |
-| Sheet resistors | yes | no | left out | yes |
+| Sheet resistors | yes | yes | left out | yes |
 | Dielectric loss tangent | yes | no | | no |
 | FEM order | 1, 2, 3 | 1, 2 | | |
 | Conductor models | 3 | 3 | always volumes | always volumes |
@@ -300,7 +309,7 @@ The limits of each simulator are data too. setupSim uses them to offer only what
 | Adaptive mesh refinement | yes | no | no | no |
 | Open boundary | `ABC` | `ABC` | | `MUR`, `PML_8` |
 | PEC and PMC boundaries | yes | yes | | yes |
-| Field output | at chosen frequencies | at all solved frequencies | always | defined in the script |
+| Field output | at chosen frequencies | at all solved frequencies | always | at chosen frequencies |
 
 The Elmer column comes from [EM model limitations with Elmer](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/EM_model_limitations_Elmer.md).
 
@@ -405,7 +414,7 @@ openEMS is different from the other three in almost every step. That makes it th
 
 **A model file is not exactly the model in memory.** A script runs the model that it has in memory. The command runs the model file, as the openEMS program does. CSXCAD writes coordinates with 7 digits into the file. The current probe of a port is in the middle of the port, and where a grid line is exactly there, the rounded coordinate can lie in the next cell. Seen with the test line: the voltages are the same in all digits, the port currents differ by about 0.1 %, the S-parameters by up to 0.002. With the rounded coordinate set in memory, both give the same signals in all digits, so this is the only difference there.
 
-**Installation.** The Python modules of openEMS are not on PyPI. They are often installed in another Python environment than setupSim. So `installed()` must be able to look in a Python environment that the user chose in the preferences. Today it looks in its own environment only.
+**Installation.** openEMS runs inside the Python environment of gds2sim, so its Python modules must be there. They are not on PyPI: the package openEMS there is only a placeholder. On Windows, `python_modules.py` installs them from the folder of openEMS, and `this_computer.py` remembers the folder and sets `CSXCAD_INSTALL_PATH`, which the modules need. On Linux, the user builds them. Another Python environment for openEMS alone was thought about and is not needed with this.
 
 **Old scripts.** Many openEMS scripts create the openEMS object themselves and pass it to `setupSimulation()` and `runSimulation()`. The stand-in keeps these functions.
 
@@ -413,7 +422,7 @@ openEMS is different from the other three in almost every step. That makes it th
 
 ## 10. Running
 
-Today, setupEM and the MCP server each have their own code to start Palace, follow its log and measure its memory. The MCP server also knows remote servers. The package `run` has one version of it, for every simulator.
+setupEM and the MCP server of gds2palace each have their own code to start Palace, follow its log and measure its memory. The package `run` has one version of it, for every simulator.
 
 A **run plan** is a list of steps. Each step has a program with its arguments, a folder, and the files it makes. `run_plan()` of the simulators returns it. A step doesn't say how the program is started, for example in a container or with how many processes: that belongs to the target. A step also says which files the program reads and which results it leaves, so that a server gets a copy and sends the results back.
 
@@ -627,7 +636,7 @@ Today this is done with two windows, the one of setupEM and the one of setupTher
 - **The menu Models** lists the settings files of the folder (`models_in_folder()` in `one_window.py`). It is read each time it opens.
 - **A simulator of the other kind** offers the models of that kind in the folder, or a new one with the layout of the window. Back to the model that was open before for the same layout, there is no question.
 - **A new export** changes the settings file that is open: the bar offers ports, heat sources and layout settings ("Update from it"), also when the window gets the focus again, and Save and Create Model ask. Boundaries are not taken over: a note says when the port walls are at other sides.
-- **A new export and the other models of the layout**: KLayout and EMStudio name the settings file like the layout file. So a model that reads `coil.gds` is compared with `coil.simcfg`, without a link (`variant_differences()`): ports, places of the heat sources, cell, and purposes that the model doesn't read. The update takes only these. The stackup is not compared: a model for openEMS has another one until there is one stackup for all.
+- **A new export and the other models of the layout**: KLayout and EMStudio name the settings file like the layout file. So a model that reads `coil.gds` is compared with `coil.simcfg`, without a link (`variant_differences()`): ports, places of the heat sources, cell, and purposes that the model doesn't read. The update takes only these. The stackup is not compared: it is the choice of the designer for each model.
 
 ### Changing the simulator
 
@@ -640,7 +649,7 @@ The rule follows the kind of mesh, which each simulator names (`mesh_kind`: "gms
 
 A file that is opened shows its own values, whatever was in the window before.
 
-**The stackup is the designer's choice.** setupSim never changes the stackup file when the simulator changes. It looks at the name of the file only: a name with `FEM` for an openEMS model, or with `FDTD` for a Palace or Elmer model, gives one line in the log of Create Model. The model is built with the file that the designer chose.
+**The stackup is the designer's choice.** setupSim never changes the stackup file when the simulator changes. The unified stackups are for all simulators. For the others there is a note: a file that names its simulators (`Simulators`, stackup format 4.0) and not this one, or a file name with only `FEM` for an openEMS model or only `FDTD` for a Palace or Elmer model. The model is built with the file that the designer chose.
 
 ### openEMS in the window
 
@@ -651,14 +660,14 @@ openEMS is one of the simulators of the Simulator menu (step 6, item 7).
 - **Start Simulation** first creates the model files from the current settings, because the mesh of openEMS takes no time (`mesh_is_a_step = False` in the simulator). So it never runs an old model. If the files can't be created, nothing is started. A run that is still going on is only shown again. For Palace and Elmer, meshing can take long and stays a step of its own.
 - Then it runs the plan, as for every simulator: status line with port, energy and cells, memory, stop. The S-parameter file is written into the model folder, and there is no question about the results of an earlier run (`reuses_results = True` in the simulator): unchanged ports are reused, and the old S-parameter file is removed as soon as a port is simulated again.
 - **Scripts.** A script in the short form is read back and can be edited in place. An openEMS script that sets up the simulation itself (`setupSimulation()`, `runSimulation()`) can't be written back in its form: its settings give a new openEMS model next to it, and the script is not changed.
-- **Check Solver Installation** says what `installed()` of the simulator misses. If nothing is missing, it opens the window with the engines. No test model is solved and compared with stored results.
+- **Check openEMS Installation** says what is missing: the Python modules, or the folder of openEMS that they need. On Windows, a button installs the modules from this folder. If nothing is missing, it opens the window with the engines. No test model is solved and compared with stored results.
 - **The engine belongs to the computer, not to the model.** `simulator.engines` is the module `simulators/openems/engines.py` (None for the other simulators). `probe_command()` sets up a tiny model with each engine, in a process of its own: what counts is the line "Create FDTD engine (...)", because older versions silently take another engine. `measure_command()` runs a test model for some seconds. The choice is in `~/.gds2sim/openems.json`, and the run command takes it if neither the model nor `OPENEMS_ENGINE` names an engine, so it also holds for `run_openems`. An engine of the model must work; one that is only chosen for the computer falls back to the default engine with a warning. The window and the note at the top are `gui/src/setupsim/engine_window.py`; the note comes once for each version of openEMS.
 
 **Port walls belong to the layout**, not to the simulator. They go along when the simulator of the window is changed, the other boundaries don't. A layout tool writes them into `boundary`, also in the file of an openEMS model, which has its own boundaries in `Boundaries`. So `boundary` counts where a file has both, and saving keeps the port walls of both the same (`simulator_choice.port_wall_sides()`, `same_port_walls()`).
 
 Limits today:
 
-- The Python modules of openEMS must be in the Python environment of setupSim (open question 5).
+- The Python modules of openEMS must be in the Python environment of setupSim.
 - Field output of openEMS: the frequencies in `fdump`, as for Palace, and the fields in `fdump_fields`, check boxes under them, in the group "Field output", which the Frequencies tab hosts. Always over the whole simulation box, for each excited port; `simulators/openems/fields.py` adds the dumps to the model and converts the files of openEMS after each port into VTK files for 1 W incident (`fields/excitation_<port>/fields.pvd`), which the field viewer opens with the source "openems".
 - The split of a region is for Palace only.
 - No easyMesh: the mesher is not in gds2sim. Its settings are left out when a file is opened, with one line in the log of Create Model if it was switched on.
@@ -686,7 +695,7 @@ Not built yet (step 7 of the [migration plan](migration.md)).
 
 The resistance of a metal line rises with temperature. A thermal simulation gives the temperature, and the EM simulation after it uses the matching conductivity.
 
-The settings file of the EM model names the one of the thermal model, for example `"temperature_from": "amp_thermal.tsimcfg"`. Both are models as any other.
+The plan: the settings file of the EM model names the one of the thermal model, for example `"temperature_from": "amp_thermal.tsimcfg"`. Both are models as any other.
 
 There are two ways to hand the temperature over:
 
@@ -701,7 +710,7 @@ What gds2sim needs for this:
 - a conductivity per group, not only per layer: open
 - the link between the two models, in the library and in setupSim: open
 
-What is missing is data. The change of conductivity with temperature has no source yet for silicon, vias and resistors.
+The temperature coefficients of the metals and poly resistors are in the unified stackups, with the process specification as the source, and `settings['temperature']` uses them for one temperature of the whole model. There is no source yet for silicon and vias.
 
 ## 14. Adding a simulator
 
@@ -712,7 +721,7 @@ A new simulator is one folder in `simulators` with:
 3. `build()`, using `mesh` where it fits
 4. the run plan and the reader for the log, and what its model scripts do (package, folder, function, start of the solver) and its kind of mesh
 5. the reader for the results
-6. a small test model with stored results, for "check solver installation"
+6. a small test model with stored results, for the check of the solver in the menu Simulator
 7. a page in the user's guide about its limits
 
 It is registered in one list in `simulators/__init__.py`, and setupSim offers it by one entry in its list of offered simulators. Nothing else in setupSim or the MCP server should change. If something has to change there, the interface has a gap, and the gap is fixed instead. What openEMS showed is listed in the [migration plan](migration.md#step-6-setupsim), item 7.
@@ -725,5 +734,4 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 2. **End of the separate development.** When gds2sim is ready, do the PyPI packages gds2palace and gds2openEMS become stand-ins, or do they stay as they are, next to gds2sim? What happens to their GitHub repositories, with examples, guides, issues and DOIs? Proposal: decide when all examples run with gds2sim.
 3. **MCP server.** Does `gds2palace_mcp` get a new name when it supports all simulators?
 4. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
-5. **openEMS in setupSim.** Is a separate Python environment for openEMS acceptable for users, or is one common installation needed?
-6. **EMStudio.** Would the maintainer read the settings from gds2sim ([as JSON](../FOR_OTHER_TOOLS.md)) in place of the keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
+5. **EMStudio.** Would the maintainer read the settings from gds2sim ([as JSON](../FOR_OTHER_TOOLS.md)) in place of the keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.

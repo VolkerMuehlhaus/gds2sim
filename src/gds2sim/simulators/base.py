@@ -181,6 +181,9 @@ class Simulator:
     # A module that says which engines of the solver work on this computer, how fast they are, and which one is chosen
     # for it: simulators/openems/engines.py. None: there is nothing to choose
     engines = None
+    # A module that checks and installs what the solver needs in this Python environment: simulators/openems/
+    # python_modules.py. None: it needs nothing there
+    python_modules = None
 
     @property
     def settings (self):

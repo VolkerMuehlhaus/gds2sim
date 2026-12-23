@@ -38,7 +38,7 @@ from ...core import settings as util_settings
 from ...core.messages import ModelError
 from ...mesh.grid.model import GridLines, Model
 from ..base import Simulator, Capabilities, Built, ScriptStart, Step, Result, find, touchstone_files
-from . import calibration_lines
+from . import calibration_lines, this_computer
 
 
 def _run_module():
@@ -47,6 +47,14 @@ def _run_module():
     log of every run."""
     from . import run
     return run
+
+
+def _python_modules():
+    from . import python_modules        # not loaded with the package, for the same reason
+    return python_modules
+
+
+this_computer.use_folder()      # before a script loads openEMS: on Windows, it must know where the DLLs are
 
 RUN_MODULE = __name__ + ".run"
 
@@ -108,10 +116,17 @@ class OpenEMS (Simulator):
         from . import engines       # not loaded with the package, see _run_module()
         return engines
 
+    @property
+    def python_modules (self):
+        return _python_modules()
+
     def installed (self):
-        return [messages.error(f"The Python module {module} is not installed in this Python environment. It comes "
-                               "with openEMS and builds the model.")
-                for module in self.modules if importlib.util.find_spec(module) is None]
+        """What is missing to build a model. Quick: whether the modules really load is said by python_modules."""
+        found = [messages.error(f"The Python module {module} is not installed in this Python environment. It comes "
+                                "with openEMS and builds the model.")
+                 for module in self.modules if importlib.util.find_spec(module) is None]
+        problem = "" if found else this_computer.dll_problem()
+        return found + ([messages.error(problem)] if problem else [])
 
     def read (self, settings, *, in_place=False):
         """Check the settings of a model. The layout, the stackup and the ports are taken as they are, except at port

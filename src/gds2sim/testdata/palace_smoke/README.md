@@ -1,6 +1,6 @@
 # Palace smoke test model
 
-A ready-made gds2palace model for `python -m gds2palace.scripts.check_palace`, the smoke test of a
+A ready-made model for `python -m gds2sim.scripts.check_palace`, the smoke test of a
 Palace installation: a 120 µm thru line on TopMetal2 over a Metal1 ground with via ports at both
 ends, IHP SG13G2 stackup with a 25 µm chip and 40 µm of air, two frequencies (1 and 60 GHz), coarse
 mesh. It solves in about 10 s on one core.

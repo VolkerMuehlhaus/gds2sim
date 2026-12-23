@@ -1,105 +1,116 @@
-# AGENTS.md: helping users with gds2palace
+# AGENTS.md: helping users with gds2sim
 
 This file is for AI coding agents (Claude Code, Codex, Copilot, Cursor, ...)
-that help a user build and run EM or thermal simulation models with
-gds2palace. It explains the workflow, links to the right documentation for
-each topic, and lists the rules and pitfalls that matter when you write or
-change a model script for a user.
+that help a user build and run EM or thermal simulation models with gds2sim.
+It explains the workflow, links to the right documentation for each topic, and
+lists the rules and pitfalls that matter when you write or change a model
+script for a user.
 
 Read it before you write a model script. When this file and the code
 disagree, the code is right: read the source instead of guessing.
 
-## 1. What gds2palace does
+gds2sim was made from gds2palace and gds2openEMS. Their documents and examples
+are still the best source for many topics, so this file links to them. What
+you have to change in an example of theirs is the import line, see section 4.
+Version numbers of gds2palace in this file say since when a feature exists;
+gds2sim has all of them.
 
-gds2palace turns a **GDSII layout** plus an **XML stackup file** (metal, via
-and dielectric layers with their materials) into a 3D FEM model:
+## 1. What gds2sim does
 
-- **AWS Palace** (main target): full-wave EM, S-parameters. gds2palace writes
-  the gmsh mesh (`.msh`) and the Palace `config.json`. The Palace solver
-  itself only runs on Linux (native, WSL, or a remote Linux host).
-- **Elmer FEM, EM mode**: S-parameters with a second, independent FEM solver,
-  for cross-checks.
+gds2sim turns a **GDSII layout** plus an **XML stackup file** (metal, via
+and dielectric layers with their materials) into a simulation model:
+
+- **AWS Palace**: full-wave EM with finite elements, S-parameters. gds2sim
+  writes the gmsh mesh (`.msh`) and the Palace `config.json`. The Palace
+  solver itself only runs on Linux (native, WSL, or a remote Linux host).
+- **openEMS**: full-wave EM in the time domain on a rectangular grid,
+  S-parameters. Runs on Windows and Linux, inside Python. See section 8.
+- **Elmer FEM, EM mode**: S-parameters with a second FEM solver, for
+  cross-checks.
 - **Elmer FEM, thermal mode**: steady-state temperature from heat sources and
   constant-temperature boundaries.
 
 The user always provides three things: the GDSII file, the XML stackup file,
-and a **model script** in Python. The model script is the "project file":
-there is no project database and no GUI state. Running it reads the stackup
-and the layout, builds and meshes the geometry, and writes the solver input
-files. The solver run is a separate step.
+and a **model script** in Python. Running it reads the stackup and the layout,
+builds and meshes the geometry, and writes the solver input files. The solver
+run is a separate step.
+
+If the user works with the GUI setupSim, the model is its **settings file**
+(`.simcfg`, `.tsimcfg`), and the script is written from it. Ask which one they
+use. A script that you write is opened there with File > Edit \*.py model in
+place.
 
 ```
 GDSII + XML stackup + model script (.py)
         |  python model.py
         v
-palace_model/<model>_data/  config.json, <model>.msh, port_information.json, run_sim
-        |  run_sim  (run_palace + combine_snp, on Linux)
+palace_model/<model>_data/  config.json, <model>.msh, port_information.json, run_sim, gds2sim_run/plan.json
+        |  run_sim  (run_palace, then the S-parameter files; on Linux)
         v
 output/<model>/  port-S.csv, palace.json, ...  ->  <model>.sNp (Touchstone)
 ```
 
-The target technology is IHP SG13G2 (and SG13CMOS5L), but any GDSII + stackup
-works, e.g. PCB layouts.
+The picture is for Palace. The target technology is IHP SG13G2 (and SG13CMOS5L),
+but any GDSII + stackup works, e.g. PCB layouts.
 
 ## 2. Where things are
 
-This file is at the root of the repository
-<https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2>. All links below
-are relative to that root.
+The repository is <https://github.com/VolkerMuehlhaus/gds2sim>. With
+`pip install gds2sim`, the documents are not on the user's disk, except this
+file: `utilities.get_agents_guide_path()` returns its path, and it matches the
+installed version.
 
-**If the user only installed the package** (`pip install gds2palace`), the
-documentation and examples are not on their disk. Read them on
-GitHub (prefix the paths below with
-`https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/`), or
-suggest cloning the repository. This file itself ships with the package
-(gds2palace 0.13.1 and newer), matching the installed version:
-`utilities.get_agents_guide_path()` returns its path. The user needs at least one XML stackup file
-for any model. The IHP stackups for all simulators
-([`XML_stackups/`](../XML_stackups/)) ship with the package:
-`utilities.get_stackup_path('SG13G2_FEM_FDTD_300um.xml')`
-returns the full path of one, and `utilities.get_stackup_path()` without an
-argument prints the folder and the available files. The earlier FEM and FDTD
-stackups are in its subfolder `legacy`: found by name, with a note that names
-the stackup to use instead.
+The IHP stackups for all simulators ship with the package:
+`utilities.get_stackup_path('SG13G2_FEM_FDTD_300um.xml')` returns the full path
+of one, and `utilities.get_stackup_path()` without an argument prints the folder
+and the available files. The earlier FEM and FDTD stackups are in its subfolder
+`legacy`: found by name, with a note that names the stackup to use instead.
 
-To see the installed version and code: `pip show gds2palace`; the package
-source is in the `gds2palace` folder of the venv's `site-packages`. In a
-clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
+To see the installed version and code: `pip show gds2sim`; the source is in the
+folder `gds2sim` of the environment's `site-packages`.
 
 ### Documentation map
 
 | Topic | Document |
 |---|---|
-| Overview, installation, system requirements | [`README.md`](README.md) |
-| The related tools (KLayout plug-in, setupEM, gds2openEMS, layout clean-up, result plots, circuit models) and which one to use | [`doc/toolchain_overview.md`](doc/toolchain_overview.md) |
-| User's guide (full workflow, settings, ports, examples, Elmer) | [`doc/userguide_md_format/gds2palace_workflow_userguide.md`](doc/userguide_md_format/gds2palace_workflow_userguide.md) (also as PDF in [`doc/`](doc/), generated from the Markdown, see [`doc/pdf_build/`](doc/pdf_build/README.md)) |
-| FAQ, including an "Automation and AI-agent-driven workflows" chapter | [`doc/FAQ.md`](doc/FAQ.md) |
-| Code structure, how the mesh and config are built | [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md) |
-| Change log | [`doc/CHANGES.md`](doc/CHANGES.md) |
-| What Elmer EM models don't support or do differently than Palace models | [`doc/EM_model_limitations_Elmer.md`](doc/EM_model_limitations_Elmer.md) |
+| Overview of gds2sim | [README](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/README.md) |
+| Installation of gds2sim and of each solver | [Installation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md) |
+| Short answers for users | [FAQ](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/FAQ.md) |
+| Every setting, for all simulators | [Settings](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/settings.md), or `python -m gds2sim.core.settings palace` |
+| Running a model from Python, on this computer, in WSL or on a server | [Running](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/README.md#10-running) |
+| Reading results in Python | [Results](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/README.md#11-results) |
+| What differs from gds2palace and gds2openEMS | [Changes](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/CHANGES.md) |
+| The related tools (KLayout plug-in, setupEM, gds2openEMS, layout clean-up, result plots, circuit models) and which one to use | [`doc/toolchain_overview.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/toolchain_overview.md) |
+| User's guide of gds2palace (workflow, ports, conductor loss, examples, Elmer) | [`doc/userguide_md_format/gds2palace_workflow_userguide.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/userguide_md_format/gds2palace_workflow_userguide.md) |
+| FAQ of gds2palace, including an "Automation and AI-agent-driven workflows" chapter | [`doc/FAQ.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/FAQ.md) |
+| Code structure | [Architecture](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/README.md) |
+| openEMS models: user's guide of gds2openEMS | [`userguide_md_format`](https://github.com/VolkerMuehlhaus/gds2openEMS/tree/main/doc/userguide_md_format) |
+| What Elmer EM models don't support or do differently than Palace models | [`doc/EM_model_limitations_Elmer.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/EM_model_limitations_Elmer.md) |
 | Which stackup file to use | [`XML_stackups/README.md`](../XML_stackups/README.md) |
-| XML stackup format reference | [`doc/XML_stackup_format/XML_stackup_format.md`](doc/XML_stackup_format/XML_stackup_format.md) |
-| Files shared with setupEM and the KLayout plug-in (`.simcfg`, `.tsimcfg`, port map, thermal map) and the layer conventions inside the GDS (port layers, EM region, fill factor) | [`doc/file_formats/README.md`](doc/file_formats/README.md) |
-| Derived layers (layers computed by boolean operations) | [`doc/XML_stackup_format/derived_layers.md`](doc/XML_stackup_format/derived_layers.md) |
-| Stackup format tutorial, step by step | [`more_examples/XML_stackup_format_examples/`](more_examples/XML_stackup_format_examples/) |
-| Installing the Palace solver | [`doc/building-palace-apptainer.md`](doc/building-palace-apptainer.md), [`doc/building-palace-spack.md`](doc/building-palace-spack.md), [`scripts/install_linux/`](scripts/install_linux/README.md), [`scripts/install_windows/`](scripts/install_windows/README.md) |
-| Running Palace, Touchstone conversion, run summary | [`scripts/README.md`](scripts/README.md) |
-| Basic example scripts | [`workflow/`](workflow/) (see [`workflow/README.md`](workflow/README.md)) |
-| Advanced examples, index | [`more_examples/README.md`](more_examples/README.md) |
-| Mesh size, FEM order, adaptive mesh refinement: measured advice | [`more_examples/mesh_convergence/README.md`](more_examples/mesh_convergence/README.md) |
-| Running a mesh convergence study as an agent | [`more_examples/mesh_convergence/AGENTS.md`](more_examples/mesh_convergence/AGENTS.md) |
-| Elmer thermal simulation | [`more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md`](more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) |
-| Thermal models of whole chips: meshing, coarse device models, dies in an assembly | [`doc/thermal_whole_chip_models.md`](doc/thermal_whole_chip_models.md) |
+| XML stackup format reference | [`doc/XML_stackup_format/XML_stackup_format.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md) |
+| Files shared with setupEM and the KLayout plug-in (`.simcfg`, `.tsimcfg`, port map, thermal map) and the layer conventions inside the GDS (port layers, EM region, fill factor) | [`doc/file_formats/README.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/file_formats/README.md) |
+| Derived layers (layers computed by boolean operations) | [`doc/XML_stackup_format/derived_layers.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/derived_layers.md) |
+| Stackup format tutorial, step by step | [`more_examples/XML_stackup_format_examples/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/XML_stackup_format_examples/) |
+| Installing the Palace solver | `python -m gds2sim.scripts.setup_palace`, see [Installation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md#palace) |
+| Running Palace, Touchstone conversion, run summary | [`scripts/README.md`](../scripts/README.md) |
+| Basic example scripts | [`workflow/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/workflow/) (see [`workflow/README.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/workflow/README.md)) |
+| Advanced examples, index | [`more_examples/README.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/README.md) |
+| Mesh size, FEM order, adaptive mesh refinement: measured advice | [`more_examples/mesh_convergence/README.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/mesh_convergence/README.md) |
+| Running a mesh convergence study as an agent | [`more_examples/mesh_convergence/AGENTS.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/mesh_convergence/AGENTS.md) |
+| Elmer thermal simulation | [`more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md) |
+| Thermal models of whole chips: meshing, coarse device models, dies in an assembly | [`doc/thermal_whole_chip_models.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/thermal_whole_chip_models.md) |
 
 ### Code map (read these instead of guessing)
 
 | File | Contents |
 |---|---|
-| [`workflow/gds2palace/util_simulation_setup.py`](workflow/gds2palace/util_simulation_setup.py) | `create_palace()`, `create_elmer()`, `create_elmer_thermal()`, ports, thermal objects. `create_model()` builds the model |
-| [`src/gds2sim/util_settings.py`](../util_settings.py) | Every `settings` key with its default, limits and meaning, per simulator (`palace`, `elmer`, `elmer_thermal`); the check of a script's settings |
-| [`workflow/gds2palace/util_stackup_reader.py`](workflow/gds2palace/util_stackup_reader.py) | `read_substrate()`, XML stackup parsing |
-| [`workflow/gds2palace/util_gds_reader.py`](workflow/gds2palace/util_gds_reader.py) | `read_gds()`, GDSII reading, via array merging, derived layers |
-| [`workflow/gds2palace/util_utilities.py`](workflow/gds2palace/util_utilities.py) | output paths, `create_run_script()` |
+| [`scripting/util_simulation_setup.py`](../scripting/util_simulation_setup.py) | What a script calls: `create_palace()`, `create_elmer()`, `create_elmer_thermal()`, ports, thermal objects |
+| [`core/settings.py`](../core/settings.py) | Every `settings` key with its default, limits and meaning, per simulator (`palace`, `elmer`, `elmer_thermal`, `openems`); the check of a script's settings |
+| [`mesh/gmsh/build.py`](../mesh/gmsh/build.py) | Geometry, mesh sizes and mesh of Palace and Elmer models |
+| [`simulators/openems/util_simulation_setup.py`](../simulators/openems/util_simulation_setup.py) | `create_openems()`, ports and model of openEMS |
+| [`core/layout/gds_reader.py`](../core/layout/gds_reader.py) | `read_gds()`, GDSII reading, via array merging, derived layers |
+| [`core/utilities.py`](../core/utilities.py) | output paths, `get_stackup_path()`, `create_run_script()` |
+| [simstackup](https://github.com/VolkerMuehlhaus/simstackup) | `read_substrate()`, XML stackup parsing (a package of its own) |
 
 ## 3. Input files
 
@@ -121,11 +132,11 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 - Holes and cutouts are handled automatically. The `preprocess` argument of
   `read_gds()` is obsolete and only prints a note. (Older documentation says
   it is required for cutouts; that is no longer true.)
-- A user can generate GDSII by code, e.g. with gdstk (which gds2palace itself
+- A user can generate GDSII by code, e.g. with gdstk (which gds2sim itself
   uses) or gdspy:
-  [`more_examples/inductor_synthesis_no_external_library/`](more_examples/inductor_synthesis_no_external_library/)
+  [`more_examples/inductor_synthesis_no_external_library/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/inductor_synthesis_no_external_library/)
   builds layouts entirely in Python. That example and the pcLab examples use
-  gdspy, which is no longer installed with gds2palace: `pip install gdspy`.
+  gdspy, which is not installed with gds2sim: `pip install gdspy`.
 
 ### XML stackup
 
@@ -165,7 +176,7 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
   - `SUBGND` (GDS 250): PEC sheet on top of the EPI layer.
   - `BACKSIDEGND` (GDS 251): PEC sheet at the bottom of the substrate.
   - `REF_FOR_TRANSISTOR` (GDS 300): PEC sheet used as a port reference for
-    transistor ports, see [`more_examples/core_transistor_3port_bce/`](more_examples/core_transistor_3port_bce/).
+    transistor ports, see [`more_examples/core_transistor_3port_bce/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/core_transistor_3port_bce/).
   - Resistor sheets `RHIGH`, `RPPD`, `RSIL`, created by derived layers from
     the drawn PDK layers. They have the drawn size and the nominal sheet
     resistance, without the PDK's width offset and contact end resistance:
@@ -193,8 +204,8 @@ clone, it is [`workflow/gds2palace/`](workflow/gds2palace/).
 - Layers that are not drawn directly (resistors, conformal passivation) are
   `<DerivedLayers>`: boolean operations on other layers. `read_gds()` resolves
   them automatically from the stackup.
-- For a new technology, the user writes or adapts a stackup XML. setupEM's
-  stackup editor (`Tools > Edit Stackup XML...`) is a GUI for this. Validate a
+- For a new technology, the user writes or adapts a stackup XML. setupSim's
+  Stackup Editor (`Tools > Edit Stackup XML...`) is a GUI for this. Validate a
   new stackup with a structure that has a known answer, e.g. a 50 Ω line.
 
 ## 4. Writing a model script
@@ -204,30 +215,31 @@ structure), not from scratch. Good starting points:
 
 | Use case | Example |
 |---|---|
-| Simplest model: thru line with two via ports | [`workflow/palace_line_viaport.py`](workflow/palace_line_viaport.py) |
-| Inductor | [`workflow/palace_L2n0.py`](workflow/palace_L2n0.py), [`more_examples/measured_vs_simulated/`](more_examples/measured_vs_simulated/) |
-| MIM capacitor | [`workflow/palace_rfcmim.py`](workflow/palace_rfcmim.py) |
-| Many ports, field dump | [`workflow/palace_butlermatrix.py`](workflow/palace_butlermatrix.py), [`workflow/palace_butlermatrix_dump93.py`](workflow/palace_butlermatrix_dump93.py) |
-| Transistor parasitics, ports to an artificial ground | [`more_examples/core_transistor_3port_bce/`](more_examples/core_transistor_3port_bce/) |
-| Two stacked chips (flip-chip): one model, or two models split at the pillars | [`more_examples/chiplet_split_at_pillars/`](more_examples/chiplet_split_at_pillars/) |
-| Resistors from derived layers, stackup variables | [`more_examples/derived_layers_and_resistors/`](more_examples/derived_layers_and_resistors/) |
-| Several model variants from one script | [`more_examples/EM_temperature_coefficient/`](more_examples/EM_temperature_coefficient/) |
-| PCB instead of RFIC | [`workflow/palace_pcb_lowpass.py`](workflow/palace_pcb_lowpass.py) |
-| Elmer thermal | [`more_examples/thermal_simulation_using_Elmer/`](more_examples/thermal_simulation_using_Elmer/) |
+| Simplest model: thru line with two via ports | [`workflow/palace_line_viaport.py`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/workflow/palace_line_viaport.py) |
+| Inductor | [`workflow/palace_L2n0.py`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/workflow/palace_L2n0.py), [`more_examples/measured_vs_simulated/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/measured_vs_simulated/) |
+| MIM capacitor | [`workflow/palace_rfcmim.py`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/workflow/palace_rfcmim.py) |
+| Many ports, field dump | [`workflow/palace_butlermatrix.py`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/workflow/palace_butlermatrix.py), [`workflow/palace_butlermatrix_dump93.py`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/workflow/palace_butlermatrix_dump93.py) |
+| Transistor parasitics, ports to an artificial ground | [`more_examples/core_transistor_3port_bce/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/core_transistor_3port_bce/) |
+| Two stacked chips (flip-chip): one model, or two models split at the pillars | [`more_examples/chiplet_split_at_pillars/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/chiplet_split_at_pillars/) |
+| Resistors from derived layers, stackup variables | [`more_examples/derived_layers_and_resistors/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/derived_layers_and_resistors/) |
+| Several model variants from one script | [`more_examples/EM_temperature_coefficient/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/EM_temperature_coefficient/) |
+| PCB instead of RFIC | [`workflow/palace_pcb_lowpass.py`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/workflow/palace_pcb_lowpass.py) |
+| Elmer thermal | [`more_examples/thermal_simulation_using_Elmer/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/thermal_simulation_using_Elmer/) |
 
-Older examples in `workflow/` add a local `gds2palace` folder to `sys.path`
-before `from gds2palace import *`. With the pip package installed, that line
-is not needed; it does no harm either.
+**Change the import line of these examples**: `from gds2palace import *` becomes
+`from gds2sim.palace import *` (for openEMS, `from gds2openEMS import *` becomes
+`from gds2sim.openems import *`). The rest works without changes. Some add a
+local folder `gds2palace` to `sys.path` before the import: remove that line.
+setupSim runs such a script without the change.
 
 ### Template
 
-This is a complete model script for the pip-installed package and a latest
-IHP stackup. Every value marked `# ASK` is design intent: get it from the user,
+This is a complete model script for Palace. Every value marked `# ASK` is design intent: get it from the user,
 don't invent it.
 
 ```python
 import os, sys
-from gds2palace import *     # stackup_reader, gds_reader, simulation_setup, utilities
+from gds2sim.palace import *     # stackup_reader, gds_reader, simulation_setup, utilities
 
 # ---------- input files ----------
 gds_filename = "my_layout.gds"           # ASK
@@ -289,7 +301,8 @@ utilities.create_run_script(sim_path)    # writes run_sim into the _data folder
 ```
 
 Use `simulation_setup.create_elmer(excite_ports, settings)` instead of
-`create_palace()` for an Elmer EM model; for thermal, see section 7.
+`create_palace()` for an Elmer EM model; for thermal, see section 7,
+for openEMS section 8.
 
 ### Settings
 
@@ -297,21 +310,21 @@ Required: `margin`, `refined_cellsize`, and `fstart` + `fstop` (or only
 `fpoint`/`fdump`), plus the model data keys set at the end of the template.
 `margin` is one value, or 4 values `[xmin, xmax, ymin, ymax]`, all 0 or more.
 `unit` defaults to `1e-6` (microns). The complete list for the installed version
-is printed by `python -m gds2sim.util_settings palace` (or `elmer`,
-`elmer_thermal`; `--json` gives it as data with limits and units). Optional keys
+is printed by `python -m gds2sim.core.settings palace` (or `elmer`,
+`elmer_thermal`, `openems`; `--json` gives it as data with limits and units). Optional keys
 and defaults:
 
 | Key | Default | Meaning |
 |---|---|---|
 | `fstep` | 1/100 of the span | Output frequency step; the adaptive sweep doesn't solve every point |
 | `fpoint` | `[]` | Extra discrete frequencies (Hz), also usable without fstart/fstop |
-| `fdump` | `[]` | Like `fpoint`, plus a field dump for ParaView or setupEM's field viewer |
+| `fdump` | `[]` | Like `fpoint`, plus a field dump for ParaView or setupSim's field viewer |
 | `adaptive_sweep` | `True` | Palace adaptive frequency sweep |
 | `cells_per_wavelength` | `10` | Coarse mesh away from metal edges, at `fstop`; 10 or more |
 | `meshsize_max` | `70` | Upper limit of the mesh size, in `unit` |
 | `refined_cellsize_override` | `[]` | Per-layer mesh size, e.g. `[['Metal3', 10], ['Metal2', 2]]` |
-| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in [`doc/thermal_whole_chip_models.md`](doc/thermal_whole_chip_models.md) |
-| `mesh_random_seed` | `None` (gmsh's 1) | gmsh's `Mesh.RandomSeed` for the 3D mesh (0.14.0 and newer); the retries after a failed 3D mesh or zero-volume elements use the next two seeds. Set another value only when gds2palace says so, after gmsh crashed in 3D meshing |
+| `stacked_edge_refinement` | `True` (5 µm) | Elmer thermal only: mesh size at metal edges that several layers share on one line (0.13.3 and newer). A number sets the size in drawing units, `False` turns it off. See "Mesh at stacked metal edges" in [`doc/thermal_whole_chip_models.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/thermal_whole_chip_models.md) |
+| `mesh_random_seed` | `None` (gmsh's 1) | gmsh's `Mesh.RandomSeed` for the 3D mesh (0.14.0 and newer); the retries after a failed 3D mesh or zero-volume elements use the next two seeds. Set another value only when gds2sim says so, after gmsh crashed in 3D meshing |
 | `substrate_refinement` | `False` | Extra refinement into the substrate, rarely needed |
 | `order` | `2` | FEM basis order: 1 = quick check only, 2 = normal, 3 = most accurate (Palace only) |
 | `adaptive_mesh_iterations` | `0` | Palace adaptive mesh refinement (AMR) passes |
@@ -320,7 +333,7 @@ and defaults:
 | `save_adaptive_mesh` | `False` | Keep the refined mesh for reuse |
 | `complex_coarse_solve` | `True` | Full complex coarse solve; keep it on unless RAM runs out |
 | `solver_maxits` / `solver_tol` | `400` / `1e-6` | Palace linear solver limits. A smaller `solver_tol` (1e-8) only where the small loss of short lines matters, or when the log says the adaptive sweep did not reproduce the lowest frequency point (`still does not`); it costs run time. See the FAQ |
-| `boundary` | 6 × `'ABC'` | xmin, xmax, ymin, ymax, zmin, zmax: `ABC`, `PEC` or `PMC` (`'PML'` is accepted and treated as `'ABC'`); `'PORTWALL'` on xmin, xmax, ymin or ymax makes a port wall, see "Port walls" below (Palace only) |
+| `boundary` | 6 × `'ABC'` | xmin, xmax, ymin, ymax, zmin, zmax: `ABC`, `PEC` or `PMC` (`'PML'` is accepted and treated as `'ABC'`); `'PORTWALL'` on xmin, xmax, ymin or ymax makes a port wall, see "Port walls" below (Palace; openEMS: in `Boundaries`) |
 | `air_around` | `margin` (a 4-value `margin`: per side, z sides the largest value) | Air around the dielectrics, one value or 6 values; 0 is allowed |
 | `conductor_model` | `'surface'` | Conductor model: `'surface'` (surface impedance on all conductor faces, fastest, Q of top metal coils 18-30 % high), `'solve_inside'` (conductors meshed as volumes), `'solve_inside_skin'` (volumes with thin layers along the faces for the skin effect, most accurate loss). See the FAQ "Which conductor model should I use?". Scripts from before 0.9.0 use `filled_metals` (`True` = `'solve_inside'`, `False` = `'surface'`), which still works |
 | `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0`, or vias merged by gds_prepare_for_EM 1.10.0 and newer, which store their fill factor) |
@@ -332,7 +345,7 @@ and defaults:
 | `port_wall_extension` | none | Port walls: dictionary per port wall, `'auto'` or a length: moves the port wall outward, the feed extended by the cross-section at the wall |
 | `deembedding_length` | 4 D, at most λg/5 at `fstop`, at least 2 D | Port walls: length of the shorter calibration standard, in drawing units |
 | `wall_extension` | none | Dictionary per side that is not a port wall, e.g. `{'xmax': 2000}`: the layout's cross-section at that edge continued outward (pieces of a split region) |
-| `deembedding` | (on) | `'none'`: `combine_snp` writes only the raw result, no `_deembedded` file |
+| `deembedding` | (on) | `'none'`: only the raw result is written, no `_deembedded` file |
 | `iterative` | `False` for Elmer EM, `True` for Elmer thermal | Elmer linear solver: iterative or direct (EM: MUMPS, thermal: UMFPACK) |
 | `ELMER_MPI_THREADS` | `1` | Elmer: number of MPI processes; the mesh is partitioned for them and `run_elmer` starts `mpirun`/`mpiexec` |
 | `heat_flux_output` | `False` | Elmer thermal: also write heat flux (W/m²) and temperature gradient (K/m), per body, to the result file |
@@ -345,8 +358,7 @@ with the closest known name, e.g. `settings['nogui'] is not a known setting
 and is ignored. Did you mean settings['no_gui']?`. The model is still built, with
 the default: with `no_gui` at `False`, gmsh opens a window and an unattended run
 seems to hang. A note lists settings that the chosen simulator doesn't use, e.g.
-`amr_tol` in an Elmer model. gds2palace 0.17.0 and older print nothing in both
-cases.
+`amr_tol` in an Elmer model.
 
 ### Ports
 
@@ -363,9 +375,8 @@ cases.
   multielement port (gds2palace 0.12.0 and newer; before, one sheet along an
   edge). Use it only where the port stands for a real conductor with a cross
   section, e.g. a copper pillar between two chips that are simulated
-  separately: draw the conductor's outline. `combine_snp` doesn't de-embed
-  tube ports. Palace only, not Elmer. Complete example: two chips split at
-  their copper pillars, [`more_examples/chiplet_split_at_pillars/`](more_examples/chiplet_split_at_pillars/).
+  separately: draw the conductor's outline. Tube ports are not de-embedded. Palace only, not Elmer. Complete example: two chips split at
+  their copper pillars, [`more_examples/chiplet_split_at_pillars/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/chiplet_split_at_pillars/).
 - **In-plane port**: `target_layername`, `direction='x'`, `'-x'`, `'y'` or
   `'-y'`. Draw it as a rectangle on that metal's level.
 - The sign of `direction` sets the polarity.
@@ -386,17 +397,17 @@ cases.
   non-zero voltage.
 - `port_Z0` is the port reference impedance.
 - Only lumped ports are supported (no wave ports). Lumped ports add some
-  series inductance; `combine_snp` writes an extra `_deembedded` file with an
+  series inductance; the run writes an extra `_deembedded` file with an
   estimate of it removed (not for tube ports, which stay as they are).
-- **Port walls** (gds2palace 0.10.0 and newer, Palace only): `'PORTWALL'` on
-  a side in `settings['boundary']` puts a PEC wall right at the layout edge,
-  which is the ground of the ports there. gds2palace writes two line
-  standards for these ports, `run_sim` solves them first, and `combine_snp`
+- **Port walls** (Palace, and openEMS with
+  `settings['Boundaries']`): `'PORTWALL'` on a side in `settings['boundary']` puts a PEC wall right at the layout edge,
+  which is the ground of the ports there. gds2sim writes two line
+  standards for these ports, the run solves them first and then
   removes the ports by calibration (double delay) instead of an estimated
   inductance. The reference plane is at the layout edge, or moved with
   `reference_plane_shift`. Every port on a port wall must be excited. See
   "Calibrated de-embedding at port walls" in the user's guide and
-  [`more_examples/calibrated_boxwall_ports/`](more_examples/calibrated_boxwall_ports/).
+  [`more_examples/calibrated_boxwall_ports/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/calibrated_boxwall_ports/).
 
 ### Via arrays
 
@@ -407,12 +418,12 @@ shapes above or below (gds2palace 0.8.1 and newer). Typical values are 0.5 to 2 
 pitch of the arrays that should be merged. Merging fills the gaps with via
 metal, which overstates the via conductance: set
 `settings['fill_factor_correction'] = True` to correct it. If the GDSII file
-already contains merged vias (e.g. from gds_prepare_for_EM or setupEM's
+already contains merged vias (e.g. from gds_prepare_for_EM or setupSim's
 Simplify GDS), the original vias are gone: gds_prepare_for_EM 1.10.0 and newer
 stores each merged via's fill factor in the GDSII file (a property
-`fill_factor=0.1770`), and gds2palace 0.13.3 and newer uses it, with or
+`fill_factor=0.1770`), and gds2sim uses it, with or
 without `merge_polygon_size`. Vias merged by an older version stay solid
-(fill factor 1.0); gds2palace prints a note.
+(fill factor 1.0); gds2sim prints a note.
 
 ## 5. Running the model and the solver
 
@@ -421,46 +432,44 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
    `preview_only=True` for a quick geometry and port check without meshing.
    For unattended runs, set `no_gui=True` and use `python -u` (otherwise the
    output is buffered and a log file stays empty until the end). On Linux
-   without a display (no `DISPLAY` or `WAYLAND_DISPLAY`), gds2palace 0.10.4 and
-   newer skips the window by itself, but with X forwarding or Xvfb the window
+   without a display (no `DISPLAY` or `WAYLAND_DISPLAY`), gds2sim
+   skips the window by itself, but with X forwarding or Xvfb the window
    opens and waits: set `no_gui` there.
 2. **Check the output**: `palace_model/<model>_data/` must contain
    `config.json`, `<model>.msh`, `port_information.json` and `run_sim`. Don't
    rely on the exit code alone.
 3. **Run Palace** with `run_sim` in that folder, on Linux. It calls
    `run_palace config.json` (a wrapper the user adapts to their Palace
-   installation: native, apptainer, number of processes) and then
-   `combine_snp`. On a Linux machine without sudo,
-   `python -m gds2palace.scripts.install_palace --install` (gds2palace 0.13.2 and newer)
-   installs Palace as the pip package palace-solver, writes `run_palace` and runs the smoke
-   test; the Linux installer does the same when it finds no sudo.
+   installation: native, apptainer, number of processes) and then writes the
+   S-parameter files. If there is no Palace, `python -m gds2sim.scripts.setup_palace` installs it
+   (as a container, or without sudo as the pip package palace-solver; on Windows in WSL),
+   writes `run_palace` and solves a test model.
    `run_palace_remote` copies the model to a remote Linux host
    by scp, runs it there and copies the results back; it needs passwordless
-   SSH. See [`scripts/README.md`](scripts/README.md). Ask the user how they run
+   SSH. See [`scripts/README.md`](../scripts/README.md). Ask the user how they run
    Palace; don't assume.
    - Over a non-interactive SSH command, the user's PATH may not include
      `run_palace`: use `ssh host "source ~/.profile && ./run_sim"`.
    - Run several models one after another unless the host has RAM and cores
      for parallel runs; AMR runs can use most of a machine's RAM.
    Before the first run on a machine, check the Palace installation itself:
-   `python -m gds2palace.scripts.check_palace` (gds2palace 0.13.2 and newer) solves a small
-   thru line that ships with the package through `run_palace` and `combine_snp`, compares
+   `python -m gds2sim.scripts.check_palace` solves a small
+   thru line that ships with the package through `run_palace`, compares
    with stored values and prints the run times; `Palace <version> is ready` means the chain
    works. It needs `run_palace` on PATH and scikit-rf.
-4. **Check the run**: [`scripts/palace_summary.py`](scripts/README.md) prints
+4. **Check the run**: [`palace_summary.py`](../scripts/README.md#show-simulation-log--report) prints
    degrees of freedom, solve time, peak RAM, GMRES iterations per solve and
    AMR error indicators, and exits non-zero if a run has no results. It warns
-   above 100 iterations per solve (gds2palace models usually need 10 to 40). With only the pip package
-   (gds2palace 0.9.2 and newer): `python -m gds2palace.scripts.palace_summary <path>`
-   (needs scikit-rf). Search the Palace log for
+   above 100 iterations per solve (models usually need 10 to 40). Start it with
+   `python -m gds2sim.scripts.palace_summary <path>`. Search the Palace log for
    `did NOT converge`: S-parameters at those frequencies are unreliable.
 
 ## 6. Results
 
-- `combine_snp` (`combine_extend_snp.py`) converts Palace's `port-S.csv` to
-  Touchstone `<model>.sNp`. With only the pip package (0.9.2 and newer), run
-  `python -m gds2palace.scripts.combine_extend_snp` in the results folder
-  (needs scikit-rf). Extra files:
+- `run_sim` ends with converting Palace's `port-S.csv` to Touchstone
+  `<model>.sNp`. To do only this step again: `run_sim --combine`, or
+  `python -m gds2sim.scripts.combine_extend_snp` in the results folder.
+  Extra files:
   - `_dc`: a DC point extrapolated from the low-frequency data (FEM can't
     solve at 0 Hz); check it before use.
   - `_deembedded`: ports on port walls calibrated, the estimated lumped-port
@@ -468,26 +477,26 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
 - Plot with [plot_snp](https://github.com/VolkerMuehlhaus/plot_snp)
   (`python plot_snp.py result.s2p S11 S21`), or with scikit-rf and matplotlib.
   For scripted runs use the `Agg` backend and `savefig()`, not `plt.show()`.
-- Field dumps (`settings['fdump']`) are written for ParaView. setupEM has a
-  built-in 3D field viewer, also usable from the command line: `fieldViewer`
+- Field dumps (`settings['fdump']`) are written for ParaView. setupSim has a
+  built-in 3D field viewer, also usable from the command line: `setupSimFieldViewer`
   (run it with `--help`; `--screenshot out.png` renders without a window).
 - Verify with physics where possible, not only "it ran": e.g. the resistance
   of a line from the stackup conductivity, or a capacitor's nominal value.
-  [`more_examples/EM_temperature_coefficient/`](more_examples/EM_temperature_coefficient/)
+  [`more_examples/EM_temperature_coefficient/`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/EM_temperature_coefficient/)
   does this.
 
 ## 7. Elmer FEM
 
 - **EM**: `create_elmer(excite_ports, settings)` instead of `create_palace()`.
   Elmer solves every frequency point (no interpolation) and always solves all
-  ports. Sheet resistor layers need gds2palace 0.17.1 or newer. Take the S-parameters
-  from the Touchstone file of `combine_snp` (0.17.1 or newer), not from Elmer's own
+  ports. Take the S-parameters
+  from the Touchstone file, not from Elmer's own
   `SMatrix.dat`: with ports of unequal size or impedance Elmer's matrix has S21 and S12
-  off in opposite directions, which `combine_snp` corrects. The Elmer Windows build
+  off in opposite directions, which the conversion to Touchstone corrects. The Elmer Windows build
   has no MUMPS, which all Elmer EM solver recipes use, so run Elmer EM models
   on Linux or in WSL. See "Using gds2palace with Elmer FEM for EM simulation"
   in the user's guide and the full list in
-  [`doc/EM_model_limitations_Elmer.md`](doc/EM_model_limitations_Elmer.md).
+  [`doc/EM_model_limitations_Elmer.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/EM_model_limitations_Elmer.md).
 - **Thermal**: `settings['elmer_thermal'] = True` and
   `simulation_setup.create_elmer_thermal(settings)`. Heat sources and
   constant-temperature boundaries are polygons on extra GDS layers:
@@ -524,7 +533,7 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     `thermal_heatflow.dat` (heat flow per constant-temperature boundary, in W,
     negative = out of the model), `thermal_results*.vtu` (with
     `settings['heat_flux_output'] = True` also the vectors `temperature flux`
-    and `temperature grad`, per body). `python -m gds2palace.scripts.thermal_summary <path>`
+    and `temperature grad`, per body). `python -m gds2sim.scripts.thermal_summary <path>`
     prints them. The heat flow always adds up to the input power, so it is
     no mesh check: for that, compare with a run with a finer mesh.
   - Coarse device models (0.14.0 and newer): with
@@ -541,10 +550,10 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     thermal run writes `thermal_sources.json` (the model's heat sources)
     and Elmer `thermal_sources.dat` (mean and hottest temperature per heat
     source, also with MPI).
-    `python -m gds2palace.util_thermal_devices <run folder>` writes
+    `python -m gds2sim.core.thermal.devices <run folder>` writes
     `<model>_temperatures.csv`: per heat source its temperature, and for a
     coarse device the device temperature (footprint plus a correction from
-    the device data in `gds2palace/thermal_data/`). The read_gds call must
+    the device data in `gds2sim/thermal_data/`). The read_gds call must
     not mirror or offset the layout. The device data hold for the mesh
     around heat sources at the time of their fit: after a change there
     (`THERMAL_MESH_GROWTH`, the source refinement), run
@@ -562,7 +571,7 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     a pad, a pillar on it) makes its device temperature 3 % to 7 % too hot.
     A powers file of one die needs `--part U2`. Never edit a merged map by
     hand: save the assembly again. See "An assembly of dies" in
-    [`doc/file_formats/thermal_model_files.md`](doc/file_formats/thermal_model_files.md).
+    [`doc/file_formats/thermal_model_files.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/file_formats/thermal_model_files.md).
   - A thermal model of a whole chip with its metal planes (layers well under a
     micron thick, hundreds of microns wide) is hard for gmsh's 3D mesher. Up
     to 0.13.3 it meshed or failed by chance (`Could not recover boundary mesh`,
@@ -582,26 +591,65 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
     smaller `stacked_edge_refinement` is the cure, not `refined_cellsize` or
     `meshsize_max`. No retry helps where the mesh is much coarser than the
     conductors (5 µm at 2 µm traces): use a finer mesh there. When gmsh
-    crashes in 3D meshing (an access violation), gds2palace names
+    crashes in 3D meshing (an access violation), gds2sim names
     `settings['mesh_random_seed']` to run again with; on Linux the process
     ends with a segmentation fault instead.
 
   Before the first Elmer model on a machine, check the Elmer installation:
-  `python -m gds2palace.scripts.check_elmer` (gds2palace 0.13.2 and newer) solves a small
+  `python -m gds2sim.scripts.check_elmer` solves a small
   thermal and a small EM model that ship with the package and compares with stored values;
   `--thermal-only` for thermal use only. It also tells whether the Elmer build has MUMPS,
   which Elmer EM models need.
 
-  Full guide: [`Elmer_Thermal_Workflow.md`](more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md);
-  whole chips: [`doc/thermal_whole_chip_models.md`](doc/thermal_whole_chip_models.md).
+  Full guide: [`Elmer_Thermal_Workflow.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/thermal_simulation_using_Elmer/Elmer_Thermal_Workflow.md);
+  whole chips: [`doc/thermal_whole_chip_models.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/thermal_whole_chip_models.md).
 
-## 8. Choosing settings
+## 8. openEMS
 
-Base these on the layout and on measured data, not on guesses:
+`from gds2sim.openems import *` gives the modules for openEMS. A script has the
+same parts as the template in section 4, with these differences:
 
-- **Mesh size**: `refined_cellsize` 2 to 5 µm is a good start for IHP SG13G2.
+```python
+from gds2sim.openems import *
+
+settings['fstart'] = 0               # Hz. 0 is fine here
+settings['fstop'] = 50e9             # Hz    # ASK
+settings['numfreq'] = 401            # number of frequency points, no fstep
+settings['refined_cellsize'] = 1     # um, mesh at metal edges
+settings['cells_per_wavelength'] = 20
+settings['margin'] = 50              # um, or 4 values
+settings['Boundaries'] = ['PEC', 'PEC', 'PEC', 'PEC', 'PEC', 'PEC']   # PEC, PMC, MUR, PML_8, PORTWALL
+settings['energy_limit'] = -40       # dB, the run ends at this level
+
+sim_path = utilities.create_sim_path(script_path, model_basename, dirname='openems_model')
+# read stackup and layout, set the model data keys as in section 4
+simulation_setup.create_openems(excite_ports, settings)   # no create_run_script()
+```
+
+- This writes the model files, without solving. `run_openems` in the model
+  folder solves all ports and writes the S-parameter files, or
+  `python -m gds2sim.simulators.openems.run <model folder>`. There is no
+  Palace-like `run_sim`, and no server or WSL run: openEMS runs in the Python
+  that has its modules.
+- **The Python modules CSXCAD and openEMS** must be in the user's environment.
+  Don't install them from PyPI, there is only a placeholder. See
+  [Installation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md#openems).
+- **The smallest cell sets the time step**: one tiny gap makes the whole run
+  slower. Don't take `refined_cellsize` from a Palace model.
+- `PML_8` next to silicon or metal can make the run unstable: use `MUR` there.
+- Not in openEMS models: dielectric loss tangent, FEM order, conductor model.
+- Scripts of gds2openEMS create the openEMS object themselves and call
+  `setupSimulation()` and `runSimulation()`. They still work, but write new
+  scripts in the short form above.
+
+## 9. Choosing settings
+
+Base these on the layout and on measured data, not on guesses. The numbers are
+for Palace:
+
+- **Mesh size** (Palace): `refined_cellsize` 2 to 5 µm is a good start for IHP SG13G2.
   Tightly coupled structures (small gaps, high frequency) need finer meshes.
-  [`more_examples/mesh_convergence/README.md`](more_examples/mesh_convergence/README.md)
+  [`more_examples/mesh_convergence/README.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/mesh_convergence/README.md)
   has measured recommendations for six structures.
 - **FEM order**: 2. Order 1 only for checking ports and geometry.
 - **AMR**: often not needed with a fine enough initial mesh; see the mesh
@@ -609,10 +657,10 @@ Base these on the layout and on measured data, not on guesses:
 - **Margin and boundaries**: absorbing (`ABC`) boundaries need some distance
   from the structure; the examples use 30 to 100 µm.
 - **Measure the layout** (smallest gap and width, via pitch) before choosing
-  the mesh size or merge distance. [`more_examples/mesh_convergence/AGENTS.md` §2.1](more_examples/mesh_convergence/AGENTS.md#21-understand-the-geometry-before-choosing-any-mesh-sizes)
+  the mesh size or merge distance. [`more_examples/mesh_convergence/AGENTS.md` §2.1](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/mesh_convergence/AGENTS.md#21-understand-the-geometry-before-choosing-any-mesh-sizes)
   shows how to do this without a GUI, using KLayout in batch mode.
 
-## 9. Ask the user, don't decide
+## 10. Ask the user, don't decide
 
 These are design decisions that the files can't tell you:
 
@@ -622,12 +670,12 @@ These are design decisions that the files can't tell you:
   the real reference impedances, not the convenience `port_Z0` values.
 - Which stackup file (technology, chip thickness, planar or conformal
   passivation) and whether variables need overrides.
-- How and where they run Palace (local Linux, WSL, remote host, cores, RAM).
+- Which simulator, and how and where they run it (local Linux, WSL, remote host, cores, RAM).
 - Accuracy versus run time (mesh size, order, AMR).
 - For thermal models: heat source powers and the heat sink temperature and
   location.
 
-## 10. Common mistakes
+## 11. Common mistakes
 
 | Symptom | Cause |
 |---|---|
@@ -641,12 +689,12 @@ These are design decisions that the files can't tell you:
 | Wrong resistance of narrow lines at low frequency | Surface impedance model: see "Limits of conductor loss calculation" in the user's guide; consider `conductor_model = 'solve_inside'` |
 | Unreliable S-parameters at some frequencies | `did NOT converge` in the Palace log; keep `complex_coarse_solve` on, raise `solver_maxits`, check the model |
 
-## 11. Related tools
+## 12. Related tools
 
 | Tool | Use |
 |---|---|
-| [setupEM / setupThermal](https://github.com/VolkerMuehlhaus/setupEM) (`pip install setupEM`) | GUI that builds gds2palace models without writing Python, runs Palace, plots results, has a stackup editor, a layout simplifier and a 3D field viewer. Its generated model scripts are normal gds2palace scripts |
+| [setupSim](https://pypi.org/project/setupsim/) (`pip install setupsim`) | GUI of gds2sim: builds models for all simulators without writing Python, runs them, plots results, has a stackup editor, a layout simplifier and a 3D field viewer. Its generated model scripts are normal gds2sim scripts |
 | [gds_prepare_for_EM](https://github.com/VolkerMuehlhaus/gds_prepare_for_EM) (`pip install gds_prepare_for_EM`) | Simplifies tape-out GDSII before EM simulation: removes dummy fill and small cutouts, merges via arrays safely, replaces round pads |
-| [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) (`pip install gds2openEMS`) | The same kind of workflow for the openEMS FDTD solver. Same model script structure, but **its own stackup files** |
+| [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) | KLayout plug-in: draws ports, exports a part of a layout for simulation, and writes the settings file for setupSim. Also the thermal export with heat sources |
 | [plot_snp](https://github.com/VolkerMuehlhaus/plot_snp) | Plots Touchstone files: dB, phase, Smith chart |
 | [KLayout](https://www.klayout.de/) | Viewing and editing GDSII, measuring the layout, drawing port shapes |

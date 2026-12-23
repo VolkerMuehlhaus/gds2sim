@@ -1,6 +1,6 @@
 # IHP stackup files
 
-The stackups in this folder are for all simulators: Palace, Elmer EM, Elmer thermal and openEMS. Use them for new models. Their name has `FEM_FDTD` in it. For the XML format itself, see the [XML stackup format description](../../../doc/XML_stackup_format/XML_stackup_format.md).
+The stackups in this folder are for all simulators: Palace, Elmer EM, Elmer thermal and openEMS. Use them for new models. Their name has `FEM_FDTD` in it. For the XML format itself, see the [XML stackup format description](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md).
 
 | File | Technology | Passivation over top metal | Default total height |
 |---|---|---|---:|
@@ -10,7 +10,7 @@ The stackups in this folder are for all simulators: Palace, Elmer EM, Elmer ther
 | `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 300 µm |
 | `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
 
-They need the stackup reader of gds2sim (format 4.0). Another chip height: set `total_thickness`, see [Which chip height?](#which-chip-height).
+They need a stackup reader for format 4.0, such as the one of gds2sim. The released gds2palace, gds2openEMS and setupEM can't read them yet. Another chip height: set `total_thickness`, see [Which chip height?](#which-chip-height).
 
 ## Legacy stackups (folder `legacy`)
 
@@ -44,7 +44,7 @@ What differs from the FEM files:
 - **SiO2 thermal conductivity** as the variable `k_SiO2`, 1.1 W/(m K): inter-metal oxide measured by Kleiner, Kühn and Weber 1996 (doi:10.1109/16.535354). The FEM files of SG13G2 and SG13CMOS5L have 1.0, the one of IntM4TM2 has the variable already.
 - **`MIM_equiv` thermal conductivity** `=k_SiO2*100/24.3`, 4.527 W/(m K): the same thermal resistance as the 24.3 nm of SiO2 between Metal5 and the plate in the FEM file. The sheet plate has no volume in a thermal model, a very small heat path.
 - **Field oxide under the resistors** (SG13G2, SG13CMOS5L): a dielectric `FOX_below_RES`, 0.4 µm on the EPI at the height of Activ, only where the derived layer `FOX` (GDS 315: RHIGH, RPPD and RSIL grown by 2 µm) has shapes. Permittivity 3.95 as `fox` in the PDK's ITF file, thermal conductivity 1.4 W/(m K) (Goodson et al. 1993: oxide below the poly is like bulk fused silica). For the Rth of the resistors this gives the same as field oxide everywhere, within 0.5 % ([thermal_simulation_IHP](https://github.com/VolkerMuehlhaus/thermal_simulation_IHP), `testcases/resistors/Rth_vs_PDK_localFOX`). A layout without resistors gets no field oxide, so its model stays as it was. Don't draw on GDS 315.
-- **Stackup format 4.0** (stackup reader 1.12.0 of gds2palace, not released yet): `Simulators="FDTD FEM_EM FEM_thermal"` on `<Stackup>`, the heat layers `HEAT_TRANSISTOR` and `HEAT_RESISTOR` as thermal-only layers (`Type="thermal"`, see below), and the temperatures of the thermal conductivity tables in °C (`TemperatureUnit="C"`).
+- **Stackup format 4.0**: `Simulators="FDTD FEM_EM FEM_thermal"` on `<Stackup>`, the heat layers `HEAT_TRANSISTOR` and `HEAT_RESISTOR` as thermal-only layers (`Type="thermal"`, see below), and the temperatures of the thermal conductivity tables in °C (`TemperatureUnit="C"`).
 - **Temperature coefficients of metals and poly resistors**, from the IHP SG13G2 open source Process Specification Rev. 1.2. Metals (section 2.13), `TC1`: Metal1 3400 ppm/K, Metal2 to Metal5 3500 ppm/K, TopMetal1 3700 ppm/K, TopMetal2 3800 ppm/K. Resistors (sections 2.7 to 2.9), `TC1` and `TC2`: RSIL 3100 ppm/K and 0.3 ppm/K², RPPD 170 ppm/K and 0.4 ppm/K², RHIGH −2300 ppm/K and 2.1 ppm/K². `TNom` is 27 °C, the temperature of the measurements there (T0 = 27 °C, 300 K), valid from −40 to 125 °C. SG13CMOS5L uses the SG13G2 values for its metals and resistors, IntM4TM2 for its metals, as there are no data of their own. The vias have none, and neither have the MIM plate and the thin film resistor of IntM4TM2. The temperature coefficient of the Rppd contact resistance (TC3NRPPD) has no place in the stackup: the sheet is the resistor body. A model uses them when it sets a temperature: `settings['temperature']` in °C, **Model temperature** in setupSim. See the example [`palace_line_temperature`](../../../gui/src/setupsim/examples/palace_line_temperature/README.md).
 - **The thin film resistor of IntM4TM2** (`TFR`, GDS 146) is a resistive sheet of 25 Ω per square: the 80 nm with 5e5 S/m of the FEM file (IHP internal data), 1/(5e5 S/m × 80 nm). It lies at the bottom of the former volume, 0.1 µm above Metal4, and `VTFR` comes down to it from Metal5 (0.44 µm, was 0.36). A sheet spares openEMS 80 nm cells. Thermal models get the 80 nm as a volume, the thermal-only layer `HEAT_TFR` on the same GDS layer.
 
@@ -98,7 +98,7 @@ Using parameters for final chip height and air height replaces several older fil
 **Resistors**
 - New sheet resistor layers `RHIGH` (Rs = 1360 Ω), `RPPD` (Rs = 260 Ω) and `RSIL` (Rs = 7 Ω) on top of Activ.
 - They are created by derived layers from the drawn PDK layers (GatPoly, resistor marker layers), so no extra drawing is needed in the layout.
-- New `REF_FOR_TRANSISTOR` PEC sheet (layer 300) at the same height, as a reference plane for transistor ports (see the [transistor example](../../../more_examples/core_transistor_3port_bce/README.md)).
+- New `REF_FOR_TRANSISTOR` PEC sheet (layer 300) at the same height, as a reference plane for transistor ports (see the [transistor example](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/core_transistor_3port_bce/README.md)).
 
 **Ground layers**
 - `SUBGND` is now an ideal conductor sheet (`PEC`) on top of the EPI layer. In the legacy files it was a 3.75 µm thick volume of `LOWLOSS` material filling the EPI layer.
@@ -111,7 +111,7 @@ Using parameters for final chip height and air height replaces several older fil
 - `SiO2_above_TM2` (layer 900): 1.9 µm of SiO2 on top of TopMetal2 (1.5 µm SiO2 + 0.4 µm passivation, both modelled as SiO2).
 - `SiO2_sides_TM2` (layer 901): SiO2 on the TopMetal2 side walls, 0.6 µm wide.
 - Both are derived from TopMetal2 automatically (`TM2_oversize` / `TM2_SiO2_sides` derived layers).
-- See the [L6n2 inductor study](../../../more_examples/measured_vs_simulated/more_accurate_models_L6n2_v2/README.md) for results and simulation cost compared to the planar stackup.
+- See the [L6n2 inductor study](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/measured_vs_simulated/more_accurate_models_L6n2_v2/README.md) for results and simulation cost compared to the planar stackup.
 
 ## Older files and their replacement
 
@@ -163,7 +163,7 @@ How overrides work:
 - Variables calculated from an overridden variable follow it automatically. For example, overriding `total_thickness` also changes `bulk_thickness` (substrate) and the height of `LBE`.
 - Override the base variables (`total_thickness`, `air_thickness`), not the calculated ones like `bulk_thickness`. An override replaces a calculated variable's formula completely.
 
-In setupEM, you don't need to write this code by hand. When you select a stackup file that has variables, setupEM shows an "Override stackup Variables" table with the XML value of each plain variable. Values entered in the "Override value" column are written to `settings['variable_overrides']` in the generated model code.
+In setupSim, you don't need to write this code by hand. When you select a stackup file that has variables, setupSim shows an "Override stackup Variables" table with the XML value of each plain variable. Values entered in the "Override value" column are written to `settings['variable_overrides']` in the generated model code.
 
 For parameter sweeps in a script, call `read_substrate()` once per value, for example to compare chip heights:
 
@@ -184,15 +184,16 @@ Every material has a thermal conductivity; the legacy files had none.
 |---|---:|
 | Metals (Metal1–5, TopMetal1/2, MIM) | 237 |
 | Vias and contacts (Cont, Via1–4, TopVia1/2, Vmim) | 174 |
-| SiO2 | 1 (IntM4TM2: 1.1) |
+| SiO2 | 1.1 (variable `k_SiO2`) |
+| Field oxide under the resistors | 1.4 |
 | Passive | 0.5 |
 | AIR | 0.026 |
 | Silicon: Substrate, EPI, Activ | temperature table `Si_vs_T_IHP` |
 | IntM4TM2: silicon substrate | temperature table `SiliconThermalCond` (148 at 300 K) |
-| IntM4TM2: `TFR` | 100 |
+| IntM4TM2: `TFR_thermal` | 100 |
 
 - **Silicon:** IHP fitted the table to measured thermal resistances of SiGe HBTs: 83 W/m·K at 300 K, lower than undoped silicon (130 to 156 W/m·K) because of the doping. The devices were SG13S HBTs with one emitter heated at a time (drawn emitter 0.12 × 0.48 µm and 0.12 × 0.84 µm, five emitters in a row, measured Rth 9000 to 12000 K/W). The table over temperature is from Datsuk, Kaynak, Krupkina, "Automation of electro-thermal simulations based on thermal conductivity optimization", EuroSimE 2018, DOI 10.1109/EuroSimE.2018.8369872. The same measurements and the 83 W/m·K at 300 K are also in Korndörfer, Datsuk, Kaynak, "Layout based electro-thermal simulation setup", IEEE SiRF 2018, pp. 68–70.
-- **npn cells:** the silicon around each emitter is drawn on Activ.mask (1/20), not Activ. A thermal model of these cells reads datatype 20 too (setupThermal's default).
+- **npn cells:** the silicon around each emitter is drawn on Activ.mask (1/20), not Activ. A thermal model of these cells reads datatype 20 too (the start value for thermal models in setupSim).
 - **Sheets** (`RHIGH`, `RPPD`, `RSIL`, and the `PEC` sheets `SUBGND`, `BACKSIDEGND`, `REF_FOR_TRANSISTOR`) have no thickness and add no thermal volume. A `PEC` sheet can be the target of a constant temperature boundary, which uses only its z position, e.g. a heat sink at the backside under the area drawn on layer 202:
 
   ```python
@@ -217,6 +218,8 @@ A heat source takes the z range and the material of its target layer, not its sh
 
 - **Heat source:** a transistor dissipates its heat in a thin layer at the top of the silicon. With `Activ` as the target, the heat source is ten times thicker and the device comes out about a quarter too cool.
 - **Emitter contact:** an npn13G2's emitter is connected to Metal1 directly over its emitter window, without `Cont` (IHP's LVS deck connects EmWind to Metal1). The thermal export therefore draws the emitter windows on `Cont` (KLayout EM Export 0.7.0 and newer). Without them, the heat reaches the emitter's Metal1 only through 0.64 µm of oxide. npn13G2L and npn13G2V connect their emitters through `Cont`, which their layouts draw.
+
+The numbers in this chapter and the next are from the legacy FEM stackups, with 1 W/m·K for all oxide.
 
 Thermal resistance of an npn13G2 with 8 emitters (750 µm substrate, vias merged at 2 µm with `fill_factor_correction`), against the 1747 K/W of the PDK's transistor model:
 
@@ -249,4 +252,4 @@ Resistor results are not validated yet. Thermal resistance of rhigh, rppd and rs
 | 1 × 4 µm | 1.7 | 1.48 |
 | 4 × 4 µm | 1.9 | 1.58 |
 
-IHP's measurements likely include the heat that leaves through the wiring. For the larger resistors, most of the temperature rise is across the oxide below the body, so the result follows from the oxide (0.4 µm, 1 W/m·K); the PDK's area term corresponds to 2.4 W/m·K. No measurement decides between the two.
+IHP's measurements likely include the heat that leaves through the wiring. For the larger resistors, most of the temperature rise is across the oxide below the body, so the result follows from the oxide (0.4 µm, here 1 W/m·K, 1.4 in the unified stackups); the PDK's area term corresponds to 2.4 W/m·K. No measurement decides between the two.

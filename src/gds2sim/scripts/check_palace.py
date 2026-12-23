@@ -17,7 +17,7 @@ It prints the differences and the run times, not only pass or fail. Run time is 
 Exit code 0 when everything passed, 1 when a check failed, 2 when it could not run (no run_palace, no
 test data).
 
-    python -m gds2palace.scripts.check_palace [--run-palace PATH] [--keep] [--tol-db X] [--tol-deg X]
+    python -m gds2sim.scripts.check_palace [--run-palace PATH] [--keep] [--tol-db X] [--tol-deg X]
 
 Standard library only. The Touchstone step needs scikit-rf, as combine_snp always does.
 """
@@ -169,7 +169,7 @@ def convert_touchstone(workdir, python):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Smoke test of the Palace installation used by gds2palace.")
+    parser = argparse.ArgumentParser(description="Smoke test of the Palace installation used by gds2sim.")
     parser.add_argument("--test", action="store_true", help="run the test (the default; accepted for clarity)")
     parser.add_argument("--run-palace", default=None, help="the run_palace wrapper to use (default: the one on PATH)")
     parser.add_argument("--np", type=int, default=2, help="ranks for the second run (default 2)")
@@ -179,17 +179,19 @@ def main(argv=None):
                         help=f"seconds after which a Palace run is treated as hung (default {TIMEOUT_S})")
     parser.add_argument("--keep", action="store_true", help="keep the temporary run folder and print its path")
     parser.add_argument("--testdata", default=None, help="folder with config.json, mesh and expected port-S.csv (default: the shipped one)")
+    parser.add_argument("--no-touchstone", action="store_true",
+                        help="leave out the conversion to Touchstone files (setupSim on Windows does it itself, outside WSL)")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
     data = args.testdata or testdata_dir()
     if data is None:
-        print("ERROR: the smoke test model was not found (gds2palace/testdata/palace_smoke). Is gds2palace installed?")
+        print("ERROR: the smoke test model was not found (gds2sim/testdata/palace_smoke). Is gds2sim installed?")
         return 2
     run_palace = args.run_palace or shutil.which("run_palace")
     if run_palace is None or not os.access(run_palace, os.X_OK):
-        print("ERROR: no run_palace on PATH. Palace is started through this wrapper script, see scripts/README.md "
-              "of gds2palace. Install Palace and write run_palace, or pass --run-palace PATH.")
+        print("ERROR: no run_palace on PATH. Palace is started through this script. "
+              "python -m gds2sim.scripts.setup_palace installs Palace and writes it, or pass --run-palace PATH.")
         return 2
 
     with open(os.path.join(data, "config.json")) as f:
@@ -278,10 +280,11 @@ def main(argv=None):
         if not ok:
             failed.append("the thru line does not look like a thru line")
 
-        ok, how, message = convert_touchstone(workdir, sys.executable)
-        print(f"\n-- Touchstone conversion with {how}: {'ok, ' + message if ok else 'FAILED: ' + message}")
-        if not ok:
-            failed.append("Touchstone conversion failed")
+        if not args.no_touchstone:
+            ok, how, message = convert_touchstone(workdir, sys.executable)
+            print(f"\n-- Touchstone conversion with {how}: {'ok, ' + message if ok else 'FAILED: ' + message}")
+            if not ok:
+                failed.append("Touchstone conversion failed")
 
     print("\n-- run times: " + ", ".join(f"{n} rank{'s' if n != 1 else ''} {s:.1f} s" for n, s in timings.items())
           + " (the model solves in seconds on a workstation and may take a minute or more on a laptop or in WSL)")

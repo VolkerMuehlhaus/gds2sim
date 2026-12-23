@@ -247,7 +247,7 @@ def get_testdata_dir (name='palace_smoke'):
 
 def get_agents_guide_path ():
     """AGENTS.md, the guide for AI coding agents that write model scripts, as it ships with this
-    version of gds2palace. Its links are relative to the root of the gds2palace_ihp_sg13g2 repository.
+    version of gds2sim.
     Returns:
         string: path of AGENTS.md, or None if it is not found
     """
@@ -316,7 +316,7 @@ def create_run_script (destination_path):
         wrapper_lines = ('wrapper=$(command -v combine_snp)\n'
                      'if [ -n "$wrapper" ] && ! grep -q "\\./combine_extend_snp.py" "$wrapper"; then echo "WARNING: your '
                      'combine_snp runs the copy of combine_extend_snp.py in ~/scripts, not the one written next to '
-                     'this model; update combine_snp from gds2palace/scripts (see scripts/README.md)"; fi\n')
+                     'this model; update combine_snp from the folder scripts of gds2sim"; fi\n')
     txt = txt + _s_parameter_lines(own_command, wrapper_lines)
 
     cmd_filename = os.path.join(destination_path, 'run_sim')

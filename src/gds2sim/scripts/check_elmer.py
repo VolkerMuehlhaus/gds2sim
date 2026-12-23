@@ -20,7 +20,7 @@ a version effect, not as a failure. It prints the differences and the run times,
 Run time is never a criterion. Exit code 0 when everything passed, 1 when a check failed, 2 when it could
 not run (no Elmer, no test data).
 
-    python -m gds2palace.scripts.check_elmer [--thermal-only] [--np N] [--keep] [--testdata DIR]
+    python -m gds2sim.scripts.check_elmer [--thermal-only] [--np N] [--keep] [--testdata DIR]
 
 Standard library only. The Touchstone step needs scikit-rf, as combine_snp always does.
 """
@@ -269,7 +269,7 @@ def check_em(grid, solver, data, root, expected, args, launcher, failed):
             print(f"   ElmerSolver failed (exit code {code}); last lines of its output:")
             show_tail(text)
             if "mumps" in text.lower():
-                print("   This Elmer build seems to have no MUMPS, the direct solver of gds2palace's EM recipes: Elmer "
+                print("   This Elmer build seems to have no MUMPS, the direct solver of gds2sim's EM recipes: Elmer "
                       "EM models can't run with it. Thermal models are not affected. Run Elmer EM models on Linux or "
                       "in WSL, or install an Elmer build with MUMPS.")
                 failed.append("Elmer EM models can't run: no MUMPS")
@@ -332,7 +332,7 @@ def testdata_dir():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Smoke test of the Elmer FEM installation used by gds2palace.")
+    parser = argparse.ArgumentParser(description="Smoke test of the Elmer FEM installation used by gds2sim.")
     parser.add_argument("--thermal-only", action="store_true", help="only the thermal model (setupThermal)")
     parser.add_argument("--np", type=int, default=2, help="MPI processes for the second EM run (default 2; 1: none)")
     parser.add_argument("--tol-db", type=float, default=TOL_DB, help=f"tolerance against stored values, dB (default {TOL_DB})")
@@ -350,12 +350,12 @@ def main(argv=None):
 
     data = args.testdata or testdata_dir()
     if data is None:
-        print("ERROR: the smoke test models were not found (gds2palace/testdata/elmer_smoke). Is gds2palace installed?")
+        print("ERROR: the smoke test models were not found (gds2sim/testdata/elmer_smoke). Is gds2sim installed?")
         return 2
     solver, grid = find_elmer_program("ElmerSolver"), find_elmer_program("ElmerGrid")
     if solver is None or grid is None:
         missing = " and ".join(n for n, p in (("ElmerSolver", solver), ("ElmerGrid", grid)) if p is None)
-        print(f"ERROR: {NO_ELMER}: {missing} is missing. gds2palace looks in ELMER_HOME/bin, then on PATH. Install "
+        print(f"ERROR: {NO_ELMER}: {missing} is missing. gds2sim looks in ELMER_HOME/bin, then on PATH. Install "
               "Elmer FEM (https://www.elmerfem.org/), and on Windows set ELMER_HOME to its folder.")
         return 2
     with open(os.path.join(data, "expected.json")) as f:

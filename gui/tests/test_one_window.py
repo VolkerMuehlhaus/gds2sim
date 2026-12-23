@@ -109,10 +109,11 @@ def same(a, b):
 # ---------------------------------------------------------------- the Simulator menu
 
 def test_menu_lists_the_simulators_of_both_kinds(program):
-    for module, checked in ((setupEM, "AWS Palace"), (setupThermal, "Elmer thermal")):
+    for module, checked, solver in ((setupEM, "AWS Palace", "Palace"), (setupThermal, "Elmer thermal", "Elmer")):
         window = program(module=module)
         texts = [action.text() for action in window.simulator_menu.actions()]
-        assert texts == ["AWS Palace", "Elmer EM", "openEMS", "", "Elmer thermal", "", "Check Solver Installation..."]
+        assert texts == ["AWS Palace", "Elmer EM", "openEMS", "", "Elmer thermal", "",
+                         f"Check {solver} Installation..."]
         assert [action.text() for action in window.simulator_menu.actions() if action.isChecked()] == [checked]
         assert list(window.simulator_actions) == one_window.simulator_names() == ["palace", "elmer", "openems",
                                                                                  "elmer_thermal"]
