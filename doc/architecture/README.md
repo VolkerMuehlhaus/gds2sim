@@ -113,6 +113,7 @@ gds2sim/
       build.py      geometry, groups, mesh sizes, mesh
       model.py      the data that the steps pass on: Model, Geometry, Groups, MeshRequest
       repair.py     mesh repair
+      surface_impedance.py  conductor model 'hybrid': surface impedance by trace width
     grid/
       meshlines.py  mesh lines of a rectangular grid, for openEMS
       port_walls.py the same mesh lines at a port wall for a model and its calibration lines

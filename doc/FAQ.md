@@ -245,7 +245,7 @@ For Palace, 2 to 5 µm at the metal edges is a good start for SG13G2. Small gaps
 
 ### My inductor has a higher Q than expected.
 
-The default conductor model of Palace, Surface impedance, is fast, but its loss is less accurate. Choose **Solve inside + skin layers** as conductor model for the final Q and loss.
+The default conductor model of Palace, Surface impedance, is fast, but its loss is less accurate. Choose **Hybrid** as conductor model for Q and loss while you design, and **Solve inside + skin layers** for the final numbers. See [Conductor model](setupsim_reference.md#mesh-and-boundaries-tab).
 
 ### Why does the sweep not start at 0 Hz?
 

@@ -80,8 +80,10 @@ def _palace(folder, result_file):
             if np.max(material.get("Conductivity", 0.0)) >= CONDUCTOR:
                 volumes.update(material["Attributes"])
         boundaries = config.get("Boundaries", {})
-        for entry in boundaries.get("Conductivity", []) + boundaries.get("Impedance", []) + [boundaries.get("PEC", {})]:
-            surfaces.update(entry.get("Attributes", []))
+        for kind in ("Conductivity", "RationalImpedance", "Impedance"):     # RationalImpedance: conductor model 'hybrid'
+            for entry in boundaries.get(kind, []):
+                surfaces.update(entry.get("Attributes", []))
+        surfaces.update(boundaries.get("PEC", {}).get("Attributes", []))
         return _from_mesh(mesh, lambda dim, tag, name: tag in (volumes if dim == 3 else surfaces))
     return None
 
@@ -119,7 +121,8 @@ def _from_mesh(path, is_conductor):
     for (dim, tag), (name, zmin, zmax) in _groups(path, os.path.getmtime(path)).items():
         if dim >= 2 and name not in OUTER_BOUNDARIES and is_conductor(dim, tag, name):
             if dim == 2 and zmax > zmin:
-                name = re.sub(r"_\d+$", "", name)       # TopMetal1_2: the surface of the second piece of TopMetal1
+                # TopMetal1_2: the surface of the second piece of TopMetal1. TopMetal1_width_3.5: hybrid conductor model
+                name = re.sub(r"(_width_[\d.e+-]+|_\d+)$", "", name)
             found.append((name, zmin, zmax))
     return found
 

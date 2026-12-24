@@ -38,7 +38,7 @@ class Palace (Simulator):
     mesh_request = MeshRequest(airbox=True, markers='ports', faces_for_viewing=False, fine_mesh='conductor edges')
     capabilities = Capabilities(
         ports=True, multielement_ports=True, port_walls=True, port_selection=True, sheet_resistors="yes",
-        loss_tangent=True, fem_orders=(1, 2, 3), conductor_models=("surface", "solve_inside", "solve_inside_skin"),
+        loss_tangent=True, fem_orders=(1, 2, 3), conductor_models=("surface", "hybrid", "solve_inside", "solve_inside_skin"),
         adaptive_frequency_sweep=True, adaptive_mesh_refinement=True, open_boundaries=("ABC", "PML"),
         wall_boundaries=("PEC", "PMC"), field_output="at chosen frequencies")
 
@@ -51,6 +51,9 @@ class Palace (Simulator):
     def config_name (model):
         return model.file('config' + model.settings['config_suffix'] + '.json')
 
+    def _start (self, model):
+        return {}       # 'groups': of the mesh, for _after_mesh()
+
     def _write_input (self, model, geometry, groups, excite_ports, state):
         from ...mesh.gmsh import build as setup
         from .config import palace_config
@@ -58,7 +61,19 @@ class Palace (Simulator):
         config_data = palace_config(model, groups, self.result_folder(model), excite_ports, geometry.port_information)
         with open(files['config'], 'w', encoding='utf-8') as f:
             json.dump(config_data, f, ensure_ascii=False, indent=4)
+        state['groups'] = groups
         return files
+
+    def _after_mesh (self, model, msh_name, state):
+        if model.settings['conductor_model'] != 'hybrid':
+            return
+        from ...mesh.gmsh import surface_impedance
+        print('Hybrid conductor model: surface impedance by local width')
+        surface_impedance.apply(
+            msh_name, self.config_name(model),
+            {group.tag: group.layername for group in state['groups'].surfaces
+             if model.metals_list.getbylayername(group.layername) is not None},
+            model.metals_list, model.materials_list, model.allpolygons, model.unit, model.frequencies.highest)
 
     def _progress (self, line, state):
         from .progress import read_line

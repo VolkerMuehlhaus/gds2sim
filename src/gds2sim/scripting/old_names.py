@@ -78,6 +78,7 @@ PACKAGES = {package.name: package for package in (
             "util_simulation_setup": "scripting.util_simulation_setup",
             "util_elmer": "simulators.elmer_files",
             "util_mesh_repair": "mesh.gmsh.repair",
+            "util_surface_impedance": "mesh.gmsh.surface_impedance",
             "util_thermal_map": "core.thermal.map",
             "util_thermal_devices": "core.thermal.devices",
         },

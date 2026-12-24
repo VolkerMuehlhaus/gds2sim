@@ -149,7 +149,7 @@ The current flows mostly at the edges of the metal, and there the fields change 
 For Palace:
 
 - **Mesh refinement at metal edges** is the important value. 2 to 5 µm is a good start for SG13G2. Narrow gaps need less: two coupled lines with a gap of 2 µm are not described well by cells of 5 µm.
-- **Conductor model**: "Surface impedance" is fast, and good for matching and coupling. For the final loss or Q of a coil, take "Solve inside + skin layers". It needs more time.
+- **Conductor model**: "Surface impedance" is fast, and good for matching and coupling. For the Q of a coil or the loss of a line, take "Hybrid" while you design, and "Solve inside + skin layers" for the final numbers. They need more time.
 - Leave the other values at first.
 
 ### 6. Set the simulation box
