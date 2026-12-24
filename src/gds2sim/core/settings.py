@@ -228,10 +228,10 @@ _add(FEM + OPENEMS, "deembedding", "text", default_text="on", choices=("none",),
 _group = dict(group="Mesh")
 # the conductor model comes first: it decides what the mesh has to resolve, and it is the first field in setupEM
 _add(FEM, "conductor_model", "text", default="surface", choices=("surface", "hybrid", "solve_inside", "solve_inside_skin"),
-     choice_labels=("Surface impedance (fastest)", "Hybrid (impedance by trace width)", "Solve inside (volume mesh)",
+     choice_labels=("Surface impedance (fastest)", "Hybrid (by trace width, experimental)", "Solve inside (volume mesh)",
                     "Solve inside + skin layers"),
      on_invalid="stop", label="Conductor model", **_group,
-     help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'hybrid': "
+     help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'hybrid' (experimental): "
           "an impedance that fits the width of each trace, thin layers and planes meshed inside, for Q and loss while "
           "designing. 'solve_inside': all conductors meshed as volumes. 'solve_inside_skin': with thin layers for the "
           "skin effect, for final Q and loss.",
