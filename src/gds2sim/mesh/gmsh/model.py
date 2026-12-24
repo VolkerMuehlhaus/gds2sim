@@ -88,7 +88,7 @@ class Model:
     filled_metals: bool         # conductors are volumes
     filled_layers: set          # EM: names of the conductor layers that are volumes, without surface impedance
     skin_layers: bool           # EM: thin layers along all faces of filled conductors
-    plane_layers: dict          # EM, 'hybrid': layers that are volumes with skin layers because they have a plane, with the reason
+    plane_layers: dict          # EM, 'hybrid': layers that are volumes with skin layers (a plane, or beyond the impedance table), with the reason
     no_gui: bool                # no gmsh window
 
     messages: list = dataclasses.field(default_factory=list)    # the warnings and notes of reading it, see messages.py

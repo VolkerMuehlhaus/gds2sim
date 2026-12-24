@@ -36,6 +36,33 @@ def test_a_thick_trace_is_hollow_and_a_thin_plane_is_a_volume(tmp_path):
     assert len(entry["Numerator"]) >= len(entry["Denominator"]) > 1
 
 
+def test_a_layer_beyond_the_impedance_table_is_a_volume(tmp_path, monkeypatch):
+    """The table ends at 100 skin depths. TopMetal2 is 7.3 skin depths thick at 50 GHz: with the limit at 5 it is meshed
+    inside with skin layers, as a layer with a plane is, and the reason is kept with the model."""
+    from gds2sim.mesh.gmsh import surface_impedance
+    monkeypatch.setattr(surface_impedance, "MAX_SKIN_DEPTHS", 5)
+    palace = simulators.get("palace")
+    model = palace.read(inputs(tmp_path, conductor_model="hybrid", preview_only=False, refined_cellsize=20, fpoint=[50e9]))
+    assert list(model.plane_layers) == ["TopMetal2"] and "7 skin depths thick at 50 GHz" in model.plane_layers["TopMetal2"]
+    assert "TopMetal2" in model.filled_layers
+    boundaries, names = config_of(palace.build(model).folder)
+    assert "RationalImpedance" not in boundaries and "Conductivity" not in boundaries
+    assert '"TopMetal2"' in names and "TopMetal2_width_" not in names
+
+
+def test_a_narrow_trace_in_a_large_shape_keeps_its_width():
+    """the width search started at 2 % of the size of the shape: a 2 um spiral, 300 um across, got 6 um"""
+    from shapely.geometry import LineString
+    from gds2sim.mesh.gmsh import surface_impedance
+    path, a, b = [(0, 0)], 0, 300
+    for _ in range(6):
+        path += [(b, a), (b, b), (a, b), (a, a + 4)]
+        a, b = a + 4, b - 4
+        path.append((a, a))
+    (width, region), = surface_impedance.width_regions(LineString(path).buffer(1, cap_style="flat", join_style="mitre"))
+    assert width == pytest.approx(2, rel=0.03)
+
+
 def test_the_surface_model_is_as_before(tmp_path):
     boundaries, names = config_of(create(tmp_path, preview_only=False, refined_cellsize=20))
     assert "RationalImpedance" not in boundaries and len(boundaries["Conductivity"]) >= 2 and "_width_" not in names
