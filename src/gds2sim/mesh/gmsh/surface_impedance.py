@@ -1,0 +1,318 @@
+########################################################################
+#
+# Copyright 2025-2026 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+
+# -*- coding: utf-8 -*-
+"""settings['conductor_model'] = 'hybrid' (Palace EM models).
+
+Thick conductors are hollow, as with 'surface', but their faces get an impedance that depends on the local width of the
+metal. It includes what a flat metal formula misses: the side walls, and the current crowding at the edges.
+
+Two kinds of layers are meshed inside instead, because the impedance of a single trace is wrong for them:
+  - layers that are thin against the skin depth, where the two faces of the metal act together (thin_layers())
+  - thick layers with a plane, or a wide trace, close to other metal: its current is on one face (plane_layers())
+
+The impedance comes from a table over width / thickness, in units that make it valid for every non-magnetic metal and
+thickness: surface_data/surface_impedance.json, made by more_examples/conductor_models/lines/make_impedance_table.py.
+Palace needs version 0.18 or newer for it (boundary RationalImpedance).
+"""
+
+__version__ = "0.1.0"
+
+import json
+import math
+import os
+
+import numpy as np
+import shapely
+from shapely.geometry import MultiPolygon, Polygon
+from shapely.ops import unary_union
+
+from ...util_stackup_reader import PEC_MATERIAL_NAME
+
+MU0 = 4e-7 * math.pi
+THIN_SKIN_DEPTHS = 2.5      # layers up to this many skin depths thick (at the highest frequency) are meshed inside
+WIDTH_STEP = 1.15           # widths within this factor share one impedance
+MIN_SHARE = 0.01            # a width class with less than this share of its polygon is left to its neighbours
+
+PLANE_RATIO = 3.0           # metal this many times wider than its distance to other metal above or below: a plane
+ALONG = 5.0                 # ... if they run along each other for this many widths (less: only a crossing)
+
+_table = None
+
+
+def skin_depth (sigma, f):
+    """skin depth in m"""
+    return 1 / math.sqrt(math.pi * f * MU0 * sigma)
+
+
+def thin_layers (metals_list, materials_list, fmax, unit):
+    """names of the conductor layers that are meshed inside: thin against the skin depth at fmax"""
+    names = set()
+    for metal in metals_list.metals:
+        if not metal.is_metal or metal.thickness <= 0:
+            continue
+        material = materials_list.get_by_name(metal.material)
+        if material is None or not 0 < material.sigma <= 1e8:       # ideal conductor, or a stand-in for one
+            continue
+        if metal.thickness * unit < THIN_SKIN_DEPTHS * skin_depth(material.sigma, fmax):
+            names.add(metal.name)
+    return names
+
+
+def impedance (width, thickness, sigma, unit, fmax):
+    """Surface impedance on all faces of a hollow trace as N(s)/D(s), s = j w, in SI units, highest power first.
+
+    Args:
+        width, thickness (float): in drawing units
+        sigma (float): conductivity in S/m
+        unit (float): drawing unit in m
+        fmax (float): highest frequency in Hz
+    """
+    global _table
+    if _table is None:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'surface_data', 'surface_impedance.json')) as f:
+            _table = json.load(f)
+    ratios = np.log(_table['width_to_thickness'])
+    coefficients = np.array(_table['coefficients'])
+    x = np.clip(math.log(width / thickness), ratios[0], ratios[-1])
+    k = min(max(int(np.searchsorted(ratios, x)) - 1, 0), len(ratios) - 2)
+    share = (x - ratios[k]) / (ratios[k + 1] - ratios[k])
+    c = (1 - share) * coefficients[k] + share * coefficients[k + 1]     # all >= 0: passive
+    t = thickness * unit
+    scale, tau = 1 / (sigma * t), MU0 * sigma * t ** 2                   # p = s tau
+    poles = np.array(_table['poles'])
+    n = len(poles)
+    # Zs = scale (R0 + L0 p + sum (Rk p + Gk pk) / (p + pk)). Poles far above the highest frequency are a constant
+    # and an inductance there: they would only raise the degree of the polynomials
+    terms = list(zip(poles, c[2:2 + n], c[2 + n:]))
+    high = 300 * 2 * math.pi * fmax * tau
+    r0 = c[0] + sum(g for pole, r, g in terms if pole > high)
+    l0 = c[1] + sum(r / pole for pole, r, g in terms if pole > high)
+    N, D = np.array([l0 * tau, r0]), np.array([1.0])
+    for pole, r, g in terms:
+        if pole > high or r + g < 1e-9 * c.max():
+            continue
+        d = np.array([tau / pole, 1.0])
+        N = np.polyadd(np.polymul(N, d), np.polymul(np.array([r * tau / pole, g]), D))
+        D = np.polymul(D, d)
+    return scale * np.trim_zeros(N, 'f'), D
+
+
+def _opening (shape, width):
+    """the part of the shape in which a square of this width still fits"""
+    r = width / 2
+    return shape.buffer(-r, join_style='mitre', mitre_limit=2).buffer(r, join_style='mitre', mitre_limit=2).intersection(shape)
+
+
+def width_regions (polygon):
+    """Split a polygon by its local width: list of (width, shape), together the whole polygon but small rests."""
+    regions, low, rest = [], 0.0, polygon
+    # largest width that can fit: no more than the short side of the smallest rectangle around it
+    corners = np.array(polygon.minimum_rotated_rectangle.exterior.coords)
+    longest = min(np.linalg.norm(np.diff(corners[:3], axis=0), axis=1))
+    # start just below the narrowest place: half the perimeter is at least as long as the shape divided by its width
+    low = 0.02 * longest
+    while rest.area > MIN_SHARE * polygon.area and low < longest:
+        # the widest class limit that still leaves the whole rest: bisection
+        a, b = low, longest * 1.001
+        full = rest.area
+        while b / a > 1.01:
+            m = math.sqrt(a * b)
+            if _opening(rest, m).area >= (1 - MIN_SHARE / 2) * full:
+                a = m
+            else:
+                b = m
+        limit = a * WIDTH_STEP
+        wider = _opening(rest, limit)
+        region = rest.difference(wider)
+        if region.area > MIN_SHARE * polygon.area:
+            # the width of this class: where half of it is gone
+            c, d = a, limit
+            while d / c > 1.005:
+                m = (c + d) / 2
+                if full - _opening(rest, m).area < region.area / 2:
+                    c = m
+                else:
+                    d = m
+            regions.append(((c + d) / 2, region))
+        rest, low = wider, limit
+    if rest.area > MIN_SHARE * polygon.area or not regions:
+        regions.append((max(low, 1e-6) if regions else longest, rest if rest.area > 0 else polygon))
+    return regions
+
+
+def _pieces (shape):
+    return [p for p in getattr(shape, 'geoms', [shape]) if p.geom_type == 'Polygon' and p.area > 0]
+
+
+def _layer_shape (allpolygons, layernum):
+    """all metal on one layer as one shape"""
+    shapes = []
+    for poly in allpolygons.polygons:
+        if str(poly.layernum) == str(layernum):
+            p = Polygon(list(zip(poly.pts_x, poly.pts_y)))
+            shapes.append(p if p.is_valid else p.buffer(0))
+    return unary_union(shapes)
+
+
+def _without_small_holes (shape, width):
+    """the shape with all holes narrower than this filled, but not the gaps between traces, e.g. the turns of a coil"""
+    return unary_union([Polygon(p.exterior, [h for h in p.interiors
+                                             if not Polygon(h).buffer(-width / 2, join_style='mitre').is_empty])
+                        for p in _pieces(shape)])
+
+
+def plane_layers (allpolygons, metals_list, names):
+    """Layers with metal that is wide against its distance to other metal above or below: a plane, or a wide trace close
+    to one. There the current is on one face, and the impedance of a single trace is wrong.
+
+    Args:
+        names: conductor layers to look at
+
+    Returns: {layer name: reason}
+    """
+    found = {}
+    shapes = {m.name: _layer_shape(allpolygons, m.layernum) for m in metals_list.metals
+              if m.is_metal or (m.is_sheet and m.material == PEC_MATERIAL_NAME)}
+    for metal in metals_list.metals:
+        if metal.name not in names or shapes[metal.name].is_empty:
+            continue
+        worst = PLANE_RATIO
+        for other in metals_list.metals:
+            if other.name == metal.name or shapes.get(other.name, Polygon()).is_empty:
+                continue
+            gap = max(other.zmin - metal.zmax, metal.zmin - other.zmax)
+            if gap <= 0:
+                continue
+            # holes narrower than about twice the distance don't matter for the field
+            own, facing = (_without_small_holes(shapes[n], 2 * gap) for n in (metal.name, other.name))
+            # the wide part of this metal, and where the other metal runs along it
+            wide = _opening(own, worst * gap)
+            for patch in _pieces(wide.intersection(facing)):
+                patch_width = max(w for w, _ in width_regions(patch))
+                if patch.area < ALONG * patch_width ** 2:
+                    continue
+                low, high = worst * gap, worst * gap * 1000         # width of the metal at this patch: bisection
+                while high / low > 1.02:
+                    middle = math.sqrt(low * high)
+                    if _opening(own, middle).intersection(patch).area > 0.5 * patch.area:
+                        low = middle
+                    else:
+                        high = middle
+                if low / gap > worst:
+                    worst = low / gap
+                    found[metal.name] = f'{low:.3g} wide, {gap:.3g} from {other.name}'
+    return found
+
+
+def layer_regions (allpolygons, layernum):
+    """(widths, shapes) of all metal on one layer; touching polygons count as one piece of metal"""
+    merged = _layer_shape(allpolygons, layernum).buffer(1e-3, join_style='mitre').buffer(-1e-3, join_style='mitre')
+    widths, regions = [], []
+    for piece in _pieces(merged):
+        for width, region in width_regions(piece):
+            widths.append(width)
+            regions.append(region)
+    return np.array(widths), regions
+
+
+def _classes (widths):
+    """common class width for each width: widths within WIDTH_STEP of the smallest one of a class share it"""
+    result, order = np.zeros(len(widths)), np.argsort(widths)
+    start = 0
+    while start < len(order):
+        members = [k for k in order[start:] if widths[k] <= widths[order[start]] * WIDTH_STEP]
+        result[members] = math.sqrt(widths[members[0]] * widths[members[-1]])
+        start += len(members)
+    return result
+
+
+def apply (msh_file, config_file, layer_of_group, metals_list, materials_list, allpolygons, unit, fmax):
+    """Give the faces of the hollow conductors their impedance: moves the triangles of the mesh to one group per layer
+    and width, and replaces the Conductivity boundaries in config.json by these groups.
+
+    Args:
+        msh_file: mesh, format 2.2, ASCII
+        layer_of_group (dict): {physical group of a hollow conductor: layer name}
+    """
+    with open(msh_file) as f:
+        lines = f.read().split('\n')
+    at = {name: lines.index(name) for name in ('$PhysicalNames', '$Nodes', '$Elements')}
+    nodes = np.array([l.split() for l in lines[at['$Nodes'] + 2:at['$Nodes'] + 2 + int(lines[at['$Nodes'] + 1])]], dtype=float)
+    xy = np.zeros((int(nodes[:, 0].max()) + 1, 2))
+    xy[nodes[:, 0].astype(int)] = nodes[:, 1:3]
+
+    with open(config_file, encoding='utf-8') as f:
+        config = json.load(f)
+    conductors = config['Boundaries'].get('Conductivity', [])
+    # one main face on the simulation boundary: a one-sided conductor, for which Palace's own formula is right
+    # (above 1e8 S/m: a stand-in for a perfect conductor)
+    groups = {g for c in conductors for g in c['Attributes']
+              if g in layer_of_group and not c.get('External') and c['Conductivity'] <= 1e8}
+
+    rows, tags, centers = [], [], []                    # triangles of these groups
+    first = at['$Elements'] + 2
+    for k in range(first, first + int(lines[first - 1])):
+        e = lines[k].split()
+        if e[1] in ('2', '9') and int(e[3]) in groups:
+            corner = [int(n) for n in e[3 + int(e[2]):][:3]]
+            rows.append(k)
+            tags.append(int(e[3]))
+            centers.append(xy[corner].mean(axis=0))
+    tags, centers = np.array(tags), np.array(centers)
+
+    names = lines[at['$PhysicalNames'] + 2:at['$PhysicalNames'] + 2 + int(lines[at['$PhysicalNames'] + 1])]
+    next_tag = max(int(n.split()[1]) for n in names) + 1
+    new_names, boundaries = [], []
+    for layer in sorted({layer_of_group[g] for g in groups}):
+        metal = metals_list.getbylayername(layer)
+        material = materials_list.get_by_name(metal.material)
+        widths, regions = layer_regions(allpolygons, metal.layernum)
+        width_class = _classes(widths)
+        own = np.where(np.isin(tags, [g for g in groups if layer_of_group[g] == layer]))[0]
+        points = shapely.points(centers[own])
+        # triangles on a side wall lie on the outline: they belong to the nearest region
+        point, region = shapely.STRtree(regions).query_nearest(points, all_matches=False)
+        nearest = np.zeros(len(own), int)
+        nearest[point] = region
+        for width in np.unique(width_class[nearest]):
+            members = own[width_class[nearest] == width]
+            for m in members:
+                e = lines[rows[m]].split()
+                e[3] = str(next_tag)
+                lines[rows[m]] = ' '.join(e)
+            N, D = impedance(width, metal.thickness, material.sigma, unit, fmax)
+            boundaries.append({'Attributes': [next_tag], 'Numerator': [float(v) for v in N], 'Denominator': [float(v) for v in D]})
+            new_names.append(f'2 {next_tag} "{layer}_width_{width:.3g}"')
+            print(f'  {layer}: width {width:.3g}, {len(members)} triangles')
+            next_tag += 1
+
+    names = [n for n in names if not (n.split()[0] == '2' and int(n.split()[1]) in groups)] + new_names
+    start = at['$PhysicalNames']
+    lines[start + 1:start + 2 + int(lines[start + 1])] = [str(len(names))] + names
+    with open(msh_file, 'w', newline='\n') as f:
+        f.write('\n'.join(lines))
+
+    rest = [c for c in conductors if not set(c['Attributes']) <= groups]
+    config['Boundaries'].pop('Conductivity', None)
+    if rest:
+        config['Boundaries']['Conductivity'] = rest
+    if boundaries:
+        config['Boundaries']['RationalImpedance'] = boundaries
+    with open(config_file, 'w', encoding='utf-8') as f:
+        json.dump(config, f, ensure_ascii=False, indent=4)

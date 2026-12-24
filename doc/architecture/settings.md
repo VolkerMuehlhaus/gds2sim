@@ -196,7 +196,7 @@ Note: Palace and Elmer need `fstart` and `fstop`, or `fpoint`, or `fdump`. openE
 | `meshsize_max` | 70 | x | x | x | | Largest mesh cell, additional limit |
 | `max_cellsize` * | calculated | | | | x | Largest mesh cell, only if it can't be calculated |
 | `order` | 2 | x | x | | | Order of the FEM basis functions. Elmer: 1 or 2 |
-| `conductor_model` | `'surface'` | x | x | | | Conductors as surfaces, volumes, or volumes with skin layers. In setupSim for Palace only |
+| `conductor_model` | `'surface'` | x | x | | | Conductors as surfaces, surfaces with an impedance by trace width (`'hybrid'`, Palace only), volumes, or volumes with skin layers. In setupSim for Palace only |
 | `substrate_refinement` * | off | x | x | x | | Finer mesh at the top of the substrate |
 | `stacked_edge_refinement` * | on | | | x | | Finer mesh where edges of several layers are on one line |
 | `mesh_random_seed` * | gmsh's own | x | x | x | | Start value for the mesher, after a failed mesh |

@@ -53,7 +53,7 @@ def low_frequency_point (smallest_cellsize, unit):
     return f_MHz * 1e6
 
 # values of settings['conductor_model'] this version understands (checked by setupEM)
-CONDUCTOR_MODELS = ("surface", "solve_inside", "solve_inside_skin")
+CONDUCTOR_MODELS = ("surface", "hybrid", "solve_inside", "solve_inside_skin")
 
 import os
 import sys
@@ -68,6 +68,7 @@ import types
 from ...core.thermal import devices as util_thermal_devices
 from ...core.layout import gds_reader as util_gds_reader
 from . import repair as util_mesh_repair
+from . import surface_impedance as util_surface_impedance
 from ...core import settings as util_settings
 from ...core import messages
 from ...core import port_walls as util_calibration
@@ -1747,7 +1748,9 @@ def read_model (settings, simulator, in_place=False):
     #   'solve_inside_skin' volumes with thin layers along all faces (skin effect): about half the error of 'solve_inside',
     #                       at 1.4-2x its unknowns
     # (filled, skin layers) for each of CONDUCTOR_MODELS
-    conductor_presets = {'surface': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
+    #   'hybrid'            hollow like 'surface', but with an impedance by local trace width, which includes edges and side walls;
+    #                       thin layers and layers with a plane close to other metal are volumes. Palace only, see surface_impedance.py
+    conductor_presets = {'surface': (False, False), 'hybrid': (False, False), 'solve_inside': (True, False), 'solve_inside_skin': (True, True)}
     filled_metals, skin_layers = conductor_presets[settings['conductor_model']]
 
     # scale via conductivity (thermal: heat conductivity) by the fill factor of merged via arrays
@@ -1844,6 +1847,25 @@ def read_model (settings, simulator, in_place=False):
     frequencies = Frequencies(fstart, fstop, fstep, f_discrete_list, f_dump_list)
     fmax = frequencies.highest
     wavelength_air = 3e8/fmax / unit
+
+    # hybrid: which layers are volumes. Thin ones, because the two faces of a thin layer act together (the current of a
+    # ground plane is on one face, that of a MIM plate goes through), and thick ones with a plane, with skin layers
+    plane_layers = {}
+    if not thermal and settings['conductor_model'] == 'hybrid':
+        filled_layers = util_surface_impedance.thin_layers(metals_list, materials_list, fmax, unit)
+        drawn = {str(poly.layernum) for poly in allpolygons.polygons}
+        print(f'Hybrid conductor model: layers meshed inside, thinner than {util_surface_impedance.THIN_SKIN_DEPTHS:g} '
+              f'skin depths at {fmax/1e9:g} GHz:',
+              ', '.join(m.name for m in metals_list.metals if m.name in filled_layers and str(m.layernum) in drawn) or 'none')
+        # the calibration lines of port walls are cut from the layout: they follow the decision for the whole model
+        plane_layers = settings.get('_plane_layers')
+        if plane_layers is None:
+            hollow = {m.name for m in metals_list.metals if m.is_metal and m.name not in filled_layers
+                      and not _is_pec_material(m.material)}
+            plane_layers = util_surface_impedance.plane_layers(allpolygons, metals_list, hollow)
+        for name, reason in plane_layers.items():
+            print(f'Hybrid conductor model: {name} meshed inside with skin layers, because it has a plane ({reason})')
+        filled_layers |= set(plane_layers)
     # max_cellsize = min((wavelength_air)/(math.sqrt(materials_list.eps_max)*cells_per_wavelength), meshsize_max)
     max_cellsize_air = wavelength_air/cells_per_wavelength
 
@@ -1873,7 +1895,8 @@ def read_model (settings, simulator, in_place=False):
                  boundary_condition=boundary_condition, port_walls=port_walls,
                  frequencies=frequencies, max_cellsize_air=max_cellsize_air,
                  refined_cellsize_override_dict=refined_cellsize_override_dict,
-                 filled_metals=filled_metals, filled_layers=filled_layers, skin_layers=skin_layers, no_gui=no_gui)
+                 filled_metals=filled_metals, filled_layers=filled_layers, skin_layers=skin_layers, plane_layers=plane_layers,
+                 no_gui=no_gui)
 
 
 def build_geometry (model):
@@ -1913,9 +1936,12 @@ def build_geometry (model):
     # add as volume
     metal_dimtags_created_3D, sheetlayer_dimtags, via_fill_factor_by_tag = add_metal_volumes (allpolygons, metals_list)
 
-    if model.skin_layers:
+    if model.skin_layers or model.plane_layers:
         # thin layers along all conductor faces: nested core volumes, split from the conductors by fragment() below
         depths_by_layer, notes_by_layer = skin_layer_depths(metals_list, materials_list, model.frequencies.highest, unit)
+        if model.plane_layers:
+            depths_by_layer = {name: d for name, d in depths_by_layer.items() if name in model.plane_layers}
+            notes_by_layer = {name: n for name, n in notes_by_layer.items() if name in model.plane_layers}
         metal_dimtags_created_3D.extend(add_conductor_skin_cores(allpolygons, metals_list, depths_by_layer, notes_by_layer))
 
 
@@ -3333,4 +3359,6 @@ def calibration_standards (model):
             print(f"Writing calibration standard {record['name']}: thru line of length {record['length']:g}")
             standard, standard_ports = util_calibration.standard_settings(model.settings, group, record, factor, model.margin,
                                                                           model.air_around, model.boundary_condition)
+            if model.settings['conductor_model'] == 'hybrid':
+                standard['_plane_layers'] = model.plane_layers      # the same layers are volumes as in the model
             yield record, standard, standard_ports

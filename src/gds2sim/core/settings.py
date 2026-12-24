@@ -227,12 +227,19 @@ _add(FEM + OPENEMS, "deembedding", "text", default_text="on", choices=("none",),
 
 _group = dict(group="Mesh")
 # the conductor model comes first: it decides what the mesh has to resolve, and it is the first field in setupEM
-_add(FEM, "conductor_model", "text", default="surface", choices=("surface", "solve_inside", "solve_inside_skin"),
-     choice_labels=("Surface impedance (fastest)", "Solve inside (volume mesh)", "Solve inside + skin layers"),
+_add(FEM, "conductor_model", "text", default="surface", choices=("surface", "hybrid", "solve_inside", "solve_inside_skin"),
+     choice_labels=("Surface impedance (fastest)", "Hybrid (impedance by trace width)", "Solve inside (volume mesh)",
+                    "Solve inside + skin layers"),
      on_invalid="stop", label="Conductor model", **_group,
-     help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'solve_inside': "
-          "conductors meshed as volumes, for Q and loss while designing. 'solve_inside_skin': with thin layers for the "
-          "skin effect, for final Q and loss.")
+     help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'hybrid': "
+          "an impedance that fits the width of each trace, thin layers and planes meshed inside, for Q and loss while "
+          "designing. 'solve_inside': all conductors meshed as volumes. 'solve_inside_skin': with thin layers for the "
+          "skin effect, for final Q and loss.",
+     differs={"elmer": dict(
+         choices=("surface", "solve_inside", "solve_inside_skin"), limit_note="'hybrid' is for Palace models only.",
+         choice_labels=("Surface impedance (fastest)", "Solve inside (volume mesh)", "Solve inside + skin layers"),
+         help="'surface': fastest, good for inductance, coupling, resonances and match. 'solve_inside': conductors "
+              "meshed as volumes, for Q and loss. 'solve_inside_skin': with thin layers for the skin effect.")})
 _add(ALL, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, exclusive=True,
      label="Mesh refinement at metal edges", **LENGTH, **_group, help="Mesh size at conductor edges.",
      differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size in a box around each heat "
@@ -559,7 +566,7 @@ def _translate_replaced(values, simulator, report):
         return      # a thermal model always has solid conductors
     if filled not in (True, False):
         raise SettingsError(f"settings['filled_metals'] = {filled!r} is not supported, use settings['conductor_model'] "
-                            "= 'surface', 'solve_inside' or 'solve_inside_skin'", "conductor_model")
+                            "= 'surface', 'hybrid', 'solve_inside' or 'solve_inside_skin'", "conductor_model")
     model = "solve_inside" if filled else "surface"
     given = values.get("conductor_model")
     if given is None:

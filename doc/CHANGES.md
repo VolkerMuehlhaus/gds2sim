@@ -2,7 +2,7 @@
 
 gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2), and the code of [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) was added. This list has what is different. Changes that came over from the two packages are in their own lists: [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md), [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS/blob/main/doc/CHANGES.md).
 
-Includes gds2palace up to: **0.18.0** (not released yet: [gds2palace #159](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/159), stackup format 4.0, and the gmsh 5 threads of 0.17.2)
+Includes gds2palace up to: **0.18.0** (not released yet: [gds2palace #159](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/159), stackup format 4.0, and the gmsh 5 threads of 0.17.2; [gds2palace #162](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/162), conductor model `'hybrid'`)
 
 Includes gds2openEMS up to: **0.12.0** (2026-12-21, not released yet: [gds2openEMS #92](https://github.com/VolkerMuehlhaus/gds2openEMS/pull/92), stackup format 4.0)
 
@@ -14,6 +14,8 @@ Test versions: 0.1.0b1 to 0.1.0b7. New in 0.1.0b2: the start script, the set-up 
 
 **New**
 
+- **Conductor model "Hybrid"** for Palace (`settings['conductor_model'] = 'hybrid'`, in the Mesh tab of setupSim): Q and loss of coils and baluns close to those of the volume models, for somewhat more run time than the surface model. From gds2palace 0.18.0. The layer menu of the field viewer knows these models. See [Conductor model](setupsim_reference.md#mesh-and-boundaries-tab). (From 0.1.0b8.)
+- **Elmer EM models: a warning for dielectrics with a loss tangent**, which they leave out. From gds2palace 0.18.0. (From 0.1.0b8.)
 - **openEMS without its Python modules**: Preview, Create and Start Simulation now say that the modules are missing and open the window that installs them, in place of a long Python error. On Linux, this window now has a button that builds the modules from the source of openEMS. A script of your own ends with two lines that say what is missing and how to install it. (From 0.1.0b7.) See [Installation](installation.md#openems).
 - **Field viewer: jump to a layer in EM results too**: right-click the Z slider and choose a metal, via or resistor of the model. The position line names the layer that the cut is in. For Palace, Elmer EM and openEMS, also for older results if their model files are still there. Before, only thermal results had this menu. (From 0.1.0b7.)
 - **Update with one click**: Help > Version information shows the installed and the newest versions. If there is a newer one, a button closes setupSim, installs it and starts setupSim again with the same settings file. setupSim looks for a newer version only when you open this window. See [Update](installation.md#update).
