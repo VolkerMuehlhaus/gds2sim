@@ -1864,6 +1864,8 @@ def read_model (settings, simulator, in_place=False):
             hollow = {m.name for m in metals_list.metals if m.is_metal and m.name not in filled_layers
                       and not _is_pec_material(m.material)}
             plane_layers = util_surface_impedance.inside_layers(allpolygons, metals_list, materials_list, hollow, fmax, unit)
+            for layer, note in util_surface_impedance.notes(allpolygons, metals_list, hollow - set(plane_layers)):
+                messages.tell(f"Note: conductor model 'hybrid': {note}", setting='conductor_model', layer=layer)
         for name, reason in plane_layers.items():
             print(f'Hybrid conductor model: {name} meshed inside with skin layers, because {reason}')
         filled_layers |= set(plane_layers)
