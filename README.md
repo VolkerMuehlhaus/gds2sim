@@ -206,6 +206,12 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2
 - [Settings](doc/architecture/settings.md): how settings are described, and the full list
 - [Migration](doc/architecture/migration.md): the steps, and how fixes come over from gds2palace and gds2openEMS
 
+## How to cite
+
+If you use gds2sim or setupSim in a publication, please cite it. The **Cite this repository** button on the GitHub repository page gives APA and BibTeX entries, generated from [CITATION.cff](CITATION.cff).
+
+Please also cite the solver that computed your results: [Palace](https://github.com/awslabs/palace), [Elmer](https://github.com/ElmerCSC/elmerfem) or [openEMS](https://github.com/thliebig/openEMS-Project/blob/master/doc-src/publications.rst). CITATION.cff has the references of all three.
+
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE).
