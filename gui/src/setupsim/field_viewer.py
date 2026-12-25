@@ -86,6 +86,8 @@ try:    # VTK 9.6 moved GetDimension to vtkCellTypeUtilities and deprecated the 
     from vtkmodules.vtkCommonDataModel import vtkCellTypeUtilities as vtkCellTypes
 except ImportError:
     from vtkmodules.vtkCommonDataModel import vtkCellTypes
+from vtkmodules.util.misc import calldata_type
+from vtkmodules.vtkCommonCore import VTK_STRING, vtkLogger
 from vtkmodules.vtkRenderingCore import (
     vtkActor2D, vtkCellPicker, vtkCoordinate, vtkPolyDataMapper2D,
 )
@@ -147,6 +149,23 @@ _MARKER_HIT_PX = 12
 # Unit of the temperature in the color scale, the color range and the markers: (combo text, key).
 _TEMP_UNITS = (("°C", "C"), ("K", "K"), ("ΔT to model min.", "dT"))
 _TEMP_UNIT_KEYS = tuple(key for _, key in _TEMP_UNITS)
+
+
+# VTK asks how many bits each color of the window has. Some graphics drivers on Linux refuse that for a view that Qt
+# shows, and VTK prints one warning per color. The view is drawn correctly all the same.
+_HARMLESS_VTK_WARNING = re.compile(r"Failed to get (red|green|blue|alpha) color buffer size")
+
+
+@calldata_type(VTK_STRING)
+def _pass_on_vtk_warning(_render_window, _event, text):
+    """Print a warning of the 3D view with VTK's logger, as VTK does, except the harmless ones."""
+    if not _HARMLESS_VTK_WARNING.search(text or ""):
+        vtkLogger.Log(vtkLogger.VERBOSITY_WARNING, "field_viewer.py", 0, text or "")
+
+
+def _hide_harmless_vtk_warnings(render_window):
+    """With an observer, VTK gives the warnings of this window to it and prints none itself. Errors stay as they are."""
+    render_window.AddObserver("WarningEvent", _pass_on_vtk_warning)
 
 
 def _preferred_temperature_unit(main_window):
@@ -1550,6 +1569,7 @@ class FieldViewerWindow(QDialog):
             self.plotter = pv.Plotter(off_screen=True, window_size=_SCREENSHOT_WINDOW_SIZE)
         else:
             self.plotter = QtInteractor(self)
+            _hide_harmless_vtk_warnings(self.plotter.render_window)
             # Marker list beside the 3D view, hidden until the first marker.
             self.plot_splitter = QSplitter(Qt.Horizontal)
             self.plot_splitter.addWidget(self.plotter)
