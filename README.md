@@ -210,6 +210,10 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2
 
 If you use gds2sim or setupSim in a publication, please cite it. The **Cite this repository** button on the GitHub repository page gives APA and BibTeX entries, generated from [CITATION.cff](CITATION.cff).
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25632114.svg)](https://doi.org/10.5281/zenodo.25632114)
+
+Releases from 0.1.0b8 on are archived on Zenodo, each with its own DOI. The DOI above, 10.5281/zenodo.25632114, always resolves to the latest version; the record lists the DOIs of all versions, so you can cite the version you used.
+
 Please also cite the solver that computed your results: [Palace](https://github.com/awslabs/palace), [Elmer](https://github.com/ElmerCSC/elmerfem) or [openEMS](https://github.com/thliebig/openEMS-Project/blob/master/doc-src/publications.rst). CITATION.cff has the references of all three.
 
 ## License
