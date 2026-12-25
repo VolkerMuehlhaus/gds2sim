@@ -267,6 +267,12 @@ def config_entry(simulator):
     return entry
 
 
+def kept_entries(data, new):
+    """The entries of a settings file that stay when it is saved again with the entries `new`, e.g. those of a layout
+    tool. The simulator that it was for doesn't stay: config_entry() has no "simulator" for Palace and Elmer."""
+    return {key: value for key, value in data.items() if key != "simulator" or "elmer_mode" not in new}
+
+
 # ---------------------------------------------------------------- model scripts
 
 def of_script(text, physics="em"):

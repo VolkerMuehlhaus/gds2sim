@@ -7260,7 +7260,8 @@ class MainWindowBase(QMainWindow):
                 data = json.load(f)
         except (OSError, ValueError):
             return
-        data.update(self.native_config_extra_struct())      # its ports
+        struct = self.native_config_extra_struct()      # its ports
+        data = {**simulator_choice.kept_entries(data, struct), **struct}
         with open(row["simcfg"], "w", encoding="utf-8") as f:
             json.dump(data, f, indent=4)
 
@@ -7296,7 +7297,7 @@ class MainWindowBase(QMainWindow):
         struct.update(self.native_config_extra_struct())
         if os.path.exists(path):
             # a layout tool's own keys stay (a split region's piece name, fingerprint and pieces section)
-            for key, value in existing.items():
+            for key, value in simulator_choice.kept_entries(existing, struct).items():
                 struct.setdefault(key, value)
         try:
             with open(path, "w", encoding="utf-8") as f:
@@ -8355,7 +8356,8 @@ class MainWindowBase(QMainWindow):
                 data = {}
             if not isinstance(data, dict):
                 data = {}
-        data.update(self._config_struct())
+        struct = self._config_struct()
+        data = {**simulator_choice.kept_entries(data, struct), **struct}
         data["saved_values"] = self._portable_values(filename)
         if script_path is not None:
             data.update(written_with=os.path.basename(script_path), script_state=file_checksum(script_path))

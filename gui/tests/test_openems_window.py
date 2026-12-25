@@ -402,6 +402,48 @@ def test_a_settings_file_names_openems(program, tmp_path):  # noqa: F811
         assert "simulator" not in json.load(f)
 
 
+@pytest.mark.parametrize("name", ["palace", "elmer"])
+def test_a_file_saved_for_another_simulator_opens_with_it(program, tmp_path, name):  # noqa: F811
+    """The file of an openEMS model that is saved for Palace or Elmer is a file for that simulator. The entries of a
+    layout tool in it stay."""
+    path = settings_file(tmp_path, layout(tmp_path))
+    with open(path) as f:
+        data = json.load(f)
+    with open(path, "w") as f:
+        json.dump(dict(data, layout_tool={"cell": "line"}), f)
+    window = program("-simcfg", path)
+    assert window.simulator.name == "openems"
+    window.choose_simulator(name)
+    assert window.save_current_file()
+    with open(path) as f:
+        written = json.load(f)
+    assert "simulator" not in written and written["elmer_mode"] is (name == "elmer")
+    assert written["layout_tool"] == {"cell": "line"}
+    window.load_configuration_from_file(path)
+    assert window.simulator.name == name
+    # and back to openEMS
+    window.choose_simulator("openems")
+    assert window.save_current_file()
+    with open(path) as f:
+        assert json.load(f)["simulator"] == "openems"
+
+
+def test_the_settings_file_next_to_a_script_gets_the_simulator_too(program, tmp_path):  # noqa: F811
+    path = settings_file(tmp_path, layout(tmp_path))
+    window = program("-simcfg", path)
+    window.choose_simulator("palace")
+    assert window.write_model_config(os.path.splitext(path)[0] + ".py")
+    with open(path) as f:
+        assert simulator_choice.from_config(json.load(f)).name == "palace"
+
+
+def test_what_stays_in_a_settings_file():
+    old = {"simulator": "openems", "elmer_mode": False, "pieces": [1]}
+    assert simulator_choice.kept_entries(old, simulator_choice.config_entry(simulator_choice.get("palace"))) == \
+        {"elmer_mode": False, "pieces": [1]}
+    assert simulator_choice.kept_entries(old, {"thermal": {}}) == old       # a thermal file has no such choice
+
+
 # ---------------------------------------------------------------- the stackup: the designer chooses
 
 @pytest.mark.parametrize("simulator, stackup, word", [
