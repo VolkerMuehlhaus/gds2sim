@@ -146,7 +146,7 @@ The repository of setupEM arrives in `gui/`, its package `src/setupEM` in `gui/s
 
 ## Packages for PyPI
 
-Three packages, uploaded in this order: simstackup, gds2sim, setupsim (`gui/`). The user uploads them. Their versions are in the `__init__.py` files, and each one asks for the version of the one before in its `pyproject.toml`. Their pages on PyPI are the README of simstackup, `doc/PYPI.md` and `gui/PYPI.md`: only full links there, the page has no folders. Build from a clean export (`git archive`), not from the working copy, and try the wheels in a new environment on Windows and Linux before an upload. `openEMS` on PyPI is a placeholder that can't be installed (2026-12-22): don't make it a dependency before that changes.
+Three packages, uploaded in this order: simstackup, gds2sim, setupsim (`gui/`). The user uploads them. Their versions are in the `__init__.py` files, and each one asks for the version of the one before in its `pyproject.toml`. Their pages on PyPI are the README of simstackup, `doc/PYPI.md` and `gui/PYPI.md`: only full links there, the page has no folders. `CITATION.cff` has the version of gds2sim and the date of the release: change both with every new version. Build from a clean export (`git archive`), not from the working copy, and try the wheels in a new environment on Windows and Linux before an upload. `openEMS` on PyPI is a placeholder that can't be installed (2026-12-22): don't make it a dependency before that changes.
 
 ## Tests
 

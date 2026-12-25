@@ -1,0 +1,118 @@
+cff-version: 1.2.0
+message: "If you use gds2sim or setupSim in a publication, please cite it as below, together with the solver that computed your results."
+type: software
+title: "gds2sim and setupSim: EM and thermal simulation models from GDSII layout files"
+abstract: "Python library and graphical user interface that build and run simulation models from RFIC GDSII layout files and an XML stackup, for the field solvers Palace, Elmer and openEMS."
+authors:
+  - family-names: "Mühlhaus"
+    given-names: "Volker"
+license: GPL-3.0-or-later
+repository-code: "https://github.com/VolkerMuehlhaus/gds2sim"
+keywords:
+  - RFIC
+  - electromagnetic simulation
+  - thermal simulation
+  - finite element method
+  - FDTD
+  - GDSII
+  - Palace
+  - Elmer
+  - openEMS
+  - IHP SG13G2
+version: 0.1.0b7
+date-released: 2026-12-23
+references:
+  - type: software
+    title: "Palace: 3D Finite Element Solver for Computational Electromagnetics"
+    authors:
+      - name: "Amazon.com, Inc. or its affiliates"
+    license: Apache-2.0
+    repository-code: "https://github.com/awslabs/palace"
+    url: "https://awslabs.github.io/palace/"
+  # Elmer: from its own CITATION.cff, https://github.com/ElmerCSC/elmerfem/blob/devel/CITATION.cff
+  - type: software
+    title: "ElmerFEM"
+    authors:
+      - family-names: "Ruokolainen"
+        given-names: "Juha"
+      - family-names: "Råback"
+        given-names: "Peter"
+      - family-names: "Malinen"
+        given-names: "Mika"
+      - family-names: "Zwinger"
+        given-names: "Thomas"
+      - family-names: "Kataja"
+        given-names: "Juhani"
+      - family-names: "Ilvonen"
+        given-names: "Sami"
+      - family-names: "Lyly"
+        given-names: "Mikko"
+      - family-names: "Byckling"
+        given-names: "Mikko"
+      - family-names: "Takala"
+        given-names: "Eelis"
+      - family-names: "Gillet-Chaulet"
+        given-names: "Fabien"
+      - family-names: "Gagliardini"
+        given-names: "Olivier"
+      - family-names: "Todd"
+        given-names: "Joe"
+      - family-names: "Gladstone"
+        given-names: "Rupert"
+      - family-names: "Gong"
+        given-names: "Cheng"
+      - family-names: "Cook"
+        given-names: "Samuel"
+      - family-names: "Robertsen"
+        given-names: "Fredrik"
+      - family-names: "Wheel"
+        given-names: "Iain"
+      - family-names: "Chekki"
+        given-names: "Mondher"
+      - family-names: "Ponomarev"
+        given-names: "Pavel"
+      - family-names: "van Dongen"
+        given-names: "Eef"
+      - family-names: "Thies"
+        given-names: "Jonas"
+      - family-names: "Saeki"
+        given-names: "Takayuki"
+      - family-names: "Löfgren"
+        given-names: "Anders"
+      - family-names: "Rodenberg"
+        given-names: "Benjamin"
+      - family-names: "Schannwell"
+        given-names: "Clemens"
+    license: GPL-2.0-or-later
+    repository-code: "https://github.com/ElmerCSC/elmerfem"
+    url: "http://www.elmerfem.org"
+    doi: 10.5281/zenodo.7892181
+  # openEMS: both entries as requested in "Citing openEMS",
+  # https://github.com/thliebig/openEMS-Project/blob/master/doc-src/publications.rst
+  - type: software
+    title: "openEMS - Open Electromagnetic Field Solver"
+    authors:
+      - family-names: "Liebig"
+        given-names: "Thorsten"
+    institution:
+      name: "General and Theoretical Electrical Engineering (ATE), University of Duisburg-Essen"
+    url: "https://www.openEMS.de"
+  - type: article
+    title: "openEMS – a free and open source equivalent-circuit (EC) FDTD simulation platform supporting cylindrical coordinates suitable for the analysis of traveling wave MRI applications"
+    authors:
+      - family-names: "Liebig"
+        given-names: "Thorsten"
+      - family-names: "Rennings"
+        given-names: "Andreas"
+      - family-names: "Held"
+        given-names: "Sebastian"
+      - family-names: "Erni"
+        given-names: "Daniel"
+    journal: "International Journal of Numerical Modelling: Electronic Networks, Devices and Fields"
+    volume: 26
+    issue: 6
+    start: 680
+    end: 696
+    year: 2013
+    month: 11
+    doi: "10.1002/jnm.1875"
