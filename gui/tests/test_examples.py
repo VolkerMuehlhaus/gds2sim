@@ -2,6 +2,7 @@
 
     python -m pytest tests/test_examples.py
 """
+import ast
 import dataclasses
 import json
 import os
@@ -164,6 +165,39 @@ def test_the_readme_text():
     text = open(by_name("palace_line_temperature").readme, encoding="utf-8").read()
     assert "File > Edit \\*.py model in place ..." in text and "line_three_temperatures.py" in text
     assert "Models (3)" in text
+
+
+def test_the_antenna_script(tmp_path):
+    """The dual dipole: the antenna pattern comes from a script next to the settings file. Both are the same model."""
+    example = by_name("openems_dual_dipole")
+    model = example_files.copy_example(example, str(tmp_path / "copy"))
+    script = tmp_path / "copy" / "run_dual_dipole.py"
+    text = script.read_text(encoding="utf-8")
+    assert model.endswith(".simcfg") and "run_dual_dipole.py" in example.text
+    assert "run_dual_dipole.py" in open(example.readme, encoding="utf-8").read()
+    for part in ("CreateNF2FFBox", "CalcNF2FF", "Directivity", "Gain", "radiation_efficiency", "plt.show()",
+                 "read_cached=False"):
+        assert part in text
+    assert "from gds2sim.openems import *" in text and "gds2openEMS" not in text
+
+    # the settings that the script gives as plain values
+    values = {}
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.Assign):
+            try:
+                values[ast.unparse(node.targets[0])] = ast.literal_eval(node.value)
+            except ValueError:
+                pass
+    with open(model, encoding="utf-8") as f:
+        saved = json.load(f)["saved_values"]
+    assert values["gds_filename"] == saved["GdsFile"] and values["XML_filename"] == saved["SubstrateFile"]
+    assert values["stackup_variables"] == saved["variable_overrides"] and values["num_freq"] == saved["numfreq"]
+    for key in ("unit", "margin", "refined_cellsize", "cells_per_wavelength", "energy_limit", "Boundaries",
+                "preprocess_gds", "merge_polygon_size"):
+        assert values[f"settings['{key}']"] == saved[key], key
+    for key in ("fstart", "fstop"):
+        assert values[f"settings['{key}']"] == saved[key] * 1e9
+    assert saved["air_around"] == pytest.approx(0.5 * 3e8 / values["settings['fstop']"] / values["settings['unit']"])
 
 
 # ---------------------------------------------------------------- the window
