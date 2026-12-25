@@ -193,8 +193,8 @@ def test_a_bad_setting_is_an_error_with_its_name_not_the_end_of_the_program(tmp_
         simulators.get("palace").read(line(tmp_path, "palace", conductor_model="thick"))
     message = error.value.message
     assert message.level == messages.ERROR and message.setting == "conductor_model"
-    assert str(message) == ("ERROR: settings['conductor_model'] must be 'surface', 'solve_inside' or 'solve_inside_skin', "
-                            "not 'thick'.")
+    assert str(message) == ("ERROR: settings['conductor_model'] must be 'surface', 'hybrid', 'solve_inside' or "
+                            "'solve_inside_skin', not 'thick'.")
 
 
 def test_model_scripts_print_the_error_and_stop(tmp_path, capsys):

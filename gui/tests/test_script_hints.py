@@ -47,7 +47,7 @@ def test_the_tooltip_of_a_setting():
     text = tooltip("settings['refined_cellsize'] = 2", "'refined_cellsize'")
     for part in ("<b>refined_cellsize</b>", "Unit: drawing units, normally µm", "a number", "must be set"):
         assert part in text, (part, text)
-    assert "'surface', 'solve_inside'" in tooltip("settings['conductor_model'] = 'surface'",
+    assert "'surface', 'hybrid', 'solve_inside'" in tooltip("settings['conductor_model'] = 'surface'",
                                                   "'conductor_model'").replace("&#x27;", "'")
 
 

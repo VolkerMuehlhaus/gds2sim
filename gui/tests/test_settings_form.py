@@ -177,6 +177,8 @@ def test_labels_of_the_choices(app):
                                                      "slower, most accurate (N=3)"]
     assert [order.itemData(i) for i in range(3)] == [1, 2, 3] and order.currentData() == 2
     assert model.itemText(0) == "Surface impedance (fastest)" and model.currentData() == "surface"
+    assert [model.itemData(i) for i in range(model.count())] == ["surface", "hybrid", "solve_inside", "solve_inside_skin"]
+    assert model.itemText(1) == "Hybrid (by trace width, experimental)"
     switch = form.widget("adaptive_mesh_conformal")
     assert [(switch.itemText(i), switch.itemData(i)) for i in range(2)] == [("No", False), ("Yes", True)]
     form.remove()

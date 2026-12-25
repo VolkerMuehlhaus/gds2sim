@@ -92,6 +92,17 @@ def test_only_conductors_of_the_mesh_are_listed(tmp_path):
     assert em_layers.conductor_ranges(em_layers.PALACE, str(tmp_path / "output" / "other" / "x.pvd")) == []
 
 
+def test_the_conductor_model_hybrid(tmp_path):
+    """one group for each trace width of a layer, named <layer>_width_<width>, with a RationalImpedance: one entry"""
+    mesh = MESH.replace('"Metal1_1"', '"Metal1_width_7"').replace('"Metal1_2"', '"Metal1_width_3.78"')
+    (tmp_path / "model.msh").write_text(mesh)
+    config = {"Problem": {"Output": "output/model"}, "Model": {"Mesh": "model.msh"},
+              "Boundaries": {"RationalImpedance": [{"Attributes": [1]}, {"Attributes": [2]}]}}
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    ranges = em_layers.conductor_ranges(em_layers.PALACE, str(tmp_path / "output" / "model" / "paraview" / "x.pvd"))
+    assert ranges == [("Metal1", 0, 1)]
+
+
 OPENEMS_MODEL = """<?xml version="1.0"?><openEMS><ContinuousStructure><Properties>
 <Material Name="TopMetal2"><Primitives>
   <LinPoly Elevation="12" NormDir="2" Length="3"/></Primitives><Property Kappa="3e7,0,0"/></Material>
