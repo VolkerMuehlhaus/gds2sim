@@ -185,7 +185,7 @@ cd gui
 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 python -m pytest tests -q -p no:cacheprovider --continue-on-collection-errors
 ```
 
-All of them load since setupEM 0.27.0 (713 pass). The tests write preferences to `muehlhaus.com-setupSim` in the registry, not to those of setupEM.
+All of them load since setupEM 0.27.0 (713 pass). `test_conductor_model_names.py` of setupEM is deleted here: names and texts of the models come from `core/settings.py`, and `gui/tests/test_settings_form.py` checks them. The tests write preferences to `muehlhaus.com-setupSim` in the registry, not to those of setupEM.
 
 A change that should not change models is compared with the code before it: record the calls to gmsh and the other files of the model, for several settings and simulators. The 3D mesh itself differs from run to run. For openEMS, run the example scripts of gds2openEMS with `preview_only`, without the viewer, in both environments, and compare the model files: they are the same byte for byte, except for folder names in them.
 

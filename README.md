@@ -131,7 +131,7 @@ That is enough to make an input field with its list, its name and its tool tip. 
 ## State
 
 - Palace, Elmer EM, Elmer thermal and openEMS work, from model scripts and from setupSim.
-- Included are gds2palace 0.18.0 and gds2openEMS 0.12.0 (both not released yet), and setupEM 0.27.0 with its changes since. Newer versions are brought over from time to time.
+- Included are gds2palace 0.18.0, gds2openEMS 0.12.0 and setupEM 0.28.0. Newer versions are brought over from time to time.
 - Test versions are on PyPI, the release is not there yet. Also not there yet: the EM simulation at the temperatures of a thermal simulation. One temperature for the whole model works: Model temperature in the Mesh tab.
 
 [doc/CHANGES.md](doc/CHANGES.md) lists all differences from gds2palace, gds2openEMS and setupEM.

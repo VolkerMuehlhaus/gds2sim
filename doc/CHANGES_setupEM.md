@@ -2,6 +2,8 @@
 
 The main new features of the last months, with the version that brought them:
 
+- **Stackup format 4.0 in the Stackup Editor**: layers for thermal models only, temperature coefficients, the kinds of simulation a stackup is for, thermal tables in °C (0.28.0)
+- **Temperatures in °C** in setupThermal and the field viewer, kelvin as a preference (0.28.0)
 - **Stackups for IHP's default chip height of 300 µm**, one file per technology and passivation: set another height with a stackup override (0.27.0)
 - **Assemblies split at the bumps**: chiplet_xml_composer's pieces of an assembly, one Start Simulation runs and joins them (0.25.0)
 - **setupThermal: coarse device models**: a whole chip meshed coarsely, with the temperature of each transistor (0.23.0)
@@ -16,13 +18,15 @@ The main new features of the last months, with the version that brought them:
 
 Each dated section below lists the new features first, then changed behaviour, then fixes.
 
-# What's New - not released yet
+# What's New - December 26, 2026 (setupEM 0.28.0)
+
+Needs gds2palace 0.18.0 or newer (it reads stackup format 4.0 and has the conductor model `'hybrid'`).
 
 ## New
 
-**Layers for thermal models only.** In the Stackup Editor, a layer can now have the Type **thermal** (stackup format 4.0). setupThermal builds it as a body that can take a heat source; setupEM leaves it out, also in the Stackup Preview and the port layers. It can share its GDSII layer number with an EM layer: a thin film resistor can be a resistive sheet for EM and a body with a heat source for thermal simulations. The previews of setupThermal and the Stackup Editor mark it "thermal only". Needs gds2palace 0.18.0. See [Layers tab](setupsim_reference.md#layers-tab).
+**Layers for thermal models only.** In the Stackup Editor, a layer can now have the Type **thermal** (stackup format 4.0). setupThermal builds it as a body that can take a heat source; setupEM leaves it out, also in the Stackup Preview and the port layers. It can share its GDSII layer number with an EM layer: a thin film resistor can be a resistive sheet for EM and a body with a heat source for thermal simulations. The previews of setupThermal and the Stackup Editor mark it "thermal only". See [Layers tab](setupsim_reference.md#layers-tab).
 
-**A stackup for another kind of simulation.** A stackup can name the kinds of simulation it is made for (stackup format 4.0, `Simulators="FDTD FEM_EM FEM_thermal"`): FDTD, FEM for EM models, FEM for thermal models. If it doesn't name the kind of the window, FEM (EM) in setupEM, FEM (thermal) in setupThermal, a note under the stackup file says so. The model can still be created. Needs gds2palace 0.18.0.
+**A stackup for another kind of simulation.** A stackup can name the kinds of simulation it is made for (stackup format 4.0, `Simulators="FDTD FEM_EM FEM_thermal"`): FDTD, FEM for EM models, FEM for thermal models. If it doesn't name the kind of the window, FEM (EM) in setupEM, FEM (thermal) in setupThermal, a note under the stackup file says so. The model can still be created.
 
 **Temperature coefficients in the Stackup Editor.** The Materials tab has a column **Temp. Coeff.** for Conductor and Resistor materials, with a dialog for TC1, TC2, the nominal temperature and the valid range (°C). Cells that don't apply to a material's type are grey. **Thermal Cond.** and **Thermal Table** are now one column: type a number or a table name, or use **…** for values per direction; headers are on two lines, so the tab needs less width. On the Layers tab, Priority now follows Datatype, and its headers are on two lines too. See [Materials tab](setupsim_reference.md#materials-tab).
 
@@ -33,6 +37,8 @@ Each dated section below lists the new features first, then changed behaviour, t
 **Stackup format 4.0 when saving.** The Stackup Editor writes format 4.0 when a file has thermal-only layers, temperature coefficients of materials (`TC1`, `TC2`) or names its simulators, with a comment that says which reader version is needed. Tools > Convert to legacy format removes these.
 
 **Temperature unit in the preferences.** File > Preferences has a Units tab: temperatures in °C (the default) or K. setupThermal shows and takes the constant-temperature boundaries, the results in the log and the field viewer in it, and the Stackup Editor gives new thermal tables this unit. Settings files, model scripts and result files stay in kelvin. See [Preferences](setupsim_reference.md#file-menu).
+
+**Conductor model Hybrid (by trace width, experimental).** The Mesh and Boundaries tab offers the conductor model `'hybrid'`, new in gds2palace 0.18.0 and marked as experimental there. It needs Palace 0.18 or newer. Details: "Choosing the conductor model" in the gds2palace user's guide.
 
 **Field viewer: the temperature unit for the whole view.** The K / °C / ΔT choice moved from the Markers list to the Field panel and now also sets the color scale and the Min/Max fields. On its own, `fieldViewer --temp-unit K|C|dT` chooses it.
 
