@@ -188,7 +188,7 @@ A simulator never changes the model or the user's settings. In gds2palace it doe
 
 ### Settings file and script
 
-**The settings file is the model, the model script is what Create Model makes of it.** The exception is a script that the designer opens to edit it: then the script is the model, and the settings file next to it is a copy of the settings, for the layout tool.
+**The settings file is the model, the model script is what Create Model makes of it.** The exception is a script that the designer opens to edit it: then the script is the model, and the settings file that it was made from is a copy of the settings, for the layout tool. Save and Create Model write both.
 
 The format is the one of setupEM and setupThermal (1.0): a flat list of values, the ports or thermal objects, and `elmer_mode`. The KLayout plug-in, setupEM and EMStudio write and read the same files. setupSim adds two keys:
 
