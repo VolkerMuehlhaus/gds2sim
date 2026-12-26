@@ -1193,7 +1193,8 @@ class CreateModelTab(CreateModelTabBase):
         if not self.MainWindow.save_all_tabs():
             # a tab has shown what is wrong; a model from half-read input would e.g. lack a heat source or boundary
             return
-        if not self.MainWindow.check_config_on_disk("Create Model"):
+        if not self.MainWindow.check_config_on_disk("Create Model") \
+                or not self.MainWindow.layout_model.can_be_built("Create Model"):
             return
 
         # a boundary without a target layer (the placeholder of a thermal export) has no height to mesh at

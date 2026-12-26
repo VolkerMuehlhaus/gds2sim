@@ -29,6 +29,7 @@ import functools
 from .. import simulators
 from ..core import ports as _ports
 from ..core import settings as util_settings
+from ..core.layout import gds_entries as _gds_entries
 from ..core.messages import ModelError, stop
 from ..core.thermal import objects as _objects
 from ..core.thermal.objects import ThermalModelError
@@ -68,6 +69,26 @@ class all_simulation_ports (_ports.all_simulation_ports):
             super().add_port(port)
         except ModelError as error:
             stop(error)
+
+
+def ports_from_gds (filename, settings=None, cellname=''):
+    """The ports that an export of the KLayout plug-in klayout_em_export has stored in its GDSII file, in place of one
+    add_port() for each. It prints the ports. A layout that doesn't say what its ports are ends the script with a
+    message.
+
+    Args:
+        filename (string): the GDSII file
+        settings (dict, optional): simulation settings. Boundaries, GDS datatypes and stackup that are in there are
+            compared with those of the export: a message says where they don't fit.
+        cellname (string, optional): the cell, default is the setting cellname, else the design cell
+
+    Returns:
+        all_simulation_ports: the ports
+    """
+    try:
+        return _gds_entries.add_ports(filename, settings, cellname, all_simulation_ports(), simulation_port)
+    except ModelError as error:
+        stop(error)
 
 
 def create_elmer (excite_ports, settings):

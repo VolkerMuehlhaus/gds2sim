@@ -722,6 +722,14 @@ class PortsTab(QWidget):
 
         button_width = 100
 
+        # only there if the layout has port settings, see layout_model.py
+        self.take_ports_button = QPushButton("Take ports from the layout", self)
+        self.take_ports_button.setToolTip("The KLayout plug-in stores the settings of the ports in the layout file. This "
+                                          "takes them into the table, with impedance and voltage.")
+        self.take_ports_button.clicked.connect(lambda: self.MainWindow.layout_model.take_ports())
+        self.take_ports_button.hide()
+        self.buttons_layout.addWidget(self.take_ports_button)
+
         self.apply_button = QPushButton(text="Apply ↓")
         self.buttons_layout.addWidget(self.apply_button)
         self.buttons_layout.setAlignment(Qt.AlignRight)
@@ -2358,8 +2366,10 @@ class MeshTab(QWidget):
         self._box_side_overrides[side] = {"bc": PORTWALL, "margin": 0.0, "air": 0.0}
         self._update_boundary_override_button_label()
 
-    def _take_port_walls(self, sides):
+    def take_port_walls(self, sides):
         """Port walls at these sides and at no other: they belong to the layout, not to the simulator."""
+        if PORTWALL not in self._bc_display:
+            return          # a simulator without port walls
         for side in self.port_wall_sides():
             if side not in sides:
                 del self._box_side_overrides[side]
@@ -2402,8 +2412,8 @@ class MeshTab(QWidget):
                 self._set_box_state(self._entered_box[box])
             else:
                 self._load_box_sides({})
-            if box_before is not None and PORTWALL in self._bc_display:
-                self._take_port_walls(port_walls)
+            if box_before is not None:
+                self.take_port_walls(port_walls)
         if simulator.mesh_kind == before.mesh_kind:
             self.load_form_values()
             self.form.set_raw(self._entered.get(simulator.name, {}))
@@ -2506,12 +2516,14 @@ class MeshTab(QWidget):
         self._load_box_sides(saved_values)
 
     def load_start_values(self):
-        """Show what a new model of the window's simulator starts with."""
+        """Show what a new model of the window's simulator starts with. The port walls of its layout stay."""
+        port_walls = self.port_wall_sides()
         self._entered = {}
         self._entered_box = {}
         self.form.load({})
         if self._has_box_sides:
             self._load_box_sides({})
+            self.take_port_walls(port_walls)
 
     def _load_box_sides(self, saved_values):
         """Show boundary, dielectric oversize and air layer of the box sides. saved_values: the settings of a model;
@@ -2901,7 +2913,8 @@ class CreateModelTab(CreateModelTabBase):
         # Request all tabs to save values again,
         # which can do some update to saved_values
         self.MainWindow.save_all_tabs()
-        if not self.MainWindow.check_config_on_disk("Create Model"):
+        if not self.MainWindow.check_config_on_disk("Create Model") \
+                or not self.MainWindow.layout_model.can_be_built("Create Model"):
             return
 
         # with a port wall, check the wall ports before writing anything (reads the layout, no meshing);
@@ -3709,7 +3722,7 @@ class MainWindow(MainWindowBase):
                 + layout_differences(self.saved_values, data.get("saved_values") or {}, base_dir))
 
     def apply_layout_objects(self, data):
-        self.ports_tab.update_port_from_import(data.get("ports", []))
+        return self.ports_tab.update_port_from_import(data.get("ports", []))
 
     def preserve_extra(self, baseline_values, current_values):
         # fdump_enabled is the GUI-only field dump checkbox of a simulator with field output at all

@@ -41,7 +41,7 @@ else:
     from . import simulator_choice
 
 __all__ = ["LAYOUT_KEYS", "port_differences", "layout_differences", "newer_configs", "model_scripts",
-           "same_path", "linked_scripts", "text_checksum", "script_of_settings", "EDITED", "objects_differences", "file_differences", "variant_differences", "port_wall_note", "is_absolute_path",
+           "same_path", "linked_scripts", "text_checksum", "script_of_settings", "EDITED", "objects_differences", "file_differences", "variant_differences", "purposes_of", "port_wall_note", "is_absolute_path",
            "join_path", "FILE_KEYS", "relative_file_paths", "portable_file_paths", "own_stackup_path"]
 
 
@@ -224,17 +224,21 @@ def file_differences(old_data, new_data, base_dir=""):
             + layout_differences(old_data.get("saved_values") or {}, new_data.get("saved_values") or {}, base_dir))
 
 
+def purposes_of(values):
+    """The GDS datatypes that a model reads (values: its saved_values), however they are written: "0, 20" or [0, 20]"""
+    return {int(number) for number in re.findall(r"\d+", str(values.get("purpose") or ""))}
+
+
 def variant_differences(own, exported):
     """What a new export changed for a variant, that is another model of the same layout file: readable differences of
     the ports, the places of the heat sources and boundaries, the cell, and purposes that the variant doesn't read. own,
     exported: contents of settings files. Not compared: what makes a variant, such as its stackup or its powers."""
-    def purposes(data):
-        return {int(number) for number in re.findall(r"\d+", str((data.get("saved_values") or {}).get("purpose") or ""))}
+    purposes = [purposes_of(data.get("saved_values") or {}) for data in (own, exported)]
     cells = [(data.get("saved_values") or {}).get("cellname") or "" for data in (own, exported)]
     return (port_differences(own.get("ports") or [], exported.get("ports") or [])
             + objects_differences(own.get("thermal") or [], exported.get("thermal") or [], values=())
             + ([f"cell: {cells[0]} -> {cells[1]}"] if all(cells) and cells[0] != cells[1] else [])
-            + [f"purpose {number}: not read by this model" for number in sorted(purposes(exported) - purposes(own))])
+            + [f"purpose {number}: not read by this model" for number in sorted(purposes[1] - purposes[0])])
 
 
 def port_wall_note(values, new_values):

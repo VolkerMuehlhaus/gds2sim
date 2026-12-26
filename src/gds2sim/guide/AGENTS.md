@@ -277,6 +277,9 @@ simulation_ports.add_port(simulation_setup.simulation_port(
     portnumber=2, voltage=1, port_Z0=50, source_layernum=202,
     target_layername='TopMetal2', direction='x'))
 
+# For an export of the KLayout plug-in klayout_em_export later than 0.9.1, one line replaces all port lines:
+# simulation_ports = simulation_setup.ports_from_gds(gds_filename, settings)
+
 # ---------- read stackup and layout ----------
 materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(XML_filename)
 layernumbers = metals_list.getlayernumbers()

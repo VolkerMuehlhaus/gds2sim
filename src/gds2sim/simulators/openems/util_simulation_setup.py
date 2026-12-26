@@ -30,6 +30,7 @@ import functools
 
 from ...core import messages
 from ...core import settings as util_settings
+from ...core.layout import gds_entries as _gds_entries     # ports_from_gds(), not in gds2openEMS
 from ...core.messages import ModelError
 from . import util_utilities as utilities
 from . import util_resonance_estimation as _resonance_estimation   # name differs from the runSimulation() option
@@ -1797,6 +1798,24 @@ def get_hash_from_data_folder (excitation_path):
 
 # the simulator whose models create_model() of this module builds, for programs that replace create_model()
 SIMULATOR = "openems"
+
+@_for_scripts
+def ports_from_gds (filename, settings=None, cellname=''):
+    """The ports that an export of the KLayout plug-in klayout_em_export has stored in its GDSII file, in place of one
+    add_port() for each. It prints the ports. A layout that doesn't say what its ports are ends the script with a
+    message.
+
+    Args:
+        filename (string): the GDSII file
+        settings (dict, optional): simulation settings. Boundaries, GDS datatypes and stackup that are in there are
+            compared with those of the export: a message says where they don't fit.
+        cellname (string, optional): the cell, default is the setting cellname, else the design cell
+
+    Returns:
+        all_simulation_ports: the ports
+    """
+    return _gds_entries.add_ports(filename, settings, cellname, all_simulation_ports(), simulation_port)
+
 
 @_for_scripts
 def create_model (excite_ports, settings):

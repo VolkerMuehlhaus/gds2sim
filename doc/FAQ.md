@@ -207,7 +207,7 @@ Yes. Enter **Model temperature** in the Mesh tab (Palace, Elmer EM, openEMS). Me
 
 ### How do I place a port?
 
-Draw a shape in the layout, on a layer that the technology doesn't use, by convention 201 and up. Each port has its own layer. A port in the plane of a metal is a rectangle. A port between two metals is a line without width. On the Ports tab, say which layer is which port. The [KLayout plug-in](https://github.com/VolkerMuehlhaus/klayout_em_export) draws the ports for you.
+Draw a shape in the layout, on a layer that the technology doesn't use, by convention 201 and up. Each port has its own layer. A port in the plane of a metal is a rectangle. A port between two metals is a line without width. On the Ports tab, say which layer is which port. The [KLayout plug-in](https://github.com/VolkerMuehlhaus/klayout_em_export) draws the ports for you, and setupSim can [take them from the layout](setupsim_reference.md#what-the-layout-file-says-itself).
 
 ### How do I make a port for a GSG pad?
 

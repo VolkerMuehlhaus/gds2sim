@@ -103,7 +103,8 @@ _edge_cache = {}
 def ports_on_edge(gds, cellname, port_layers):
     """The sides of the layout edge (bounding box of the cell) with a port shape on them: {'xmin', ...}. A shape
     counts on a side when it reaches it, as gds2palace finds the ports of a port wall (in-plane ports and via ports
-    drawn on the edge). None when the layout can't be read."""
+    drawn on the edge). The region box of an export (layer 800) is no part of the layout: it can be larger. None when
+    the layout can't be read."""
     try:
         stamp = (os.path.abspath(gds), os.path.getmtime(gds), os.path.getsize(gds), cellname, tuple(sorted(port_layers)))
     except OSError:
@@ -116,6 +117,8 @@ def ports_on_edge(gds, cellname, port_layers):
         cell = gds_reader.select_design_cell(gdstk.read_gds(gds), cellname)     # the cell read_gds() reads
         by_spec = {}
         for polygon in cell.get_polygons(include_paths=True):
+            if polygon.layer == 800:
+                continue
             by_spec.setdefault((polygon.layer, polygon.datatype), []).append(polygon.points)
     except Exception:       # noqa: BLE001 - an unreadable layout: the caller falls back to the export's record
         return None

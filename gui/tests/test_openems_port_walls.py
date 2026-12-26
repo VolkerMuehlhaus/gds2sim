@@ -110,7 +110,7 @@ def test_a_new_export_for_an_openems_model(program, tmp_path):  # noqa: F811
     window.save_all_tabs()
     assert setupEM.saved_values["Boundaries"] == ["PEC", "PORTWALL", "PEC", "PEC", "PEC", "MUR"]
     # what is changed here is in both, for the next export and the next time the file is opened
-    window.mesh_tab._take_port_walls(["ymin"])
+    window.mesh_tab.take_port_walls(["ymin"])
     assert window.save_current_file()
     assert saved(path)["boundary"] == ["ABC", "ABC", "PORTWALL", "ABC", "ABC", "ABC"]
     assert saved(path)["Boundaries"] == ["PEC", "PEC", "PORTWALL", "PEC", "PEC", "MUR"]

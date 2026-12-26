@@ -82,7 +82,7 @@ In this example, only port 1 is active, to save time. So S11 and S21 have values
 
 Choose **File > New**. The yellow fields always need your input. The white ones have values that suit most models.
 
-Do you use KLayout? The plug-in [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) does the first three steps there: it draws the ports, exports the part that you need, and writes a settings file. Open this `.simcfg` file in setupSim and go on with [the frequencies](#4-set-the-frequencies).
+Do you use KLayout? The plug-in [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) does the first three steps there: it draws the ports, exports the part that you need, and writes a settings file. Open this `.simcfg` file in setupSim and go on with [the frequencies](#4-set-the-frequencies). If you have only the exported layout, choose it as GDSII file: with a newer version of the plug-in, [the layout says itself](setupsim_reference.md#what-the-layout-file-says-itself) what its ports are.
 
 ### 1. Prepare the layout
 
@@ -313,6 +313,7 @@ S21 at 50 GHz: -0.32 dB
 ```
 
 - **openEMS**: the import line is `from gds2sim.openems import *`, and the model is made with `create_openems()`. It has a few other settings. Take a script from setupSim as a start.
+- **An exported layout has its ports in it**, if it comes from a version of the KLayout plug-in later than 0.9.1. One line then replaces all port lines: `ports = simulation_setup.ports_from_gds(gds_file, settings)`. Put it after the settings. It prints the ports, and it says when port walls, datatypes or stackup of your script don't fit the export.
 - **All settings**, with their meaning and limits: `python -m gds2sim.core.settings palace` (or `openems`, `elmer`, `elmer_thermal`), or the [list of settings](architecture/settings.md).
 - **Scripts of gds2palace and gds2openEMS** work too. Only the name in the import line changes, see the [README](../README.md#try-it).
 - **Back into setupSim**: **File > Edit \*.py model in place** opens a script. You change it in the tabs or in the Code tab, and your own lines stay.

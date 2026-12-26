@@ -67,6 +67,7 @@ if __package__ in (None, ""):
                                file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                portable_file_paths, own_stackup_path, STACKUP_DIR, LEGACY_STACKUP_DIR,
                                LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
+    from layout_model import LayoutModel
     import script_hints
     import simulator_choice
     from run_follower import RunFollower
@@ -83,6 +84,7 @@ else:
                                 file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                 portable_file_paths, own_stackup_path, STACKUP_DIR, LEGACY_STACKUP_DIR,
                                 LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
+    from .layout_model import LayoutModel
     from . import script_hints
     from . import simulator_choice
     from .run_follower import RunFollower
@@ -1123,6 +1125,8 @@ class FileInputTab(QWidget):
                     lib = gdstk.read_gds(filename)
                     self._cellnames_of = (stamp, [c.name for c in lib.cells],
                                           gds_reader.select_design_cell(lib).name if lib.top_level() else "")
+                    if lib.top_level():
+                        self.MainWindow.layout_model.layout_read(filename, lib)
                 _stamp, cellnames, default_name = self._cellnames_of
             except Exception:
                 # called on a just-resolved path during load_values() now, not only after
@@ -1143,6 +1147,11 @@ class FileInputTab(QWidget):
         # file is read when leaving the files tab
         self.update_cellnames_from_gds(filename)
         self.MainWindow.refresh_source_layer_hints()
+        self.MainWindow.layout_model.layout_chosen()        # its ports, if it is an export that has them
+
+    def chosen_cell(self):
+        """The name of the cell, "" for the design cell"""
+        return cellname_from_display(self.cellname_box.currentText())
 
     def browse_XML_file(self):
         # start browsing from previous file location, if valid
@@ -1153,7 +1162,7 @@ class FileInputTab(QWidget):
         if not os.path.isdir(previous_directory):
             # user-configured default (Preferences > Files), falling back to
             # the XML files bundled with setupEM if unset/invalid
-            custom_dir = get_preference(self.MainWindow.APP_NAME, "xml_browse_directory", "")
+            custom_dir = self.MainWindow.own_stackup_folder()
             if custom_dir and os.path.isdir(custom_dir):
                 previous_directory = custom_dir
             else:
@@ -5705,6 +5714,7 @@ class MainWindowBase(QMainWindow):
         self._code_shown = None
         self._code_tab_left = False     # another window of the program was used since: it can have changed the tabs
         self.script_runs = []
+        self.layout_model = LayoutModel(self)       # what the layout file itself says about ports, port walls, ...
         self.piece_set = None       # a split region (piece_set.PieceSet), opened from its <export>.simcfg
         self.current_piece = None   # its row whose settings are in the tabs
 
@@ -6546,6 +6556,7 @@ class MainWindowBase(QMainWindow):
                         self.show_script_bar(file_path, data, copied=bool(copy_note))
                         self._variant_notice_shown = None
                         self._refresh_variant_notice()
+                        self.layout_model.model_opened()
                         self.show_stackup_bar()
                     if not quiet and data.get("piece_of"):
                         self.create_model_tab.log_area.appendPlainText(
@@ -7018,7 +7029,8 @@ class MainWindowBase(QMainWindow):
         return []
 
     def apply_layout_objects(self, data):
-        """Hook: the ports (setupEM) or the heat sources and boundaries (setupThermal) of data into their tab."""
+        """Hook: the ports (setupEM) or the heat sources and boundaries (setupThermal) of data into their tab. Can
+        return messages about what doesn't fit there."""
         raise NotImplementedError
 
     def apply_config_update(self, data, base_dir):
@@ -7358,6 +7370,7 @@ class MainWindowBase(QMainWindow):
             # back from the layout tool, for example: is there a new export?
             self._refresh_changed_config_notice(again=False)
             self._refresh_variant_notice()
+            self.layout_model.refresh_notice()
 
     def _refresh_changed_config_notice(self, again=True):
         """The settings file that is open was written again by another program, e.g. by the next export from the
@@ -7426,9 +7439,11 @@ class MainWindowBase(QMainWindow):
     def refresh_config_notice(self):
         """Edit-in-place mode: point out a settings file of the same layout that is newer than the script and has
         other ports or layout settings, with an Update button (info bar; only when it shows nothing else)."""
+        self.layout_model.refresh_button()
         if self.script_model is None:
             self._refresh_changed_config_notice()
             self._refresh_variant_notice()
+            self.layout_model.refresh_notice()
             return
         if not self.config_update_supported() or not self.info_bar.isHidden():
             return
@@ -8760,6 +8775,10 @@ class MainWindowBase(QMainWindow):
         """"C" or "K": the unit temperatures are shown and typed in (File > Preferences). The Stackup Editor uses it
         for new thermal tables."""
         return temperature_unit_of(self.APP_NAME)
+
+    def own_stackup_folder(self):
+        """The folder of the designer's stackups (Preferences > Files), "" if none is set"""
+        return get_preference(self.APP_NAME, "xml_browse_directory", "") or ""
 
     def refresh_source_layer_hints(self):
         """Hook: re-check GDS-layer-derived hints (missing-in-layout

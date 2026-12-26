@@ -177,7 +177,7 @@ The released packages keep their copies of the reader under GPL-3.
 - **setupSim**: a package of its own, so that the library can be installed without Qt. It is in the same repository, because library and GUI change together during the development.
 - **MCP server**: will use the library, like setupSim. `gds2palace_mcp` stays with gds2palace until gds2sim is released.
 - **gds_prepare_for_EM**: prepares layouts before any simulator is chosen.
-- **KLayout plug-in**: runs inside KLayout's own Python and can't import the library. They work together through the settings files, which the plug-in writes and setupSim opens.
+- **KLayout plug-in**: runs inside KLayout's own Python and can't import the library. They work together through files: the settings files, and what the plug-in stores in the exported GDSII file (`core/layout/gds_entries.py` reads it).
 - **Chiplet composer**: uses the stackup package.
 
 ## 5. Model and settings file
@@ -642,6 +642,7 @@ Today this is done with two windows, the one of setupEM and the one of setupTher
 - **A simulator of the other kind** offers the models of that kind in the folder, or a new one with the layout of the window. Back to the model that was open before for the same layout, there is no question.
 - **A new export** changes the settings file that is open: the bar offers ports, heat sources and layout settings ("Update from it"), also when the window gets the focus again, and Save and Create Model ask. Boundaries are not taken over: a note says when the port walls are at other sides.
 - **A new export and the other models of the layout**: KLayout and EMStudio name the settings file like the layout file. So a model that reads `coil.gds` is compared with `coil.simcfg`, without a link (`variant_differences()`): ports, places of the heat sources, cell, and purposes that the model doesn't read. The update takes only these. The stackup is not compared: it is the choice of the designer for each model.
+- **What the layout file says itself** (`layout_model.py`, `core/layout/gds_entries.py`): what comes from the layout is in the exported GDSII file, what the designer chooses for the simulation is in the settings file. The export seals its entries: the ports are final and complete. Only a sealed file counts. A program that changes the file afterwards can leave the seal in it: if the port numbers and settings don't fit together any more, the file counts as a design layout. A new model takes everything from a sealed layout. The ports of a settings file or a script stay until the designer takes others: the bar and the button on the Ports tab. Where the settings file of the export already says that the layout has changed, the layout doesn't say it again. A word in `needs` that is not known stops Create Model.
 
 ### Changing the simulator
 

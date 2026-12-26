@@ -183,6 +183,8 @@ The port **voltage** is not a physical voltage here. It marks whether a port is 
 
 **Port number**: a new row gets the next free number. The number of an existing port makes the row one more part of that port, in parallel, for a port made of shapes on two source layers with different directions. The example is a GSG probe pad: one row from the signal to the ground on one side (direction Y), one to the ground on the other side (-Y), both with the target layer of the pad and the same port number. The parts of a port are put below each other in the table, and share one Port, Z0 and Voltage cell; a line separates the ports. **The impedance is the one of the whole port**, as the probe sees it: 50 ohm for a GSG pad, not 100 ohm for each half. Next to the impedance field the Ports tab says so ("whole port 1: 2 parts in parallel"), and an impedance or voltage applied in any row goes to all parts of the port. The result has one port for both: a GSG line is a 2-port of 50 ohm. Palace and openEMS, not Elmer, and not on a port wall. See File > Examples > "GSG line with pads".
 
+**Take ports from the layout** (left of **Apply**) is there when the layout file has port settings, as the KLayout plug-in stores them. It fills the table, with impedance and voltage, and asks before it replaces other ports. See [What the layout file says itself](#what-the-layout-file-says-itself).
+
 ### Port walls (calibrated ports at the layout edge)
 
 A port at the edge of the layout can be calibrated instead of getting the estimated port inductance. This works with Palace and openEMS. Make that side a **Port wall** in **Mesh and Boundaries > Advanced...**: a PEC wall right at the layout edge, where the lines leave the layout. Draw the lines to the edge, the port polygon on the edge over the end of each line (its depth is the gap that is cut out of the line), and let ground metal reach the edge next to the lines. See "Calibrated de-embedding at port walls" in the gds2palace user guide for why and how.
@@ -426,6 +428,7 @@ When you change the layout and export again, a layout tool such as the KLayout p
 - **The settings file is open in setupSim:** a bar at the top says that the ports changed. **Update from it** takes them over.
 - **Another model of the same layout is open**, for example one with a finer mesh or for openEMS: the bar appears there too. Only ports, heat sources and what else belongs to the layout are taken over. Stackup, simulator and all other settings stay.
 - **A script is edited in place:** the same bar. Create Model or **File > Save** then writes the ports into the script. Your own code stays.
+- **There is only the layout file**, without the settings file of the export: the bar compares the model with the layout itself, if the layout says what its ports are. See [What the layout file says itself](#what-the-layout-file-says-itself).
 
 ### Preferences
 
@@ -453,6 +456,27 @@ Links to this guide, the FAQ, the installation page and the examples. **Help > V
 <img src="./png/klayout1.png" alt="klayout" width="700">
 
 The plug-in [klayout_em_export](https://github.com/VolkerMuehlhaus/klayout_em_export) prepares a layout in KLayout: it draws ports, exports the part that you want to simulate, and writes a settings file for it. Open this `.simcfg` or `.tsimcfg` file in setupSim.
+
+### What the layout file says itself
+
+An export of the plug-in has its ports not only in the settings file, but also in the GDSII file: number, direction, layers, impedance and voltage. It also says which sides are port walls, which datatypes to read, and the file name of the stackup. This needs a version of the plug-in later than 0.9.1. An EM model can then start from the layout alone.
+
+| What you have | What counts |
+|---|---|
+| A **settings file** is open | Its ports. If the layout has others, a bar offers the update. |
+| A **new model**, and you choose an exported layout | The layout: ports, port walls, datatypes and stackup. A stackup that you chose before stays. |
+| A **design layout or an older export** | Nothing is taken by itself. The Ports tab has the button **Take ports from the layout**. |
+| A **script** is edited in place | The ports in the script. |
+
+- **Impedance and voltage** in the layout are start values. If you change them in setupSim, this is not shown as a difference. An update takes them from the layout again.
+- **Port walls** are set only in a new model. In an open model, a note says which sides to check on the Mesh tab.
+- **The stackup** is looked for next to the layout, in your stackup folder (Preferences > Files) and in setupSim. If it is not found, a button lets you choose it.
+- **An older export with its settings file:** open the settings file. In the layout file of an older export, a via port can have the opposite direction. The button asks which ports you want if the two differ.
+- **A layout that was changed after the export** counts as a design layout if its port numbers and settings don't fit together any more. Better change the design and export it again.
+
+Frequencies, mesh and simulator are not in the layout. They are in the settings file.
+
+### Start setupSim from KLayout
 
 The plug-in can also start the program itself. Its button is named "in setupEM", because the plug-in was made for it. When it asks where setupEM is, choose setupSim: `Scripts\setupSim.exe` (Windows) or `bin/setupSim` (Linux) in the Python environment of setupSim. It asks once more for thermal exports, for setupThermal: choose the same `setupSim`. If you have chosen setupEM before, the plug-in remembers it and doesn't ask again: open the file in setupSim yourself.
 

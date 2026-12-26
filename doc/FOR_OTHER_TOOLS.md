@@ -123,6 +123,8 @@ Programs that write or read settings files (`.simcfg`, `.tsimcfg`) find these ke
 
 **A port number can appear twice** in the list `ports`, with different `source_layernum`: that is one port with the shapes of both layers in parallel, for example the two halves of a GSG pad. Each entry has its own `direction`, and `port_Z0` and `voltage` are the same in all of them: they are for the whole port. Read the list entry by entry, not into a table by port number, which would lose a part. A program that can't have such ports should say so and not open the file. The same holds for the `simulation_port()` calls of a model script.
 
+**An exported layout has its ports in it.** The KLayout plug-in klayout_em_export (later than version 0.9.1) stores them as GDS properties, with the port walls, the datatypes and the file name of the stackup. `read_entries("coil_em.gds")` of `gds2sim.core.layout.gds_entries` returns them. The ports are a list of the same form as `ports` above. Use them without asking only if `.sealed` is true. The module describes the properties, for programs that read them without gds2sim.
+
 **The settings file is the model**: setupSim opens, changes and saves it, and the script is made from it.
 
 **Name the settings file like the layout file** (`coil.gds`, `coil.simcfg` or `coil.tsimcfg`). setupSim then finds it for every other model of the same layout, and offers the new ports there.
