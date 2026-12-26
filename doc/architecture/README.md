@@ -303,7 +303,7 @@ The limits of each simulator are data too. setupSim uses them to offer only what
 | Solve only some ports | yes | no, always all | | yes |
 | Heat sources, fixed temperatures | | | yes | |
 | Sheet resistors | yes | yes | left out | yes |
-| Dielectric loss tangent | yes | no | | no |
+| Dielectric loss tangent | yes | yes | | no |
 | FEM order | 1, 2, 3 | 1, 2 | | |
 | Conductor models | 3 | 3 | always volumes | always volumes |
 | Adaptive frequency sweep | yes | no | | not needed |

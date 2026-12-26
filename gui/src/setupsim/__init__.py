@@ -31,4 +31,4 @@ def main():
 
 __all__ = ["main"]
 __version__ = "0.1.0b8"
-SETUPEM_VERSION = "0.27.0"    # the version of setupEM that is included
+SETUPEM_VERSION = "0.28.0"    # the version of setupEM that is included

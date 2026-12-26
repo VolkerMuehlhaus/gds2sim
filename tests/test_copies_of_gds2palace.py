@@ -1,9 +1,9 @@
-"""Files that came from gds2palace by hand and must stay in step with it.
+"""Files of gds2palace that must be the same here.
 
-mesh/gmsh/surface_impedance.py and its table (conductor model 'hybrid') were copied while gds2palace #162 was still
-open, so tools/update_from_gds2palace.py did not bring them. Two things can go wrong, and both did or would go unseen:
+mesh/gmsh/surface_impedance.py and its table (conductor model 'hybrid') were first copied by hand. Since 2026-12-26 they
+come with tools/update_from_gds2palace.py like the rest. Two things can go wrong without being seen:
 - a fix goes into one copy only (the tables differed for a day in December 2026);
-- the first merge of from-gds2palace after #162 adds the file a second time under its old name, next to the copy.
+- a merge of from-gds2palace adds a file a second time under its old name, next to the one that moved.
 
 The comparison needs gds2palace next to this repository, or its folder in GDS2PALACE_REPO, on a branch that has the
 file. It is skipped without."""

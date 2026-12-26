@@ -2,11 +2,11 @@
 
 gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2), and the code of [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) was added. This list has what is different. Changes that came over from the two packages are in their own lists: [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md), [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS/blob/main/doc/CHANGES.md).
 
-Includes gds2palace up to: **0.18.0** (not released yet: [gds2palace #159](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/159), stackup format 4.0, and the gmsh 5 threads of 0.17.2; [gds2palace #162](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/pull/162), conductor model `'hybrid'`)
+Includes gds2palace up to: **0.18.0** (2026-12-26)
 
-Includes gds2openEMS up to: **0.12.0** (2026-12-21, not released yet: [gds2openEMS #92](https://github.com/VolkerMuehlhaus/gds2openEMS/pull/92), stackup format 4.0)
+Includes gds2openEMS up to: **0.12.0** (2026-12-26)
 
-setupSim (`gui/`) includes setupEM up to: **0.27.0**, and the changes that are not released there yet: a target directory just typed ([setupEM #95](https://github.com/VolkerMuehlhaus/setupEM/pull/95)), a settings file that a new export changed while it is open, an update from it that keeps what was just typed, stackup format 4.0 in the Stackup Editor ([setupEM #97](https://github.com/VolkerMuehlhaus/setupEM/pull/97): layers for thermal models only, temperature coefficients, Simulators, tables in °C) and the temperature unit of the windows ([setupEM #98](https://github.com/VolkerMuehlhaus/setupEM/pull/98): °C by default in the thermal window, the field viewer and new thermal tables, File > Preferences > Units; settings files stay in kelvin)
+setupSim (`gui/`) includes setupEM up to: **0.28.0** (2026-12-26)
 
 ## 0.1.0 (in development)
 
@@ -15,7 +15,8 @@ Test versions: 0.1.0b1 to 0.1.0b8. New in 0.1.0b2: the start script, the set-up 
 **New**
 
 - **Conductor model "Hybrid"** for Palace, experimental (`settings['conductor_model'] = 'hybrid'`, in the Mesh tab of setupSim): Q and loss of coils and baluns close to those of the volume models, for somewhat more run time than the surface model. From gds2palace 0.18.0. The layer menu of the field viewer knows these models. See [Conductor model](setupsim_reference.md#mesh-and-boundaries-tab). (From 0.1.0b8.)
-- **Elmer EM models: a warning for dielectrics with a loss tangent**, which they leave out. From gds2palace 0.18.0. (From 0.1.0b8.)
+- **Dielectric loss in Elmer EM models**: the loss tangent of the stackup is used, as for Palace. Before, Elmer models left it out, with a warning, and their loss was too low. If a material has a loss tangent and a conductivity, both solvers use the loss tangent only. From gds2palace 0.18.0. (From 0.1.0b9.)
+- **Loss tangent of drawn dielectric layers** (stackup layers with `Type="dielectric"`, for example the oxide of the conformal passivation): Palace and Elmer EM models use it. Before, it was left out without a message. This changes results only if such a layer has a loss tangent. From gds2palace 0.18.0. (From 0.1.0b9.)
 - **Antenna pattern in the dual dipole example**: the example has the script `run_dual_dipole.py` again, which records the fields, and shows directivity, gain and efficiency at 245 GHz. The README that opens with the example shows how to run it. The settings file gives only the matching. (From 0.1.0b8.)
 - **openEMS without its Python modules**: Preview, Create and Start Simulation now say that the modules are missing and open the window that installs them, in place of a long Python error. On Linux, this window now has a button that builds the modules from the source of openEMS. A script of your own ends with two lines that say what is missing and how to install it. (From 0.1.0b7.) See [Installation](installation.md#openems).
 - **Field viewer: jump to a layer in EM results too**: right-click the Z slider and choose a metal, via or resistor of the model. The position line names the layer that the cut is in. For Palace, Elmer EM and openEMS, also for older results if their model files are still there. Before, only thermal results had this menu. (From 0.1.0b7.)

@@ -39,7 +39,7 @@ class ElmerEM (Simulator):
                                highest_group=ELMERGRID_HIGHEST_GROUP)
     capabilities = Capabilities(
         ports=True, multielement_ports=False, port_walls=False, port_selection=False, sheet_resistors="yes",
-        loss_tangent=False, fem_orders=(1, 2), conductor_models=("surface", "solve_inside", "solve_inside_skin"),
+        loss_tangent=True, fem_orders=(1, 2), conductor_models=("surface", "solve_inside", "solve_inside_skin"),
         adaptive_frequency_sweep=False, adaptive_mesh_refinement=False, open_boundaries=("ABC", "PML"),
         wall_boundaries=("PEC", "PMC"), field_output="at all solved frequencies")
 

@@ -1,14 +1,11 @@
-"""settings['conductor_model'] = 'hybrid' (Palace), and the loss tangent that Elmer EM models leave out. The impedance
-table, the width and the plane detection are tested in gds2palace (tests/test_hybrid_conductor.py), which also runs with
-gds2sim."""
+"""settings['conductor_model'] = 'hybrid' (Palace). The impedance table, the width and the plane detection are tested in
+gds2palace (tests/test_hybrid_conductor.py), which also runs with gds2sim."""
 import json
 import os
 
 import pytest
 
 from gds2sim import simulators
-from gds2sim import util_stackup_reader as stackup_reader
-from gds2sim.core import utilities
 from gds2sim.core.ports import all_simulation_ports, simulation_port
 from small_model import TM2, create, inputs
 
@@ -108,23 +105,3 @@ def test_calibration_lines_have_the_same_volumes_as_the_model(tmp_path):
     for name in ["config.json"] + [standard.record["config"] for standard in built.standards]:
         boundaries, _ = config_of(built.folder, name)
         assert "RationalImpedance" not in boundaries and "Conductivity" not in boundaries, name
-
-
-# ---------------------------------------------------------------------------------- Elmer EM: loss tangent is left out
-
-@pytest.mark.parametrize("name, loss, warned", [("elmer", "0.015", True), ("elmer", "0.0", False), ("palace", "0.015", False)])
-def test_warning_for_a_loss_tangent_that_elmer_leaves_out(tmp_path, monkeypatch, name, loss, warned):
-    from gds2sim.simulators import elmer_files
-    monkeypatch.setattr(elmer_files, "convert_mesh_to_elmer", lambda *args, **kwargs: None)
-    with open(utilities.get_stackup_path("SG13G2_FEM_200um.xml"), encoding="utf-8") as f:
-        text = f.read()
-    lossless = 'Name="SiO2" Type="Dielectric" Permittivity="4.1" DielectricLossTangent="0.0"'
-    assert text.count(lossless) == 1
-    stackup = tmp_path / "lossy.xml"
-    stackup.write_text(text.replace(lossless, lossless.replace('"0.0"', f'"{loss}"')), encoding="utf-8")
-    materials, dielectrics, metals = stackup_reader.read_substrate(str(stackup))
-    settings = dict(inputs(tmp_path), materials_list=materials, dielectrics_list=dielectrics, metals_list=metals)
-    simulator = simulators.get(name)
-    built = simulator.build(simulator.read(settings))
-    found = [str(message) for message in built.messages if "loss tangent" in str(message)]
-    assert len(found) == warned and all("SiO2" in text for text in found)
