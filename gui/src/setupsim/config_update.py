@@ -304,14 +304,15 @@ def _reads_gds(script_path, gds_path):
 
 def model_scripts(gds_path, folders):
     """Model scripts (*.py) in folders that read gds_path, newest first. Their age says nothing against a settings
-    file of the same layout: a layout tool writes that file again on every export, also after the script was made."""
+    file of the same layout: a layout tool writes that file again on every export, also after the script was made.
+    Without the safety copies that setupSim and setupEM make before they write a script again."""
     seen, out = set(), []
     for folder in folders:
         if not folder or not os.path.isdir(folder):
             continue
         for path in glob.glob(os.path.join(folder, "*.py")):
             key = os.path.normcase(os.path.abspath(path))
-            if key in seen:
+            if key in seen or re.search(r"_backup_\d{8}_\d{6}\.py$", key):
                 continue
             seen.add(key)
             if _reads_gds(path, gds_path):

@@ -136,6 +136,7 @@ Test versions: 0.1.0b1 to 0.1.0b8. New in 0.1.0b2: the start script, the set-up 
 
 **Fixes**
 
+- setupSim: the log no longer names the safety copies `<name>_backup_<date>_<time>.py` as other scripts that read the layout. (From 0.1.0b9.)
 - setupSim: a settings file of an openEMS model that was saved again for Palace or Elmer still said openEMS, and opened as an openEMS model. (From 0.1.0b9.)
 - Field viewer on Linux: the four lines "Failed to get red color buffer size" (also green, blue, alpha) no longer appear in the terminal. They were harmless. Other warnings are still shown. (From 0.1.0b8.)
 - setupSim on Linux: the mouse pointer no longer shows "busy" for 15 seconds after the start. setupSim was ready all the time. (0.1.0b7)
