@@ -112,9 +112,12 @@ def test_a_script_of_the_same_layout_is_named_in_the_log(win, layout):
     """A script that only reads the same GDS file can be anything: the settings file opens, and a note in the log."""
     folder, write_config = layout
     config = write_config("export.simcfg", [via(1, 201)], age=10)
+    copy = folder / "chip_em_backup_20261226_173948.py"         # made before a script is written again: never named
+    copy.write_bytes((folder / "chip_em.py").read_bytes())
     win.load_configuration_from_file(config)
     assert win.script_model is None and win.user_inputs_file == config and win.info_bar.isHidden()
     log = win.create_model_tab.log_area.toPlainText()
+    assert "_backup_" not in log
     assert "chip_em.py also reads this layout" in log and "File > Edit *.py model in place" in log
     # Load Config / Import / Edit in place start in the folder of the config, not the working folder
     assert os.path.normcase(win._open_dialog_folder()) == os.path.normcase(str(folder))
