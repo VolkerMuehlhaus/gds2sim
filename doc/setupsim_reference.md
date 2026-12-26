@@ -463,13 +463,22 @@ An export of the plug-in has its ports not only in the settings file, but also i
 
 | What you have | What counts |
 |---|---|
-| A **settings file** is open | Its ports. If the layout has others, a bar offers the update. |
+| A **settings file** is open | Its ports. A port that is different in the layout has a mark in the table. |
 | A **new model**, and you choose an exported layout | The layout: ports, port walls, datatypes and stackup. A stackup that you chose before stays. |
 | A **design layout or an older export** | Nothing is taken by itself. The Ports tab has the button **Take ports from the layout**. |
 | A **script** is edited in place | The ports in the script. |
 
-- **Impedance and voltage** in the layout are start values. If you change them in setupSim, this is not shown as a difference. An update takes them from the layout again.
-- **Port walls** are set only in a new model. In an open model, a note says which sides to check on the Mesh tab.
+The layout says what was exported, the settings file says what is simulated. Set up the ports in KLayout. You can change a port in setupSim for one model, for example turn or remove it:
+
+- **The mark** in the table shows what the layout has, for example `(layout: Z0 50 ohm)`. It is only a note, the model uses the values in the table. The tooltip of **Take ports from the layout** names the ports that are only in the layout.
+- **Back to the ports of the layout:** press **Take ports from the layout**. It lists what changes, and asks first.
+- **At the next export**, a version of the plug-in later than 0.9.1 asks what to do with your changes: keep them for this model, take them into the layout, or use the layout's ports. Older versions replace them without a question.
+- **Another program** that reads the ports from the GDSII file doesn't see your change. For that, change the port in KLayout and export again.
+
+More details:
+
+- **A new model that you haven't saved yet:** if you export its layout again with other ports, a bar offers them.
+- **Port walls** are set only in a new model. After **Take ports from the layout**, a note says which sides to check on the Mesh tab.
 - **The stackup** is looked for next to the layout, in your stackup folder (Preferences > Files) and in setupSim. If it is not found, a button lets you choose it.
 - **An older export with its settings file:** open the settings file. In the layout file of an older export, a via port can have the opposite direction. The button asks which ports you want if the two differ.
 - **A layout that was changed after the export** counts as a design layout if its port numbers and settings don't fit together any more. Better change the design and export it again.

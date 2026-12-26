@@ -1,6 +1,6 @@
 # An export of the KLayout plug-in says in its GDSII file which ports, port walls, datatypes and stackup the model has
 # (layout_model.py, gds_entries.py of gds2sim). Which source counts: a new model takes everything from the layout, the
-# ports of a settings file or of a script stay until the designer takes others.
+# ports of a settings file or of a script stay until the designer takes others. Different ones have a mark in the table.
 #
 # Run from the folder gui:   python -m pytest tests
 
@@ -13,8 +13,7 @@ from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from setupsim import piece_set, setupThermal
-from setupsim.layout_model import differences
-from gds2sim.core.layout.gds_entries import LayoutEntries
+from setupsim.layout_model import port_mark, value_differences
 from test_one_window import PORT, ports, program, settings_file  # noqa: F401  (fixture)
 
 STACKUP = "SG13G2_FEM_FDTD_300um.xml"           # one that comes with setupSim
@@ -63,6 +62,19 @@ def log(window):
 def table(window):
     return [(port["portnumber"], port["source_layernum"], port["direction"].upper(), port["port_Z0"])
             for port in ports(window)]
+
+
+def marks(window):
+    """{port number: mark} of the ports table"""
+    tab = window.ports_tab
+    return {number: tab.portslist.item(row, 7).text() for row, number in enumerate(tab.row_port_numbers())
+            if number is not None and tab.portslist.item(row, 7) is not None and tab.portslist.item(row, 7).text()}
+
+
+def answer(monkeypatch, value):
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda parent, title, text, *a, **k: asked.append(text) or value))
+    return asked
 
 
 def show_ports(window):
@@ -134,7 +146,7 @@ def test_the_stackup_next_to_the_layout_comes_first(program, tmp_path):  # noqa:
     assert window.saved_values["SubstrateFile"] == str(own).replace("\\", "/") and "Stackup: " in log(window)
 
 
-def test_another_layout_of_a_new_model(program, tmp_path):  # noqa: F811
+def test_another_layout_of_a_new_model(program, monkeypatch, tmp_path):  # noqa: F811
     window = program("-gdsfile", export(tmp_path))
     second = export(tmp_path, "second_em.gds", entry=seal("ymax", "0"), settings=(IN_PLANE,))
     window.file_tab.set_gds_file(second)
@@ -148,9 +160,27 @@ def test_another_layout_of_a_new_model(program, tmp_path):  # noqa: F811
     before = table(window)
     assert len(before) == 2
     window.file_tab.set_gds_file(export(tmp_path))
-    assert table(window) == before and "line_em.gds differs from this model" in bar(window)
-    window.info_bar_button.click()
+    assert table(window) == before and not bar(window) and marks(window)
+    answer(monkeypatch, QMessageBox.Yes)
+    button(window).click()
     assert table(window) == THE_PORTS and "a port wall at xmin that this model doesn't have" in bar(window)
+
+
+def test_a_new_model_whose_layout_is_exported_again(program, monkeypatch, tmp_path):  # noqa: F811
+    window = program("-gdsfile", export(tmp_path))
+    window.hide_info_bar()
+    monkeypatch.setattr(window, "isActiveWindow", lambda: True)
+    export(tmp_path, settings=(VIA, IN_PLANE, IN_PLANE))
+    window.changeEvent(QEvent(QEvent.ActivationChange))
+    assert "line_em.gds was exported again, with other ports: port 3: new" in bar(window) and table(window) == THE_PORTS
+    window.hide_info_bar()
+    window.changeEvent(QEvent(QEvent.ActivationChange))
+    assert not bar(window), "said once"
+    export(tmp_path, settings=(VIA.replace("z0=50", "z0=60"), IN_PLANE))
+    window.changeEvent(QEvent(QEvent.ActivationChange))
+    assert "port 1: was Z0 50 ohm, now Z0 60 ohm" in bar(window)
+    window.info_bar_button.click()
+    assert table(window) == [(1, 201, "-Z", 60), (2, 202, "X", 75)] and not marks(window)
 
 
 def test_the_settings_file_of_the_export_is_offered(program, tmp_path):  # noqa: F811
@@ -246,76 +276,86 @@ FIRST = dict(PORT, target_layername=None, from_layername="Metal1", to_layername=
 SECOND = dict(PORT, portnumber=2, source_layernum=202)
 
 
-def test_the_ports_of_a_settings_file_stay(program, tmp_path):  # noqa: F811
-    window = program("-simcfg", model(tmp_path, export(tmp_path), FIRST, fstop=77))
-    assert table(window) == [(1, 201, "-Z", 50)]
-    assert "line_em.gds differs from this model" in bar(window) and "port 2: new" in bar(window)
-    window.info_bar_button.click()
-    assert table(window) == THE_PORTS and not bar(window) and window.saved_values["fstop"] == 77
+def test_the_ports_of_a_settings_file_stay(program, monkeypatch, tmp_path):  # noqa: F811
+    window = program("-simcfg", model(tmp_path, export(tmp_path), dict(FIRST, direction="Z", port_Z0=60), fstop=77))
+    show_ports(window)
+    assert table(window) == [(1, 201, "Z", 60)] and not bar(window), "they can be meant"
+    assert marks(window) == {1: "(layout: direction -Z, Z0 50 ohm)"}
+    assert "not in the table: port 2." in window.ports_tab.take_ports_button.toolTip()
+    asked = answer(monkeypatch, QMessageBox.Yes)
+    button(window).click()
+    assert "port 1: was" in asked[0] and "port 2: new" in asked[0]
+    assert table(window) == THE_PORTS and not marks(window) and window.saved_values["fstop"] == 77
+    assert "not in the table" not in window.ports_tab.take_ports_button.toolTip()
     assert window.config_has_unsaved_changes()
+
+
+def test_a_port_that_is_changed_in_the_program(program, monkeypatch, tmp_path):  # noqa: F811
+    """The model that led to this: a port is turned on purpose, and nothing may ask to turn it back"""
+    window = program("-simcfg", model(tmp_path, export(tmp_path), FIRST, dict(SECOND, port_Z0=75)))
     show_ports(window)
-    assert not bar(window)
-
-
-def test_what_is_no_difference(program, tmp_path):  # noqa: F811
-    gds = export(tmp_path)
-    window = program("-simcfg", model(tmp_path, gds, dict(FIRST, port_Z0=60), SECOND, purpose=[0, 20, 36],
-                                      boundary=["PORTWALL", "PORTWALL"] + ["ABC"] * 4))
-    assert not bar(window), "impedance, one more datatype and one more port wall are choices of the designer"
-    assert table(window) == [(1, 201, "-Z", 60), (2, 202, "X", 50)]
-
-
-def test_it_is_said_once(program, monkeypatch, tmp_path):  # noqa: F811
-    window = program("-simcfg", model(tmp_path, export(tmp_path), FIRST))
-    window.hide_info_bar()                                      # it is meant
+    assert not marks(window) and not bar(window)
+    window.ports_tab.portslist.selectRow(0)
+    window.ports_tab.direction_box.setCurrentText("Z")
+    window.ports_tab.apply_port_values_to_table()
+    assert marks(window) == {1: "(layout: direction -Z)"}
+    window.ports_tab.portslist.selectRow(1)
+    window.ports_tab.remove_port_values_from_table()
+    assert "not in the table: port 2." in window.ports_tab.take_ports_button.toolTip()
     monkeypatch.setattr(window, "isActiveWindow", lambda: True)
-    for _ in range(2):
-        show_ports(window)
-        window.tabs_widget.setCurrentWidget(window.mesh_tab)
-        window.changeEvent(QEvent(QEvent.ActivationChange))
-        assert not bar(window)
-    # exported again, with another port: seen when the window gets the focus
-    export(tmp_path, settings=(VIA, IN_PLANE, IN_PLANE))
+    window.tabs_widget.setCurrentWidget(window.mesh_tab)
     window.changeEvent(QEvent(QEvent.ActivationChange))
-    assert "port 3: new" in bar(window)
-
-
-def test_a_port_wall_that_the_model_does_not_have(program, tmp_path):  # noqa: F811
-    window = program("-simcfg", model(tmp_path, export(tmp_path), FIRST, SECOND, boundary=["ABC"] * 6))
-    assert bar(window) == ("line_em.gds was exported with a port wall at xmin, which this model doesn't have. Check the "
-                           "boundaries on the Mesh tab.")
-    assert window.info_bar_button.isHidden(), "the boundaries are set by hand"
-
-
-def test_the_settings_file_of_the_export_says_it_already(program, tmp_path):  # noqa: F811
-    gds = export(tmp_path)
-    window = program("-simcfg", model(tmp_path, gds, FIRST))
-    window.hide_info_bar()
-    settings_file(tmp_path, "line_em.simcfg", gds)              # it has another port, too
     show_ports(window)
-    assert "line_em.simcfg has the same layout" in bar(window)
-    window.hide_info_bar()
-    export(tmp_path, settings=(VIA, IN_PLANE, IN_PLANE))
-    window.refresh_config_notice()
-    assert not bar(window)
+    assert not bar(window) and table(window) == [(1, 201, "Z", 50)]
+    window.save_all_tabs()
+    assert "layout" not in str(ports(window)), "the mark is not in the settings file"
+    window.ports_tab.direction_box.setCurrentText("Z")
 
 
-def test_ports_that_have_their_settings_only_in_the_program(program, tmp_path):  # noqa: F811
-    gds = export(tmp_path, settings=(VIA, IN_PLANE, None))
+def test_only_the_impedance_is_different(program, monkeypatch, tmp_path):  # noqa: F811
+    """The button must not replace it without a question"""
+    window = program("-simcfg", model(tmp_path, export(tmp_path), dict(FIRST, port_Z0=60), dict(SECOND, port_Z0=75)))
+    asked = answer(monkeypatch, QMessageBox.No)
+    button(window).click()
+    assert "port 1: was Z0 60 ohm, now Z0 50 ohm" in asked[0] and table(window)[0] == (1, 201, "-Z", 60)
+
+
+def test_the_marks_follow_a_new_export(program, monkeypatch, tmp_path):  # noqa: F811
+    window = program("-simcfg", model(tmp_path, export(tmp_path), FIRST, dict(SECOND, port_Z0=75)))
+    show_ports(window)
+    assert not marks(window)
+    monkeypatch.setattr(window, "isActiveWindow", lambda: True)
+    export(tmp_path, settings=(IN_PLANE, IN_PLANE))
+    window.changeEvent(QEvent(QEvent.ActivationChange))
+    assert marks(window) == {1: "(layout: direction X, on TopMetal2, Z0 75 ohm)"}
+
+
+def test_what_has_no_mark(program, tmp_path):  # noqa: F811
     third = dict(PORT, portnumber=3, source_layernum=203)
-    window = program("-simcfg", model(tmp_path, gds, FIRST, SECOND, third))
-    assert not bar(window)
-    export(tmp_path, settings=(IN_PLANE, IN_PLANE, None))
-    window.refresh_config_notice()
-    window.info_bar_button.click()
-    assert table(window) == [(1, 201, "X", 75), (2, 202, "X", 75), (3, 203, "X", 50)]
-    entries = LayoutEntries(sealed=True, kind="em", purposes=[0])
-    assert differences([PORT], {"purpose": "0"}, entries) == ([], []), "a layout without ports: they are set here"
+    window = program("-simcfg", model(tmp_path, export(tmp_path, settings=(VIA, IN_PLANE, None)), FIRST,
+                                      dict(SECOND, port_Z0=75), third, boundary=["ABC"] * 6))
+    show_ports(window)
+    assert not marks(window) and not bar(window), "port 3 has its settings only in the program"
+    # an older export: its via ports can have the opposite direction
+    folder = tmp_path / "older"
+    folder.mkdir()
+    window = program("-simcfg", model(folder, older_export(folder), dict(FIRST, direction="Z"), SECOND))
+    show_ports(window)
+    assert not marks(window) and not bar(window)
+
+
+def test_the_text_of_a_mark():
+    via = dict(FIRST, direction="-z", port_Z0="50.0", voltage="1")
+    assert port_mark(via, [FIRST]) == "" and port_mark(via, []) == ""
+    assert port_mark(dict(via, portnumber=4, from_layername="Metal2", voltage=0), [FIRST]) == \
+        "port 1, Metal1 to TopMetal2, voltage 1"
+    assert port_mark(dict(via, port_Z0="fifty"), [FIRST]) == "" and port_mark(dict(via, source_layernum=""), [FIRST]) == ""
+    assert value_differences([dict(via, port_Z0=75)], [FIRST]) == ["port 1: was Z0 75 ohm, now Z0 50 ohm"]
+    assert value_differences([dict(via, port_Z0=75, direction="Z")], [FIRST]) == [], "port_differences() tells this one"
 
 
 def test_a_script_counts(program, tmp_path):  # noqa: F811
-    window = program("-simcfg", model(tmp_path, export(tmp_path), FIRST))
-    window.info_bar_button.click()
+    window = program("-simcfg", model(tmp_path, export(tmp_path), FIRST, dict(SECOND, port_Z0=75)))
     window.save_all_tabs()
     window.modeleditor_tab.create_model_text()
     script = tmp_path / "script.py"

@@ -17,17 +17,17 @@
 ########################################################################
 """What the layout file says about the model: ports, port walls, datatypes and stackup (gds_entries.py of gds2sim).
 
-An export of the KLayout plug-in has all of this in its GDSII file, with a seal that says that it is complete. Which
-source counts:
+An export of the KLayout plug-in has all of this in its GDSII file, with a seal that says that it is complete. The layout
+says what was exported, the settings file what is simulated. Which source counts:
 
-  a settings file is open             its ports count. A sealed layout that says something else: a bar offers the update
+  a settings file is open             its ports count. A port that is different in a sealed layout has a mark in the
+                                      table: it can be meant, so there is no bar and no question
   a new model, with a sealed layout   everything comes from the layout
-  port settings without the seal      nothing happens by itself: an older export, or a design layout. The button on
-                                      the Ports tab takes them
+  port settings without the seal      nothing happens by itself: an older export, or a design layout
   a model script edited in place      the script counts
 
-Impedance and voltage in the layout are start values, so other ones are no difference. The .simcfg of the export has
-the same content; where it already says that the layout has changed, the layout doesn't say it again.
+The button on the Ports tab takes the ports of the layout. That there is a new export is told by the settings file that
+belongs to it (setup_common.py). Only a new model has no such file: there, a layout that was exported again is offered here.
 """
 
 import os
@@ -38,25 +38,49 @@ from PySide6.QtWidgets import QMessageBox
 from gds2sim.core.layout.gds_entries import WALL_SIDES, read_entries
 
 if __package__ in (None, ""):
-    import simulator_choice
-    from config_update import own_stackup_path, port_differences, purposes_of, same_path
+    from config_update import own_stackup_path, port_differences, same_path
 else:
-    from . import simulator_choice
-    from .config_update import own_stackup_path, port_differences, purposes_of, same_path
+    from .config_update import own_stackup_path, port_differences, same_path
 
 
-def differences(ports, values, entries):
-    """What a sealed layout has and the model doesn't, as (readable differences, sides with a port wall only in the
-    layout). ports, values: of the model, as in a settings file."""
-    found = []
-    if entries.ports:       # a layout without ports: they are set in the program
-        # a port shape without settings in the layout can have got them in the program
-        found = port_differences([port for port in ports if port.get("source_layernum") not in entries.left_out],
-                                 entries.ports)
-    found += [f"purpose {number}: not read by this model"
-              for number in sorted(set(entries.purposes) - purposes_of(values))]
-    walls = simulator_choice.port_wall_sides(values)
-    return found, [side for side in entries.walls if side not in walls]
+def _what(port):
+    """What is compared of a port, as {name: text}"""
+    direction = str(port.get("direction") or "").upper()
+    layers = f"{port.get('from_layername')} to {port.get('to_layername')}" if "Z" in direction else \
+        f"on {port.get('target_layername')}"
+    return {"number": f"port {int(port['portnumber'])}", "direction": f"direction {direction}", "layers": layers,
+            "port_Z0": f"Z0 {float(port.get('port_Z0', 50)):g} ohm", "voltage": f"voltage {float(port.get('voltage', 1)):g}"}
+
+
+def _different(port, ports_of_the_layout):
+    """{name: (text of the port, text of the port on the same layer in the layout)} of what is different. port: as in a
+    settings file, or a row of the table that can't be read yet"""
+    for other in ports_of_the_layout:
+        try:
+            if int(other["source_layernum"]) == int(port["source_layernum"]):
+                mine, theirs = _what(port), _what(other)
+                return {key: (mine[key], theirs[key]) for key in mine if mine[key] != theirs[key]}
+        except (KeyError, TypeError, ValueError):
+            continue
+    return {}
+
+
+def port_mark(port, ports_of_the_layout):
+    """What the layout has for a port of the model, e.g. "direction Z, Z0 50 ohm". "" if it has the same, or no port on
+    this layer."""
+    return ", ".join(theirs for _, theirs in _different(port, ports_of_the_layout).values())
+
+
+def value_differences(old_ports, new_ports):
+    """Readable differences of impedance and voltage, for ports that are the same otherwise (port_differences() doesn't
+    compare them)"""
+    out = []
+    for port in old_ports:
+        found = _different(port, new_ports)
+        if found and set(found) <= {"port_Z0", "voltage"}:
+            was, now = (", ".join(texts) for texts in zip(*found.values()))
+            out.append(f"port {port['portnumber']}: was {was}, now {now}")
+    return out
 
 
 def _list(words):
@@ -72,7 +96,7 @@ class LayoutModel:
         self._file = None           # (path, time, size) of the file that the entries are from
         self._entries = {}          # {cell name, "" for the design cell: LayoutEntries}
         self._taken = None          # what a new model got from its layout: {"ports": ..., "stackup": ...}
-        self._shown = None          # the differences that were shown last: they can be meant
+        self._shown = None          # what the bar has said last: it is said once
         self._bar = None            # the text of the bar, if it is about the layout
 
     # ---------- the entries of the layout file ----------
@@ -213,6 +237,7 @@ class LayoutModel:
         messages = window.apply_layout_objects({"ports": entries.ports}) or []
         window.ports_tab.save_values()
         self._taken = {"ports": self._own_ports(), "stackup": path}
+        self.mark_ports()
         window.file_tab.purpose_edit.setText(", ".join(str(number) for number in entries.purposes))
         window.saved_values["purpose"] = list(entries.purposes)
         window.mesh_tab.take_port_walls(entries.walls)
@@ -235,17 +260,18 @@ class LayoutModel:
         self._say(text, *action)
         window.show_stackup_bar()
 
-    # ---------- a model is open, and the layout says something else ----------
+    # ---------- a model is open ----------
 
     def refresh_notice(self):
-        """Say if a sealed layout has other ports or port walls than the model, with an Update button. Once for the same
-        differences: they can be meant."""
+        """Look at the layout file again: the marks in the table, and what the designer has to know. Ports that are
+        different are no message, they can be meant."""
         window = self.window
-        if not window.info_bar.isHidden() or window.script_model is not None or window.piece_set is not None:
+        if window.script_model is not None or window.piece_set is not None:
             return
         entries = self.entries(look_again=bool(self._entries) and any(
             known.sealed or known.changed or known.too_new for known in self._entries.values()))
-        if entries is None:
+        self.mark_ports()
+        if entries is None or not window.info_bar.isHidden():
             return
         name = os.path.basename(self._path())
         if entries.too_new:
@@ -255,52 +281,36 @@ class LayoutModel:
                           "and settings are not taken from it. Please update setupSim.", "Look for an update",
                           window.show_version)
             return
-        if not self._is_em_model() or not self._counts(entries):
+        # a new model, not saved yet, still has the ports of the export before
+        if not self._is_em_model() or not self._counts(entries) or self._taken is None or not self._is_new_model():
             return
-        found, walls = differences(self._own_ports(), window.saved_values, entries)
-        if not window.simulator.capabilities.port_walls:
-            walls = []
-        if not (found or walls) or self._shown == (found, walls):
+        found = port_differences(self._own_ports(), entries.ports) + value_differences(self._own_ports(), entries.ports)
+        if not found or self._shown == found:
             return
-        if window._config_changes_on_disk()[1] or window._changes_of_the_export() is not None:
-            return          # the settings file of the export says it already
-        self._shown = (found, walls)
-        note = (f"{name} was exported with a port wall at {_list(walls)}, which this model doesn't have. Check the "
-                "boundaries on the Mesh tab.") if walls else ""
-        if not found:
-            self._say(note)
-            return
+        self._shown = found
         more = "; ..." if len(found) > 2 else ""
-        self._say(f"{name} differs from this model, for example after a new export: {'; '.join(found[:2])}{more}. The "
-                  "update takes the ports, with impedance and voltage, and the datatypes. All other settings stay."
-                  + (" " + note if note else ""), "Update from it", lambda: self._update(entries))
+        self._say(f"{name} was exported again, with other ports: {'; '.join(found[:2])}{more}.", "Take them",
+                  lambda: self._take_all(entries))
 
     def model_opened(self):
-        """A settings file was opened: say what is different, also if it was said for the model before."""
+        """A settings file was opened."""
         self._shown = self._taken = None
         self.refresh_notice()
         self.refresh_button()
-
-    def _update(self, entries):
-        """Take ports and datatypes of a sealed layout into the model that is open."""
-        window = self.window
-        numbers = {port["portnumber"] for port in entries.ports}
-        # port shapes that have no settings in the layout, and got them in the program
-        own = [port for port in self._own_ports()
-               if port.get("source_layernum") in entries.left_out and port.get("portnumber") not in numbers]
-        purposes = sorted(purposes_of(window.saved_values) | set(entries.purposes))
-        window.apply_config_update({"saved_values": {"purpose": purposes}, "ports": (entries.ports or self._own_ports())
-                                    + (own if entries.ports else [])}, os.path.dirname(self._path()))
-        note = self._wall_note(entries)
-        self._log(f"Taken from {os.path.basename(self._path())}: ports and datatypes." + ("\n" + note if note else ""))
-        if note:
-            self._say(note)
 
     def _wall_note(self, entries):
         boundary = ["PORTWALL" if side in entries.walls else "ABC" for side in WALL_SIDES] + ["ABC"] * 2
         return self.window._port_wall_text({"saved_values": {"boundary": boundary}})
 
-    # ---------- the button on the Ports tab ----------
+    # ---------- the Ports tab ----------
+
+    def mark_ports(self):
+        """The marks in the table: ports that are different in an export. The tooltip of the button says which ports of the
+        layout are not in the table."""
+        if not self._is_em_model():
+            return
+        entries = self.entries() if self.window.piece_set is None else None
+        self.window.ports_tab.show_layout_ports(entries.ports if self._counts(entries) else [])
 
     def refresh_button(self):
         """The button is there if the layout has port settings."""
@@ -329,7 +339,7 @@ class LayoutModel:
                 if choice == "settings":
                     source, ports = os.path.basename(export[0]), export[1]["ports"]
         own = self._own_ports()
-        changes = port_differences(own, ports) if own else []
+        changes = port_differences(own, ports) + value_differences(own, ports) if own else []
         if changes and QMessageBox.question(
                 window, "Take ports from the layout",
                 f"The ports of {source} replace the ports in the table:\n  " + "\n  ".join(changes[:8])
@@ -337,6 +347,7 @@ class LayoutModel:
             return
         messages = window.apply_layout_objects({"ports": ports}) or []
         window.ports_tab.save_values()
+        self.mark_ports()
         lines = [f"{len(ports)} port{'s' if len(ports) > 1 else ''} taken from {source}, with impedance and voltage."]
         if source == gds:
             lines += [self._left_out(entries), self._wall_note(entries) if self._counts(entries) else ""]

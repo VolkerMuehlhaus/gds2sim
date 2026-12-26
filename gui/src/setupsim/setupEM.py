@@ -60,6 +60,7 @@ if __package__ in (None, ""):
     from palace_results import build_results_summary, find_output_dir, find_paraview_files
     from script_model import ScriptModel
     from config_update import layout_differences, port_differences
+    from layout_model import port_mark
     from cli_common import add_version_argument, start_file_errors, app_of_start_file
     import one_window
     from script_writer import em_script_text
@@ -85,6 +86,7 @@ else:
     from .palace_results import build_results_summary, find_output_dir, find_paraview_files
     from .script_model import ScriptModel
     from .config_update import layout_differences, port_differences
+    from .layout_model import port_mark
     from .cli_common import add_version_argument, start_file_errors, app_of_start_file
     from . import one_window
     from .script_writer import em_script_text
@@ -561,6 +563,9 @@ class FrequenciesTab(QWidget):
 
 
 class PortsTab(QWidget):
+    TAKE_PORTS_TIP = ("The KLayout plug-in stores the settings of the ports in the layout file. This takes them into the "
+                      "table, with impedance and voltage.")
+
     def __init__(self, MainWindow):
         super().__init__()
 
@@ -724,8 +729,7 @@ class PortsTab(QWidget):
 
         # only there if the layout has port settings, see layout_model.py
         self.take_ports_button = QPushButton("Take ports from the layout", self)
-        self.take_ports_button.setToolTip("The KLayout plug-in stores the settings of the ports in the layout file. This "
-                                          "takes them into the table, with impedance and voltage.")
+        self.take_ports_button.setToolTip(self.TAKE_PORTS_TIP)
         self.take_ports_button.clicked.connect(lambda: self.MainWindow.layout_model.take_ports())
         self.take_ports_button.hide()
         self.buttons_layout.addWidget(self.take_ports_button)
@@ -955,6 +959,7 @@ class PortsTab(QWidget):
             self.portslist.setItem(selected_row, 8, None)
             self.portslist.setItem(selected_row, PORT_COLUMN, None)
             self.refresh_port_numbers()
+            self.MainWindow.layout_model.mark_ports()
 
     @staticmethod
     def _add_port_of_row(via, portnumber, voltage, Z0, source_layer_num, target_name, from_name, to_name, direction):
@@ -1171,6 +1176,32 @@ class PortsTab(QWidget):
         layer_min, layer_max = self._port_layer_range()
         gds_layers = self.MainWindow.get_gds_layers_in_range(layer_min, layer_max)
         update_missing_layer_column(self.portslist, source_col=2, comment_col=7, gds_layers_present=gds_layers)
+        self.MainWindow.layout_model.mark_ports()
+
+    def show_layout_ports(self, ports):
+        """A mark for each port that is different in the exported layout, e.g. "(layout: Z0 50 ohm)". ports: those of the
+        layout, as in a settings file; [] without an export (layout_model.py)"""
+        def text(row, col):
+            item = self.portslist.item(row, col)
+            return item.text() if item is not None else ""
+
+        numbers = self.row_port_numbers()
+        for row, number in enumerate(numbers):
+            if number is None:
+                continue
+            mark = port_mark({"portnumber": number, "port_Z0": text(row, 0), "voltage": text(row, 1),
+                              "source_layernum": text(row, 2), "target_layername": text(row, 3),
+                              "from_layername": text(row, 4), "to_layername": text(row, 5), "direction": text(row, 6)}, ports)
+            old, note = text(row, 7), f"(layout: {mark})"
+            if mark and old != note:
+                item = QTableWidgetItem(note)
+                item.setToolTip("The exported layout has another setting for this port. The model uses the one in this table.")
+                self.portslist.setItem(row, 7, item)
+            elif not mark and old.startswith("(layout: "):
+                self.portslist.setItem(row, 7, QTableWidgetItem(""))
+        missing = sorted({port["portnumber"] for port in ports} - set(numbers))
+        self.take_ports_button.setToolTip(self.TAKE_PORTS_TIP + (
+            f"\nOnly in the layout, not in the table: port {', '.join(str(number) for number in missing)}." if missing else ""))
 
     def showEvent(self, event):
         super().showEvent(event)
