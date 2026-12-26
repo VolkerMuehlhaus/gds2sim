@@ -209,7 +209,7 @@ def palace_config (model, groups, data_dir, excite_ports, port_information=None)
             Palace_material['Attributes'] = [grouptag]
             Palace_material['Permittivity'] = material.eps
 
-            if metal is not None:
+            if metal is not None and not metal.is_dielectric:
                 if metal.is_via:
                     # anisotropic conductivity so that merged via array don't carry (much) xy current,
                     # scaled by the fill factor of merged via arrays (1.0 unless fill_factor_correction)
@@ -219,6 +219,7 @@ def palace_config (model, groups, data_dir, excite_ports, port_information=None)
                 else:    
                     Palace_material['Conductivity']=material.sigma
             else:
+                # dielectric of the stack or drawn layer with Type="dielectric"
                 if material.tand > 0:
                     # regular dielectric: loss tangent only (was lost in the mesh redesign, 94985ac)
                     Palace_material['LossTan']=material.tand

@@ -336,7 +336,7 @@ and defaults:
 | `solver_maxits` / `solver_tol` | `400` / `1e-6` | Palace linear solver limits. A smaller `solver_tol` (1e-8) only where the small loss of short lines matters, or when the log says the adaptive sweep did not reproduce the lowest frequency point (`still does not`); it costs run time. See the FAQ |
 | `boundary` | 6 × `'ABC'` | xmin, xmax, ymin, ymax, zmin, zmax: `ABC`, `PEC` or `PMC` (`'PML'` is accepted and treated as `'ABC'`); `'PORTWALL'` on xmin, xmax, ymin or ymax makes a port wall, see "Port walls" below (Palace; openEMS: in `Boundaries`) |
 | `air_around` | `margin` (a 4-value `margin`: per side, z sides the largest value) | Air around the dielectrics, one value or 6 values; 0 is allowed |
-| `conductor_model` | `'surface'` | Conductor model: `'surface'` (surface impedance on all conductor faces, fastest, Q of top metal coils 18-30 % high), `'hybrid'` (somewhat slower; the impedance follows the local trace width, and thin layers and planes are meshed inside; for Q and loss while designing; Palace 0.18+ only, not Elmer), `'solve_inside'` (conductors meshed as volumes), `'solve_inside_skin'` (volumes with thin layers along the faces for the skin effect, most accurate loss). See the FAQ "Which conductor model should I use?". Scripts from before 0.9.0 use `filled_metals` (`True` = `'solve_inside'`, `False` = `'surface'`), which still works |
+| `conductor_model` | `'surface'` | Conductor model: `'surface'` (surface impedance on all conductor faces, fastest, Q of top metal coils 18-30 % high), `'hybrid'` (experimental: check results that matter against `'solve_inside_skin'`; somewhat slower; the impedance follows the local trace width, and thin layers and planes are meshed inside; for Q and loss while designing; Palace 0.18+ only, not Elmer), `'solve_inside'` (conductors meshed as volumes), `'solve_inside_skin'` (volumes with thin layers along the faces for the skin effect, most accurate loss). See the FAQ "Which conductor model should I use?". Scripts from before 0.9.0 use `filled_metals` (`True` = `'solve_inside'`, `False` = `'surface'`), which still works |
 | `fill_factor_correction` | `False` | Scale the conductivity of merged via arrays by their fill factor (needs `merge_polygon_size > 0`, or vias merged by gds_prepare_for_EM 1.10.0 and newer, which store their fill factor) |
 | `temperature` | — | Model temperature in °C for materials with temperature coefficients (`TC1`/`TC2`, stackup format 4.0); without it the stackup values are used |
 | `no_gui` / `no_preview` / `preview_only` | `False` | gmsh windows: none at all / skip the unmeshed preview / preview and stop |
@@ -497,8 +497,7 @@ without `merge_polygon_size`. Vias merged by an older version stay solid
 
 - **EM**: `create_elmer(excite_ports, settings)` instead of `create_palace()`.
   Elmer solves every frequency point (no interpolation) and always solves all
-  ports. The dielectric loss tangent is left out, with a warning. Take the S-parameters
-  from the Touchstone file, not from Elmer's own
+  ports. Take the S-parameters from the Touchstone file, not from Elmer's own
   `SMatrix.dat`: with ports of unequal size or impedance Elmer's matrix has S21 and S12
   off in opposite directions, which the conversion to Touchstone corrects. The Elmer Windows build
   has no MUMPS, which all Elmer EM solver recipes use, so run Elmer EM models
