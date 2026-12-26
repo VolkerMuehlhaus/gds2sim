@@ -76,7 +76,7 @@ You know gds2palace, gds2openEMS or setupEM? gds2sim is the next generation of t
 - The menu **Models** lists the models in the folder with their simulators, and changes between them.
 - A new export from KLayout changes only the settings file that has the name of the layout file. When you open another model of the same layout, a bar at the top says that the ports differ, and takes them over with a click. Its stackup, simulator and all other settings stay.
 
-**If you changed a script by hand**: the settings file doesn't know what you changed. When you open it, a bar says that the script was changed, with a button that opens the script in its place. Create Model asks before it writes the script again, and keeps a copy of yours.
+**If you changed a script by hand**: the settings file doesn't know what you changed. When you open it, a bar says that the script was changed, with a button that opens the script in its place. Create Model asks before it writes the script again, and keeps a copy of yours. While you edit the script in setupSim, Save writes your settings and ports into both files.
 
 **What doesn't fit together**
 

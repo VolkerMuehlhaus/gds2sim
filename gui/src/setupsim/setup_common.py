@@ -66,7 +66,8 @@ if __package__ in (None, ""):
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
                                file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                portable_file_paths, own_stackup_path, STACKUP_DIR, LEGACY_STACKUP_DIR,
-                               LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
+                               LAYOUT_KEYS, join_path, file_differences, layout_differences, variant_differences,
+                               port_wall_note)
     import script_hints
     import simulator_choice
     from run_follower import RunFollower
@@ -82,7 +83,8 @@ else:
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
                                 file_checksum, EDITED, is_absolute_path, FILE_KEYS, relative_file_paths,
                                 portable_file_paths, own_stackup_path, STACKUP_DIR, LEGACY_STACKUP_DIR,
-                                LAYOUT_KEYS, join_path, file_differences, variant_differences, port_wall_note)
+                                LAYOUT_KEYS, join_path, file_differences, layout_differences, variant_differences,
+                                port_wall_note)
     from . import script_hints
     from . import simulator_choice
     from .run_follower import RunFollower
@@ -5706,6 +5708,7 @@ class MainWindowBase(QMainWindow):
         self._code_tab_left = False     # another window of the program was used since: it can have changed the tabs
         self.script_runs = []
         self.piece_set = None       # a split region (piece_set.PieceSet), opened from its <export>.simcfg
+        self._script_configs = {}   # {settings file of the script edited in place: its content when read or written here}
         self.current_piece = None   # its row whose settings are in the tabs
 
     # ---------- Drag & drop native config (*.simcfg/*.tsimcfg) or *.py model file
@@ -6793,6 +6796,7 @@ class MainWindowBase(QMainWindow):
                 self.statusBar().showMessage(status, 15000)
                 if in_place:
                     self.refresh_config_notice()
+                    self._show_newer_settings_bar()
 
             else:
                 QMessageBox.information(self, "Error", f"Could not load file {file_path}")
@@ -7042,6 +7046,7 @@ class MainWindowBase(QMainWindow):
         if not self.take_over_code():
             return          # the text typed in the Code tab would replace what is taken from the file
         self.apply_config_update(data, os.path.dirname(os.path.abspath(file_path)))
+        self._remember_script_config(file_path, data)
         dirty = self.script_has_unsaved_changes()
         if self.tabs_widget.currentWidget() is self.modeleditor_tab:
             self.show_preserve_preview(self.modeleditor_tab.model_edit)
@@ -7161,6 +7166,129 @@ class MainWindowBase(QMainWindow):
                         "another name on the Create Model tab.")
         return ""
 
+    def _script_config_files(self, script_path):
+        """[(path, data, whole)] of the settings files that hold the model together with script_path. whole: the one
+        that Create Model made the script from ("written_with"), it has all settings and can be in another folder than
+        the script. The others name the script ("model_script", written by setupEM): the file the model was opened from,
+        and the layout tool's export of the same GDS file."""
+        suffix = "." + self.CONFIG_SUFFIX.lower()
+        script_path = os.path.abspath(script_path)
+        own = os.path.splitext(script_path)[0] + suffix
+        name = os.path.basename(own)
+        gds = join_path(os.path.dirname(script_path), self.saved_values.get("GdsFile") or "")
+        candidates = [own]
+        if getattr(self, "piece_set", None) is None:        # a split region's file is not that of one piece
+            candidates += [getattr(self, "user_inputs_file", None), os.path.splitext(gds)[0] + suffix,
+                           os.path.join(os.path.dirname(gds), name)]
+        found = []
+        for path in candidates:
+            if not path or not path.lower().endswith(suffix) or any(same_path(path, p) for p, _, _ in found):
+                continue
+            data = self._read_config(path) if os.path.isfile(path) else None
+            if data is None or data.get("application") != self.APP_NAME:
+                continue
+            script, state = script_of_settings(path, data)
+            if script is None or not same_path(script, script_path):
+                continue
+            folder, whole = os.path.dirname(os.path.abspath(path)), state != "other"
+            if whole:
+                first = os.path.join(folder, name)
+                if not same_path(path, first) and os.path.isfile(first):
+                    continue                                # a copy, it is a model of its own (_name_a_copy)
+            elif not same_path((data.get("saved_values") or {}).get("GdsFile") or "", gds, folder):
+                continue
+            found.append((path, data, whole))
+        return found
+
+    def _layout_objects_struct(self, data):
+        """The ports, or the heat sources and boundaries of a thermal model, for a settings file with the content data.
+        If the script edited in place computes some of them, the tab doesn't have them all: then those of the file stay,
+        because a layout tool takes a port that is missing there for removed."""
+        struct = {key: value for key, value in self.native_config_extra_struct().items() if key in ("ports", "thermal")}
+        model = getattr(self, "script_model", None)
+        if model is not None and not all(c.static for c in model.ports + model.thermal):
+            struct = {key: data[key] if key in data else value for key, value in struct.items()}
+        return struct
+
+    def _write_linked_configs(self, script_path):
+        """The ports and layout settings of the model into the settings files that name the script: opening such a file
+        takes them from there, and so does the next export of a layout tool, which keeps what was changed here.
+        Returns the names of the files that could not be written."""
+        failed = []
+        for path, data, whole in self._script_config_files(script_path):
+            if whole:
+                continue                                            # write_model_config
+            folder = os.path.dirname(os.path.abspath(path))
+            new = {**data, **self._layout_objects_struct(data)}
+            if layout_differences(self.saved_values, data["saved_values"], folder):
+                values = self._portable_values(path)
+                new["saved_values"] = {**data["saved_values"], **{key: values[key] for key in LAYOUT_KEYS if key in values}}
+            if new != data:
+                try:
+                    with open(path, "w", encoding="utf-8") as f:
+                        json.dump(new, f, indent=4)
+                except OSError:
+                    failed.append(os.path.basename(path))
+                    continue
+            self._remember_script_config(path, new)
+        return failed
+
+    def _save_script_configs(self, script_path):
+        """File > Save of a script edited in place: its settings files get what was saved in the script."""
+        files = self._script_config_files(script_path)
+        failed = [os.path.basename(path) for path, _, whole in files
+                  if whole and not self._write_model_config(path, script_path)]
+        failed += self._write_linked_configs(script_path)
+        log = self.create_model_tab.log_area
+        written = [os.path.basename(path) for path, _, _ in files if os.path.basename(path) not in failed]
+        if written:
+            log.appendPlainText(f"Settings saved with it: {', '.join(written)}\n")
+        if failed:
+            log.appendPlainText(f"⚠️ Could not save {', '.join(failed)}.\n")
+
+    # What the settings files of the script had when they were read or written here: what is different in the file after
+    # that was changed by another program, e.g. by the next export of a layout tool.
+
+    def _remember_script_config(self, path, data):
+        self._script_configs[os.path.normcase(os.path.abspath(path))] = data
+
+    def _remember_script_configs(self):
+        """A script was opened for editing in place"""
+        self._script_configs = {}
+        script = self.script_model.path
+        for path, data, _ in self._script_config_files(script) if script else ():
+            newer = os.path.getmtime(path) > os.path.getmtime(script)
+            if not newer or not self.config_update_differences(data, os.path.dirname(os.path.abspath(path))):
+                self._remember_script_config(path, data)
+
+    def _show_newer_settings_bar(self):
+        """A script was opened for editing in place, but its settings file was changed and saved after Create Model had
+        written the script: say so, with a button that opens the settings file, because Save of the script writes its
+        settings into that file."""
+        if self.script_model is None or not self.info_bar.isHidden():
+            return
+        now = json.loads(json.dumps(self._config_struct(), default=str))
+        for path, data, whole in self._script_config_files(self.script_model.path):
+            if not whole or script_of_settings(path, data)[1] != "created":
+                continue
+            saved, values = data.get("saved_values") or {}, now["saved_values"]
+            if any(values.get(key, value) != value for key, value in saved.items()
+                   if key not in FILE_KEYS + ("sim_path", "model_basename")) \
+                    or any(data.get(key) != now.get(key) for key in ("ports", "thermal")) \
+                    or simulator_choice.from_config(data, self.PHYSICS).name != self.simulator.name:
+                name = os.path.basename(path)
+                self.show_info_bar(f"{name} has newer settings than this script: they were saved after Create Model wrote "
+                                   "it. Save would replace them with the settings of the script.", f"Open {name}",
+                                   lambda p=path: self.load_configuration_from_file(p, offer_update=False))
+                return
+
+    def _changed_script_config(self, path, data):
+        """Readable differences of the ports, heat sources and layout settings in a settings file of the script (data: its
+        content now) that another program has made, [] if none."""
+        folder = os.path.dirname(os.path.abspath(path))
+        known = self._script_configs.get(os.path.normcase(os.path.abspath(path)))
+        return self.config_update_differences(data, folder) if known is None else file_differences(known, data, folder)
+
     def _open_piece_set(self, file_path, data):
         """Open a split region: its pieces in the Models list, the first one's settings in the tabs."""
         if __package__ in (None, ""):
@@ -7277,25 +7405,36 @@ class MainWindowBase(QMainWindow):
             self.load_all_tabs()
 
     def write_model_config(self, script_path):
-        """For a script that is edited in place, and for a piece of a split region: write <model>.simcfg / .tsimcfg
-        next to it, a copy of the settings, so that a layout tool's next export keeps them and the KLayout plug-in
-        finds the stackup, datatypes and thermal objects of the layout. (Any other model is saved in its settings file,
-        save_model().) Overwrites only a settings file of this application (its own, or the layout tool's export file
-        of the same name), never another file. Returns the path written, or None."""
-        path = os.path.splitext(script_path)[0] + "." + self.CONFIG_SUFFIX
+        """For a script that is edited in place, and for a piece of a split region: write its settings file, a copy of
+        the settings, so that a layout tool's next export keeps them and the KLayout plug-in finds the stackup,
+        datatypes and thermal objects of the layout. It is the file that Create Model made the script from; if there is
+        none, <model>.simcfg / .tsimcfg next to the script. (Any other model is saved in its settings file,
+        save_model().) Returns the path written, or None."""
+        paths = [path for path, _, whole in self._script_config_files(script_path) if whole] or \
+                [os.path.splitext(script_path)[0] + "." + self.CONFIG_SUFFIX]
+        written = [path for path in paths if self._write_model_config(path, script_path)]
+        self._write_linked_configs(script_path)
+        return written[0] if written else None
+
+    def _write_model_config(self, path, script_path):
+        """All settings into the settings file path of the script script_path. Overwrites only a settings file of this
+        application (its own, or the layout tool's export file of the same name), never another file. Returns True when
+        written."""
+        existing = None
         if os.path.exists(path):
-            try:
-                with open(path, encoding="utf-8") as f:
-                    existing = json.load(f)
-            except (OSError, ValueError):
-                return None
-            if not isinstance(existing, dict) or existing.get("application") != self.APP_NAME:
-                return None
+            existing = self._read_config(path)
+            if existing is None or existing.get("application") != self.APP_NAME:
+                return False
         struct = {"application": self.APP_NAME, "data_format": "1.0", "saved_values": self._portable_values(path),
                   "written_with": os.path.basename(script_path),
                   "script_state": EDITED if self.script_model is not None else file_checksum(script_path)}
         struct.update(self.native_config_extra_struct())
-        if os.path.exists(path):
+        if existing is not None:
+            # a file that it names relative to its folder stays relative
+            folder, values = os.path.dirname(os.path.abspath(path)), existing.get("saved_values") or {}
+            relative = relative_file_paths({key: values.get(key) for key in FILE_KEYS}, self.saved_values, folder)
+            struct["saved_values"] = portable_file_paths(struct["saved_values"], relative, folder)
+            struct.update(self._layout_objects_struct(existing))
             # a layout tool's own keys stay (a split region's piece name, fingerprint and pieces section)
             for key, value in simulator_choice.kept_entries(existing, struct).items():
                 struct.setdefault(key, value)
@@ -7303,8 +7442,9 @@ class MainWindowBase(QMainWindow):
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(struct, f, indent=4)
         except OSError:
-            return None
-        return path
+            return False
+        self._remember_script_config(path, self._read_config(path))
+        return True
 
     # ---------- Create Model saves the model ----------
 
@@ -7364,10 +7504,9 @@ class MainWindowBase(QMainWindow):
         layout tool, with other ports or layout settings: say so, with an Update button. again=False: not if the designer has closed the bar for the same change."""
         if not self.info_bar.isHidden():
             return
-        data, differences = self._config_changes_on_disk()
+        path, data, differences = self._config_changes_on_disk()
         if not differences:
             return
-        path = self._current_config_file()
         shown = (path, differences)
         if not again and shown == getattr(self, "_config_notice_shown", None):
             return
@@ -7439,7 +7578,7 @@ class MainWindowBase(QMainWindow):
         folders = [os.path.dirname(os.path.abspath(script)), os.path.dirname(os.path.abspath(gds))]
         for path, data in newer_configs(script, gds, folders, "." + self.CONFIG_SUFFIX, self.APP_NAME):
             differences = self.config_update_differences(data, os.path.dirname(os.path.abspath(path)))
-            if differences:
+            if differences and self._changed_script_config(path, data):
                 stamp = time.localtime(os.path.getmtime(path))
                 when = time.strftime("%H:%M" if stamp[:3] == time.localtime()[:3] else "%Y-%m-%d %H:%M", stamp)
                 self.show_info_bar(f"{os.path.basename(path)} (saved {when}) has other ports or layout settings "
@@ -7911,6 +8050,8 @@ class MainWindowBase(QMainWindow):
         self.create_model_tab.refresh_runs_table()
         self._update_in_place_menu()
         self._set_script_dirty(model.text != self.script_saved_text)
+        if script is None:
+            self._remember_script_configs()
 
         not_editable = []
         never_written = set(self.PRESERVE_IGNORE_KEYS) | set(self.preserve_extra(self.saved_values, self.saved_values)[0])
@@ -8160,14 +8301,15 @@ class MainWindowBase(QMainWindow):
 
     def save_script_in_place(self, check_disk=True):
         """File > Save script: write the GUI changes into the script edited in
-        place. Returns True when the script on disk is up to date."""
+        place, and into its settings files (_script_config_files). Returns True
+        when the script on disk is up to date."""
         if self.script_model is None:
             return False
         if not self.take_over_code():
             return False        # not saved: setupSim could not open it again for editing in place
         if not self.save_all_tabs():
             return False
-        if check_disk and not self.check_script_on_disk(saving=True):
+        if check_disk and not (self.check_script_on_disk(saving=True) and self.check_config_on_disk("Save script")):
             return False
         path = self.script_model.path
         code, written, refused, snapshot = self.preserve_mode_patch(path)
@@ -8192,6 +8334,7 @@ class MainWindowBase(QMainWindow):
                 return False
             log.appendPlainText(f"Saved {os.path.basename(path)}: " + ", ".join(written) + "\n")
         self.preserve_mode_written(path, code, snapshot)
+        self._save_script_configs(path)
         return True
 
     def revert_script_in_place(self):
@@ -8268,20 +8411,34 @@ class MainWindowBase(QMainWindow):
         self._config_on_disk = (path, self._read_config(path)) if path else None
 
     def _config_changes_on_disk(self):
-        """(content, differences) of the settings file that is open, if another program has changed its ports, heat
-        sources or layout settings since it was loaded or saved here; else (None, [])."""
+        """(path, content, differences) of the settings file that is open, or of one of the script edited in place, if
+        another program has changed its ports, heat sources or layout settings since it was loaded or saved here; else
+        (None, None, [])."""
+        if self.script_model is not None:
+            for path, data, _ in self._script_config_files(self.script_model.path) if self.piece_set is None else ():
+                differences = self._changed_script_config(path, data)
+                if differences:
+                    return path, data, differences
+            return None, None, []
         path, known = getattr(self, "_config_on_disk", None) or (None, None)
         if known is None or not same_path(path, self._current_config_file() or ""):
-            return None, []
+            return None, None, []
         data = self._read_config(path)
         if data is None or data.get("application") != self.APP_NAME:
-            return None, []
+            return None, None, []
         differences = file_differences(known, data, os.path.dirname(os.path.abspath(path)))
-        return (data, differences) if differences else (None, [])
+        return (path, data, differences) if differences else (None, None, [])
+
+    def _seen_config_on_disk(self, path, data):
+        """The designer knows this change of another program"""
+        if self.script_model is not None:
+            self._remember_script_config(path, data)
+        else:
+            self._config_on_disk = (path, data)
 
     def _take_config_from_disk(self, path, data):
         self.apply_config_update(data, os.path.dirname(os.path.abspath(path)))
-        self._config_on_disk = (path, data)
+        self._seen_config_on_disk(path, data)
         note = self._port_wall_text(data)
         self.create_model_tab.log_area.appendPlainText(
             f"Ports and layout settings taken from {shorten_path_for_display(path)}\n" + (note + "\n" if note else ""))
@@ -8296,12 +8453,14 @@ class MainWindowBase(QMainWindow):
         return simulator_choice.export_note(self.simulator, data)
 
     def check_config_on_disk(self, title):
-        """Before the settings file that is open is saved, and before a model is made of it: if another program has
-        changed its ports or layout settings, ask which ones hold. Returns False to stop."""
-        data, differences = self._config_changes_on_disk()
+        """Before the settings file that is open (or that of the script edited in place) is saved, and before a model is
+        made of it: if another program has changed its ports or layout settings, ask which ones hold. Returns False to
+        stop."""
+        if not self.take_over_code():
+            return False        # the text typed in the Code tab would replace what is taken from the file
+        path, data, differences = self._config_changes_on_disk()
         if not differences:
             return True
-        path = self._current_config_file()
         name = os.path.basename(path)
         box = QMessageBox(self)
         box.setWindowTitle(title)
@@ -8324,7 +8483,7 @@ class MainWindowBase(QMainWindow):
             return True
         if clicked is keep:
             self.hide_info_bar()
-            self._config_on_disk = (path, data)         # asked once for this change
+            self._seen_config_on_disk(path, data)       # asked once for this change
             return True
         return False
 

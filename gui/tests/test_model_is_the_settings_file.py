@@ -225,6 +225,86 @@ def test_a_script_edited_in_place_is_said(start, tmp_path):
     assert window.script_model is None and "coil_em.py was changed" in bar(window)
 
 
+def turn_port(window):
+    window.ports_tab.portslist.selectRow(0)
+    window.ports_tab.direction_box.setCurrentText("-X")
+    window.ports_tab.apply_port_values_to_table()
+
+
+def direction(path):
+    return [port["direction"].upper() for port in content(path)["ports"]]
+
+
+def test_save_of_a_script_in_another_folder(start, tmp_path):
+    """The settings file is next to the layout, the script in another folder: Save writes the settings file that the
+    script was made from, and Create Model makes no second one next to the script."""
+    path = export(tmp_path)
+    (tmp_path / "models").mkdir()
+    window = start("-simcfg", path)
+    set_model_name(window, "coil_em", tmp_path / "models")
+    window.edit_generated_script()
+    script = str(tmp_path / "models" / "coil_em.py")
+    # also if the script is opened itself, after a new start of the program
+    for step in (0, 1):
+        if step:
+            window.new_configuration()
+            window.user_inputs_file = None
+            window.edit_py_model(script)
+        assert window.script_model is not None and not bar(window)
+        window.frequencies_tab.stop_edit.setText(str(70 + step))
+        assert window.save_current_file()
+        assert content(path)["saved_values"]["fstop"] == 70 + step and content(path)["script_state"] == EDITED
+    turn_port(window)
+    create(window)
+    assert files(tmp_path / "models") == ["coil_em.py"] and direction(path) == ["-X"] and not start.asked
+
+
+def test_save_of_a_script_leaves_other_models_alone(start, tmp_path):
+    """A copy of the settings file and another model of the same layout, although one of them was open before."""
+    path = export(tmp_path)
+    window = start("-simcfg", path)
+    create(window)
+    copy = str(shutil.copy(path, tmp_path / "copy.simcfg"))
+    set_model_name(window, "fine")
+    create(window)
+    before = [open(name).read() for name in (path, copy)]
+    window.load_configuration_from_file(copy)
+    window.edit_py_model(str(tmp_path / "fine.py"))
+    turn_port(window)
+    assert window.save_current_file()
+    assert direction(tmp_path / "fine.simcfg") == ["-X"]
+    assert [open(name).read() for name in (path, copy)] == before
+    window.new_configuration()
+    window.load_configuration_from_file(copy)
+    window.edit_py_model(str(tmp_path / "coil_em.py"))
+    turn_port(window)
+    assert window.save_current_file()
+    assert direction(path) == ["-X"] and open(copy).read() == before[1]
+
+
+@pytest.mark.parametrize("change", ["fstop", "port_Z0"])
+def test_newer_settings_than_the_script_are_said(start, tmp_path, change):
+    """Saved in the settings file after Create Model, and then the script is opened: its Save would replace them."""
+    path = export(tmp_path)
+    window = start("-simcfg", path)
+    create(window)
+    script = str(tmp_path / "coil_em.py")
+    window.edit_py_model(script)
+    assert not bar(window), "the settings are the same"
+    data = content(path)
+    if change == "fstop":
+        data["saved_values"]["fstop"] = 33
+    else:
+        data["ports"][0]["port_Z0"] = 75
+    with open(path, "w") as f:
+        json.dump(data, f)
+    window.edit_py_model(script)
+    assert "coil_em.simcfg has newer settings than this script" in bar(window) and window.script_model is not None
+    window.info_bar_button.click()
+    assert window.script_model is None and window.save_script_action.text() == "Save coil_em.simcfg"
+    assert not start.asked and content(path) == data
+
+
 def test_a_script_of_setupem(start, tmp_path):
     """Saved by setupEM with its script, without a checksum: the program can't know whether it was edited."""
     path = export(tmp_path)

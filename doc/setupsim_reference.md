@@ -387,9 +387,10 @@ The built-in viewer also runs on its own, without setupSim: `setupSimFieldViewer
 A GDSII or stackup file named with a relative path (also `../../stackup.xml`, e.g. for several model folders that share one stackup) is taken from the settings file's folder; saving writes the path relative again.
 
 - **File > Save** (Ctrl+S) saves what you opened, under its name in the menu: a settings file, a script edited in place, or a piece of a split region. Entries of a settings file that setupSim doesn't know stay in it.
+- **Save of a script edited in place** also writes the settings file that the script was made from. So a port that you turned or removed is still changed when you open the settings file, and at the next export from KLayout. A script without a settings file gets one from Create Model.
 - **Create Model** and **Preview** save the open settings file too. A model that has none yet gets `<model>.simcfg` or `<model>.tsimcfg` next to its script.
 - **Another name is another model.** A new model name on the Create Model tab, or **Save Config ...** under a new name, gives a new settings file with its own script and results. The first model stays as it was.
-- **A script that you changed by hand is not lost.** When you open the settings file, a bar at the top says that the script was changed, with a button that opens the script. Create Model asks before it writes the script again, and keeps a copy of yours.
+- **A script that you changed by hand is not lost.** When you open the settings file, a bar at the top says that the script was changed, with a button that opens the script. Create Model asks before it writes the script again, and keeps a copy of yours. The other way round, when you open a script whose settings file was changed later, the bar says so and opens the settings file with a click.
 
 Closing setupSim, opening another file or File > New asks whether to save changes.
 
@@ -425,7 +426,7 @@ When you change the layout and export again, a layout tool such as the KLayout p
 
 - **The settings file is open in setupSim:** a bar at the top says that the ports changed. **Update from it** takes them over.
 - **Another model of the same layout is open**, for example one with a finer mesh or for openEMS: the bar appears there too. Only ports, heat sources and what else belongs to the layout are taken over. Stackup, simulator and all other settings stay.
-- **A script is edited in place:** the same bar. Create Model or **File > Save** then writes the ports into the script. Your own code stays.
+- **A script is edited in place:** the same bar. Create Model or **File > Save** then writes the ports into the script. Your own code stays. If you didn't take the new ports yet, both ask whether to take them or to keep the ones of the window.
 
 ### Preferences
 

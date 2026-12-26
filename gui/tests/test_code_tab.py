@@ -567,6 +567,77 @@ def test_a_generated_script_becomes_a_script_edited_in_place(generated, boxes):
     assert not pane.generated_bar.isHidden()
 
 
+def test_an_export_while_the_script_is_typed_in(generated, monkeypatch):
+    """A new export with one port less: Save asks once, also after more was typed, and the Code tab shows the new ports."""
+    import json
+    window, path, pane = generated
+    pane.edit_button.click()
+    code, config = Code(window, path), path.replace(".py", ".simcfg")
+    count = code.text().count("simulation_port(")
+    code.type(code.line("settings['fstop']"), "settings['fstop'] = 47e9  # typed")
+    code.leave()                                    # the text is read into the tabs: no change of the file
+    window.tabs_widget.setCurrentWidget(window.modeleditor_tab)
+    asked, take = [], []
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: asked.append(self.text()))
+    monkeypatch.setattr(QMessageBox, "clickedButton", lambda self: next(
+        (button for button in self.buttons() if take and button.text() == "Take them from the file"), None))
+    window.ports_tab.portslist.selectRow(0)
+    with open(config, encoding="utf-8") as f:
+        data = json.load(f)
+    data["ports"] = data["ports"][:-1]
+    with open(config, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    code.type("# typed", "# typed again")
+    assert not window.save_current_file() and len(asked) == 1 and "removed" in asked[0]
+    assert "# typed again" in code.text() and "47e9" not in read(path)
+    take.append(True)
+    assert window.save_current_file() and len(asked) == 2
+    assert read(path).count("simulation_port(") == code.text().count("simulation_port(") == count - 1
+    assert "47e9  # typed again" in read(path) and "47e9  # typed again" in code.text()
+    code.type("# typed again", "# the end")
+    assert window.save_current_file() and len(asked) == 2 and read(path).count("simulation_port(") == count - 1
+    with open(config, encoding="utf-8") as f:
+        data = json.load(f)
+    assert len(data["ports"]) == count - 1 and data["saved_values"]["fstop"] == 47
+
+
+def test_create_model_after_an_export_keeps_typed_text(generated, monkeypatch, boxes):
+    import json
+    window, path, pane = generated
+    pane.edit_button.click()
+    code, config = Code(window, path), path.replace(".py", ".simcfg")
+    count = code.text().count("simulation_port(")
+    with open(config, encoding="utf-8") as f:
+        data = json.load(f)
+    data["ports"] = data["ports"][:-1]
+    with open(config, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: None)
+    monkeypatch.setattr(QMessageBox, "clickedButton", lambda self: next(
+        button for button in self.buttons() if button.text() == "Take them from the file"))
+    monkeypatch.setattr(type(window.create_model_tab.process), "start", lambda *a, **k: None, raising=False)
+    boxes.answers["question"] = QMessageBox.Save
+    code.type(code.line("settings['fstop']"), "settings['fstop'] = 47e9  # typed")
+    window.create_model_tab.create_mesh()
+    assert "47e9  # typed" in read(path) and read(path).count("simulation_port(") == count - 1
+
+
+def test_a_port_turned_before_typing_is_no_change_of_the_file(generated, monkeypatch):
+    window, path, pane = generated
+    pane.edit_button.click()
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: pytest.fail(self.text()))
+    code = Code(window, path)
+    code.leave()
+    table = window.ports_tab
+    table.portslist.selectRow(0)
+    table.direction_box.setCurrentText("-" + table.direction_box.currentText().lstrip("-"))
+    table.apply_port_values_to_table()
+    window.tabs_widget.setCurrentWidget(window.modeleditor_tab)
+    code.type(code.line("settings['fstop']"), "settings['fstop'] = 47e9")
+    code.leave()
+    assert window.save_current_file() and "47e9" in read(path)
+
+
 def test_another_script_is_not_overwritten_without_a_question(generated, boxes):
     window, path, pane = generated
     with open(path, "w") as f:
