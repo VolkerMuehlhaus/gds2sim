@@ -944,8 +944,8 @@ def addPorts_to_CSX (CSX, excite_portnumbers,simulation_ports,FDTD, materials_li
                     zmin = port_metal.zmin
                     zmax = port_metal.zmax
 
-                    # from the box as drawn: xmin/xmax are swapped above for a port with '-' in its direction, which
-                    # gave a negative length, and the estimated port inductance the wrong sign
+                    # size from the box, not from xmin/xmax: those are swapped for -x and -y,
+                    # and a negative size gave a negative port inductance in deembed_openEMS.py
                     if 'X' in port.direction.upper():
                         length = bx_max-bx_min
                         width  = by_max-by_min
