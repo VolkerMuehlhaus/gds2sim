@@ -60,7 +60,8 @@ if __package__ in (None, ""):
     from palace_results import build_results_summary, find_output_dir, find_paraview_files
     from script_model import ScriptModel
     from config_update import layout_differences, port_differences
-    from cli_common import add_version_argument, start_file_errors, app_of_start_file
+    from cli_common import (add_version_argument, start_file_errors, app_of_start_file, add_settings_file_argument,
+                             use_settings_file_argument)
     import one_window
     from script_writer import em_script_text
     import simulator_choice
@@ -85,7 +86,8 @@ else:
     from .palace_results import build_results_summary, find_output_dir, find_paraview_files
     from .script_model import ScriptModel
     from .config_update import layout_differences, port_differences
-    from .cli_common import add_version_argument, start_file_errors, app_of_start_file
+    from .cli_common import (add_version_argument, start_file_errors, app_of_start_file, add_settings_file_argument,
+                             use_settings_file_argument)
     from . import one_window
     from .script_writer import em_script_text
     from . import simulator_choice
@@ -3870,6 +3872,7 @@ def parse_arguments(argv=None):
     a file that cannot be opened ends here with a message on stderr and exit code 2."""
     parser = argparse.ArgumentParser(prog="setupSim", description="Set up EM models (Palace, Elmer) and thermal "
                                      "models (Elmer) with gds2sim")
+    add_settings_file_argument(parser)
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
     parser.add_argument("-simcfg",   type=str, default = '', help="*.simcfg file (EM model) or *.tsimcfg file "
@@ -3885,6 +3888,7 @@ def parse_arguments(argv=None):
         if args.simulator not in (None, "elmer"):
             parser.error("--elmer and --simulator %s don't go together" % args.simulator)
         args.simulator = "elmer"
+    use_settings_file_argument(parser, args)
     # a settings file of the other kind of model is opened by its own window (one_window.py)
     errors = start_file_errors(app_of_start_file(args.simcfg, APP_NAME), args.simcfg, args.gdsfile, args.xmlfile)
     if errors:

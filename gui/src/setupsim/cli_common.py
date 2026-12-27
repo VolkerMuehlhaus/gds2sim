@@ -90,6 +90,24 @@ def app_of_start_file(path, app_name):
     return CONFIG_APPS.get(os.path.splitext(path)[1].lower().lstrip("."), app_name)
 
 
+def add_settings_file_argument(parser):
+    """The settings file as the plain argument of the command: setupSim model.simcfg."""
+    parser.add_argument("file", nargs="?", default="", metavar="settings_file",
+                        help="settings file to open: *.simcfg (EM model) or *.tsimcfg (thermal model)")
+
+
+def use_settings_file_argument(parser, args):
+    """Puts the plain argument into args.simcfg, so that it opens as -simcfg does. It takes settings files only;
+    a model script still needs -simcfg."""
+    if not args.file:
+        return
+    if args.simcfg:
+        parser.error(f"two settings files: {args.file} and -simcfg {args.simcfg}")
+    if os.path.isfile(args.file) and os.path.splitext(args.file)[1].lower().lstrip(".") not in CONFIG_APPS:
+        parser.error(f"{args.file} is not a settings file (*.simcfg or *.tsimcfg)")
+    args.simcfg = args.file
+
+
 def start_file_errors(app_name, simcfg="", gdsfile="", xmlfile=""):
     """The messages for the files given at start that cannot be opened ('' = not given)."""
     errors = []

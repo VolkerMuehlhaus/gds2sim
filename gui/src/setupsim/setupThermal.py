@@ -64,7 +64,8 @@ if __package__ in (None, ""):
         device_results, format_temperature_table, read_thermal_map, write_temperatures_csv, read_minmax_temperature, \
         thermal_map_problem
     from script_model import ScriptModel
-    from cli_common import add_version_argument, start_file_errors, app_of_start_file
+    from cli_common import (add_version_argument, start_file_errors, app_of_start_file, add_settings_file_argument,
+                             use_settings_file_argument)
     import one_window
     from script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
     from settings_form import RowsArea, SettingsForm, FormError
@@ -87,7 +88,8 @@ else:
         device_results, format_temperature_table, read_thermal_map, write_temperatures_csv, read_minmax_temperature, \
         thermal_map_problem
     from .script_model import ScriptModel
-    from .cli_common import add_version_argument, start_file_errors, app_of_start_file
+    from .cli_common import (add_version_argument, start_file_errors, app_of_start_file, add_settings_file_argument,
+                             use_settings_file_argument)
     from . import one_window
     from .script_writer import thermal_script_text, THERMAL_HEAT_FLUX_OUTPUT
     from .settings_form import RowsArea, SettingsForm, FormError
@@ -2021,12 +2023,14 @@ def parse_arguments(argv=None):
     # no command of setupSim (that is setupSim --simulator elmer_thermal): for tests, and for the merges of setupEM
     parser = argparse.ArgumentParser(prog="python -m setupsim.setupThermal", description="Set up Elmer thermal models with gds2sim: "
                                      "setupSim, started with the thermal simulator")
+    add_settings_file_argument(parser)
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")
     parser.add_argument("-simcfg",   type=str, default = '', help="*.tsimcfg file that is loaded prior to reading files "
                                                                   "(a *.simcfg file opens as an EM model)")
     add_version_argument(parser)
     args = parser.parse_args(argv)
+    use_settings_file_argument(parser, args)
     # a settings file of the other kind of model is opened by its own window (one_window.py)
     errors = start_file_errors(app_of_start_file(args.simcfg, APP_NAME), args.simcfg, args.gdsfile, args.xmlfile)
     if errors:
