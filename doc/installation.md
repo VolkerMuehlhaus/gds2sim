@@ -172,6 +172,8 @@ removes the menu entry and the commands, on Windows also from your PATH. Then de
 
 **setupSim doesn't start on Linux, "could not load the Qt platform plugin xcb".** System libraries are missing. `python -m setupsim.set_up` finds them and offers to install them. Without `sudo`, give the command that it shows to an administrator.
 
+**"version `GLIBCXX_3.4.26' not found" on RHEL 8, Rocky 8 or AlmaLinux 8.** gmsh 5 needs a newer Linux. Install gmsh 4 in the environment of setupSim: `~/venv/gds2sim/bin/python -m pip install "gmsh<5"`. The start script does this itself from version 0.1.0b10.
+
 **"Bad : modifier in $" when the environment is activated.** Your shell is tcsh or csh: use `source ~/venv/gds2sim/bin/activate.csh`.
 
 **"No matching distribution found" or "no modules for this Python" with openEMS.** Your openEMS has modules for other Python versions. Make the environment with one of these.

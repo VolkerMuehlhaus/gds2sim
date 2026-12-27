@@ -203,3 +203,32 @@ def test_line_ends_of_the_start_scripts(installer):
     assert b"\r" not in (installer / "install_gds2sim.sh").read_bytes()
     rules = (installer.parent / ".gitattributes").read_text()
     assert "*.bat -text" in rules and "installer/*.sh text eol=lf" in rules
+
+
+@pytest.mark.parametrize("pip_works, works_then", [(True, True), (True, False), (False, False)])
+def test_an_older_gmsh_on_an_old_linux(monkeypatch, capsys, pip_works, works_then):
+    old, commands = ["libstdc++.so.6 without GLIBCXX_3.4.26"], []
+
+    def run(*command):
+        commands.append(command)
+        return pip_works
+    libs = set_up.check_system_libs
+    monkeypatch.setattr(libs, "gmsh_library", lambda: "libgmsh.so")
+    monkeypatch.setattr(libs, "pyside_plugin", lambda: (None, None))
+    monkeypatch.setattr(libs, "missing_libraries", lambda *_: [])
+    monkeypatch.setattr(libs, "too_old_libraries", lambda *_: [] if commands and works_then else old)
+    monkeypatch.setattr(set_up.setup_palace, "run", run)
+    assert set_up.libraries(yes=False) is works_then
+    assert len(commands) == 1 and commands[0][0] == sys.executable and commands[0][-1] == "gmsh<5"
+    text = capsys.readouterr().out
+    assert "sudo" not in text and ("Try:" in text) is not works_then
+
+
+def test_gmsh_is_kept_where_it_works(monkeypatch):
+    libs = set_up.check_system_libs
+    monkeypatch.setattr(libs, "gmsh_library", lambda: "libgmsh.so")
+    monkeypatch.setattr(libs, "pyside_plugin", lambda: (None, None))
+    monkeypatch.setattr(libs, "missing_libraries", lambda *_: [])
+    monkeypatch.setattr(libs, "too_old_libraries", lambda *_: [])
+    monkeypatch.setattr(set_up.setup_palace, "run", lambda *command: pytest.fail("nothing to install"))
+    assert set_up.libraries(yes=False) is True

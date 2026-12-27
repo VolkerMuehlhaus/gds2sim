@@ -127,8 +127,25 @@ def start_on_linux ():
     return f"setupSim   (in a new terminal; or {start})"
 
 
+def gmsh_for_this_linux ():
+    """gmsh 5 doesn't load on RHEL 8, but pip installs it there. Then gmsh 4 takes its place."""
+    if not check_system_libs.too_old_libraries([check_system_libs.gmsh_library()]):
+        return True
+    older = check_system_libs.OLDER_GMSH
+    say("   This Linux is too old for the newest gmsh, the mesher. An older gmsh is installed instead.")
+    if setup_palace.run(sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", older):
+        too_old = check_system_libs.too_old_libraries([check_system_libs.gmsh_library()])
+        if not too_old:
+            return True
+        say("   That gmsh doesn't work here either: " + ", ".join(too_old))
+    say(f"   setupSim needs a gmsh that works on this Linux. Try: {shlex.quote(sys.executable)} -m pip install \"{older}\"")
+    return False
+
+
 def libraries (yes):
     """The libraries of Linux that the mesher and the window need. pip can't install them."""
+    if not gmsh_for_this_linux():
+        return False
     plugin, qt = check_system_libs.pyside_plugin()
     missing = set(check_system_libs.missing_libraries([check_system_libs.gmsh_library()]) or [])
     if plugin:
