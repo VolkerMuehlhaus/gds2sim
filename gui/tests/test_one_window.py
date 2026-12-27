@@ -325,7 +325,9 @@ def test_the_command_takes_files_and_simulators_of_both_kinds(program, tmp_path)
     thermal_file = settings_file(tmp_path, "chip.tsimcfg", gds)
     em_file = settings_file(tmp_path, "chip.simcfg", gds)
 
-    window = program("-simcfg", thermal_file)                                   # setupSim chip.tsimcfg
+    window = program(thermal_file)                                              # setupSim chip.tsimcfg
+    assert isinstance(window, setupThermal.MainWindow) and window.config_file == thermal_file
+    window = program("-simcfg", thermal_file)
     assert isinstance(window, setupThermal.MainWindow) and window.config_file == thermal_file
     window = program("--simulator", "elmer_thermal", "-gdsfile", gds, "-xmlfile", STACKUP)
     assert isinstance(window, setupThermal.MainWindow) and same(window.file_tab.gds_file_edit.text(), gds)

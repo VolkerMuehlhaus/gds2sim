@@ -127,6 +127,48 @@ def test_missing_start_file_is_an_error_before_qt(monkeypatch, capsys, tmp_path,
     assert f"file not found: {missing}" in captured.err and captured.out == ""
 
 
+# ---------------------------------------------------------------- the settings file as the plain argument
+
+@pytest.mark.parametrize("module_name", ["setupEM", "setupThermal"])
+def test_settings_file_as_plain_argument(tmp_path, module_name):
+    """setupSim model.simcfg is the same as setupSim -simcfg model.simcfg, for both kinds of settings file."""
+    module = __import__(f"setupsim.{module_name}", fromlist=["main"])
+    for path in (write_config(tmp_path / "a.simcfg"), write_config(tmp_path / "a.tsimcfg", "setupThermal")):
+        assert module.parse_arguments([path]).simcfg == path
+        assert module.parse_arguments(["-simcfg", path]).simcfg == path, "the option works as before"
+    assert module.parse_arguments([]).simcfg == ""
+
+
+@pytest.mark.parametrize("module_name", ["setupEM", "setupThermal"])
+def test_wrong_plain_argument_is_an_error_before_qt(monkeypatch, capsys, tmp_path, module_name):
+    module = __import__(f"setupsim.{module_name}", fromlist=["main"])
+    monkeypatch.setattr(module, "QApplication", no_display)
+    config = write_config(tmp_path / "a.simcfg")
+    script = tmp_path / "model.py"
+    script.write_text("settings = {}\n")
+    layout = tmp_path / "layout.gds"
+    layout.write_text("")
+    missing = str(tmp_path / "missing.simcfg")
+    for arguments, message in (([missing], f"file not found: {missing}"),
+                               ([str(layout)], "is not a settings file (*.simcfg or *.tsimcfg)"),
+                               ([str(script)], "is not a settings file (*.simcfg or *.tsimcfg)"),
+                               ([config, "-simcfg", config], "two settings files"),
+                               ([config, config], "unrecognized arguments")):
+        monkeypatch.setattr(sys, "argv", [module_name] + arguments)
+        with pytest.raises(SystemExit) as exit_info:
+            module.main()
+        assert exit_info.value.code == 2
+        captured = capsys.readouterr()
+        assert message in captured.err and captured.out == ""
+
+
+def test_plain_argument_opens_the_model(em, tmp_path):
+    path = elmer_config(em, tmp_path, True)
+    window = em(path)
+    assert window.ElmerMode and window.config_file == path
+    assert em(path, "--simulator", "palace").PalaceMode, "the other options go with it"
+
+
 # ---------------------------------------------------------------- the solver of a settings file
 
 @pytest.fixture

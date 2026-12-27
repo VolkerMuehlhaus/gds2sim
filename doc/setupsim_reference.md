@@ -93,7 +93,7 @@ Start setupSim from the menu of your system, if you have added it there, or type
 
 <img src="./png/start.png" alt="start" width="700">
 
-setupSim starts with Palace. To start with another simulator: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`).
+setupSim starts with Palace. To start with another simulator: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`). To start with a model: `setupSim model.simcfg`, with the settings file of an EM model (`.simcfg`) or of a thermal model (`.tsimcfg`).
 
 These programs also run on their own: `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`.
 
