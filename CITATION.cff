@@ -19,8 +19,8 @@ keywords:
   - Elmer
   - openEMS
   - IHP SG13G2
-version: 0.1.0b8
-date-released: 2026-12-25
+version: 0.1.0b9
+date-released: 2026-12-27
 doi: 10.5281/zenodo.25632114
 references:
   - type: software
