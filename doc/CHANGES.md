@@ -14,6 +14,7 @@ Test versions: 0.1.0b1 to 0.1.0b9. New in 0.1.0b2: the start script, the set-up 
 
 **New**
 
+- **setupSim on RHEL 8, Rocky 8 and AlmaLinux 8**: the set-up installs gmsh 4 there. Before, it installed gmsh 5, which needs a newer Linux: setupSim didn't start ("version `GLIBCXX_3.4.26' not found"), and the set-up named a library to install that doesn't exist. If you have this problem: run the start script again, or `python -m pip install "gmsh<5"` in the environment of setupSim. (From 0.1.0b10)
 - **Conductor model "Hybrid"** for Palace, experimental (`settings['conductor_model'] = 'hybrid'`, in the Mesh tab of setupSim): Q and loss of coils and baluns close to those of the volume models, for somewhat more run time than the surface model. From gds2palace 0.18.0. The layer menu of the field viewer knows these models. See [Conductor model](setupsim_reference.md#mesh-and-boundaries-tab). (From 0.1.0b8.)
 - **Dielectric loss in Elmer EM models**: the loss tangent of the stackup is used, as for Palace. Before, Elmer models left it out, with a warning, and their loss was too low. If a material has a loss tangent and a conductivity, both solvers use the loss tangent only. From gds2palace 0.18.0. (From 0.1.0b9.)
 - **Loss tangent of drawn dielectric layers** (stackup layers with `Type="dielectric"`, for example the oxide of the conformal passivation): Palace and Elmer EM models use it. Before, it was left out without a message. This changes results only if such a layer has a loss tangent. From gds2palace 0.18.0. (From 0.1.0b9.)
