@@ -1,7 +1,9 @@
 """The tests neither read nor change what the designer chose for this computer, and no window starts to look for the
-engines of openEMS by itself."""
+engines of openEMS by itself. Every test starts without settings from an earlier one, so the order of the tests doesn't
+matter."""
 import json
 import os
+import sys
 import tempfile
 
 import pytest
@@ -11,6 +13,16 @@ from gds2sim.simulators.openems import engines, python_modules
 os.environ[engines.CHOICE_ENV] = os.path.join(tempfile.mkdtemp(prefix="setupsim_tests_"), "openems.json")
 with open(engines.choice_path(), "w") as f:
     json.dump({"seen": engines.installed_version()}, f)
+
+
+@pytest.fixture(autouse=True)
+def no_settings_from_an_earlier_test():
+    """saved_values is one dictionary per application for the whole process: the program opens one window, the tests
+    open many. Only where the module is loaded already: some tests check what an import loads."""
+    for name in ("setupsim.setupEM", "setupsim.setupThermal"):
+        module = sys.modules.get(name)
+        if module is not None:
+            module.saved_values.clear()
 
 
 @pytest.fixture(autouse=True)
