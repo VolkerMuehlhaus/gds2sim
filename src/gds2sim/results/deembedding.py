@@ -18,7 +18,7 @@
 """Removes the estimated inductance of lumped ports from S-parameters, with numpy only.
 
 A lumped port has a length, from one metal to the other, and so an inductance that the circuit doesn't have. It is
-estimated from length and width of the port with the formula for a flat ribbon, and taken out in series at each port.
+estimated from length and width of the port with the formula for a flat strip, and taken out in series at each port.
 Palace and Elmer models get the same from scripts/combine_extend_snp.py. Port walls have a calibration of their own.
 """
 
@@ -28,8 +28,11 @@ from ..core.ports import via_port_is_tube
 
 
 def flat_strip_inductance (length, width, unit=1e-6):
-    """Inductance in H of a flat ribbon without thickness. unit: of length and width, in m."""
-    return 2e-7 * length * unit * (math.log(2 * length / width) + 0.5 + 0.2235 * width / length)
+    """Partial self-inductance in H of a flat strip without thickness, for any ratio of length to width (Ruehli, IBM
+    Journal of Research and Development, vol. 16, 1972). unit: of length and width, in m. The same formula as in
+    scripts/combine_extend_snp.py and scripts/deembed_openEMS.py."""
+    u = length / width
+    return 2e-7 * length * unit * (math.asinh(u) + u * math.asinh(1 / u) + (u**3 + 1 - (1 + u * u)**1.5) / (3 * u))
 
 
 def port_inductances (records, unit=1e-6):
