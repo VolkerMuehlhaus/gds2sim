@@ -25,7 +25,7 @@ One Python library that builds and runs simulation models from chip layouts (GDS
 - **setupSim**, the joint GUI: EM and thermal models for all solvers in one window.
 - **gds2sim**, the library: the code that all solvers share, and one bridge for each of them. A bridge writes the input of its solver, starts it and reads the results.
 - **[simstackup](https://github.com/VolkerMuehlhaus/simstackup)**, a separate lightweight package that reads, checks and writes the XML stackup files. It needs no other packages and knows no solver, so other tools can use it too.
-- **Not included**: the solvers Palace, Elmer and openEMS. You install them separately. Palace solver can be installed from gds2sim installation script.
+- **Not included**: the solvers Palace, Elmer and openEMS. You install them separately. The gds2sim installation script can install Palace for you.
 
 ## Ready to try
 
