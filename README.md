@@ -2,6 +2,19 @@
 
 One Python library that builds and runs simulation models from chip layouts (GDSII) and stackup files (XML), for several field solvers: Palace, Elmer (EM and thermal) and openEMS. Its graphical user interface is setupSim. It is in development, and there are test versions to try.
 
+## Highlights
+- One repository for workflow from GDSII to multiple simulation engines: FDTD, FEM EM, FEM thermal
+- New modular architecture: openEMS, Palace and Elmer supported today, can be extended for more
+- Create, run and evaluate models in Python or from intuitive user interface (GUI)
+- Supports models created from GUI or model code with in-place editing
+- Built-in example browser
+- Built-in result viewer (S-Params, fields, thermal) and SPICE model output
+- Built-in layout preprocessor to remove dummy fill, ground holes etc.
+- Built-in substrate stackup editor
+- Installer included for Linux and Windows (Palace solver inside WSL)
+- Replaces gds2palace, gds2openEMS and setupEM/setupThermal
+
+
 ## What is included
 
 <picture>
@@ -12,9 +25,7 @@ One Python library that builds and runs simulation models from chip layouts (GDS
 - **setupSim**, the joint GUI: EM and thermal models for all solvers in one window.
 - **gds2sim**, the library: the code that all solvers share, and one bridge for each of them. A bridge writes the input of its solver, starts it and reads the results.
 - **[simstackup](https://github.com/VolkerMuehlhaus/simstackup)**, a separate lightweight package that reads, checks and writes the XML stackup files. It needs no other packages and knows no solver, so other tools can use it too.
-- **Not included**: the solvers Palace, Elmer and openEMS. You install them separately.
-
-**Until now**, there were separate packages for GUI, FEM and FDTD flows. This is now unified into the gds2sim package, plus the lightweight simstackup package for handling XML technology files.
+- **Not included**: the solvers Palace, Elmer and openEMS. You install them separately. The gds2sim installation script can install Palace for you.
 
 ## Ready to try
 
