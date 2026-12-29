@@ -791,7 +791,8 @@ Two kinds of advice need more than a copy of today's tools.
 
 - The rules are in the library, as a question to the simulator, so that setupSim can show the same suggestion.
 - A suggestion names what it is based on: the measured width or gap, and the study or the technology that its values come from.
-- A number that no study supports is not invented. For openEMS, the first version says what was measured and what a cell size costs: the number of cells and the time step. A rule with values needs a study like the one for Palace.
+- A number that no study supports is not invented. For openEMS, the first version says what was measured and what a cell size costs, see below. A rule with values needs a study like the one for Palace.
+- **What a cell size costs in openEMS** can be calculated before the run. The mesh gives the number of cells and the time step, which follows from the smallest cell. The speed test of the engines ([openEMS in the window](#openems-in-the-window)) measures how many million cells per second each engine does on this computer. Cells divided by speed is the time for one time step, so two cell sizes can be compared in run time, for each port. Two limits: the speed test is a rough guide, since real models can be slower than its test models, and the number of time steps until the energy limit depends on the structure. A structure that resonates needs more of them. After the first minutes of a run, its own speed and the decay of the energy give a better estimate.
 
 **Which simulator fits.** The assistant proposes a simulator with its reasons, and the designer decides.
 
@@ -807,7 +808,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - the estimate of the memory that a model needs: in setupSim and in today's server, not in the library
 - a server that refuses a second run while one is going on
 - the advice tools of item 4 above, with a mesh size rule for each simulator
-- an estimate of memory and run time for every simulator, to compare what a model costs in each. Today there is one for Palace only
+- an estimate of memory and run time for every simulator, to compare what a model costs in each. Today there is one for Palace only. For openEMS it comes from the cells, the time step and the speed of the engine, see above. For that, the speeds that the engine test measures must be stored: today only the chosen engine is
 
 ### From one server to the other
 
