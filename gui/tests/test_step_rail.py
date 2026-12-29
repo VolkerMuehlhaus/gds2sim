@@ -394,6 +394,15 @@ LONG = "It 60/119, excitation 1: f = 3.050e+00 GHz (total elapsed time = 7.62e+0
 SENTENCE = "WARNING: " + "the model has a part that needs a look before it is simulated " * 4
 
 
+def test_a_long_status_line_does_not_make_the_window_wider(window):
+    tab = window.create_model_tab
+    before = tab.minimumSizeHint().width()
+    tab.status_line.setText("Running: Palace · frequency sweep from the reduced model · port 1 · frequency 76/119 · "
+                            "memory 2.70 of at most 100 GB " * 3)
+    QApplication.processEvents()
+    assert tab.minimumSizeHint().width() == before
+
+
 def test_a_message_is_broken_between_words_and_a_solver_line_is_not():
     text = log_area.wrapped(SENTENCE.strip(), 80)
     lines = text.split(log_area.LINE_BREAK)
@@ -422,3 +431,72 @@ def test_the_shown_log_breaks_messages_only(app):
     log.appendPlainText(SENTENCE)
     assert log_area.LINE_BREAK in log.document().lastBlock().text()
     log.close()
+
+
+def test_the_log_follows_when_a_long_line_brings_the_scroll_bar(app):
+    """the horizontal scroll bar takes the room of the last line: QPlainTextEdit alone stopped following there"""
+    log = log_area.LogArea()
+    log.resize(500, 300)
+    log.show()
+    QApplication.processEvents()
+    bar = log.verticalScrollBar()
+    for number in range(60):
+        log.append_output(f"Info    : line {number}")
+    QApplication.processEvents()
+    assert bar.value() == bar.maximum() and not log.horizontalScrollBar().isVisible()
+    log.append_output(LONG)
+    QApplication.processEvents()
+    assert log.horizontalScrollBar().isVisible()
+    for number in range(5):
+        log.append_output(f"Info    : later line {number}")
+    QApplication.processEvents()
+    assert bar.value() == bar.maximum(), "the last line is in view"
+    # after scrolling up, the log stays where the user reads
+    bar.setValue(10)
+    log.append_output("Info    : one more")
+    QApplication.processEvents()
+    assert bar.value() == 10
+    # back at the end, it follows again
+    bar.setValue(bar.maximum())
+    log.append_output("Info    : the last one")
+    QApplication.processEvents()
+    assert bar.value() == bar.maximum()
+    log.close()
+
+
+# ------------------------------------------------------------------------------------------- the list of models
+
+def test_the_list_of_models_has_its_own_look_and_its_ticks_work(window):
+    """the rows are drawn by model_rows.py, the same in every style of Qt; a click on the tick box changes the tick,
+    a click on the name only selects the row"""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QTableWidgetItem
+
+    from setupsim import model_rows
+
+    tab = window.create_model_tab
+    table = tab.runs_table
+    assert isinstance(table.itemDelegate(), model_rows.ModelRow) and tab.runs_group.objectName() == "modelsBox"
+    table.setRowCount(2)
+    for row, name in enumerate(["temperature = -40", "temperature = 25"]):
+        item = QTableWidgetItem(name)
+        item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+        item.setCheckState(Qt.Checked)
+        table.setItem(row, 0, item)
+        table.setItem(row, 1, QTableWidgetItem("meshed"))
+    tab.runs_group.setVisible(True)
+    table.setVisible(True)
+    table.resize(400, 80)
+    QApplication.processEvents()
+    cell = table.visualItemRect(table.item(1, 0))
+    assert cell.height() >= model_rows.BOX + 4, "the row has room for the tick box"
+    box = model_rows.ModelRow.box(cell)
+    QTest.mouseClick(table.viewport(), Qt.LeftButton, Qt.NoModifier, box.center())
+    assert table.item(1, 0).checkState() == Qt.Unchecked and table.item(0, 0).checkState() == Qt.Checked
+    QTest.mouseClick(table.viewport(), Qt.LeftButton, Qt.NoModifier, box.center())
+    assert table.item(1, 0).checkState() == Qt.Checked
+    QTest.mouseClick(table.viewport(), Qt.LeftButton, Qt.NoModifier, QPoint(cell.left() + 120, cell.center().y()))
+    assert table.item(1, 0).checkState() == Qt.Checked and table.currentRow() == 1
+    # the state at the right has room for its text
+    assert table.columnWidth(1) >= table.fontMetrics().horizontalAdvance("meshed") + 2 * model_rows.PAD

@@ -144,7 +144,7 @@ setupSim ignores `start_simulation`: there, the button starts the solver.
 
 ## Example 2: the same with openEMS
 
-The example "Microstrip line" for openEMS works the same way. One thing is different: openEMS has no separate mesh step. **Start** in the step **Simulation** creates the model files and then solves them, one port after another. The status line shows the port and the energy that is left. The run of a port ends when the energy has reached its end value, here -40 dB.
+The example "Microstrip line" for openEMS works the same way. One thing is different: openEMS has no separate mesh step. **Start** in the step **Simulation** creates the model files and then solves them, one port after another. The step shows the port, and the status line below the log the energy that is left. The run of a port ends when the energy has reached its end value, here -40 dB.
 
 <img src="png/run_openems_running.png" alt="openEMS running in setupSim" width="700">
 

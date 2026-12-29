@@ -63,6 +63,7 @@ if __package__ in (None, ""):
     from code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
     from log_marks import LogMarks
     from log_area import LogArea
+    from model_rows import dress_models
     from step_rail import StepRail, dress, IDLE, NEXT, RUNNING, DONE, FAILED, WAITING
     from script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from script_probe import probe_script
@@ -82,6 +83,7 @@ else:
     from .code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
     from .log_marks import LogMarks
     from .log_area import LogArea
+    from .model_rows import dress_models
     from .step_rail import StepRail, dress, IDLE, NEXT, RUNNING, DONE, FAILED, WAITING
     from .script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from .script_probe import probe_script
@@ -4384,6 +4386,8 @@ class CreateModelTabBase(QWidget):
         self.runs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.runs_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         runs_layout.addWidget(self.runs_table)
+        # a white card in the colors of the steps, the same in every style of Qt (model_rows.py)
+        dress_models(self.runs_group, self.runs_table)
         # a split region (klayout_em_export Export All): selecting a piece loads its settings; the pieces run one
         # after another and their results are joined at the cuts (piece_set.py, join_pieces.py)
         self.runs_table.itemSelectionChanged.connect(self._piece_row_selected)
@@ -4443,6 +4447,9 @@ class CreateModelTabBase(QWidget):
         # to its right the count of errors and warnings
         self.status_line = QLabel()
         self.status_line.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        # a long line (step, port, frequency, memory) goes on in a second line: it must not make the window wider
+        self.status_line.setWordWrap(True)
+        self.status_line.setMinimumWidth(0)
         status_row = QHBoxLayout()
         status_row.addWidget(self.status_line, 1)
         status_row.addWidget(self.log_marks.bar())
