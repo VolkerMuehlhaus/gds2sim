@@ -34,7 +34,7 @@ Not planned: a new script language, or a command line version of setupSim.
 | EMStudio | Can read its settings lists from gds2sim, as JSON | done in gds2sim; using it needs the EMStudio maintainer |
 | Old scripts | Keep running: the old package names forward to gds2sim | done |
 | Settings tab of setupSim | Generated from the settings description | done |
-| MCP server | A new server on gds2sim, `gds2sim_mcp`. `gds2palace_mcp` is not converted ([section 15](#15-mcp-server)) | proposed |
+| MCP server | A new server on gds2sim, `gds2sim_mcp`, in this repository, built before the release. `gds2palace_mcp` is not converted ([section 15](#15-mcp-server)) | decided |
 | Stackup | One stackup file for all simulators. The files for one kind of simulator are legacy files. setupSim never changes the file that the designer chose | done, see [migration.md](migration.md#the-unified-stackup) |
 | Installation | Packages on PyPI, and start scripts that make the Python environment. The solvers are not included. What helps to install them is in the packages | done, see [Installation](../installation.md) |
 | Structure of simulators | One flat class per simulator, no deep inheritance | done |
@@ -176,7 +176,7 @@ The released packages keep their copies of the reader under GPL-3.
 ### What stays separate
 
 - **setupSim**: a package of its own, so that the library can be installed without Qt. It is in the same repository, because library and GUI change together during the development.
-- **MCP server**: a new server that uses the library, like setupSim ([section 15](#15-mcp-server)). `gds2palace_mcp` stays with gds2palace.
+- **MCP server**: a package of its own in this repository, like setupSim ([section 15](#15-mcp-server)). `gds2palace_mcp` stays with gds2palace.
 - **gds_prepare_for_EM**: prepares layouts before any simulator is chosen.
 - **KLayout plug-in**: runs inside KLayout's own Python and can't import the library. They work together through the settings files, which the plug-in writes and setupSim opens.
 - **Chiplet composer**: uses the stackup package.
@@ -228,7 +228,7 @@ Everything else is derived from this description:
 | The library | defaults, checks, warning for an unknown name | done |
 | setupSim | rows of the settings tab, tooltips, start values, limits | done |
 | Other programs, such as EMStudio | their list of settings for each solver, [as JSON](../FOR_OTHER_TOOLS.md) | done in gds2sim, not used yet |
-| MCP server | check of a model ([section 15](#15-mcp-server)) | proposed |
+| MCP server | check of a model ([section 15](#15-mcp-server)) | planned |
 | User's guide | the settings tables | open |
 
 The description is plain data, without functions, so it can be written to a file.
@@ -736,13 +736,17 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 
 ## 15. MCP server
 
-**State:** proposal of 29 December 2026. Where the server lives and when it is built is open, see the [open questions](#16-open-questions).
+**State:** decided on 29 December 2026, not built yet.
 
 An MCP server lets an AI assistant work with the tools: look at a layout, set up and check a model, run it and read the results. Today's server is `gds2palace_mcp`. It works with gds2palace, and Palace is the only solver it runs.
 
 ### A new server
 
 gds2sim gets a server of its own, `gds2sim_mcp`, built on the library. `gds2palace_mcp` is not converted: it stays with gds2palace, gets its normal fixes, and ends together with gds2palace.
+
+**Where:** a third package in this repository, like `gui/`, with the same version number. Server and library change together.
+
+**When:** before the release, as a test version. The server is the second program that uses the interface of the library, after setupSim. A gap that it finds is cheap to close only before the release.
 
 - **Users of today's server keep what they have.** An update never puts another library under their scripts.
 - **Names are the interface.** Assistants, their configuration files and their prompts refer to the name of the server and of each tool. With a new name, old and new stay apart.
@@ -773,6 +777,29 @@ gds2sim gets a server of its own, `gds2sim_mcp`, built on the library. `gds2pala
 5. **Runs that outlast the server.** Today's server keeps a model that is being meshed only in its memory, so a restart of the server loses it. It shows progress in windows, which need a display. `run` keeps the record of a run in files and gives progress as data. Building the model must become a step of the same kind.
 6. **The assistant sees the model.** The field viewer of setupSim writes pictures without a window, so the assistant can get pictures of the mesh and of the fields.
 
+### Mesh size and choice of the simulator
+
+Two kinds of advice need more than a copy of today's tools.
+
+**A mesh size for each simulator.** The same mesh size doesn't give the same accuracy in Palace and openEMS ([Changing the simulator](#changing-the-simulator)), and `refined_cellsize` doesn't even mean the same everywhere. Today's tool `suggest_mesh_size` has one rule, made for Palace: it measures the widths and gaps of the lines on the two top metal layers, and uses the values of the mesh studies of gds2palace, for the SG13 stackups only.
+
+| Simulator | What `refined_cellsize` is | Rule |
+|---|---|---|
+| Palace, Elmer EM | the mesh size at metal edges. The mesh is fine only there | today's rule |
+| openEMS | the cell size at metal edges. The smallest cell sets the time step of the whole run | none yet |
+| Elmer thermal | the mesh size at the heat sources | none yet. It starts from the smallest heat source, not from the lines |
+
+- The rules are in the library, as a question to the simulator, so that setupSim can show the same suggestion.
+- A suggestion names what it is based on: the measured width or gap, and the study or the technology that its values come from.
+- A number that no study supports is not invented. For openEMS, the first version says what was measured and what a cell size costs, see below. A rule with values needs a study like the one for Palace.
+- **What a cell size costs in openEMS** can be calculated before the run. The mesh gives the number of cells and the time step, which follows from the smallest cell. The speed test of the engines ([openEMS in the window](#openems-in-the-window)) measures how many million cells per second each engine does on this computer. Cells divided by speed is the time for one time step, so two cell sizes can be compared in run time, for each port. Two limits: the speed test is a rough guide, since real models can be slower than its test models, and the number of time steps until the energy limit depends on the structure. A structure that resonates needs more of them. After the first minutes of a run, its own speed and the decay of the energy give a better estimate.
+
+**Which simulator fits.** The assistant proposes a simulator with its reasons, and the designer decides.
+
+- **What the library knows**: what each simulator supports ([Capabilities](#capabilities)), whether it is installed here, and where it can run. openEMS runs only on this computer, Palace also on a server.
+- **What each one is typically used for**: the table [Which solver should I use?](../FAQ.md#which-solver-should-i-use) of the FAQ. The server gives the assistant this table, so that there is one text.
+- **No ranking by accuracy.** How accurate a result is depends on the model and its mesh, not on the name of the simulator.
+
 ### What the library needs first
 
 Today's server has these, and gds2sim has them not yet, or only in setupSim:
@@ -780,7 +807,8 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - the check of a target before a run: free memory, number of cores ([Not there yet](#not-there-yet))
 - the estimate of the memory that a model needs: in setupSim and in today's server, not in the library
 - a server that refuses a second run while one is going on
-- the advice tools of item 4 above
+- the advice tools of item 4 above, with a mesh size rule for each simulator
+- an estimate of memory and run time for every simulator, to compare what a model costs in each. Today there is one for Palace only. For openEMS it comes from the cells, the time step and the speed of the engine, see above. For that, the speeds that the engine test measures must be stored: today only the chosen engine is
 
 ### From one server to the other
 
@@ -793,6 +821,5 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 
 1. **Next simulator.** Is there a candidate? A 2D or method-of-moments solver would be a good check of the interface on paper, before it is programmed.
 2. **End of the separate development.** When gds2sim is ready, do the PyPI packages gds2palace and gds2openEMS become stand-ins, or do they stay as they are, next to gds2sim? What happens to their GitHub repositories, with examples, guides, issues and DOIs? Proposal: decide when all examples run with gds2sim.
-3. **MCP server** ([section 15](#15-mcp-server)). Where does `gds2sim_mcp` live: as a third package in this repository, like `gui/`, with the same version number (proposal), or in a repository of its own? When is it built: after the release, as planned so far, or as a test version before it? Proposal: before. It is the second program that uses the interface of the library, and a gap that it finds is cheap to close only before the release.
-4. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
-5. **EMStudio.** Would the maintainer read the settings from gds2sim ([as JSON](../FOR_OTHER_TOOLS.md)) in place of the keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
+3. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
+4. **EMStudio.** Would the maintainer read the settings from gds2sim ([as JSON](../FOR_OTHER_TOOLS.md)) in place of the keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
