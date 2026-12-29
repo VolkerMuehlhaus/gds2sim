@@ -777,6 +777,28 @@ gds2sim gets a server of its own, `gds2sim_mcp`, built on the library. `gds2pala
 5. **Runs that outlast the server.** Today's server keeps a model that is being meshed only in its memory, so a restart of the server loses it. It shows progress in windows, which need a display. `run` keeps the record of a run in files and gives progress as data. Building the model must become a step of the same kind.
 6. **The assistant sees the model.** The field viewer of setupSim writes pictures without a window, so the assistant can get pictures of the mesh and of the fields.
 
+### Mesh size and choice of the simulator
+
+Two kinds of advice need more than a copy of today's tools.
+
+**A mesh size for each simulator.** The same mesh size doesn't give the same accuracy in Palace and openEMS ([Changing the simulator](#changing-the-simulator)), and `refined_cellsize` doesn't even mean the same everywhere. Today's tool `suggest_mesh_size` has one rule, made for Palace: it measures the widths and gaps of the lines on the two top metal layers, and uses the values of the mesh studies of gds2palace, for the SG13 stackups only.
+
+| Simulator | What `refined_cellsize` is | Rule |
+|---|---|---|
+| Palace, Elmer EM | the mesh size at metal edges. The mesh is fine only there | today's rule |
+| openEMS | the cell size at metal edges. The smallest cell sets the time step of the whole run | none yet |
+| Elmer thermal | the mesh size at the heat sources | none yet. It starts from the smallest heat source, not from the lines |
+
+- The rules are in the library, as a question to the simulator, so that setupSim can show the same suggestion.
+- A suggestion names what it is based on: the measured width or gap, and the study or the technology that its values come from.
+- A number that no study supports is not invented. For openEMS, the first version says what was measured and what a cell size costs: the number of cells and the time step. A rule with values needs a study like the one for Palace.
+
+**Which simulator fits.** The assistant proposes a simulator with its reasons, and the designer decides.
+
+- **What the library knows**: what each simulator supports ([Capabilities](#capabilities)), whether it is installed here, and where it can run. openEMS runs only on this computer, Palace also on a server.
+- **What each one is typically used for**: the table [Which solver should I use?](../FAQ.md#which-solver-should-i-use) of the FAQ. The server gives the assistant this table, so that there is one text.
+- **No ranking by accuracy.** How accurate a result is depends on the model and its mesh, not on the name of the simulator.
+
 ### What the library needs first
 
 Today's server has these, and gds2sim has them not yet, or only in setupSim:
@@ -784,7 +806,8 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - the check of a target before a run: free memory, number of cores ([Not there yet](#not-there-yet))
 - the estimate of the memory that a model needs: in setupSim and in today's server, not in the library
 - a server that refuses a second run while one is going on
-- the advice tools of item 4 above
+- the advice tools of item 4 above, with a mesh size rule for each simulator
+- an estimate of memory and run time for every simulator, to compare what a model costs in each. Today there is one for Palace only
 
 ### From one server to the other
 
