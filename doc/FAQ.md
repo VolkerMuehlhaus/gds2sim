@@ -107,7 +107,7 @@ Yes. setupSim opens the `.simcfg` and `.tsimcfg` files of setupEM, setupThermal 
 
 ### And back: can setupEM open a model of setupSim?
 
-Settings files of Palace and Elmer models: yes. Three things don't work there: a model script of setupSim, an openEMS model, and a port with the same number on two layers. See [Which file is which](../README.md#which-file-is-which).
+Settings files of Palace and Elmer models: yes. Three things don't work there: a model script of setupSim, an openEMS model, and a port with the same number on two layers. See [Which file is which](files_and_models.md).
 
 ### Where is setupThermal?
 

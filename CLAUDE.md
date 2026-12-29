@@ -47,6 +47,7 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 | `tools/update_from_setupem.py` | the same for setupEM, into `gui/` |
 | `tests/` | tests of what is new here |
 | `doc/architecture/` | design: structure, settings, steps |
+| `README.md` | the front page: what gds2sim is, its state, how to try it, and one short section with a link for each group of readers. Details go into a page in `doc/` (2026-12-29: `doc/files_and_models.md`, `doc/FOR_OTHER_TOOLS.md`), not here |
 | `doc/FAQ.md` | the FAQ for users of setupSim and gds2sim, the only one. An answer is short; details belong into the user's guide or `doc/installation.md`. Keep it current with every change that users see |
 | `doc/users_guide.md` | the user's guide: step by step, one path for setupSim and scripts, Windows and Linux. What a single field does belongs into `doc/setupsim_reference.md` (the former user's guide of setupEM), not here. All documents are in `doc/`, also those of setupSim: there is no `gui/doc`. `doc/README.md` is the index, a new page needs a line there |
 | `doc/running.md` | how to run a model in setupSim and from the command line, with examples. The output and the pictures (`doc/png/run_*.png`) are from real runs of the examples in setupSim: when the texts of the buttons, the script or the log change, run them again |

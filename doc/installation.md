@@ -180,4 +180,6 @@ removes the menu entry and the commands, on Windows also from your PATH. Then de
 
 **"DLL load failed" when a script imports openEMS on Windows.** The folder of openEMS is not known: import gds2sim first, or set `CSXCAD_INSTALL_PATH` to the folder with `CSXCAD.dll`. If the variable is set, it must name the openEMS that the Python modules come from.
 
+**A script in the folder `workflow` of a gds2palace clone doesn't use gds2sim.** The folder has its own copy of gds2palace, and a script there uses that copy without a message. Start the script with `python -P script.py` (Python 3.11 or newer), or open it in setupSim. Then it runs with gds2sim.
+
 **You start setupEM with a script of your own?** Keep it as it is. Don't just change the environment in it to `gds2sim`: there is no command `setupEM` there, so the script would find itself and start itself again and again.

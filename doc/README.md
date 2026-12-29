@@ -8,6 +8,7 @@
 | [Installation](installation.md) | setupSim and the solvers, on Windows and Linux |
 | [Running a simulation](running.md) | in setupSim and from the command line, with examples |
 | [setupSim reference](setupsim_reference.md) | every tab and window |
+| [Which file is which](files_and_models.md) | settings files, model scripts, several models of one layout, and what doesn't fit together with setupEM |
 | [FAQ](FAQ.md) | short answers |
 | [List of settings](architecture/settings.md) | all settings of all simulators |
 | [Changes](CHANGES.md) | what is new, and what differs from gds2palace, gds2openEMS and setupEM |

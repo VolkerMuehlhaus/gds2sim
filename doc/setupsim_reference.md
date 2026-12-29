@@ -382,7 +382,7 @@ The built-in viewer also runs on its own, without setupSim: `setupSimFieldViewer
 
 ## File menu
 
-**A settings file is a model.** It has the extension `.simcfg` for an EM model and `.tsimcfg` for a thermal model. **Load Config ...**, **Open Recent** or drag & drop opens it. The model script (`.py`) is the result: Create Model writes it from the settings file. [Which file is which](../README.md#which-file-is-which) says more.
+**A settings file is a model.** It has the extension `.simcfg` for an EM model and `.tsimcfg` for a thermal model. **Load Config ...**, **Open Recent** or drag & drop opens it. The model script (`.py`) is the result: Create Model writes it from the settings file. [Which file is which](files_and_models.md) says more.
 
 A GDSII or stackup file named with a relative path (also `../../stackup.xml`, e.g. for several model folders that share one stackup) is taken from the settings file's folder; saving writes the path relative again.
 
