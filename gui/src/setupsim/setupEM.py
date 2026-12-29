@@ -1468,6 +1468,8 @@ class PortsTab(QWidget):
             lines += [textwrap.fill(note, 70) for note in g.get("notes", [])]
             self._port_wall_result[side] = {"short": short, "warning": bool(n), "tooltip": "\n\n".join(lines),
                 "uniform": u, "extension": g.get("extension", 0.0), "profile": g.get("profile") or [],
+                # for the Layout Preview: the gap of each port, and D of each group of coupled lines
+                "port_details": g["port_details"], "clusters": g.get("clusters") or [],
                 "cells": [", ".join(str(p) for p in g["ports"]), ", ".join(g["ground_layers"]), f"{g['D']:.4g}",
                           f"{g['L']:g}, {2 * g['L']:g}", valid], "status": status, "error": False}
             for p in g["ports"]:
@@ -2342,6 +2344,12 @@ class MeshTab(QWidget):
                          "extension": self._extension_for_preview(side) if bc == PORTWALL else 0.0,
                          "profile": (self.MainWindow.ports_tab._port_wall_result.get(side) or {}).get("profile") or []
                                     if bc == PORTWALL else []}
+            if bc == PORTWALL:
+                # what the last check found, for the 3D view: None if the side was not checked
+                result = self.MainWindow.ports_tab._port_wall_result.get(side)
+                out[side]["status"] = result.get("status") if result else None
+                out[side]["port_details"] = (result or {}).get("port_details") or []
+                out[side]["clusters"] = (result or {}).get("clusters") or []
         return out
 
     def _extension_for_preview(self, side):
@@ -3774,6 +3782,11 @@ class MainWindow(MainWindowBase):
     def box_sides_for_preview(self):
         """the simulation box per side, drawn around the layout in the layout preview"""
         return self.mesh_tab.box_sides_for_preview()
+
+    def check_port_walls_for_preview(self):
+        """The Layout Preview draws a port at a port wall with the gap that the check finds: check now, without
+        messages. The Ports tab then draws the box of the preview again."""
+        self.ports_tab.check_port_walls(quiet=True)
 
     def open_box_sides_dialog(self):
         """a click on a box side's label in the layout preview"""

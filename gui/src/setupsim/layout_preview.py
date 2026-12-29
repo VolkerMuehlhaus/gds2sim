@@ -26,6 +26,11 @@ order, colored per the stackup XML's material colors. "Marker" shapes - from
 MainWindow.get_layout_preview_markers(): EM ports for setupEM, thermal
 sources/constant-temperature boundaries for setupThermal - are drawn on top,
 highlighted, labeled, and grouped separately (own legend section per kind).
+
+The buttons 2D / 3D above the picture change between this drawing and a 3D view of the same shapes
+(layout_3d.py), with the same legend. The 3D view is made when it is first asked for. Each port wall has a row in
+the legend: the thick line on the box in 2D, a plane in 3D, where the ports on it are drawn with the gap that the
+port wall check of the Ports tab found.
 """
 
 import os, io, contextlib
@@ -34,20 +39,24 @@ from PySide6.QtWidgets import (
     QScrollArea, QCheckBox, QMessageBox, QGraphicsView, QGraphicsScene,
     QGraphicsItem, QGraphicsPolygonItem, QGraphicsSimpleTextItem,
     QGraphicsEllipseItem, QGraphicsPathItem, QGraphicsLineItem, QGraphicsPixmapItem, QSlider,
-    QSplitter, QApplication,
+    QSplitter, QApplication, QStackedWidget,
     )
 from PySide6.QtGui import (
     QColor, QBrush, QPen, QPolygonF, QPainter, QFont, QPainterPath, QTransform,
     QShortcut, QKeySequence,
     )
-from PySide6.QtCore import Qt, QPointF, QLineF, QRectF, Signal
+from PySide6.QtCore import Qt, QPointF, QLineF, QRectF, QTimer, Signal
 
 from gds2sim.palace import gds_reader, stackup_reader
 
 if __package__ in (None, ""):
     import gds_hierarchy_scan
+    import layout_3d
+    import flat_buttons
 else:
     from . import gds_hierarchy_scan
+    from . import layout_3d
+    from . import flat_buttons
 
 DEFAULT_LAYER_COLOR = "#a0a0a0"   # stackup_material.color has no default (None) if XML omits Color=
 PEC_LAYER_COLOR = "#b4dcff"       # matches setup_common.PEC_MATERIAL_COLOR's soft blue
@@ -71,6 +80,12 @@ DEFAULT_LAYER_OPACITY_PERCENT = 70
 # layout edge. The labels carry the real numbers, a click on one opens the Simulation Box Sides dialog.
 BOX_FRAME_COLOR = "#f2c14e"
 PORT_WALL_COLOR = "#ffffff"
+PORT_SIZE_COLOR = "#ffcc33"
+PORT_SIZE_TIP = ("D is the size of a port on its port wall: the width of its line, or of all lines that couple, "
+                 "plus the distance to the nearest ground on both sides.\n\n"
+                 "The port is calibrated with two short lines whose lengths follow from D, and it must stay small "
+                 "against the wavelength. The Ports tab shows up to which frequency that holds (Port walls, "
+                 "Valid to).")
 BOX_FRAME_OFFSET = 0.12
 UNIFORM_END_COLOR = "#8be28b"     # where the cross-section at a port wall stops being uniform
 
@@ -532,6 +547,65 @@ class LayoutPreviewWindow(QDialog):
 
         self.canvas = LayoutCanvas()
 
+        # 2D and 3D share the place of the picture. The 3D view (layout_3d.py) is made when it is first asked for:
+        # it loads the 3D package, which the 2D view never needs.
+        self.view3d = None
+        self._parts = []            # what the 3D view draws, from the last refresh()
+        self._parts_drawn = False   # False: the 3D view doesn't show them yet
+        self._hidden_keys = set()   # legend rows that are unticked
+        self._z_scale_chosen = False    # True: the designer has set the stretch of the heights, keep it
+        # port walls: a legend row for each, and what layout_3d.with_port_walls() makes of them and their ports
+        self._walls = {}            # side: the wall and its checked ports, as the 3D view gets them
+        self._wall_rows = {}        # side: (widgets of its legend row, check box, the group with its line in 2D)
+        self._size_rows = {}        # side: the same for the size of its ports (D, 2D only), and the text of the row
+        self._size_spans = {}       # side: [(from, to)] along the wall, D of each group of coupled lines
+        self._sizes_ticked = set()  # keys of the size rows that the designer ticked: they start unticked
+        self._plane_rows = {}       # side: the same as for the wall, for the reference plane of its ports
+        self._unchecked_walls = False   # a port wall without a result of the port wall check
+        self._check_asked = True    # the check was asked for since the last refresh()
+        self._port_keys = {}        # port number: key of its legend row and part
+        self._drawn_box = None      # of the layout, where the model puts port walls
+        self.view_stack = QStackedWidget()
+        self.view_stack.addWidget(self.canvas)
+        self.view_switch = flat_buttons.Segments([
+            ("2D", False, "The layout from above, with the simulation box. Distances are measured here."),
+            ("3D", True, "The layers as solids at their heights in the stackup, and ports where the model has them")])
+        self.view_switch.chosen.connect(self.set_view_3d)
+        self.view_2d_btn, self.view_3d_btn = self.view_switch.button(False), self.view_switch.button(True)
+        self.z_scale_label = QLabel("Height")
+        self.z_scale_label.setStyleSheet("color: #6b7280;")
+        self.z_scale_switch = flat_buttons.Segments([
+            (f"× {factor}", factor, "Stretch the heights: the layers of a chip are thin against the size of a layout")
+            for factor in layout_3d.Z_SCALES])
+        self.z_scale_switch.set_data(layout_3d.DEFAULT_Z_SCALE)
+        self.z_scale_switch.chosen.connect(self._on_z_scale_chosen)
+        self.fit_3d_btn = flat_buttons.flat(QPushButton("Fit"))
+        self.fit_3d_btn.setToolTip("Show the whole layout")
+        self.fit_3d_btn.clicked.connect(lambda: self._move_camera("fit"))
+        self.top_3d_btn = flat_buttons.flat(QPushButton("Top"))
+        self.top_3d_btn.setToolTip("Look from above, as in 2D")
+        self.top_3d_btn.clicked.connect(lambda: self._move_camera("top_view"))
+        self._controls_3d = [self.z_scale_label, self.z_scale_switch, self.fit_3d_btn, self.top_3d_btn]
+        for control in self._controls_3d:
+            control.setVisible(False)
+        view_row = QHBoxLayout()
+        view_row.setContentsMargins(0, 0, 0, 0)
+        view_row.setSpacing(6)
+        view_row.addWidget(self.view_switch)
+        view_row.addSpacing(14)
+        view_row.addWidget(self.z_scale_label)
+        view_row.addWidget(self.z_scale_switch)
+        view_row.addSpacing(8)
+        view_row.addWidget(self.fit_3d_btn)
+        view_row.addWidget(self.top_3d_btn)
+        view_row.addStretch(1)
+        view_panel = QWidget()
+        view_panel_layout = QVBoxLayout(view_panel)
+        view_panel_layout.setContentsMargins(0, 0, 0, 0)
+        view_panel_layout.setSpacing(4)
+        view_panel_layout.addLayout(view_row)
+        view_panel_layout.addWidget(self.view_stack, 1)
+
         self.legend_layout = QVBoxLayout()
         self.legend_layout.setAlignment(Qt.AlignTop)
         # compact spacing so more layers/markers fit before the legend needs its
@@ -546,9 +620,9 @@ class LayoutPreviewWindow(QDialog):
         legend_scroll.setWidgetResizable(True)
         legend_scroll.setWidget(legend_widget)
 
-        legend_all_btn = QPushButton("All")
+        legend_all_btn = flat_buttons.flat(QPushButton("All"))
         legend_all_btn.clicked.connect(lambda: self._set_all_checked(True))
-        legend_none_btn = QPushButton("None")
+        legend_none_btn = flat_buttons.flat(QPushButton("None"))
         legend_none_btn.clicked.connect(lambda: self._set_all_checked(False))
         legend_buttons_layout = QHBoxLayout()
         legend_buttons_layout.addWidget(legend_all_btn)
@@ -605,7 +679,7 @@ class LayoutPreviewWindow(QDialog):
         # resize the legend panel width - it was getting too tight for longer
         # layer/port names once direction/inactive tags were added to them
         content_splitter = QSplitter(Qt.Horizontal)
-        content_splitter.addWidget(self.canvas)
+        content_splitter.addWidget(view_panel)
         content_splitter.addWidget(legend_panel)
         content_splitter.setStretchFactor(0, 1)
         content_splitter.setStretchFactor(1, 0)
@@ -633,10 +707,10 @@ class LayoutPreviewWindow(QDialog):
         button_layout.addWidget(self.info_label, 1)
         button_layout.addWidget(self.measure_label)
         button_layout.addWidget(self.position_label)
-        refresh_btn = QPushButton("Refresh")
+        refresh_btn = flat_buttons.flat(QPushButton("Refresh"))
         refresh_btn.clicked.connect(self.refresh)
         button_layout.addWidget(refresh_btn)
-        close_btn = QPushButton("Close")
+        close_btn = flat_buttons.flat(QPushButton("Close"))
         close_btn.clicked.connect(self.close)
         button_layout.addWidget(close_btn)
 
@@ -692,14 +766,131 @@ class LayoutPreviewWindow(QDialog):
         else:
             self.measure_label.setText(self._measure_text or "Measure: click start point (M or Esc to exit)")
 
+    # ---------- 2D / 3D ----------
+
+    def shows_3d(self):
+        return self.view3d is not None and self.view_stack.currentWidget() is self.view3d
+
+    def set_view_3d(self, on):
+        """Change between the 2D drawing and the 3D view. Stays in 2D, with the reason, if 3D can't be shown."""
+        if on and self.view3d is None:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                works, why_not = layout_3d.works()
+                problem = "" if works else f"3D drawing (OpenGL) doesn't work on this computer: {why_not}"
+                if works:
+                    try:
+                        # without a screen (tests, a picture from the command line) the view draws off screen
+                        self.view3d = layout_3d.View3D(self, off_screen=QApplication.platformName() == "offscreen")
+                        self.view_stack.addWidget(self.view3d)
+                        self.view3d.setToolTip("Left button: turn. Middle button or Shift + left button: move. "
+                                               "Wheel or right button: zoom.")
+                    except Exception as error:      # a missing or broken 3D package must not close the preview
+                        self.view3d = None
+                        problem = f"The 3D view could not be started: {error}"
+            finally:
+                QApplication.restoreOverrideCursor()
+            if self.view3d is None:
+                self.view_switch.set_data(False)
+                QMessageBox.warning(self, "3D view", problem + "\n\nThe 2D view works as before.")
+                return
+        on = bool(on and self.view3d is not None)
+        self.view_switch.set_data(on)
+        for control in self._controls_3d:
+            control.setVisible(on)
+        if on:
+            self._set_measure_mode(False)
+            self.position_label.setText("")
+            self.view_stack.setCurrentWidget(self.view3d)
+            self._show_size_rows()
+            self._draw_parts_in_3d()
+        else:
+            self.view_stack.setCurrentWidget(self.canvas)
+            self._show_size_rows()
+
+    def _show_size_rows(self):
+        """The rows "Port size D" are in the legend of the 2D view only: the 3D view doesn't draw D."""
+        for widgets, *_ in self._size_rows.values():
+            widgets[0].setVisible(not self.shows_3d())
+
+    def _draw_parts_in_3d(self):
+        """Give the 3D view the shapes of the last refresh(), if it doesn't have them yet."""
+        if self._parts_drawn or not self.shows_3d():
+            return
+        problem = None
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.view3d.set_layer_opacity(self.opacity_slider.value() / 100.0)
+            if not self._z_scale_chosen:
+                # flat enough for this layout; a coil of 100 um needs less stretch than a chip of 2 mm
+                self.z_scale_switch.set_data(layout_3d.z_scale_for(self._parts))
+            self.view3d.set_z_scale(self.z_scale_switch.data())
+            # after Refresh the camera stays where it is, so that a changed port is seen at once
+            self.view3d.show_parts(layout_3d.with_port_walls(self._parts, self._walls), hidden=self._hidden_keys,
+                                   keep_camera=True)
+            self.view3d.highlight(self._highlighted_layer_name)
+            self._parts_drawn = True
+            check = getattr(self.MainWindow, "check_port_walls_for_preview", None)
+            if self._unchecked_walls and not self._check_asked and check is not None:
+                # the gap of a port at a port wall comes from the check of the Ports tab: ask for it, once. When it
+                # is done, the Ports tab draws the box again, and with it the walls
+                self._check_asked = True
+                QTimer.singleShot(0, check)
+        except Exception as error:      # whatever the 3D package makes of a layout, the 2D view goes on
+            problem = str(error) or type(error).__name__
+        finally:
+            QApplication.restoreOverrideCursor()
+        if problem is not None:
+            self.set_view_3d(False)
+            QMessageBox.warning(self, "3D view", f"The 3D view could not draw this layout: {problem}"
+                                                 "\n\nThe 2D view works as before.")
+
+    def _on_z_scale_chosen(self, factor):
+        self._z_scale_chosen = True
+        if self.view3d is not None:
+            self.view3d.set_z_scale(factor)
+
+    def _move_camera(self, how):
+        if self.shows_3d():
+            getattr(self.view3d, how)()
+            self.view3d.plotter.render()
+
+    def _row_toggled(self, group, key, checked):
+        group.setVisible(checked)
+        (self._hidden_keys.discard if checked else self._hidden_keys.add)(key)
+        if self.view3d is not None and self._parts_drawn:
+            self.view3d.set_visible(key, checked)
+
+    def _shut_3d(self):
+        """Give the 3D window back before this window goes: the 3D package can end the program otherwise."""
+        if self.view3d is not None:
+            view, self.view3d = self.view3d, None
+            self._parts_drawn = False
+            self.set_view_3d(False)
+            self.view_stack.removeWidget(view)
+            view.shut()
+            view.deleteLater()
+
+    def closeEvent(self, event):
+        self._shut_3d()
+        super().closeEvent(event)
+
+    def done(self, result):
+        self._shut_3d()         # Esc closes the window without a close event
+        super().done(result)
+
     def _set_measure_mode(self, enabled):
+        enabled = bool(enabled and not self.shows_3d())     # distances are measured in the 2D drawing
         self._measure_mode = enabled
         self._measure_escape.setEnabled(enabled)
         self.canvas.set_measure_mode(enabled)
         self._update_measure_label()
 
     def _copy_canvas_to_clipboard(self):
-        QApplication.clipboard().setPixmap(self.canvas.grab())
+        if self.shows_3d():
+            QApplication.clipboard().setImage(self.view3d.image())
+        else:
+            QApplication.clipboard().setPixmap(self.canvas.grab())
 
     def _cycle_highlighted_layer(self, step):
         # only cycles an active Layers-section selection - a marker (port/source/
@@ -720,6 +911,8 @@ class LayoutPreviewWindow(QDialog):
         self._legend_layer_rows = {}
         self._layer_layernum_by_name = {}
         self._layer_names_ordered = []
+        self._hidden_keys = set()       # the new rows are all ticked
+        self._wall_rows, self._size_rows, self._plane_rows = {}, {}, {}
         # the highlight items themselves were just destroyed by scene.clear()
         # in refresh() (called right before this) - drop the stale references,
         # but keep _highlighted_layer_name itself so it survives a refresh
@@ -738,6 +931,8 @@ class LayoutPreviewWindow(QDialog):
         self.opacity_label.setText(f"Layer opacity: {value}%")
         for item in self._layer_items:
             item.setOpacity(value / 100.0)
+        if getattr(self, "view3d", None) is not None:
+            self.view3d.set_layer_opacity(value / 100.0)
 
     def set_highlighted_layer(self, name):
         """Outline (+ hatch-fill) every drawn shape for `name` in white - a
@@ -772,6 +967,8 @@ class LayoutPreviewWindow(QDialog):
             self._highlight_items.append(outline)
         self._update_info_label()
         self._update_legend_selection_styling()
+        if self.view3d is not None and self._parts_drawn:
+            self.view3d.highlight(name)
 
     def _update_legend_selection_styling(self):
         # visually mark whichever legend row (if any) matches the current
@@ -823,7 +1020,7 @@ class LayoutPreviewWindow(QDialog):
         label.setContentsMargins(0, 4, 0, 0)
         return label
 
-    def _add_legend_row(self, color_name, text, group, layer_name=None):
+    def _add_legend_row(self, color_name, text, group, layer_name=None, key=None):
         # layer_name is the row's highlight key when it's selectable - a drawn
         # layer's name, or a marker's own tooltip text (see the marker loop
         # below) - omit it for a non-selectable row (there currently isn't one)
@@ -836,7 +1033,8 @@ class LayoutPreviewWindow(QDialog):
 
         checkbox = QCheckBox()
         checkbox.setChecked(True)
-        checkbox.toggled.connect(lambda checked, g=group: g.setVisible(checked))
+        # the key of the row in the 3D view: as for the highlight, or the text of a row that can't be selected
+        checkbox.toggled.connect(lambda checked, g=group, k=key or layer_name or text: self._row_toggled(g, k, checked))
         self._checkboxes.append(checkbox)
         row_layout.addWidget(checkbox)
 
@@ -859,6 +1057,140 @@ class LayoutPreviewWindow(QDialog):
             self._legend_layer_rows[layer_name] = row
 
         self.legend_layout.addWidget(row)
+        return row, checkbox
+
+    def _set_port_walls(self, sides):
+        """The legend rows of the port walls, in a section of their own, and the walls for the 3D view: a row for
+        each port wall, below it one for the reference plane of its ports and, after the port wall check, one for
+        the size of its ports (D), which starts unticked and is for the 2D view only.
+        sides: the box sides of the main window, or None."""
+        box = self._drawn_box
+        walls = [side for side in ("xmin", "xmax", "ymin", "ymax")
+                 if sides and box is not None and sides[side]["portwall"]]
+
+        # D of each group of coupled lines, as a stretch of the wall: the lines and, on both sides, what D adds
+        sizes = {}
+        for side in walls:
+            details = {detail["portnumber"]: detail for detail in sides[side].get("port_details") or []}
+            spans = []
+            for cluster in sides[side].get("clusters") or []:
+                ends = [v for number in cluster["ports"] if number in details
+                        for _name, v0, v1 in details[number]["stack"] for v in (v0, v1)]
+                if ends:
+                    around = max(0.0, (cluster["D"] - (max(ends) - min(ends))) / 2)
+                    spans.append((min(ends) - around, max(ends) + around))
+            if spans:
+                largest = max(cluster["D"] for cluster in sides[side]["clusters"])
+                sizes[side] = (f"Port size D = {largest:.4g} µm", spans)
+
+        texts = {side: sizes[side][0] for side in sizes}
+        if walls != list(self._wall_rows) or texts != {side: row[3] for side, row in self._size_rows.items()}:
+            def keys():
+                return ([f"Port wall {side}" for side in self._wall_rows]
+                        + [f"Reference plane {side}" for side in self._plane_rows]
+                        + [f"Port size D {side}" for side in self._size_rows])
+
+            old = keys()
+            for widgets, checkbox, *_ in (list(self._wall_rows.values()) + list(self._plane_rows.values())
+                                          + list(self._size_rows.values())):
+                self._checkboxes.remove(checkbox)
+                for widget in widgets:
+                    self.legend_layout.removeWidget(widget)
+                    widget.hide()                       # it is deleted only when the program is idle again
+                    widget.deleteLater()
+            self._wall_rows, self._size_rows, self._plane_rows = {}, {}, {}
+            title = self._section_label("Port walls") if walls else None
+            if title is not None:
+                self.legend_layout.addWidget(title)
+            for side in walls:
+                group = _VisibilityGroup()
+                row, checkbox = self._add_legend_row(PORT_WALL_COLOR, f"Port wall {side}", group)
+                self._wall_rows[side] = ([row] + ([title] if side == walls[0] else []), checkbox, group)
+                if f"Port wall {side}" in self._hidden_keys:
+                    checkbox.setChecked(False)          # as it was, before another side became a port wall
+                key, group = f"Reference plane {side}", _VisibilityGroup()
+                row, checkbox = self._add_legend_row(PORT_OUTLINE_COLOR, "Reference plane", group, key=key)
+                self._plane_rows[side] = ([row], checkbox, group)
+                if key in self._hidden_keys:
+                    checkbox.setChecked(False)
+                if side in sizes:
+                    key, group = f"Port size D {side}", _VisibilityGroup()
+                    row, checkbox = self._add_legend_row(PORT_SIZE_COLOR, sizes[side][0], group, key=key)
+                    row.setToolTip(PORT_SIZE_TIP)
+                    self._size_rows[side] = ([row], checkbox, group, sizes[side][0])
+                    # an option: shown when the designer ticks it, and then also after Refresh and a new check
+                    checkbox.setChecked(key in self._sizes_ticked)
+                    checkbox.toggled.connect(lambda checked, k=key: (self._sizes_ticked.add if checked
+                                                                     else self._sizes_ticked.discard)(k))
+            now = keys()
+            self._hidden_keys -= {key for key in old if key not in now}
+            self._show_size_rows()
+        self._size_spans = {side: sizes[side][1] for side in sizes}
+        if not walls:
+            if self._walls:
+                self._walls, self._parts_drawn = {}, False
+            self._unchecked_walls = False
+            self._draw_parts_in_3d()
+            return
+        x0, x1, y0, y1 = box
+
+        def moved(side):
+            return (sides[side].get("extension") or 0.0) if sides[side]["portwall"] else 0.0
+
+        new = {}
+        for side in walls:
+            info, out = sides[side], moved(side)
+            edge = {"xmin": x0, "xmax": x1, "ymin": y0, "ymax": y1}[side]
+            if side in ("xmin", "xmax"):
+                span = (y0 - moved("ymin"), y1 + moved("ymax"))
+            else:
+                span = (x0 - moved("xmin"), x1 + moved("xmax"))
+            # a moved wall has its gap out there, and the line is not cut at the layout edge
+            ports = [{"key": self._port_keys.get(detail["portnumber"]), "layer": detail["target_layer"],
+                      "gap": detail["gap"], "line": tuple(detail["line"]),
+                      "cut": [] if out else [tuple(entry) for entry in detail["stack"]]}
+                     for detail in info.get("port_details") or []]
+            # the metal that the model adds between a moved wall and the layout (apply_port_walls() of
+            # core/port_walls.py): the cross-section at the wall, a line from its gap to where it starts in the layout
+            signal = {tuple(entry): detail for detail in info.get("port_details") or [] for entry in detail["stack"]}
+            feed = []
+            for name, v0, v1 in (info.get("profile") or []) if out else []:
+                detail = signal.get((name, v0, v1))
+                u0, u1 = (detail["gap"], out + max(detail.get("line_start", 0.0), 0.0)) if detail else (0.0, out)
+                if u1 > u0:
+                    feed.append((name, u0, u1, v0, v1))
+            # the reference plane of its ports: at the wall, or where a shift puts it. A wall that is moved out
+            # leaves it where it was, counted from the layout edge
+            shift = info.get("shift") or 0.0
+            plane = {"key": f"Reference plane {side}", "color": PORT_OUTLINE_COLOR, "into": out + shift,
+                     "label": f"ref. plane {shift:+g} µm" if shift else "ref. plane"}
+            new[side] = {"key": f"Port wall {side}", "color": PORT_WALL_COLOR, "edge": edge, "span": span,
+                         "at": edge - out if side in ("xmin", "ymin") else edge + out, "ports": ports, "feed": feed,
+                         "plane": plane}
+            if shift:
+                where = f"It is shifted {shift:g} µm into the layout (Ports tab, Port walls, Reference plane shift)"
+                where += f", counted from the layout edge: the wall is moved {out:g} µm out." if out else "."
+            elif out:
+                where = f"The wall is moved {out:g} µm out, and the reference plane stays at the layout edge."
+            else:
+                where = "It is at the port wall."
+            self._plane_rows[side][0][0].setToolTip(
+                f"Reference plane of the ports at {side}: the S-parameters describe the layout from this plane on. "
+                f"What lies before it (the port and, after a shift, the feed up to the plane) is taken out of the "
+                f"result.\n\n{where}")
+            status = info.get("status")
+            if status is None:
+                found = "Not checked yet (Ports tab, Check port walls): its ports are shown as they are drawn."
+            elif info.get("port_details"):
+                found = f"Port wall check: {status}\n\nIn 3D, its ports are shown with the gap that the model cuts."
+            else:
+                found = f"Port wall check: {status}\n\nIts ports are shown as they are drawn."
+            where = f"moved {out:g} µm out from the layout edge" if out else "at the layout edge"
+            self._wall_rows[side][0][0].setToolTip(f"Port wall {side}: a conducting wall {where}.\n\n{found}")
+        self._unchecked_walls = any(sides[side].get("status") is None for side in walls)
+        if new != self._walls:
+            self._walls, self._parts_drawn = new, False
+        self._draw_parts_in_3d()
 
     def _metal_qcolor(self, name):
         """(colour, zmin) of a stackup metal by name, the colour as in the layer legend"""
@@ -1033,6 +1365,7 @@ class LayoutPreviewWindow(QDialog):
         get_sides = getattr(self.MainWindow, "box_sides_for_preview", None)
         bbox = getattr(self, "_layout_bbox", None)
         sides = get_sides() if get_sides is not None else None
+        self._set_port_walls(sides)
         if not sides or bbox is None:
             return
         x0, x1, y0, y1 = bbox
@@ -1084,6 +1417,24 @@ class LayoutPreviewWindow(QDialog):
                 line.setPen(wall_pen)
                 line.setToolTip(f"{side}: port wall (PEC at the layout edge)")
                 add(line, z=self._highlight_zvalue + 0.5 if hasattr(self, "_highlight_zvalue") else 0)
+                if side in self._wall_rows:         # its legend row shows and hides it
+                    self._wall_rows[side][2].items = [line]
+                    line.setVisible(f"Port wall {side}" not in self._hidden_keys)
+            if sides[side]["portwall"] and side in self._size_rows:
+                # the size of its ports (D): the stretch of the wall that they take, in the colour of its legend row
+                size_pen = QPen(QColor(PORT_SIZE_COLOR), 3)
+                size_pen.setCosmetic(True)
+                marks = []
+                for v0, v1 in self._size_spans.get(side, []):
+                    at_x = side in ("xmin", "xmax")
+                    mark = QGraphicsLineItem(QLineF(QPointF(ax, -v0), QPointF(ax, -v1)) if at_x
+                                             else QLineF(QPointF(v0, -ay), QPointF(v1, -ay)))
+                    mark.setPen(size_pen)
+                    mark.setToolTip(f"{self._size_rows[side][3]}\n\n{PORT_SIZE_TIP}")
+                    add(mark, z=(self._highlight_zvalue + 0.6) if hasattr(self, "_highlight_zvalue") else 1)
+                    mark.setVisible(f"Port size D {side}" not in self._hidden_keys)
+                    marks.append(mark)
+                self._size_rows[side][2].items = marks
 
         # reference plane shifted into the layout along the feed: a dashed line at its real position, in the port colour
         plane_pen = QPen(QColor(PORT_OUTLINE_COLOR), 2)
@@ -1100,6 +1451,8 @@ class LayoutPreviewWindow(QDialog):
             end = sides[side].get("uniform") if sides[side]["portwall"] else None
             return end is not None and shift and abs(end - shift) < 0.005
 
+        for row in self._plane_rows.values():
+            row[2].items = []                       # nothing in 2D for a plane at the wall: the wall is drawn
         for side in ("xmin", "xmax", "ymin", "ymax"):
             shift = sides[side].get("shift", 0.0) if sides[side]["portwall"] else 0.0
             if not shift:
@@ -1114,6 +1467,8 @@ class LayoutPreviewWindow(QDialog):
             line.setPen(plane_pen)
             line.setToolTip(f"{side}: reference plane {shift:g} µm into the layout (Ports tab, Port walls)")
             add(line, z=1e6 - 1)
+            shown = f"Reference plane {side}" not in self._hidden_keys
+            line.setVisible(shown)
             text = f"{side} ref. plane {shift:+g} µm" + (" = end of uniform feed" if on_uniform_end(side, shift) else "")
             label = QGraphicsSimpleTextItem(text)
             label.setFont(plane_font)
@@ -1127,6 +1482,9 @@ class LayoutPreviewWindow(QDialog):
                                 "ymax": QTransform.fromTranslate(4, -r.height() - 2)}[side])
             label.setPos(*anchor)
             add(label, z=1e6)
+            label.setVisible(shown)
+            if side in self._plane_rows:            # its legend row shows and hides them
+                self._plane_rows[side][2].items = [line, label]
 
         # where the cross-section at a port wall stops being uniform (from the last port wall check): the device starts
         # there, and a reference plane shift must stay before it
@@ -1351,7 +1709,11 @@ class LayoutPreviewWindow(QDialog):
             # moved port wall again where the model puts it and dims these
             self._port_marks = []
             self._layout_bbox = allpolygons.get_bounding_box()
+            self._drawn_box = allpolygons.get_drawn_bounding_box()
+            self._port_keys = {}
+            self._check_asked = False
             self._clear_legend()
+            parts = []      # the same shapes for the 3D view (layout_3d.py), under the keys of the legend rows
 
             # regular stackup layers, bottom (lowest zmin) to top - so later (higher)
             # layers are drawn last and are not hidden by lower ones underneath
@@ -1399,6 +1761,8 @@ class LayoutPreviewWindow(QDialog):
 
                 zmin = metal.zmin if metal is not None else 0.0
                 zmax = metal.zmax if metal is not None else 0.0
+                if metal is not None:       # a layer without a height in the stackup has no place in 3D
+                    parts.append(layout_3d.layer_part(name, color.name(), polys, zmin, zmax))
                 layer_legend_rows.append((zmin, zmax, color.name(), tooltip, group, name))
 
             # legend lists layers top-to-bottom by z position, largest first (the
@@ -1436,6 +1800,7 @@ class LayoutPreviewWindow(QDialog):
                         tooltip = f"Port {portnumber} [{layernum}] {_signed_direction(marker.get('direction', ''))}"
                         if float(marker.get("voltage", 1)) == 0:
                             tooltip += " (inactive)"
+                        self._port_keys[portnumber] = tooltip
                         # a via port with finite xy area gets an extra effective-
                         # centerline overlay further below (see is_via_port); an
                         # in-plane port's drawn rectangle *is* the real geometry,
@@ -1596,6 +1961,10 @@ class LayoutPreviewWindow(QDialog):
                     # area to highlight (see _polygon_has_area()) - otherwise the
                     # row would look clickable but could never show anything
                     highlightable = tooltip in self._layer_items_by_name
+                    part = layout_3d.marker_part(tooltip, marker, outline_color, label_text, polys, metals_list,
+                                                 is_tube=_via_port_is_tube)
+                    if part is not None:
+                        parts.append(part)
                     self._add_legend_row(outline_color, tooltip, group,
                                           layer_name=tooltip if highlightable else None)
 
@@ -1609,8 +1978,10 @@ class LayoutPreviewWindow(QDialog):
             # info_label (base text + selection, if any) via _update_info_label()
             self.set_highlighted_layer(self._highlighted_layer_name)
 
+            self._parts, self._parts_drawn = parts, False
+
             self._box_rect = None
-            self._draw_simulation_box()
+            self._draw_simulation_box()         # and the port walls, which gives the 3D view its parts
 
             # fit the layout and its box: labels have a fixed size in pixels, and on a small layout they would
             # dominate the bounding rectangle and leave the layout small in a corner

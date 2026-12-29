@@ -120,6 +120,24 @@ Some layout pre-processing is defined here too: **Merge via arrays with spacing*
 
 **Show layout** (also **Tools > Layout Preview...**) opens a 2D view of the GDSII layers colored by the stackup, with ports and other markers. The mouse wheel zooms and dragging pans; the cursor position (X/Y in um, GDS orientation) is shown in the bottom bar. Press **M** to measure a distance: click the start point, click the end point, and the distance with its dx and dy components is shown on the line and in the bottom bar. A further click starts a new measurement; **M** or **Esc** leaves measure mode. **Ctrl+C** copies the view as an image.
 
+The switch **2D / 3D** above the picture changes the view. In 3D each layer is a solid at its height in the stackup. Drag with the left button to turn, with the middle button (or Shift and the left button) to move, and zoom with the wheel. **Fit** shows the whole layout again, **Top** looks from above as in 2D.
+
+- **Ports are drawn where the model has them.** A via port is the sheet between its two layers, from the top of the lower one to the bottom of the upper one, with an arrow from its start to its end; a tube port is four walls. A port in the plane is a sheet at the bottom of its layer, with an arrow in its direction. Metal in front hides a port, as it hides everything else. Only the label is always in view, so you find a port that is covered: lower the layer opacity or untick layers to see it.
+- **A heat source** is a box in its layer, **a fixed temperature** is on the bottom and the top face of its layer.
+- **Height** (× 1 to × 20) stretches the heights, because the layers of a chip are thin against the size of a layout. setupSim chooses a value that suits the layout; a value that you choose stays.
+- **A port wall** is a see-through plane, a little higher than the layers, with its own row in the legend (in 2D that row shows and hides the white line of the wall). A port on it is drawn as the model has it: the gap that is cut into the line at the wall, the port across that gap, and an arrow from the wall into the layout. The gap comes from the port wall check of the Ports tab, which the 3D view runs if it was not done yet. When the check finds an error, the port stays as it is drawn, and the tooltip of the row says why. With an **Extension**, the wall is at its moved place, with the metal that the model adds between it and the layout.
+- **Reference plane** is a row below each port wall: a see-through plane in the colour of the ports, where the S-parameters of the ports on that wall start. It is at the port wall. A **Reference plane shift** (Ports tab, group **Port walls**) moves it into the layout, and with an **Extension** the wall moves out while the reference plane stays at the layout edge. In 2D the row shows and hides the dashed line of a shifted reference plane.
+- **Port size D** is a row below each port wall in the 2D view, after the port wall check; the 3D view doesn't show it. It is unticked at first. Ticked, it marks on the wall line what the check calls D: the width of the port's line (or of all lines that couple) plus the distance to the nearest ground on both sides. The lengths of the two calibration lines follow from D, and the port must stay small against the wavelength; the group **Port walls** of the Ports tab shows up to which frequency that holds.
+- A port that is too short to be seen, like the gap at a port wall, gets an arrow of a length that is seen, on top of its layer.
+- **A large empty height is drawn shortened.** A fixed temperature at the bottom of the substrate lies some hundred µm below the layers, which would leave a small layout tiny in the picture. An empty height of more than a fifth of the layout size is therefore shortened to that, with two wavy lines around the layout, as the break lines of a drawing, and the real height next to them.
+- The legend, the layer opacity and the selection of a layer work as in 2D. The simulation box is drawn in 2D only, and distances are measured there.
+
+<img src="./png/layout_3d.png" alt="Layout Preview in 3D: transistor core with five via ports" width="700">
+
+<img src="./png/layout_3d_port_wall.png" alt="Layout Preview in 3D: a coplanar line between two port walls that are moved out" width="700">
+
+The 3D view needs OpenGL, as the field viewer does. On a computer without it, setupSim says so when you click **3D**, and the 2D view works as before.
+
 <img src="./png/inputfiles1.png" alt="input files" width="700">
 
 
@@ -221,7 +239,7 @@ The **Boundary settings** group sets the boundary condition on the outside of th
 
 **Advanced...** next to **Boundary conditions** sets the boundary condition, the dielectric oversize and the air layer thickness for single sides of the simulation box: xmin, xmax, ymin, ymax, zmin (bottom) and zmax (top). The oversize has no z sides, because the stackup sets the z range of the dielectrics. A blank entry uses the value from the tab. The button shows how many sides have their own setting, and its tooltip lists them. A typical use is a backside ground plane: **PEC** at zmin with 0 µm air puts the boundary right at the bottom of the substrate, instead of an air layer below it. With 0 µm oversize and 0 µm air on a side, metal at the edge of the drawing ends directly at the boundary. An **Absorbing** boundary right at a conductor or sheet resistor changes its result, and the log shows a warning, so keep some air there unless you have checked this; see "Conductors at the simulation boundary" in the gds2palace user guide.
 
-**Port wall** (xmin, xmax, ymin and ymax; Palace and openEMS) is a PEC wall at the layout edge for calibrated ports, see "[Port walls](#port-walls-calibrated-ports-at-the-layout-edge)" in the Ports tab chapter. Choosing it sets the oversize and the air of that side to 0 and locks them. The layout preview draws the simulation box around the layout: one frame per side, not to scale, with the side's boundary, oversize and air as a label, and a port wall as a white line on the layout edge. A click on a label opens this dialog.
+**Port wall** (xmin, xmax, ymin and ymax; Palace and openEMS) is a PEC wall at the layout edge for calibrated ports, see "[Port walls](#port-walls-calibrated-ports-at-the-layout-edge)" in the Ports tab chapter. Choosing it sets the oversize and the air of that side to 0 and locks them. The layout preview draws the simulation box around the layout: one frame per side, not to scale, with the side's boundary, oversize and air as a label, and a port wall as a white line on the layout edge (a plane in the 3D view). A click on a label opens this dialog.
 
 <img src="./png/mesh2.png" alt="box sides" width="460">
 

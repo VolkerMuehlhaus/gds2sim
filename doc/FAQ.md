@@ -38,6 +38,7 @@ Short answers for users of setupSim and gds2sim. The [user's guide](users_guide.
 - **[Ports](#ports)**
   - [How do I place a port?](#how-do-i-place-a-port)
   - [How do I make a port for a GSG pad?](#how-do-i-make-a-port-for-a-gsg-pad)
+  - [How do I check where a port is in the model?](#how-do-i-check-where-a-port-is-in-the-model)
   - [Are there wave ports?](#are-there-wave-ports)
   - [Are the results de-embedded?](#are-the-results-de-embedded)
   - [Why does a port have a voltage?](#why-does-a-port-have-a-voltage)
@@ -214,6 +215,10 @@ Draw a shape in the layout, on a layer that the technology doesn't use, by conve
 ### How do I make a port for a GSG pad?
 
 Draw one rectangle from the signal to each ground, on two layers. Give both the same port number on the Ports tab, with the directions Y and −Y. This is one port of 50 Ω. See File > Examples > "GSG line with pads". It works with Palace and openEMS.
+
+### How do I check where a port is in the model?
+
+Click **Show layout** on the Input Files tab, then **3D** in the switch above the picture. Each port is drawn where the model has it: a via port between its two layers, with an arrow from its start to its end, a port in the plane at the bottom of its layer. A port at a port wall is drawn with the gap that the model cuts into the line at the wall, and the row **Reference plane** below the wall shows where its results start. See [Input Files tab](setupsim_reference.md#input-files-tab).
 
 ### Are there wave ports?
 
