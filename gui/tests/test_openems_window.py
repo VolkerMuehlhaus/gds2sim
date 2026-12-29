@@ -118,13 +118,17 @@ def test_the_buttons_say_what_they_do_for_the_simulator(program):  # noqa: F811
     tab = window.create_model_tab
 
     def texts(tab):
-        return [button.text().split(" ", 1)[1] for button in (tab.preview_model_btn, tab.create_model_btn)]
+        """what the steps Preview and Mesh say: their tooltips, the status of the preview, the title of the second"""
+        return [tab.preview_model_btn.toolTip(), tab.create_model_btn.toolTip(),
+                tab.preview_step.status_label.text(), tab.mesh_step.title_label.text()]
 
-    openems = ["Preview model and mesh in AppCSXCAD", "Create openEMS model files"]
-    others = ["Preview model geometry in gmsh", "Create mesh and simulation settings file"]
+    openems = ["Preview model and mesh in AppCSXCAD", "Create openEMS model files",
+               "Model and mesh in AppCSXCAD", "Model files"]
+    others = ["Preview model geometry in gmsh", "Create mesh and simulation settings file",
+              "Model geometry in gmsh", "Mesh"]
     assert texts(tab) == openems and "from the current settings" in tab.create_run_btn.toolTip()
     window.set_simulator("palace")
-    assert texts(tab) == others and tab.create_run_btn.toolTip() == ""
+    assert texts(tab) == others and "from the current settings" not in tab.create_run_btn.toolTip()
     window.set_simulator("openems")
     assert texts(tab) == openems
     assert texts(program("--simulator", "elmer_thermal").create_model_tab) == others

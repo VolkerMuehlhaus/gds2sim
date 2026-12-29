@@ -2610,35 +2610,29 @@ class CreateModelTab(CreateModelTabBase):
     def __init__(self, MainWindow):
         super().__init__(MainWindow)
 
-        # S-parameter result viewer + model fit: appended here (not in the shared
-        # CreateModelTabBase) since setupThermal has no S-parameters and must not
-        # show these buttons. Added as a row of the base class's buttons_grid (not a
-        # separate layout) so this row's column widths line up exactly with
-        # Preview/Create Mesh/Start Simulation above, in the same Actions group.
-        row = self.buttons_grid.rowCount()
-        self.view_results_btn = QPushButton("📈 View S-Parameters...")
+        # The results of an EM model, in the list of the last step: S-parameters, model fit, fields. Not in the
+        # shared CreateModelTabBase: a thermal model has other results.
+        self.view_results_btn = QPushButton("S-parameters")
+        self.view_results_btn.setToolTip("View S-parameters: of this model, also while its simulation runs, and of "
+                                         "other models and files to compare")
         self.view_results_btn.clicked.connect(self.MainWindow.open_result_viewer)
-        self.buttons_grid.addWidget(self.view_results_btn, row, 0)
-        self.model_fit_btn = QPushButton("🧩 Model Fit...")
-        self.model_fit_btn.setFixedWidth(SECONDARY_BUTTON_WIDTH)
+        self.add_result_button(self.view_results_btn, "chart")
+        self.model_fit_btn = QPushButton("Model fit")
+        self.model_fit_btn.setToolTip("Fit an equivalent circuit to the S-parameters of the model (snp2le)")
         self.model_fit_btn.clicked.connect(self.open_model_fit)
-        self.buttons_grid.addWidget(self.model_fit_btn, row, 1)
+        self.add_result_button(self.model_fit_btn, "fit")
 
-        # "View fields ..." opens field-dump data (Palace fdump / Elmer EM
-        # fields*.vtu) in whichever viewer Preferences > Viewer > "3D field
-        # viewer" selects - built-in (embedded PyVista) or external ParaView, see
-        # open_viewer(). A separate row since it's independent of the S-parameter
-        # viewer/model fit above. Only meaningful when fdump is set (otherwise
-        # there's never any field data to open), so it's hidden rather than shown
-        # greyed-out - kept in sync with saved_values['fdump'] via
-        # _update_viewer_button(), called from here, from load_values() (project/
-        # model import), and from FrequenciesTab.save_values() (live edits to the
-        # fdump field). Its label is also kept in sync there and in
-        # apply_preference_visibility() (Preferences dialog live-update).
-        row = self.buttons_grid.rowCount()
-        self.viewer_btn = QPushButton()
+        # "Fields" opens field-dump data (Palace fdump / Elmer EM fields*.vtu) in whichever viewer
+        # Preferences > Viewer > "3D field viewer" selects - built-in (embedded PyVista) or external
+        # ParaView, see open_viewer(). Only meaningful when fdump is set (otherwise there's never any
+        # field data to open), so it's hidden rather than shown greyed-out - kept in sync with
+        # saved_values['fdump'] via _update_viewer_button(), called from here, from load_values()
+        # (project/model import), and from FrequenciesTab.save_values() (live edits to the fdump
+        # field). Its tooltip names the viewer, kept in sync there and in apply_preference_visibility()
+        # (Preferences dialog live-update).
+        self.viewer_btn = QPushButton("Fields")
         self.viewer_btn.clicked.connect(self.open_viewer)
-        self.buttons_grid.addWidget(self.viewer_btn, row, 0)
+        self.add_result_button(self.viewer_btn, "cube")
         self._update_viewer_button()
 
         self.apply_preference_visibility()
@@ -2651,6 +2645,29 @@ class CreateModelTab(CreateModelTabBase):
         enable_status = get_preference_bool(self.MainWindow.APP_NAME, "enable_status_bar", True)
         self.status_line.setVisible(enable_status)
         self._update_viewer_button_label()
+        self.refresh_steps()
+
+    def results_there(self, folder):
+        """S-parameters can always be viewed (other models, files to compare). Model fit needs the S-parameters of
+        this model, Fields its field output."""
+        there = super().results_there(folder)
+        piece_set = getattr(self.MainWindow, "piece_set", None)
+        there[self.model_fit_btn] = (bool(folder) and self._run_status({"sim_path": folder}) == "results") \
+            or bool(piece_set is not None and piece_set.joined_results())
+        there[self.viewer_btn] = bool(folder) and bool(self.model_results('fields'))
+        return there
+
+    def results_time(self, folder):
+        """The newest S-parameter file of the model"""
+        times = [os.path.getmtime(os.path.join(dirpath, name)) for dirpath, _dirs, files in os.walk(folder)
+                 for name in files if re.search(r"\.s\d+p$", name, re.IGNORECASE)]
+        return max(times) if times else None
+
+    def live_result_buttons(self):
+        return [self.view_results_btn]      # the result viewer shows the ports that are solved so far
+
+    def _after_run_log(self):
+        self._append_results_summary()
 
     def memory_limit_gb(self):
         """Preferences: the solver is stopped when it uses more memory (the library measures and stops it)."""
@@ -2789,10 +2806,11 @@ class CreateModelTab(CreateModelTabBase):
             visible = False     # no field output that the window switches on (openEMS: defined in a script)
         self.viewer_btn.setVisible(visible)
         self._update_viewer_button_label()
+        self.refresh_steps()
 
     def _update_viewer_button_label(self):
         viewer_label = "ParaView" if self._viewer_preference() == "paraview" else "Built-in"
-        self.viewer_btn.setText(f"🖼️ View fields ({viewer_label})...")
+        self.viewer_btn.setToolTip(f"View the fields of the model in the 3D viewer ({viewer_label})")
 
     def _viewer_preference(self):
         return get_preference(self.MainWindow.APP_NAME, "viewer_3d", "builtin")
@@ -3256,7 +3274,7 @@ class PreferencesDialog(QDialog):
         create_widget = QWidget()
         create_form = QVBoxLayout(create_widget)
         create_form.setAlignment(Qt.AlignTop)
-        self.enable_model_fit_checkbox = QCheckBox('Show "Model Fit ..." button')
+        self.enable_model_fit_checkbox = QCheckBox('Show "Model fit" button')
         self.enable_model_fit_checkbox.setChecked(get_preference_bool(self.app_name, "enable_model_fit_button", True))
         create_form.addWidget(self.enable_model_fit_checkbox)
         self._reset_targets.append((self.enable_model_fit_checkbox, "enable_model_fit_button", True, "bool"))

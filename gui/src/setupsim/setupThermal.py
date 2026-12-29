@@ -1033,28 +1033,36 @@ class CreateModelTab(CreateModelTabBase):
     def __init__(self, MainWindow):
         super().__init__(MainWindow)
 
-        # "View fields ..." opens the thermal result in whichever viewer
-        # Preferences > Create Model > "3D field viewer" selects - built-in
-        # (embedded PyVista) or external ParaView, see open_viewer(). Always
-        # visible (Elmer thermal steady-state solves always produce a
-        # temperature field, unlike Palace's optional per-frequency fdump).
-        # Added as its own row of the base class's buttons_grid so it lines up
-        # with Preview/Create Mesh/Start Simulation above, in the same Actions
-        # group.
-        row = self.buttons_grid.rowCount()
-        self.viewer_btn = QPushButton()
+        # The results of a thermal model, in the list of the last step. "Fields" opens the thermal result in
+        # whichever viewer Preferences > Create Model > "3D field viewer" selects - built-in (embedded
+        # PyVista) or external ParaView, see open_viewer(). Always there (Elmer thermal steady-state solves
+        # always produce a temperature field, unlike Palace's optional per-frequency fdump).
+        self.viewer_btn = QPushButton("Fields")
         self.viewer_btn.clicked.connect(self.open_viewer)
-        self.buttons_grid.addWidget(self.viewer_btn, row, 0)
+        self.add_result_button(self.viewer_btn, "cube")
         self._update_viewer_button_label()
 
-        # "Show results" writes the results summary and the temperature per heat source of the model's
+        # "Temperatures" writes the results summary and the temperature per heat source of the model's
         # existing run into the log again: after a run they appear by themselves, but a model that is
         # opened later (or whose log was cleared) has its results on disk only.
-        self.results_btn = QPushButton("📋 Show results")
+        self.results_btn = QPushButton("Temperatures")
         self.results_btn.setToolTip("Write the results summary and the temperature per heat source of the "
                                     "last run into the log")
         self.results_btn.clicked.connect(self.show_results)
-        self.buttons_grid.addWidget(self.results_btn, row, 1)
+        self.add_result_button(self.results_btn, "list")
+        self.refresh_steps(reread=True)
+
+    def results_there(self, folder):
+        there = super().results_there(folder)
+        there[self.viewer_btn] = there[self.results_btn] = bool(folder) and bool(find_thermal_paraview_file(folder))
+        return there
+
+    def results_time(self, folder):
+        path = find_thermal_paraview_file(folder)
+        return os.path.getmtime(path) if path else None
+
+    def _after_run_log(self):
+        self._append_thermal_results_summary(write_csv=False)
 
     def show_results(self):
         """The results of the model's existing run in the log, as after a run. Reads only: the table comes from
@@ -1139,7 +1147,7 @@ class CreateModelTab(CreateModelTabBase):
 
     def _update_viewer_button_label(self):
         viewer_label = "ParaView" if self._viewer_preference() == "paraview" else "Built-in"
-        self.viewer_btn.setText(f"🖼️ View fields ({viewer_label})...")
+        self.viewer_btn.setToolTip(f"View the temperature in the 3D viewer ({viewer_label})")
 
     def open_viewer(self):
         """Dispatch "View fields ..." to whichever viewer applies - the single

@@ -21,7 +21,7 @@ This page shows both ways, on Windows and Linux, with examples that come with se
 
 | You want to | Do this |
 |---|---|
-| set up a model, look at the geometry, solve it once | setupSim: **Start Simulation** |
+| set up a model, look at the geometry, solve it once | setupSim: **Simulation > Start** |
 | create and solve a model without the window | `python my_model.py`, with `start_simulation = True` in the script |
 | solve several models one after another | one script with a loop, see [Example 3](#example-3-three-temperatures-in-one-script) |
 | solve a model that was created before | the run script in its folder, see [Solving a model that is already there](#solving-a-model-that-is-already-there) |
@@ -49,17 +49,17 @@ In setupSim, choose **File > Examples** and open "Microstrip line, quick start".
 
 ### In setupSim
 
-1. Go to the tab **Create Model** and press **Create mesh and simulation settings file**. gmsh shows the mesh; close its window to go on.
+1. Go to the tab **Create Model** and press **Create** in the step **Mesh**. gmsh shows the mesh; close its window to go on.
 
    <img src="png/run_palace_created.png" alt="Create Model tab after the mesh was created" width="700">
 
-   "Mesh check passed" and "exit code 0" say that the model is ready. The status line below the log says "Simulation: not started".
+   "Mesh check passed" and "exit code 0" say that the model is ready. The step **Mesh** has a green tick and says when the mesh was created, and **Start** is now the blue button.
 
-2. Press **Start Simulation**. The log shows the output of Palace, and the status line shows how far it is. At the end you see a summary:
+2. Press **Start** in the step **Simulation**. The log shows the output of Palace, and the step and the status line show how far it is. At the end you see a summary:
 
    <img src="png/guide_linux_finished.png" alt="Create Model tab after the simulation, on Linux" width="700">
 
-3. Press **View S-Parameters...** to see the result.
+3. Press **S-parameters** in the step **Results** to see the result.
 
 The first picture is from Windows, the second from Linux. The steps are the same.
 
@@ -144,7 +144,7 @@ setupSim ignores `start_simulation`: there, the button starts the solver.
 
 ## Example 2: the same with openEMS
 
-The example "Microstrip line" for openEMS works the same way. One thing is different: openEMS has no separate mesh step. **Start Simulation** creates the model files and then solves them, one port after another. The status line shows the port and the energy that is left. The run of a port ends when the energy has reached its end value, here -40 dB.
+The example "Microstrip line" for openEMS works the same way. One thing is different: openEMS has no separate mesh step. **Start** in the step **Simulation** creates the model files and then solves them, one port after another. The step shows the port, and the status line below the log the energy that is left. The run of a port ends when the energy has reached its end value, here -40 dB.
 
 <img src="png/run_openems_running.png" alt="openEMS running in setupSim" width="700">
 
@@ -216,12 +216,12 @@ This took about one minute on a server with 16 processes.
 ### The sweep in setupSim
 
 1. Choose **File > Edit \*.py model in place** and open `line_three_temperatures.py`.
-2. Press **Create mesh and simulation settings file**. The list **Models (3)** shows the models that the script has created:
+2. Press **Create** in the step **Mesh**. The list **Models (3)** shows the models that the script has created:
 
    <img src="png/run_sweep_models.png" alt="List of the three models in setupSim" width="700">
 
-3. Tick the models that you want, and press **Start Simulation**. They are solved one after another.
-4. Press **View S-Parameters...** and tick **Include all models in directory** to compare them:
+3. Tick the models that you want, and press **Start** in the step **Simulation**. They are solved one after another.
+4. Press **S-parameters** and tick **Include all models in directory** to compare them:
 
    <img src="png/run_sweep_results.png" alt="S21 at three temperatures in the Result Viewer" width="750">
 
@@ -257,7 +257,7 @@ The folder of each model has a script that starts only the solver. Use it to sol
 
 | Simulator | Type |
 |---|---|
-| Palace | easiest in setupSim: open the model and press **Start Simulation**. Or by hand in WSL, see below |
+| Palace | easiest in setupSim: open the model and press **Start** in the step **Simulation**. Or by hand in WSL, see below |
 | openEMS | `.\run_openems.bat` |
 | Elmer | `.\run_elmer.bat` |
 
@@ -307,7 +307,7 @@ The number in `.s2p` is the number of ports. Files with `_deembedded` or `_dc` i
 |---|---|
 | `python` starts another Python, or `No module named 'gds2sim'` | The environment is not activated. See step 3 of [From the command line](#from-the-command-line) |
 | `ERROR: run_palace was not found in WSL` (or `on this computer`) | Install the solver, see [Installation](installation.md#palace) |
-| `ERROR: A run in ... is still going on` | The same model is running already, perhaps from setupSim. Wait, or stop it there with **Terminate** |
+| `ERROR: A run in ... is still going on` | The same model is running already, perhaps from setupSim. Wait, or stop it there with **Stop** |
 | `ERROR: The simulation failed` | The reason is in the lines above it, or in `gds2sim_run/log.txt` |
 | The script stops at a gmsh window | Close the window, or set `settings['no_gui'] = True` |
 | The script creates the model but doesn't solve it | `start_simulation` is still `False`, or the script is from an older version of setupSim. Create the model again to get the new lines |
