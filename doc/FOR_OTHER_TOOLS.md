@@ -1,6 +1,31 @@
 # gds2sim for other tools
 
-For developers of programs that use gds2sim, such as EMStudio. Two commands say which simulators there are and which settings each one has. They print JSON, so the program can be written in any language.
+For developers of programs that use gds2sim, such as EMStudio.
+
+## What it gives your program
+
+[EMStudio](https://github.com/IHP-GmbH/EMStudio) and other programs build on gds2palace and gds2openEMS too. Today they need their own copy of much that these packages know: the list of settings, how each solver is started, where its results are. A copy gets out of date with every new version. gds2sim gives this information to other programs, in the same form for every simulator.
+
+| What another tool needs | Today | With gds2sim |
+|---|---|---|
+| The settings of a simulator | Keeps its own list | Asks gds2sim: name, meaning, default, limits and choices, as JSON |
+| Errors and warnings | Has only the printed text | Gets each one with the setting or layer it belongs to (*) |
+| What a simulator can do, for example port walls | Has it built in | Asks gds2sim, as JSON |
+| Starting and stopping a simulation | Own code for each solver | One way for all, on this computer, in WSL or on a server (*) |
+| State, memory and log of a simulation | Has only the printed text of each solver | Two files in the model folder, the same for all, for a simulation that gds2sim started |
+| S-parameters, fields, temperatures | Looks in the folders of each solver | Gets a list of the results and can read them (*) |
+
+(*) For programs in Python, or through a few lines of Python. The rest works from any programming language: it is a command or a file.
+
+**The present way stays.** A tool that writes model scripts for gds2palace or gds2openEMS and starts them can go on doing so. It can take over the new parts one by one. The list of settings is a good first step: it is enough to make an input field with its list, its name and its tool tip.
+
+**The benefit:** a new setting, or even a new simulator, can appear in the other tool with little or no extra work. setupSim uses the same interface, so a complete program has already tested it.
+
+**Where this stands:** the interface works and can still change until the release. EMStudio has not been changed for it or tried with it, and this needs its maintainer. Details are in the [architecture document](architecture/README.md#7-simulators).
+
+## The two commands
+
+Two commands say which simulators there are and which settings each one has. They print JSON, so the program can be written in any language.
 
 ```
 python -m gds2sim.simulators --json               the simulators and what each one supports

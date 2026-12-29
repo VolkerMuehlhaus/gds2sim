@@ -239,6 +239,8 @@ A settings file (`.simcfg`, for thermal models `.tsimcfg`) is one model. To comp
 
 **After a change of the layout**, setupSim reads the new GDSII file at the next **Create mesh**. After a new export with the KLayout plug-in, a bar at the top offers the new ports.
 
+**More** on settings files, scripts and exports: [Which file is which](files_and_models.md).
+
 **Many variants**, for example ten temperatures or widths, are easier with a script: see [Three temperatures in one script](running.md#example-3-three-temperatures-in-one-script).
 
 ## Working with scripts
@@ -316,7 +318,7 @@ S21 at 50 GHz: -0.32 dB
 
 - **openEMS**: the import line is `from gds2sim.openems import *`, and the model is made with `create_openems()`. It has a few other settings. Take a script from setupSim as a start.
 - **All settings**, with their meaning and limits: `python -m gds2sim.core.settings palace` (or `openems`, `elmer`, `elmer_thermal`), or the [list of settings](architecture/settings.md).
-- **Scripts of gds2palace and gds2openEMS** work too. Only the name in the import line changes, see the [README](../README.md#try-it).
+- **Scripts of gds2palace and gds2openEMS** work too. Only the import line changes, to `from gds2sim.palace import *` or `from gds2sim.openems import *`.
 - **Back into setupSim**: **File > Edit \*.py model in place** opens a script. You change it in the tabs or in the Code tab, and your own lines stay.
 - **An AI assistant** can write scripts with the [guide for AI agents](../src/gds2sim/guide/AGENTS.md).
 
