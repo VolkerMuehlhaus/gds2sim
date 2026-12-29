@@ -64,13 +64,13 @@ This is a short line on TopMetal2 over a ground plane on Metal1, with a port at 
 
    <img src="png/guide_layout.png" alt="Layout preview with two ports" width="700">
 
-3. Go to **Create Model** and press **Create mesh and simulation settings file**. The program gmsh shows the model. Close its window to go on. "Mesh check passed" in the log says that the mesh is good.
+3. Go to **Create Model**. Its steps are on the left, from top to bottom: Preview, Mesh, Simulation, Results. The blue button is the next thing to do. Press **Create** in the step **Mesh**. The program gmsh shows the model. Close its window to go on. "Mesh check passed" in the log says that the mesh is good.
 
-4. Press **Start Simulation**. The log shows what the solver does, the line below it how far it is. At the end there is a summary:
+4. Press **Start** in the step **Simulation**. The log shows what the solver does, the step and the line below the log how far it is. At the end there is a summary:
 
    <img src="png/guide_linux_finished.png" alt="Finished simulation, here on Linux" width="700">
 
-5. Press **View S-Parameters...** and choose the curves:
+5. Press **S-parameters** in the step **Results** and choose the curves:
 
    <img src="png/guide_results.png" alt="S11 of the line" width="750">
 
@@ -163,19 +163,21 @@ The model must end somewhere. **Absorbing** boundaries let the waves out, as if 
 Most mistakes are easy to see before you solve:
 
 1. **Show layout** on the Input Files tab: is each port in its place? Are all metals there?
-2. **Create Model > Preview model geometry in gmsh**: does it look like your component? Do the ports touch metal on both sides?
-3. **Create mesh and simulation settings file**: read the log. Errors are red, warnings are amber. **F8** goes to the next one.
-4. **Start Simulation.**
+2. **Create Model > Preview > Open**: does it look like your component? Do the ports touch metal on both sides?
+3. **Mesh > Create**: read the log. Errors are red, warnings are amber. **F8** goes to the next one.
+4. **Simulation > Start.**
 
 Try a new model first with a coarse mesh. When ports and results look right, make the mesh finer.
 
-You can close setupSim while a simulation runs. Open the model again later and press **Start Simulation**: you see the running simulation again.
+You can close setupSim while a simulation runs. Open the model again later: the step **Simulation** says that it is running, and **Start** shows its log again.
+
+When you open a model that was simulated before, the steps show when it was created and simulated, and its results can be opened at once. **Log of the last run** shows the log of that simulation again.
 
 ## Look at the results
 
-- **S-parameters**: **View S-Parameters...** shows magnitude and phase, or a Smith chart. Tick several files to compare them. The files are in the usual Touchstone format, so every circuit simulator reads them.
-- **Circuit model**: **Model Fit...** makes a SPICE or Spectre netlist from the result.
-- **Fields**: **View fields** opens the 3D viewer, if you have entered frequencies for fields.
+- **S-parameters**: **S-parameters** in the step **Results** shows magnitude and phase, or a Smith chart. Tick several files to compare them. The files are in the usual Touchstone format, so every circuit simulator reads them.
+- **Circuit model**: **Model fit** makes a SPICE or Spectre netlist from the result.
+- **Fields**: **Fields** opens the 3D viewer, if you have entered frequencies for fields.
 
 | File | What is in it |
 |---|---|
@@ -202,7 +204,7 @@ Choose **Simulator > openEMS**. Layout, stackup and ports stay. The mesh has its
 
 - **The smallest cell sets the time step** for the whole model. One very small cell makes everything slow. So don't take over the mesh size from Palace.
 - **The simulation ends when the energy has gone.** In a component with a high Q this takes long.
-- **There is no separate mesh step.** Press **Start Simulation**.
+- **There is no separate mesh step.** Press **Start** in the step **Simulation**.
 - **Faster engine**: **Check openEMS Installation** compares the engines on your computer. A graphics card can be much faster.
 
 [Example 2](running.md#example-2-the-same-with-openems) of the page on running shows a whole run.
@@ -221,7 +223,7 @@ A thermal model has heat sources and places with a fixed temperature in place of
 
    <img src="png/guide_thermal_run.png" alt="Temperatures in the log" width="700">
 
-5. **View fields** shows where it is hot. In this picture the model is cut through the heat source:
+5. **Fields** in the step **Results** shows where it is hot. In this picture the model is cut through the heat source:
 
    <img src="png/guide_thermal_field.png" alt="Temperature in a cut through the heat source" width="650">
 

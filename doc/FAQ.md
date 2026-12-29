@@ -53,12 +53,14 @@ Short answers for users of setupSim and gds2sim. The [user's guide](users_guide.
   - [Can I close setupSim while a simulation runs?](#can-i-close-setupsim-while-a-simulation-runs)
   - [Can I start the simulation without setupSim?](#can-i-start-the-simulation-without-setupsim)
   - [The check of the solver passes, but my model fails.](#the-check-of-the-solver-passes-but-my-model-fails)
+  - [A line in the log is longer than the window.](#a-line-in-the-log-is-longer-than-the-window)
   - [The log says "ill-shaped tets are still in the mesh".](#the-log-says-ill-shaped-tets-are-still-in-the-mesh)
   - [The log says "did NOT converge".](#the-log-says-did-not-converge)
   - [An openEMS simulation is not stable.](#an-openems-simulation-is-not-stable)
   - [How many processes does Palace use?](#how-many-processes-does-palace-use)
 - **[Results](#results)**
   - [Where are my results?](#where-are-my-results)
+  - [I opened a model that I simulated before. Where is its log?](#i-opened-a-model-that-i-simulated-before-where-is-its-log)
   - [Can I see fields?](#can-i-see-fields)
   - [Can I get a circuit model?](#can-i-get-a-circuit-model)
 - **[Scripts and automation](#scripts-and-automation)**
@@ -82,7 +84,7 @@ It is a test version. All four simulators work, but details can still change unt
 
 ### What do I need for a first model?
 
-setupSim and one solver. Open File > Examples, choose a small example for your solver, and press Start Simulation. For Palace and Elmer, create the mesh first.
+setupSim and one solver. Open File > Examples, choose a small example for your solver, and press Start in the step Simulation of the Create Model tab. For Palace and Elmer, create the mesh first (Create, one step above).
 
 ### What does it cost?
 
@@ -259,7 +261,7 @@ Yes, but you must cut the layout yourself. Draw one half, and set the side of th
 
 ### Can I close setupSim while a simulation runs?
 
-Yes. It asks whether the simulation goes on. Open the model again later and press Start Simulation: you see the running simulation again.
+Yes. It asks whether the simulation goes on. Open the model again later: the step Simulation on the Create Model tab says that it is running, and Start shows its log again.
 
 ### Can I start the simulation without setupSim?
 
@@ -272,6 +274,10 @@ Then the problem is in the model. The log on the Create Model tab marks errors i
 - a legacy stackup for the other kind of simulator
 - a port on the wrong layer, or drawn as a box in place of a line
 - a mesh that needs more memory than there is
+
+### A line in the log is longer than the window.
+
+Lines of the solver are not broken, so that its tables keep their columns. Use the scroll bar below the log, or fold the steps with **<<** to give the log more width.
 
 ### The log says "ill-shaped tets are still in the mesh".
 
@@ -293,7 +299,11 @@ One for each real core of the computer, at most 16, if setupSim installed Palace
 
 ### Where are my results?
 
-In the folder of the model, next to the script. The S-parameters are Touchstone files (`.s2p` and so on). **View S-Parameters** on the Create Model tab finds them.
+In the folder of the model, next to the script. The S-parameters are Touchstone files (`.s2p` and so on). **S-parameters** on the Create Model tab finds them.
+
+### I opened a model that I simulated before. Where is its log?
+
+The steps on the Create Model tab show when it was created and simulated, and the results can be opened at once. **Log of the last run** shows the log of that simulation again. For a thermal model, **Temperatures** writes the results summary and the temperature of each heat source into the log again, from the result files; this also works for a model that was simulated with setupThermal.
 
 ### Can I see fields?
 
@@ -301,7 +311,7 @@ Yes. Enter the frequencies in "Field output" on the Frequencies tab before you s
 
 ### Can I get a circuit model?
 
-**Model Fit** on the Create Model tab starts [snp2le](https://github.com/iic-jku/snp2le), which makes a SPICE or Spectre netlist from the S-parameters. If it is missing, setupSim offers to install it.
+**Model fit** on the Create Model tab starts [snp2le](https://github.com/iic-jku/snp2le), which makes a SPICE or Spectre netlist from the S-parameters. If it is missing, setupSim offers to install it.
 
 ## Scripts and automation
 

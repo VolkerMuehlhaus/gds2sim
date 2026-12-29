@@ -241,15 +241,36 @@ For Elmer EM, the group **Solver** has the choice between the direct and the ite
 
 Specify the target directory for the generated Python model and simulation results, and a model name (defaults to the GDSII file's name, editable).
 
-The buttons work top-down: **preview** the model geometry first, then **create the mesh** (and inspect it in the gmsh viewer if you like) - close the gmsh window after each step. For openEMS, the preview opens the viewer AppCSXCAD with model and mesh. You can go directly to **Start Simulation** there: it creates the model files first.
+The steps are on the left, from top to bottom, each with its button:
+
+| Step | Button | What it does |
+|---|---|---|
+| **Preview** | **Open** | shows the model geometry in gmsh. For openEMS: model and mesh in the viewer AppCSXCAD |
+| **Mesh** | **Create** | creates the mesh and the files for the solver, and shows the mesh in gmsh. For openEMS the step is called **Model files** |
+| **Simulation** | **Start** | runs the solver. This document and the messages of setupSim call it **Start Simulation** |
+| **Results** | **S-parameters**, **Model fit**, **Fields**, **Log of the last run** | opens the results. A thermal model has **Fields**, **Temperatures** and **Log of the last run** |
+
+Close the gmsh window after Preview and Mesh to go on. For openEMS you can go directly to **Start**: it creates the model files first.
+
+**Each step shows where it stands**: a green tick with the time when the mesh was created or the simulation finished, a red mark when it failed, and while it works a line that says what is going on. The blue button is the next thing to do. A result button is grey as long as its files are not there; **S-parameters** always works, because the Result Viewer can also show other files.
+
+**A model that was simulated before** shows this state as soon as you open it, with the date of the run, and its results can be opened at once. If the mesh was created again after the simulation, the step Simulation says "Not started": the results are older than the model. A model that was simulated with setupEM, a script or the command line has no record of its run: the step says "Results of" with the date of the result files.
+
+**Settings that changed since the model was created**: when you change a setting, a port or a heat source in the tabs, or the layout or stackup file changes, the step Mesh says "Settings changed since" and **Create** is the blue button again. The step Simulation then says "with the earlier settings": the results are still there and can be opened, but they are not those of the settings in the window. For a model that setupSim did not create itself (setupEM, a script, an earlier version), the settings it has when you open it count as those of its results. The steps say nothing about the models of a script that is edited in place or the pieces of a split region.
+
+**<<** at the top of the steps folds them to a narrow column of marks, which leaves more width for the log. setupSim remembers it.
 
 Preview and Create Model also save the settings file and the model script, see "[File menu](#file-menu)".
 
 <img src="./png/run_palace_created.png" alt="create" width="700">
 
-**Start Simulation** runs the solver and shows its output in the Log panel. Palace runs in WSL on Windows, the other solvers directly. WSL can't reach a network drive, so keep Palace models on a local drive. The status line shows the step, port, frequency or energy, and the memory. **Terminate** stops the simulation.
+**Start Simulation** runs the solver and shows its output in the log. Palace runs in WSL on Windows, the other solvers directly. WSL can't reach a network drive, so keep Palace models on a local drive. The step Simulation shows the port, the frequency or energy, and the time since the start; the status line below the log also shows the memory. There is no progress bar: the solvers don't say how much is left. **Stop**, in the step that is working, ends the preview, the meshing or the simulation.
 
-The simulation can go on when you close setupSim. Open the model again later and press **Start Simulation**: you see the running simulation again.
+**The log does not break lines of the solver.** A line that is wider than the log is reached with the scroll bar at the bottom, so tables of Palace and Elmer keep their columns. Messages of setupSim are broken between words to fit the width.
+
+**Log of the last run** shows the log of the last simulation of this model again, with the results summary (for a thermal model also the temperature of each heat source), for example after you opened the model on another day. It is grey for a model that has no log in its folder, for example one that was simulated with setupThermal: there, **Temperatures** makes the summary and the table again from the result files.
+
+The simulation can go on when you close setupSim. Open the model again later: the step Simulation says that it is running, and **Start** shows its log again.
 
 If the output directory already holds results from a previous run, **Start Simulation** asks first whether to delete them or keep them (default: delete), so stale results don't linger alongside a rerun with different settings. Only the solver's own output is a deletion candidate - the mesh, `config.json`, and the run script that Create Mesh just wrote are never touched. For openEMS there is no question: a port whose model has not changed is not simulated again, and the others are.
 
@@ -276,7 +297,7 @@ The KLayout plug-in klayout_em_export can split a large region into pieces (Spli
 - **Pieces** (the list above the log) shows p1, p2, ... with their position and size, and an unticked **full (check)** row: the whole region as one model, to compare with the joined result.
 - **One set of settings for the whole region.** Frequencies, mesh, solver and boundaries are the same for all pieces: whichever piece is selected, a change in the tabs applies to all of them ("Changed for all pieces: ..." in the log). The boundaries are those of the whole region. The sides of a piece follow from them: a cut is a port wall in both pieces. A port wall of the region is a port wall for the pieces with a port on that edge; where a piece has none of its ports, that stretch is PEC, moved outward by the same length as the port wall (its extension, when that is a length and not Auto), as in the full model. These sides are locked in **Advanced...** ("split"); the bar at the top of the Mesh and Boundaries tab lists them.
 - **An own mesh for one piece.** Tick **Own mesh settings for p2** in that bar, e.g. for a finer mesh in one difficult piece; the mesh settings of the tab are then p2's own, everything else stays shared. The Pieces list shows "own mesh" in its row. Untick it to go back to the region's mesh.
-- **Start Simulation** runs the ticked pieces one after another, without a gmsh window, so it needs nobody at the screen: Create Mesh (skipped when the piece was meshed with the same settings before), then the simulation. Then it joins their results at the cuts and writes `<name>_deembedded.sNp` where a single model of the whole region would have it (`palace_model/<name>_data/output/<name>/`). Its ports are the outer ports of the region; the header names each port's piece. **View S-Parameters** shows the joined result first ("Joined result of <name>"), the pieces' results below it. **Model Fit** fits the joined result (`<name>_dc_deembedded.sNp` if the sweep did not start at 0 Hz, else `<name>_deembedded.sNp`), whichever piece is selected.
+- **Start Simulation** runs the ticked pieces one after another, without a gmsh window, so it needs nobody at the screen: Create Mesh (skipped when the piece was meshed with the same settings before), then the simulation. Then it joins their results at the cuts and writes `<name>_deembedded.sNp` where a single model of the whole region would have it (`palace_model/<name>_data/output/<name>/`). Its ports are the outer ports of the region; the header names each port's piece. **S-parameters** shows the joined result first ("Joined result of <name>"), the pieces' results below it. **Model fit** fits the joined result (`<name>_dc_deembedded.sNp` if the sweep did not start at 0 Hz, else `<name>_deembedded.sNp`), whichever piece is selected.
 - **Unchanged pieces are reused.** A piece whose layout, settings and gds2sim version are the same as at its last run is not simulated again ("unchanged, reused"). After a Palace update, tick **Run unchanged pieces too**.
 - **Join Pieces** joins again, e.g. after you ran the pieces elsewhere. Command line: `python -m setupsim.join_pieces <name>.simcfg`.
 
@@ -300,12 +321,12 @@ Use **File > Export to \*.py model** to save the current code to disk without ru
 
 setupSim includes two built-in tools for working with simulation results directly, without external scripts:
 
-- **Result Viewer** (Create Model tab > **View S-Parameters...**) plots Touchstone S-parameter results — dB/phase, Smith chart, zoomed Smith chart — for one or many result files at once, right inside setupSim. See chapter "[Result Viewer](#result-viewer)".
-- **Model Fit** (Create Model tab > **Model Fit...**) launches [snp2le](https://github.com/iic-jku/snp2le), an external open-source tool that extracts a lumped-element SPICE/Spectre netlist from S-parameter results — offering to install it via pip automatically if it isn't already present. See chapter "[Model Fit](#model-fit)".
+- **Result Viewer** (Create Model tab > **S-parameters**) plots Touchstone S-parameter results — dB/phase, Smith chart, zoomed Smith chart — for one or many result files at once, right inside setupSim. See chapter "[Result Viewer](#result-viewer)".
+- **Model Fit** (Create Model tab > **Model fit**) launches [snp2le](https://github.com/iic-jku/snp2le), an external open-source tool that extracts a lumped-element SPICE/Spectre netlist from S-parameter results — offering to install it via pip automatically if it isn't already present. See chapter "[Model Fit](#model-fit)".
 
 ## Result Viewer
 
-Once you have Touchstone SnP results, click **View S-Parameters...** on the Create Model tab to open the built-in **Result Viewer** - no need to run the standalone `plot_snp.py` script by hand.
+Once you have Touchstone SnP results, click **S-parameters** on the Create Model tab to open the built-in **Result Viewer** - no need to run the standalone `plot_snp.py` script by hand.
 
 <img src="./png/resultviewer_button.png" alt="view results button" width="700">
 
@@ -340,7 +361,7 @@ Result Viewer can also run standalone, without the full setupSim GUI: `setupSimR
 
 ## Model Fit
 
-Click **Model Fit...** on the Create Model tab (next to **View S-Parameters...**) to extract a lumped-element netlist from the current run's S-parameter result, using [snp2le](https://github.com/iic-jku/snp2le) - an external, open-source tool, not part of setupSim.
+Click **Model fit** on the Create Model tab (below **S-parameters**) to extract a lumped-element netlist from the current run's S-parameter result, using [snp2le](https://github.com/iic-jku/snp2le) - an external, open-source tool, not part of setupSim.
 
 <img src="./png/resultviewer_button.png" alt="model fit button" width="700">
 
@@ -358,7 +379,7 @@ If no raw result file exists yet (no simulation has been run), Model Fit shows a
 
 ## 3D Field Viewer
 
-Once field-dump results are available, click **View fields (...)...** on the Create Model tab to open them. The label shows which viewer it opens, Built-in or ParaView, matching the setting in Preferences > Viewer.
+Once field-dump results are available, click **Fields** on the Create Model tab to open them. Its tooltip says which viewer it opens, Built-in or ParaView, matching the setting in Preferences > Viewer.
 
 <img src="./png/fieldviewer2.png" alt="3D field viewer" width="750">
 
@@ -515,7 +536,7 @@ The results summary in the log lists the heat that leaves the model through each
 
 After a run, the log lists the temperature of each heat source below the results summary, and setupSim writes the same table to `<model>_temperatures.csv` next to the model script. For a thermal export from the KLayout plug-in, each row carries the device's schematic instance name, so the temperatures can go back to the circuit simulation.
 
-When you open a model that was simulated earlier, the log is empty. **Show results** on the Create Model tab writes the results summary and this table into the log again, from the result files of the last run. It only reads: `<model>_temperatures.csv` stays as it is.
+When you open a model that was simulated earlier, the log is empty. **Temperatures** on the Create Model tab writes the results summary and this table into the log again, from the result files of the last run. It only reads: `<model>_temperatures.csv` stays as it is.
 
 The temperatures in the log are in the unit of Preferences > Units (°C by default); the CSV file is in kelvin.
 

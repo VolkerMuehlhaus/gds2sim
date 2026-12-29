@@ -33,6 +33,7 @@ in setupEM.py / setupThermal.py, not here.
 """
 
 import sys, os, json, html, pathlib, ast, webbrowser, io, contextlib, subprocess, shutil, glob, re, copy, tempfile, time
+import datetime, functools, hashlib
 import xml.etree.ElementTree as ET
 import numpy as np
 import shiboken6
@@ -61,6 +62,8 @@ if __package__ in (None, ""):
     import gds_hierarchy_scan
     from code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
     from log_marks import LogMarks
+    from log_area import LogArea
+    from step_rail import StepRail, dress, IDLE, NEXT, RUNNING, DONE, FAILED, WAITING
     from script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from script_probe import probe_script
     from config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
@@ -78,6 +81,8 @@ else:
     from . import gds_hierarchy_scan
     from .code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
     from .log_marks import LogMarks
+    from .log_area import LogArea
+    from .step_rail import StepRail, dress, IDLE, NEXT, RUNNING, DONE, FAILED, WAITING
     from .script_model import eval_simple_python_expression, ScriptModel, patch_script, LEGACY_SETTINGS
     from .script_probe import probe_script
     from .config_update import (model_scripts, newer_configs, same_path, linked_scripts, script_of_settings,
@@ -423,9 +428,8 @@ COMBO_STYLE_OPTIONAL = """
     }
 """
 
-# Width shared by every narrow/secondary action button (targetdir_btn's "Browse ...",
-# CreateModelTab's Terminate/Model Fit) so their column lines up consistently across
-# the Output Files and Actions group boxes, instead of each guessing its own width.
+# Width shared by every narrow/secondary action button (targetdir_btn's "Browse ..."), so their column lines up
+# consistently, instead of each guessing its own width.
 SECONDARY_BUTTON_WIDTH = 150
 
 
@@ -4236,6 +4240,17 @@ class PopUpWindow(QDialog):
 
 # ---------- CREATE MODEL TAB (shared base) ----------
 
+def _then_refresh_steps(method):
+    """For an action of the Create Model tab: afterwards the steps show what goes on now."""
+    @functools.wraps(method)
+    def action(self):
+        try:
+            return method(self)
+        finally:
+            self.refresh_steps(reread=True)
+    return action
+
+
 class CreateModelTabBase(QWidget):
     """Shared base for the "Create Model" tab.
 
@@ -4305,42 +4320,52 @@ class CreateModelTabBase(QWidget):
 
         self.file_group.setLayout(self.file_layout)
 
-        # Actions group - kept visually separate (its own framed group) from the
-        # input fields above. Preview/Create Mesh/Start Simulation/Terminate (plus,
-        # in setupEM's subclass, View Results/Model Fit) all share this grid - a
-        # QGridLayout keeps columns aligned across rows; independent QHBoxLayouts
-        # can't guarantee that once some rows have two widgets (e.g. Start
-        # Simulation/Terminate) and others have one (Preview/Create Mesh). Column 0
-        # (primary actions) stretches to fill the remaining width so its right edge
-        # lines up with targetdir_edit's right edge in the Output Files group above;
-        # column 1 (secondary actions: Terminate/Model Fit) is a fixed
-        # SECONDARY_BUTTON_WIDTH, matching targetdir_btn's "Browse ..." button, so
-        # both group boxes present the same "wide field/button + narrow button"
-        # proportions instead of an unrelated stretch ratio.
-        self.actions_group = QGroupBox("Actions")
-        self.actions_layout = QVBoxLayout()
-        self.buttons_grid = QGridLayout()
-        self.buttons_grid.setColumnStretch(0, 1)  # primary column: fills remaining width
-        self.buttons_grid.setColumnStretch(1, 0)  # secondary column: fixed-width buttons only
+        # The steps, from top to bottom on a rail left of the log (step_rail.py): preview, mesh, simulation, results.
+        # Each step says where it stands and has its button; while a step is going on, Stop takes the place of its
+        # button. The window of an EM or a thermal model adds its buttons to the results (add_result_button()).
+        # refresh_steps() shows the state: what goes on, and what the folder of the model holds.
+        self.actions_area = QWidget()
+        actions_row = QHBoxLayout(self.actions_area)
+        actions_row.setContentsMargins(0, 0, 0, 0)
+        actions_row.setSpacing(10)
+        self.steps = StepRail()
+        self.preview_step = self.steps.add_step("preview", "Preview")
+        self.mesh_step = self.steps.add_step("mesh", "Mesh")
+        self.simulation_step = self.steps.add_step("simulation", "Simulation")
+        self.results_step = self.steps.add_step("results", "Results")
+        actions_row.addWidget(self.steps)
+        log_column = QVBoxLayout()
+        log_column.setSpacing(6)
+        actions_row.addLayout(log_column, 1)
 
-        self.preview_model_btn = QPushButton()
+        self.preview_model_btn = QPushButton("Open")
         self.preview_model_btn.clicked.connect(self.preview_model)
-        self.buttons_grid.addWidget(self.preview_model_btn, 0, 0)
+        self.preview_step.set_action(self.preview_model_btn, "eye")
 
-        self.create_model_btn = QPushButton()
+        self.create_model_btn = QPushButton("Create")
         self.create_model_btn.clicked.connect(self.create_mesh)
-        self.buttons_grid.addWidget(self.create_model_btn, 1, 0)
+        self.mesh_step.set_action(self.create_model_btn, "mesh")
 
-        self.create_run_btn = QPushButton("▶️ Start Simulation")
+        self.create_run_btn = QPushButton("Start")
         self.create_run_btn.clicked.connect(self.start_simulation)
-        self.buttons_grid.addWidget(self.create_run_btn, 2, 0)
-        self.update_action_buttons()
-        self.kill_btn = QPushButton("🛑 Terminate ")
-        self.kill_btn.setFixedWidth(SECONDARY_BUTTON_WIDTH)
+        self.simulation_step.set_action(self.create_run_btn, "play")
+        self.kill_btn = QPushButton("Stop")
+        self.kill_btn.setToolTip("End what is going on: the preview, creating the model files, or the simulation")
         self.kill_btn.clicked.connect(self.terminate_run)
-        self.buttons_grid.addWidget(self.kill_btn, 2, 1)
+        self.steps.set_stop_button(self.kill_btn)
+        self.update_action_buttons()
 
-        self.actions_layout.addLayout(self.buttons_grid)
+        # the log of the last run again: a model that is opened later has it in its folder only
+        self.run_log_btn = QPushButton("Log of the last run")
+        self.run_log_btn.setToolTip("Show the log of the last simulation of this model again, with its results.\n"
+                                    "Grey when the folder of the model has no log: it was not simulated yet, or by "
+                                    "another program.")
+        self.run_log_btn.clicked.connect(self.show_run_log)
+        self.results_step.add_to_list(self.run_log_btn, "log", at_end=True)
+
+        self.steps.set_folded(get_preference_bool(self.MainWindow.APP_NAME, "steps_folded", False))
+        self.steps.folded_changed.connect(
+            lambda folded: set_preference(self.MainWindow.APP_NAME, "steps_folded", folded))
 
         # Models created by a script edited in place, when it builds more than one
         # (e.g. a parameter sweep): Start Simulation runs the ticked ones one
@@ -4385,7 +4410,7 @@ class CreateModelTabBase(QWidget):
         self.runs_group.setLayout(runs_layout)
         # as tall as the list, the log gets the rest
         self.runs_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
-        self.actions_layout.addWidget(self.runs_group)
+        log_column.addWidget(self.runs_group)
         self.runs_group.setVisible(False)
         self.runs_table.setVisible(False)
         # Start Simulation for a simulator whose mesh takes no time: it is creating the files of the model first, and
@@ -4397,13 +4422,9 @@ class CreateModelTabBase(QWidget):
         self._active_run = None
         self._keep_log = False
 
-        # Log area follows directly, no "Log file:" label - kept inside the Actions
-        # frame (not its own group box) since it is the direct output of the actions
-        # above (Preview/Create Mesh/Start Simulation), not an independent input
-        # section, and the log content itself is self-explanatory.
-        self.actions_layout.addSpacing(10)
-        self.log_area = QPlainTextEdit()
-        self.log_area.setReadOnly(True)
+        # The log is the output of the steps. It never breaks a line of a solver (log_area.py); a line that is
+        # longer than the log is wide gets a horizontal scroll bar.
+        self.log_area = LogArea()
         log_font = QFont()
         # Consolas/Cascadia Mono: Windows. Ubuntu Mono: default on Ubuntu (this app's primary
         # Linux target, see the Ubuntu 24.04 notice below) and narrower than DejaVu Sans Mono.
@@ -4414,7 +4435,7 @@ class CreateModelTabBase(QWidget):
         log_font.setFixedPitch(True)
         log_font.setPointSize(9)
         self.log_area.setFont(log_font)
-        self.actions_layout.addWidget(self.log_area)
+        log_column.addWidget(self.log_area, 1)
         # errors and warnings of the log in color, their count and F8 / Shift+F8 to go to them (log_marks.py)
         self.log_marks = LogMarks(self.log_area, shortcut_parent=self)
 
@@ -4425,9 +4446,7 @@ class CreateModelTabBase(QWidget):
         status_row = QHBoxLayout()
         status_row.addWidget(self.status_line, 1)
         status_row.addWidget(self.log_marks.bar())
-        self.actions_layout.addLayout(status_row)
-
-        self.actions_group.setLayout(self.actions_layout)
+        log_column.addLayout(status_row)
 
         # edit-in-place mode shows the script instead of the output fields
         # (Create Model writes back to that script, there is nothing to choose)
@@ -4440,8 +4459,8 @@ class CreateModelTabBase(QWidget):
         self.script_group.setVisible(False)
         self.main_layout.addWidget(self.script_group)
         self.main_layout.addWidget(self.file_group)
-        self.main_layout.addSpacing(20)
-        self.main_layout.addWidget(self.actions_group)
+        self.main_layout.addSpacing(8)
+        self.main_layout.addWidget(self.actions_area)
         self.setLayout(self.main_layout)
 
         # --- QProcess setup ---
@@ -4464,7 +4483,23 @@ class CreateModelTabBase(QWidget):
         self._warnings_shown = 0
         self._finish_line = None
         self._run_cancelled = False
+        # the steps follow what goes on (refresh_steps()); the time of a run that is going on, once a second
+        self._folder_state_cache = None
+        self._settings_changed = False      # the tabs hold other settings than the model files were created with
+        self._settings_key_at_create = None
+        self._settings_as_opened = None     # (folder, checksum) of a model whose folder has no checksum
+        self._steps_shown = None
+        self._elapsed_timer = QTimer(self)
+        self._elapsed_timer.setInterval(1000)
+        self._elapsed_timer.timeout.connect(self.refresh_steps)
+        self.process.stateChanged.connect(lambda _state: self.refresh_steps(reread=True))
+        self.runs_table.itemSelectionChanged.connect(lambda: self.refresh_steps(reread=True))
         self._update_status_line()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # results can come from elsewhere, e.g. a run on the command line; settings were changed in the other tabs
+        self.look_for_changed_settings()
 
     # ---------- models created by a script (e.g. a parameter sweep) ----------
 
@@ -4577,6 +4612,7 @@ class CreateModelTabBase(QWidget):
             return run["model_basename"]
         return self.MainWindow.saved_values['model_basename']
 
+    @_then_refresh_steps
     def start_simulation(self):
         """Start Simulation: one model, or each ticked model of a script that
         created several, one after another; for a split region, each ticked piece
@@ -4619,6 +4655,7 @@ class CreateModelTabBase(QWidget):
     def _files_created(self, exit_code, exit_status):
         """The process that creates the files of the model has ended, for Start Simulation."""
         self._start_after_creating = False
+        self.refresh_steps(reread=True)
         if exit_code != 0 or exit_status == QProcess.CrashExit:
             self.log_area.appendPlainText(self.NOT_CREATED)
             return
@@ -4630,6 +4667,7 @@ class CreateModelTabBase(QWidget):
             self._start_created()
         finally:
             self._files_just_created = False
+            self.refresh_steps(reread=True)
 
     def _start_created(self):
         """Run the model, or the ticked models, whose files are there."""
@@ -4700,6 +4738,7 @@ class CreateModelTabBase(QWidget):
         self._run_queue = []
         self._active_run = None
         self._keep_log = False
+        self.refresh_steps(reread=True)
 
     def set_output_locked(self, locked):
         """Edit-in-place mode: the output is the script itself, so the target
@@ -4927,6 +4966,7 @@ class CreateModelTabBase(QWidget):
             self.progress = None
             self.runner.record = None
             self._update_status_line()
+        self.refresh_steps(reread=True)
 
     def on_stderr(self):
         data = self.process.readAllStandardError().data().decode()
@@ -4939,6 +4979,12 @@ class CreateModelTabBase(QWidget):
         self.log_area.appendPlainText(self._finish_line or f"\n--- Process finished with exit code {exit_code} ---\n")
         self._finish_line = None
         purpose = getattr(self, "_process_purpose", None)
+        if purpose == "create_mesh" and not self._previewing:
+            if exit_code == 0:
+                self._keep_settings_key()
+                self._settings_as_opened = None
+            self._settings_key_at_create = None
+            self.look_for_changed_settings()
         if purpose == "create_mesh" and self.MainWindow.script_model is not None:
             # the script just recorded the models it created
             self.MainWindow.load_script_runs()
@@ -4975,6 +5021,7 @@ class CreateModelTabBase(QWidget):
         if error == QProcess.FailedToStart and self._start_after_creating:
             self._start_after_creating = False      # no "finished" comes
             self.log_area.appendPlainText(self.NOT_CREATED)
+        self.refresh_steps(reread=True)
 
     def _open_in_paraview(self, file_paths, not_found_message):
         """Locate ParaView and open it on file_paths (a list of .pvd/.vtu paths), or
@@ -5021,6 +5068,7 @@ class CreateModelTabBase(QWidget):
         saved_values = self.MainWindow.saved_values
         saved_values['model_basename'] = self.modelname_edit.text()
         saved_values['sim_path'] = self.targetdir_edit.text().replace('\\', '/')
+        self.refresh_steps(reread=True)     # another folder, another model
 
         return True  # Tab change only possible when returning True
 
@@ -5068,6 +5116,7 @@ class CreateModelTabBase(QWidget):
         else:
             if os.path.exists(sim_path):
                 self.targetdir_edit.setText(sim_path)
+        self.refresh_steps(reread=True)
 
     def create_files_text(self):
         """What the button for creating the model is called, for the simulator of the window."""
@@ -5076,15 +5125,396 @@ class CreateModelTabBase(QWidget):
             else f"Create {simulator.label} model files"
 
     def update_action_buttons(self):
-        """The buttons say what they do with the window's simulator: what its preview shows, and in which viewer."""
+        """The steps say what they do with the window's simulator: what its preview shows, and in which viewer."""
         simulator = self.MainWindow.simulator
-        self.preview_model_btn.setText(f"⚙️ Preview {simulator.preview_shows} in {simulator.viewer}")
-        self.create_model_btn.setText("⚙️ " + self.create_files_text())
+        self.preview_model_btn.setToolTip(f"Preview {simulator.preview_shows} in {simulator.viewer}")
+        self.create_model_btn.setToolTip(self.create_files_text())
         self.create_run_btn.setToolTip(
-            "" if simulator.mesh_is_a_step else
+            "Start the simulation of the model" if simulator.mesh_is_a_step else
             "Creates the model files from the current settings, then starts the simulation.\n"
             "A port whose model has not changed is not simulated again.")
+        self.refresh_steps(reread=True)
 
+    # ---------- the steps on the rail: where each one stands ----------
+
+    MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+    @staticmethod
+    def _moment(text):
+        """A time of the record of a run, None if there is none"""
+        try:
+            return datetime.datetime.fromisoformat(text)
+        except (TypeError, ValueError):
+            return None
+
+    @classmethod
+    def _when(cls, moment):
+        """A time for the rail: '14:32' for today, else '28 Dec, 14:32', and with the year if it is another one."""
+        if moment.tzinfo is not None:
+            moment = moment.astimezone().replace(tzinfo=None)
+        today = datetime.datetime.now()
+        if moment.date() == today.date():
+            return f"{moment:%H:%M}"
+        day = f"{moment.day} {cls.MONTHS[moment.month - 1]}"
+        return f"{day}, {moment:%H:%M}" if moment.year == today.year else f"{day} {moment.year}"
+
+    @staticmethod
+    def _duration(seconds):
+        """'45 s', '4 min 12 s', '2 h 05 min'"""
+        seconds = max(0, int(round(seconds)))
+        if seconds < 60:
+            return f"{seconds} s"
+        if seconds < 3600:
+            return f"{seconds // 60} min {seconds % 60:02d} s"
+        return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
+
+    def add_result_button(self, button, icon):
+        """A button for the results of the model, in the list of the last step. results_there() says when there is
+        something for it."""
+        self.results_step.add_to_list(button, icon)
+
+    def results_there(self, folder):
+        """{button of the results: is there something for it in the folder of the model}. folder is None when the
+        model has no folder yet. A button that is not named can always be used. The window of an EM or a thermal
+        model adds its buttons."""
+        return {self.run_log_btn: bool(folder) and os.path.isfile(solver_run.Job(folder).log_path)}
+
+    def results_time(self, folder):
+        """When the results in the folder of the model were written (seconds, as os.path.getmtime()), None without
+        results. For a model that was simulated by another program or an earlier version: its folder has results,
+        but no record of a run."""
+        return None
+
+    def live_result_buttons(self):
+        """The buttons that also show something while the simulation runs"""
+        return []
+
+    def _running_step(self):
+        """The step that is going on: 'preview', 'mesh', 'simulation', or None"""
+        if self.runner.going() or self._run_queue or self._start_after_creating:
+            return "simulation"
+        if self._piece_runner is not None:
+            return "simulation" if self._piece_runner.get("simulate") else "mesh"
+        if self.process.state() != QProcess.NotRunning and self._process_purpose == "create_mesh":
+            return "preview" if self._previewing else "mesh"
+        return None
+
+    def _folder_state(self):
+        """What the folder of the model holds: when its files were created, the record of its last run, and which
+        results are there. Read once, and again when something may have changed (refresh_steps(reread=True))."""
+        try:
+            folder = self.model_folder()
+        except Exception:      # noqa: BLE001 - no model yet
+            folder = None
+        cache = self._folder_state_cache
+        if cache is None or cache["folder"] != folder:
+            there = folder if folder and os.path.isdir(folder) else None
+            cache = {"folder": folder, "created": None, "record": None, "results": {}, "results_time": None}
+            if there:
+                try:
+                    cache["created"] = os.path.getmtime(os.path.join(there, solver_run.plan.PLAN_FILE))
+                except OSError:
+                    pass
+                try:
+                    job = solver_run.find(there)
+                    cache["record"] = job.status() if job is not None else None
+                except (OSError, ValueError, KeyError):
+                    pass
+            try:
+                cache["results"] = self.results_there(there)
+            except Exception:      # noqa: BLE001 - a result that can't be read: its button stays usable
+                cache["results"] = {}
+            try:
+                cache["results_time"] = self.results_time(there) if there else None
+            except Exception:      # noqa: BLE001
+                pass
+            self._folder_state_cache = cache
+        return cache
+
+    def _last_run(self):
+        """The record of the run that is going on, else of the last run of the model as its folder has it. None
+        when the model files are newer than that run: they are not simulated yet."""
+        if self.runner.going():
+            return self.runner.record or {"state": "waiting"}
+        folder = self._folder_state()
+        record = folder["record"]
+        if record is not None and folder["created"] is not None:
+            submitted = self._moment(record.get("submitted"))
+            if submitted is not None and submitted.timestamp() < folder["created"] - 2:
+                return None
+        return record
+
+    def _results_without_a_run(self):
+        """When the results of the model were written, if its folder has results but no record of a run: it was
+        simulated by another program (setupEM, a script, the command line) or an earlier version. None otherwise,
+        also when the model files are newer than these results."""
+        folder = self._folder_state()
+        written = folder["results_time"]
+        if self.runner.going() or folder["record"] is not None or written is None:
+            return None
+        if folder["created"] is not None and written < folder["created"] - 2:
+            return None
+        return datetime.datetime.fromtimestamp(written)
+
+    # Have the settings changed since the model files were created? Create leaves a checksum of what it made the
+    # files from in their folder, and the steps compare it with what the window has now.
+
+    SETTINGS_KEY_FILE = "settings.key"
+
+    def _settings_key(self):
+        """A checksum of what the model is made from: the settings of the tabs with ports and sources, the stackup
+        file, and size and date of the layout file. None for the models of a script that is edited in place and for
+        the pieces of a split region: the tabs alone don't say what they are made from."""
+        window = self.MainWindow
+        if window.script_model is not None or getattr(window, "piece_set", None) is not None:
+            return None
+        try:
+            data = json.loads(window._config_fingerprint())
+        except Exception:      # noqa: BLE001 - tabs that can't be saved now: nothing to compare
+            return None
+        values = data.get("saved_values", {})
+        values.pop("sim_path", None)        # a model that was moved with its folder is the same model
+        files = []
+        for name in ("GdsFile", "SubstrateFile"):
+            path = str(values.get(name) or "")
+            values[name] = os.path.basename(path)
+            try:
+                if name == "SubstrateFile":
+                    with open(path, "rb") as f:
+                        files.append(hashlib.sha256(f.read()).hexdigest())
+                else:
+                    stat = os.stat(path)
+                    files.append([stat.st_size, int(stat.st_mtime)])
+            except OSError:
+                files.append(None)
+        return hashlib.sha256(json.dumps([data, files], sort_keys=True, default=str).encode()).hexdigest()
+
+    def _settings_key_path(self, folder):
+        return os.path.join(folder, solver_run.plan.RUN_FOLDER, self.SETTINGS_KEY_FILE)
+
+    def _keep_settings_key(self):
+        """Create has ended well: the checksum of its settings goes into the folder of the model."""
+        folder, key = self._settings_key_at_create or (None, None)
+        if not key or not os.path.isfile(os.path.join(folder, *solver_run.plan.PLAN_FILE.split("/"))):
+            return
+        try:
+            with open(self._settings_key_path(folder), "w", encoding="utf-8") as f:
+                f.write(key + "\n")
+        except OSError:
+            pass
+
+    def _stored_settings_key(self):
+        """The checksum that Create left in the folder of the model. None if there is none, or if the model files
+        are newer: then a script or the command line has built them since."""
+        try:
+            folder = self.model_folder()
+            path = self._settings_key_path(folder)
+            if os.path.getmtime(path) < os.path.getmtime(os.path.join(folder, *solver_run.plan.PLAN_FILE.split("/"))) - 2:
+                return None
+            with open(path, encoding="utf-8") as f:
+                return f.read().strip() or None
+        except Exception:      # noqa: BLE001 - no model, no folder, no checksum
+            return None
+
+    def look_for_changed_settings(self):
+        """Look again at the folder of the model, and whether the window holds other settings than the ones the
+        model files were created with. Called when that can have changed: the tab is shown, the window gets the
+        focus, a settings file was opened or saved, Create has ended."""
+        if not hasattr(self, "_steps_shown"):
+            return      # the tab is being built
+        if self._running_step() is None:
+            key = self._settings_key()      # reads the tabs first: the folder is the one of the model shown
+            try:
+                folder = self.model_folder()
+            except Exception:      # noqa: BLE001 - no model yet
+                folder = key = None
+            stored = self._stored_settings_key() if key else None
+            if key and not stored:
+                # a model that this version did not create (setupEM, an earlier version, a script): its files and
+                # results are taken to be those of the settings it had when it was opened in this window
+                if self._settings_as_opened is None or self._settings_as_opened[0] != folder:
+                    self._settings_as_opened = (folder, key)
+                stored = self._settings_as_opened[1]
+            self._settings_changed = bool(key and stored and key != stored)
+        self.refresh_steps(reread=True)
+
+    def _where_the_run_is(self):
+        """Port and frequency of the run that is going on, short, for the rail. The status line has all of it."""
+        progress = self.progress
+        if progress is None:
+            return ""
+        parts = []
+        port, frequency = getattr(progress, "port", None), getattr(progress, "frequency", None)
+        if port:
+            word = getattr(progress, "private", {}).get("counted", "port")
+            parts.append(f"{word} {port[0]}" + (f" of {port[1]}" if port[1] else ""))
+        if frequency:
+            parts.append(f"frequency {frequency[0]} of {frequency[1]}")
+        elif getattr(progress, "refinement", None) is not None:
+            parts.append(f"mesh refinement {progress.refinement}")
+        return " · ".join(parts) or getattr(progress, "phase", "")
+
+    def _simulation_step_state(self, running, record):
+        """(state, status, tone) of the step Simulation, from the record of the run"""
+        files = "mesh" if self.MainWindow.simulator.mesh_is_a_step else "model files"
+        state = (record or {}).get("state", "")
+        started = self._moment((record or {}).get("submitted"))
+        ended = self._moment((record or {}).get("ended"))
+        if running == "simulation":
+            if not self.runner.going():
+                # before the run: Start Simulation creates the files first, or the pieces of a split region
+                busy = self.process.state() != QProcess.NotRunning
+                return RUNNING, f"Creating the {files} ..." if busy else "Starting ...", "running"
+            lines = ["Starting ..."]
+            if started is not None and state != "waiting":
+                seconds = int((datetime.datetime.now().astimezone() - started).total_seconds())
+                clock = f"{seconds // 60}:{seconds % 60:02d}" if seconds < 3600 \
+                    else f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+                lines = [f"Running for {clock}"]
+            where = self._where_the_run_is()
+            return RUNNING, "\n".join(lines + ([where] if where else [])), "running"
+        if state in solver_run.job.GOING:
+            # started by a window that was closed since: Start Simulation shows its log again
+            since = f" since {self._when(started)}" if started is not None else ""
+            return RUNNING, f"Running{since}\nStart shows its log", "running"
+        at = f" {self._when(ended)}" if ended is not None else ""
+        if state == "finished":
+            details = []
+            if started is not None and ended is not None:
+                details.append(self._duration((ended - started).total_seconds()))
+            if (record.get("peak_memory_gb") or 0) >= 0.05:
+                details.append(f"peak {record['peak_memory_gb']:.1f} GB")
+            return DONE, f"Finished{at}" + ("\n" + " · ".join(details) if details else ""), "done"
+        if state == "failed":
+            return FAILED, f"Failed{at}", "failed"
+        if state == "interrupted":
+            return FAILED, "Ended without a result", "failed"
+        if state == "stopped":
+            return IDLE, f"Stopped{at}", ""
+        if record is None:
+            written = self._results_without_a_run()
+            if written is not None:
+                return DONE, f"Results of {self._when(written)}", "done"
+        return IDLE, "Not started", ""
+
+    def refresh_steps(self, reread=False):
+        """Show where the steps stand: what goes on now, and what the folder of the model holds (its files, the
+        record of its last run, its results). reread: the folder may hold something else now."""
+        if not hasattr(self, "_steps_shown"):
+            return      # the tab is being built
+        if reread:
+            self._folder_state_cache = None
+        simulator = self.MainWindow.simulator
+        running = self._running_step()
+        folder = self._folder_state()
+        created, record = folder["created"], self._last_run()
+        there = folder["results"]
+        results_found = any(found for button, found in there.items() if button is not self.run_log_btn)
+        earlier = None if running or record is not None else self._results_without_a_run()
+        finished = not running and ((record or {}).get("state") == "finished" or earlier is not None)
+
+        # other settings than the model files were created with: the results are not those of these settings
+        changed = bool(self._settings_changed and not running and (created or earlier is not None))
+
+        # the next thing to do gets the blue button
+        if running:
+            primary = None
+        elif changed:
+            primary = "mesh" if simulator.mesh_is_a_step else "simulation"
+        elif finished and results_found:
+            primary = "results"
+        elif created or not simulator.mesh_is_a_step:
+            primary = "simulation"
+        else:
+            primary = "mesh"
+
+        viewer = simulator.viewer
+        if running == "preview":
+            preview = (RUNNING, f"Building the model, then {viewer} opens", "running")
+        else:
+            shows = f"{simulator.preview_shows} in {viewer}"
+            preview = (IDLE, shows[:1].upper() + shows[1:], "")
+        if running == "mesh":
+            mesh = (RUNNING, "Creating ...", "running")
+        elif changed and created:
+            mesh = (NEXT if primary == "mesh" else IDLE,
+                    "Created " + self._when(datetime.datetime.fromtimestamp(created)) + "\nSettings changed since", "")
+        elif changed:
+            mesh = (NEXT if primary == "mesh" else IDLE, "Settings changed since the simulation", "")
+        elif created:
+            mesh = (DONE, "Created " + self._when(datetime.datetime.fromtimestamp(created)), "done")
+        elif earlier is not None and simulator.mesh_is_a_step:
+            # the results are there, but not the plan that Start runs
+            mesh = (IDLE, "Create again before a new simulation", "")
+        else:
+            mesh = (NEXT if primary == "mesh" else IDLE, "Not created", "")
+        mesh_title = "Mesh" if simulator.mesh_is_a_step else "Model files"
+        simulation = self._simulation_step_state(running, record)
+        if changed and simulation[0] == DONE:
+            simulation = (IDLE, simulation[1].split("\n")[0] + "\nwith the earlier settings", "")
+        if simulation[0] == IDLE and primary == "simulation":
+            simulation = (NEXT,) + simulation[1:]
+        results = (NEXT if primary == "results" else (IDLE if results_found else WAITING), "", "")
+
+        live = self.live_result_buttons() if running == "simulation" else []
+        buttons = []
+        for button in self.results_step.list_buttons():
+            buttons.append((button, bool(there.get(button, True) or button in live), button.isHidden()))
+        shown = (running, primary, preview, mesh, mesh_title, simulation, results,
+                 tuple((id(button), usable, hidden) for button, usable, hidden in buttons))
+        if shown != self._steps_shown:
+            self._steps_shown = shown
+            self.preview_step.show_state(*preview)
+            self.mesh_step.show_state(*mesh, title=mesh_title)
+            self.simulation_step.show_state(*simulation)
+            self.results_step.show_state(*results)
+            dress(self.create_model_btn, kind="primary" if primary == "mesh" else "plain")
+            dress(self.create_run_btn, kind="primary" if primary == "simulation" else "plain")
+            first = primary == "results"
+            for button, usable, hidden in buttons:
+                button.setEnabled(usable)
+                main = first and usable and not hidden and button is not self.run_log_btn
+                dress(button, kind="primary" if main else "plain")
+                first = first and not main
+            self.steps.set_running(running)
+        if self.runner.going() != self._elapsed_timer.isActive():
+            self._elapsed_timer.start() if self.runner.going() else self._elapsed_timer.stop()
+
+    RUN_LOG_LINES = 5000
+
+    def show_run_log(self):
+        """The log of the last run of the model in the log again, as after the run: a model that is opened later
+        has it in its folder only."""
+        if self.runner.going():
+            self.log_area.appendPlainText("The simulation is running: this is its log.\n")
+            return
+        folder = self.model_folder()
+        job = solver_run.find(folder) if os.path.isdir(folder) else None
+        text = job.log()[0] if job is not None else ""
+        if not text.strip():
+            self.log_area.appendPlainText(f"No log of a simulation in {folder}\n")
+            return
+        try:
+            record = job.status()
+        except (OSError, ValueError, KeyError):
+            record = {}
+        ended = self._moment(record.get("ended"))
+        word = self.STATE_WORDS.get(record.get("state"), "").lower()
+        self.log_area.clear()
+        self.log_area.appendPlainText(f"Log of the last simulation of {self.run_basename()}"
+                                      + (f" ({word} {self._when(ended)})" if word and ended is not None else "")
+                                      + f", from {job.log_path}\n")
+        lines = text.splitlines()
+        if len(lines) > self.RUN_LOG_LINES:
+            self.log_area.appendPlainText(f"The first {len(lines) - self.RUN_LOG_LINES} lines are left out.\n")
+            lines = lines[-self.RUN_LOG_LINES:]
+        self.log_area.append_output("\n".join(line for line in lines if not is_qt_platform_noise(line)))
+        self._after_run_log()
+
+    def _after_run_log(self):
+        """Hook: what the window adds below the log of a run that show_run_log() has shown again"""
+
+    @_then_refresh_steps
     def preview_model(self):
         # build the model and show it in the viewer of the simulator, without the final mesh and the solver files
         if self.refuse_while_simulating("Preview") or self.refuse_while_busy():
@@ -5113,6 +5543,7 @@ class CreateModelTabBase(QWidget):
         else:
             self.log_area.appendPlainText("⚠️ Cannot load GDSII layout stackup file!\n" + saved_values.get("GdsFile") + "\n")
 
+    @_then_refresh_steps
     def create_mesh(self):
         if self.refuse_while_simulating("Create Mesh" if self.MainWindow.simulator.mesh_is_a_step
                                         else "creating the model files") or self.refuse_while_busy():
@@ -5138,9 +5569,13 @@ class CreateModelTabBase(QWidget):
                 saved_values['preview_only'] = False
                 saved_values['no_preview'] = True
                 self._previewing = False
+                self._settings_key_at_create = None
                 self.create_model()
                 del saved_values['preview_only']
                 del saved_values['no_preview']
+                if self.process.state() != QProcess.NotRunning:
+                    # what the model files are being created from: kept in their folder when they are there
+                    self._settings_key_at_create = (self.model_folder(), self._settings_key())
             else:
                 self.log_area.appendPlainText("⚠️ Cannot load XML stackup file!\n" + saved_values.get("SubstrateFile") + "\n")
         else:
@@ -5265,6 +5700,7 @@ class CreateModelTabBase(QWidget):
         if runner and runner["simulate"] and not stopped:
             self.join_pieces()
         self.refresh_runs_table()
+        self.refresh_steps(reread=True)
 
     def join_pieces(self):
         """Join the pieces' results at the cuts (join_pieces.py) and say where the joined result is."""
@@ -5286,18 +5722,19 @@ class CreateModelTabBase(QWidget):
         except Exception as e:      # noqa: BLE001 - a broken result file must not take the window down
             self.log_area.appendPlainText(f"⚠️ Not joined: {type(e).__name__}: {e}\n")
 
+    @_then_refresh_steps
     def terminate_run(self):
         if self._start_after_creating:
             self._start_after_creating = False
-            self.log_area.appendPlainText("\nTerminated: the simulation is not started.\n")
+            self.log_area.appendPlainText("\nStopped: the simulation is not started.\n")
         if self._piece_runner is not None:
             left = self._piece_runner["todo"]
             if left:
-                self.log_area.appendPlainText(f"\nTerminated: {', '.join(r['piece'] for r in left)} not run.\n")
+                self.log_area.appendPlainText(f"\nStopped: {', '.join(r['piece'] for r in left)} not run.\n")
             self._piece_runner["todo"] = []
             self._piece_runner["simulate"] = False      # no join of an interrupted set
         if self._run_queue:
-            self.log_area.appendPlainText(f"\nTerminated: {len(self._run_queue)} more model(s) are not run.\n")
+            self.log_area.appendPlainText(f"\nStopped: {len(self._run_queue)} more model(s) are not run.\n")
             self._run_queue = []
         if self.runner.going():
             # the library ends the solver with all its processes; the end arrives as for a run that finished
@@ -5514,7 +5951,7 @@ class CreateModelTabBase(QWidget):
     def _on_run_line(self, line):
         """A new line of the log of the run"""
         if line.strip() and not is_qt_platform_noise(line):
-            self.log_area.appendPlainText(line)
+            self.log_area.append_output(line)       # a line of the solver: as it is, never broken
         simulator = self._run_simulator or self.MainWindow.simulator
         self.progress = simulator.progress(line, self.progress)
         # a warning (a solve that did not converge) right away in the log: the line of the solver is easily missed
@@ -5541,6 +5978,7 @@ class CreateModelTabBase(QWidget):
             self.on_finished(exit_code, None)
         finally:
             self._process_purpose = of_process
+            self.refresh_steps(reread=True)
 
     def model_results(self, kind):
         """What there is to look at in the folder of the model, of one kind ('S-parameters', 'fields',
@@ -5565,7 +6003,7 @@ class CreateModelTabBase(QWidget):
         if not self.runner.going():
             return False
         self.log_area.appendPlainText(f"⚠️ A simulation is running: {what} is possible when it has ended, or after "
-                                      "Terminate.\n")
+                                      "Stop.\n")
         return True
 
     def refuse_while_busy(self):
@@ -5579,9 +6017,9 @@ class CreateModelTabBase(QWidget):
             text = "A process is still running."
         elif self._previewing:
             text = (f"The preview is still in progress. Please wait for {self.MainWindow.simulator.viewer}, and close "
-                    "it before you go on. Terminate ends the preview.")
+                    "it before you go on. Stop ends the preview.")
         else:
-            text = "The model files are still being created. Please wait, or press Terminate."
+            text = "The model files are still being created. Please wait, or press Stop."
         self.log_area.appendPlainText(f"⚠️ {text}\n")
         return True
 
@@ -5599,6 +6037,10 @@ class CreateModelTabBase(QWidget):
         """One line: the state of the run, where the solver is, and its memory."""
         state = self.runner.state()
         if not state and self.progress is None:
+            # no run in this window: what the folder of the model says about its last run, as the steps show it
+            earlier = self._simulation_step_state(None, self._last_run())[1] if hasattr(self, "_steps_shown") else ""
+            if earlier and earlier != "Not started":
+                return "Simulation: " + earlier[:1].lower() + earlier[1:].replace("\n", ", ")
             return "Simulation: not started"
         parts = []
         if self.progress is not None and state == "finished":
@@ -5617,6 +6059,7 @@ class CreateModelTabBase(QWidget):
 
     def _update_status_line(self):
         self.status_line.setText(self.status_text())
+        self.refresh_steps()
 
     def confirm_close_with_run(self):
         """The window closes while a simulation runs: it can go on without the window. False: don't close."""
@@ -7492,6 +7935,9 @@ class MainWindowBase(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.ActivationChange and self.isActiveWindow() and hasattr(self, "info_bar"):
             self._refresh_engine_notice()       # the bar can have been in use before
+        if event.type() == QEvent.ActivationChange and self.isActiveWindow() and hasattr(self, "create_model_tab"):
+            # results of a run that was started elsewhere, a layout that was exported again
+            self.create_model_tab.look_for_changed_settings()
         if event.type() == QEvent.ActivationChange and self.isActiveWindow() \
                 and getattr(self, "replaced_by", None) is None and hasattr(self, "info_bar") \
                 and self.script_model is None:
@@ -8390,6 +8836,8 @@ class MainWindowBase(QMainWindow):
         """The tabs hold what the settings file holds (just loaded or saved): the baseline for unsaved changes."""
         self._config_baseline = self._config_fingerprint() if self._current_config_file() else None
         self._config_model = (self.saved_values.get("model_basename"), self.saved_values.get("sim_path"))
+        if hasattr(self, "create_model_tab"):
+            self.create_model_tab.look_for_changed_settings()       # another model, or other settings
         self._remember_config_on_disk()
         self._update_in_place_menu()
 

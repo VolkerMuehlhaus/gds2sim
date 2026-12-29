@@ -435,13 +435,17 @@ def test_show_results_of_an_existing_run(tmp_path, monkeypatch):
     csv_path = sim / "cascode_thermal_temperatures.csv"
 
     tab.log_area.clear()
-    tab.results_btn.click()
+    tab.refresh_steps(reread=True)
+    assert not tab.results_btn.isEnabled() and not tab.viewer_btn.isEnabled(), "no results yet: nothing to show"
+    tab.show_results()
     log = tab.log_area.toPlainText()
     assert "No thermal results found yet" in log and "Temperature per heat source" not in log
 
     make_result(str(run))
     with open(os.path.join(str(run), "thermal_results.dat"), "w") as f:
         f.write("300.0 310.0\n")
+    tab.refresh_steps(reread=True)
+    assert tab.results_btn.isEnabled() and tab.viewer_btn.isEnabled()
     tab.log_area.clear()
     tab.results_btn.click()
     log = tab.log_area.toPlainText()
