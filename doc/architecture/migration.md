@@ -381,7 +381,7 @@ This step ends the separate development. It is decided when the other steps are 
 - gds2sim, setupSim and simstackup go to PyPI. Test versions are there since 22 December 2026 (0.1.0b1), and [Installation](../installation.md) describes how users install them.
 - The packages gds2palace and gds2openEMS on PyPI either become stand-ins, or stay as they are next to gds2sim.
 - The chiplet composer changes to gds2sim.
-- The MCP server: gds2sim gets a new one, and `gds2palace_mcp` stays with gds2palace ([proposal](README.md#15-mcp-server)).
+- The MCP server: gds2sim has its own, and `gds2palace_mcp` stays with gds2palace ([architecture, section 15](README.md#15-mcp-server)).
 
 Some programs use names that start with an underscore, for example `_parse_schema_version` in setupEM and the chiplet composer. They get public names before the release.
 

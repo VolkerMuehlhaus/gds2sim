@@ -34,7 +34,7 @@ Not planned: a new script language, or a command line version of setupSim.
 | EMStudio | Can read its settings lists from gds2sim, as JSON | done in gds2sim; using it needs the EMStudio maintainer |
 | Old scripts | Keep running: the old package names forward to gds2sim | done |
 | Settings tab of setupSim | Generated from the settings description | done |
-| MCP server | A new server on gds2sim, `gds2sim_mcp`. `gds2palace_mcp` is not converted ([section 15](#15-mcp-server)) | proposed |
+| MCP server | A new server on gds2sim, `gds2sim_mcp`, in this repository, built before the release. `gds2palace_mcp` is not converted ([section 15](#15-mcp-server)) | decided |
 | Stackup | One stackup file for all simulators. The files for one kind of simulator are legacy files. setupSim never changes the file that the designer chose | done, see [migration.md](migration.md#the-unified-stackup) |
 | Installation | Packages on PyPI, and start scripts that make the Python environment. The solvers are not included. What helps to install them is in the packages | done, see [Installation](../installation.md) |
 | Structure of simulators | One flat class per simulator, no deep inheritance | done |
@@ -176,7 +176,7 @@ The released packages keep their copies of the reader under GPL-3.
 ### What stays separate
 
 - **setupSim**: a package of its own, so that the library can be installed without Qt. It is in the same repository, because library and GUI change together during the development.
-- **MCP server**: a new server that uses the library, like setupSim ([section 15](#15-mcp-server)). `gds2palace_mcp` stays with gds2palace.
+- **MCP server**: a package of its own in this repository, like setupSim ([section 15](#15-mcp-server)). `gds2palace_mcp` stays with gds2palace.
 - **gds_prepare_for_EM**: prepares layouts before any simulator is chosen.
 - **KLayout plug-in**: runs inside KLayout's own Python and can't import the library. They work together through the settings files, which the plug-in writes and setupSim opens.
 - **Chiplet composer**: uses the stackup package.
@@ -228,7 +228,7 @@ Everything else is derived from this description:
 | The library | defaults, checks, warning for an unknown name | done |
 | setupSim | rows of the settings tab, tooltips, start values, limits | done |
 | Other programs, such as EMStudio | their list of settings for each solver, [as JSON](../FOR_OTHER_TOOLS.md) | done in gds2sim, not used yet |
-| MCP server | check of a model ([section 15](#15-mcp-server)) | proposed |
+| MCP server | check of a model ([section 15](#15-mcp-server)) | planned |
 | User's guide | the settings tables | open |
 
 The description is plain data, without functions, so it can be written to a file.
@@ -736,13 +736,17 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 
 ## 15. MCP server
 
-**State:** proposal of 29 December 2026. Where the server lives and when it is built is open, see the [open questions](#16-open-questions).
+**State:** decided on 29 December 2026, not built yet.
 
 An MCP server lets an AI assistant work with the tools: look at a layout, set up and check a model, run it and read the results. Today's server is `gds2palace_mcp`. It works with gds2palace, and Palace is the only solver it runs.
 
 ### A new server
 
 gds2sim gets a server of its own, `gds2sim_mcp`, built on the library. `gds2palace_mcp` is not converted: it stays with gds2palace, gets its normal fixes, and ends together with gds2palace.
+
+**Where:** a third package in this repository, like `gui/`, with the same version number. Server and library change together.
+
+**When:** before the release, as a test version. The server is the second program that uses the interface of the library, after setupSim. A gap that it finds is cheap to close only before the release.
 
 - **Users of today's server keep what they have.** An update never puts another library under their scripts.
 - **Names are the interface.** Assistants, their configuration files and their prompts refer to the name of the server and of each tool. With a new name, old and new stay apart.
@@ -793,6 +797,5 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 
 1. **Next simulator.** Is there a candidate? A 2D or method-of-moments solver would be a good check of the interface on paper, before it is programmed.
 2. **End of the separate development.** When gds2sim is ready, do the PyPI packages gds2palace and gds2openEMS become stand-ins, or do they stay as they are, next to gds2sim? What happens to their GitHub repositories, with examples, guides, issues and DOIs? Proposal: decide when all examples run with gds2sim.
-3. **MCP server** ([section 15](#15-mcp-server)). Where does `gds2sim_mcp` live: as a third package in this repository, like `gui/`, with the same version number (proposal), or in a repository of its own? When is it built: after the release, as planned so far, or as a test version before it? Proposal: before. It is the second program that uses the interface of the library, and a gap that it finds is cheap to close only before the release.
-4. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
-5. **EMStudio.** Would the maintainer read the settings from gds2sim ([as JSON](../FOR_OTHER_TOOLS.md)) in place of the keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
+3. **Stackup Editor.** gds2openEMS ships its own copy. Is it enough to have it in setupSim only?
+4. **EMStudio.** Would the maintainer read the settings from gds2sim ([as JSON](../FOR_OTHER_TOOLS.md)) in place of the keyword lists? EMStudio also installs gds2palace by name, so the stand-in matters there.
