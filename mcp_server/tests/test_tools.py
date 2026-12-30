@@ -179,7 +179,9 @@ def test_change_settings_writes_into_the_settings_file(tmp_path):
     with pytest.raises(ToolProblem, match="Did you mean 'fstop'"):
         tools.change_settings(path, {"fstopp": 1})
     assert tools.change_settings(path, simulator="openems")["simulator_label"] == "openEMS"
-    assert tools.check_model(path)["simulator"] == "openems"
+    # (not read with check_model: that needs the Python modules of openEMS)
+    with open(path, encoding="utf-8") as f:
+        assert json.load(f)["simulator"] == "openems"
     with pytest.raises(ToolProblem, match="is not a file"):
         tools.change_settings(str(tmp_path / "none.simcfg"), {"fstop": 1e9})
 
