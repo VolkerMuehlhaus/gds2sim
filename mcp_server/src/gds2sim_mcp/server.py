@@ -34,7 +34,7 @@ from . import __version__, tools
 
 INSTRUCTIONS = f"""\
 Tools for EM and thermal simulation models of chip layouts with gds2sim: Palace, Elmer EM, Elmer thermal and
-openEMS, from a GDSII layout and an XML stackup file. One set of tools for all simulators.
+openEMS, from a GDSII layout and an XML stackup file.
 
 A model is a settings file of setupSim (.simcfg, .tsimcfg) or a model script. The usual order:
 1. The model: an existing file, or for a layout without one: inspect_layout, describe_stackup,
@@ -46,18 +46,21 @@ A model is a settings file of setupSim (.simcfg, .tsimcfg) or a model script. Th
    show_stackup open windows for the designer.
 
 Rules:
-- The designer decides: frequency range, ports, stackup, simulator, accuracy against run time, and whether to
-  go on with you or in setupSim (open_in_setupsim) once the model is checked. Ask, don't assume.
+- The designer decides: frequency range, ports, stackup, simulator, and whether to go on with you or in
+  setupSim (open_in_setupsim) once the model is checked. Ask, don't assume.
+- So is accuracy against run time. Before you set the conductor model, the FEM order or the mesh size, read
+  the resource {tools.CHOICES} (short), say what each choice is for and what it costs, and ask: also when
+  the designer said "what you recommend".
 - Use the tools for everything they do. Never write a script or a formula of your own for a mesh, a plot, a
   fit, heights of a stackup or values from S-parameters.
-- Never make up a number. A value that a tool returns as None is not known: say so.
+- Never make up a number. A value that a tool returns as None is not known.
 - Start a build or a run only after the designer agreed, and stop one only when they say so. Before a run,
   tell them the target, the free memory and the estimate.
 - A value that the designer agreed to goes into the settings file with change_settings. Field output stays set
   there after a run: ask whether to take it out again.
 - Pass on warnings and notes of the tools. Report numbers with their frequency.
 - Before you write or change a model script, read the resource {tools.GUIDE}.
-- All paths are on the computer where this server runs.
+- Paths are on the computer where this server runs.
 
 Versions: gds2sim_mcp {__version__}, gds2sim {library_version}, Python {'.'.join(str(part) for part in sys.version_info[:3])}.
 """
@@ -75,6 +78,13 @@ def _for_the_assistant (function):
         except tools.ToolProblem as problem:
             raise ToolError(str(problem)) from problem
     return call
+
+
+@server.resource(tools.CHOICES, name="choosing settings", mime_type="text/markdown",
+                 description="Two short sections of the guide: what mesh size, FEM order and conductor model are "
+                             "for and what they cost, and what to ask the designer.")
+def choosing_settings () -> str:
+    return tools.choosing_settings()
 
 
 @server.resource(tools.GUIDE, name="gds2sim guide for assistants", mime_type="text/markdown",

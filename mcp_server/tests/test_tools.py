@@ -451,6 +451,18 @@ def test_a_model_opens_in_the_viewer_of_its_simulator(tmp_path, no_window):
         tools.show_model(grid)
 
 
+def test_the_sections_on_choosing_settings_are_short_and_say_what_a_choice_costs():
+    """An assistant that works with a settings file never reads the whole guide (try of 2026-12-30: it took the
+    most accurate conductor model unasked, three times the unknowns). These sections it is told to read."""
+    from gds2sim.core import settings
+    text = tools.choosing_settings()
+    assert text.startswith("## 9. Choosing settings") and "## 10. Ask the user" in text and "## 11." not in text
+    assert len(text.split()) <= 500 < len(tools.agents_guide().split())
+    assert "conductor_model" in text and "memory" in text and "ask" in text
+    for simulator in ("palace", "elmer"):
+        assert "much larger" in settings.describe(simulator)["conductor_model"].help
+
+
 def test_the_texts_for_the_assistant_stay_short():
     """An assistant carries the descriptions of all tools and the instructions in every session. A tool says
     what it does, what its arguments are and what to ask the designer; the rest belongs in the guide. An
@@ -460,7 +472,7 @@ def test_the_texts_for_the_assistant_stay_short():
     words = {tool.__name__: len(inspect.getdoc(tool).split()) for tool in tools.TOOLS}
     assert max(words.values()) <= 180, max(words, key=words.get)
     assert sum(words.values()) <= 75 * len(tools.TOOLS), "on average 75 words for a tool"
-    assert len(server.INSTRUCTIONS.split()) <= 320
+    assert len(server.INSTRUCTIONS.split()) <= 330
     arguments = {tool.__name__: len(inspect.signature(tool).parameters) for tool in tools.TOOLS}
     assert max(arguments.values()) <= 9, max(arguments, key=arguments.get)
 

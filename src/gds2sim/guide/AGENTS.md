@@ -660,6 +660,14 @@ for Palace:
   [`more_examples/mesh_convergence/README.md`](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/more_examples/mesh_convergence/README.md)
   has measured recommendations for six structures.
 - **FEM order**: 2. Order 1 only for checking ports and geometry.
+- **Conductor model** (`conductor_model`): it decides how large the model is, more than
+  the mesh size. `'surface'` is the smallest and fastest, and right for inductance,
+  coupling, resonances and match; its Q is too high. When Q or loss matter, the
+  choices are `'hybrid'` (Palace, experimental: Q and loss while designing, somewhat
+  slower) and `'solve_inside_skin'` (final Q and loss; the conductors are meshed, so
+  the model needs much more memory and run time). Never choose between them
+  yourself: tell the user what each one is for and what it costs, and ask. The size
+  of a model is known only after it is built, so say that the estimate comes then.
 - **AMR**: often not needed with a fine enough initial mesh; see the mesh
   convergence studies.
 - **Margin and boundaries**: absorbing (`ABC`) boundaries need some distance
@@ -679,7 +687,7 @@ These are design decisions that the files can't tell you:
 - Which stackup file (technology, chip thickness, planar or conformal
   passivation) and whether variables need overrides.
 - Which simulator, and how and where they run it (local Linux, WSL, remote host, cores, RAM).
-- Accuracy versus run time (mesh size, order, AMR).
+- Accuracy versus run time (mesh size, order, conductor model, AMR): see section 9.
 - For thermal models: heat source powers and the heat sink temperature and
   location.
 

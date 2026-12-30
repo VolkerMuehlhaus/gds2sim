@@ -234,12 +234,14 @@ _add(FEM, "conductor_model", "text", default="surface", choices=("surface", "hyb
      help="'surface': fastest, good for inductance, coupling, resonances and match; Q is too high. 'hybrid' (experimental): "
           "an impedance that fits the width of each trace, thin layers and planes meshed inside, for Q and loss while "
           "designing. 'solve_inside': all conductors meshed as volumes. 'solve_inside_skin': with thin layers for the "
-          "skin effect, for final Q and loss.",
+          "skin effect, for final Q and loss. The models that mesh the conductors are much larger: more memory and run "
+          "time.",
      differs={"elmer": dict(
          choices=("surface", "solve_inside", "solve_inside_skin"), limit_note="'hybrid' is for Palace models only.",
          choice_labels=("Surface impedance (fastest)", "Solve inside (volume mesh)", "Solve inside + skin layers"),
          help="'surface': fastest, good for inductance, coupling, resonances and match. 'solve_inside': conductors "
-              "meshed as volumes, for Q and loss. 'solve_inside_skin': with thin layers for the skin effect.")})
+              "meshed as volumes, for Q and loss. 'solve_inside_skin': with thin layers for the skin effect. The "
+              "models that mesh the conductors are much larger: more memory and run time.")})
 _add(ALL, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, exclusive=True,
      label="Mesh refinement at metal edges", **LENGTH, **_group, help="Mesh size at conductor edges.",
      differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size in a box around each heat "

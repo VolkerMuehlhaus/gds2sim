@@ -44,7 +44,7 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `show_stackup` | opens a stackup file in the Stackup Editor of setupSim |
 | `show_sparameters` | opens the S-parameter files of a model as plots in the result viewer of setupSim |
 
-The guide for assistants of gds2sim (`AGENTS.md`) is the resource `gds2sim://agents-guide`.
+The guide for assistants of gds2sim (`AGENTS.md`) is the resource `gds2sim://agents-guide`. Its two sections on choosing settings and on what to ask the designer are also the short resource `gds2sim://choosing-settings`, which an assistant reads before it sets conductor model, FEM order or mesh size.
 
 A model is a model script, or a settings file of setupSim (`.simcfg`, `.tsimcfg`). For a settings file, the tools write its model script first, as Create Model of setupSim does. A script that was changed by hand since then is kept, and is the model.
 
