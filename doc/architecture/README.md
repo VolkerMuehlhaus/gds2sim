@@ -257,6 +257,7 @@ class Simulator:
     def build(self, model):            # mesh and input files
     def run_plan(self, built):         # the commands that solve it
     def estimate(self, folder):        # what solving it will need: size, memory, run time
+    def suggest_mesh_size(self, model):    # a mesh size for this model, with its reasons
     def progress(self, line, state):   # one line of the log of a run, in a common form
     def results(self, folder):         # what there is to look at
 ```
@@ -302,6 +303,23 @@ Every number has its basis, as sentences in `basis`: the runs behind a fit, or w
 - How many time steps follow the pulse can't be calculated: the run ends when the energy has decayed, and a structure that resonates needs many times the pulse. So the estimate is the time for the excitation pulses, and says that the run takes at least that long.
 
 `run.check(plan, target, memory_gb=estimate.memory_gb)` compares the memory with what is free on the target ([section 10](#10-running)).
+
+### Mesh size advice
+
+`suggest_mesh_size(model)` proposes a value for `refined_cellsize`. It returns a `MeshSizeAdvice`: the values for an accurate and a quick model, what was measured in the layout, and the basis of the values as sentences. `by_layer` is a cheaper way to the same accuracy: the small value only for the layers or heat sources that need it, as entries of `refined_cellsize_override`.
+
+A value needs a study that supports it. Where there is none, `values` is empty, and the advice says what is known. So a program can show the suggestion and its reasons, and never passes on a guess as a rule.
+
+| Simulator | Starts from | Values |
+|---|---|---|
+| Palace | the smallest width of a line or gap between coupled lines, on the two highest conductor layers | for the IHP SG13 stackups, from the six [mesh studies of gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/mesh_convergence). For other stackups: the width or gap itself |
+| Elmer EM | the same | those of Palace: the mesh is made by the same code. No mesh study with Elmer confirms them, and the advice says so |
+| openEMS | the same | none: no mesh study with openEMS gives a rule. The advice names the place to start of the gds2openEMS guide, 1/5 to 1/10 of the smallest width or gap, and the two studies that exist |
+| Elmer thermal | the smallest side of each heat source | per heat source, where the device data of the technology have a rule with its study (`thermal_data/`): a resistor from its width, the footprint of a coarse transistor model up to a largest size. None for other heat sources |
+
+The measuring is in `core/layout/measure.py` and knows no simulator. It is the measuring of `suggest_mesh_size` in `gds2palace_mcp`, and gives the same widths, gaps and values for the Palace examples of setupSim (compared on 30 December 2026). One difference: `by_layer` gives each layer the value for its own lines; today's server gives all of them the smallest value.
+
+What a cell size costs in openEMS is a question for `estimate()`: build the model with that cell size, which takes seconds, and ask.
 
 ### Why one flat class per simulator
 
@@ -815,6 +833,8 @@ Two kinds of advice need more than a copy of today's tools.
 | openEMS | the cell size at metal edges. The smallest cell sets the time step of the whole run | none yet |
 | Elmer thermal | the mesh size at the heat sources | none yet. It starts from the smallest heat source, not from the lines |
 
+In the library since 30 December 2026: [Mesh size advice](#mesh-size-advice) says what each simulator returns today.
+
 - The rules are in the library, as a question to the simulator, so that setupSim can show the same suggestion.
 - A suggestion names what it is based on: the measured width or gap, and the study or the technology that its values come from.
 - A number that no study supports is not invented. For openEMS, the first version says what was measured and what a cell size costs, see below. A rule with values needs a study like the one for Palace.
@@ -833,7 +853,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - the check of a target before a run: free memory, number of cores ([Not there yet](#not-there-yet))
 - the estimate of the memory that a model needs: in setupSim and in today's server, not in the library
 - a server that refuses a second run while one is going on
-- the advice tools of item 4 above, with a mesh size rule for each simulator
+- the advice tools of item 4 above, with a mesh size rule for each simulator. The mesh size is there ([Mesh size advice](#mesh-size-advice)). The proposals for ports and the checks of a layout are not
 - an estimate of memory and run time for every simulator, to compare what a model costs in each. Today there is one for Palace only. For openEMS it comes from the cells, the time step and the speed of the engine, see above. For that, the speeds that the engine test measures must be stored: today only the chosen engine is
 
 ### From one server to the other

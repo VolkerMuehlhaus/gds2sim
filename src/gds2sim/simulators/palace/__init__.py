@@ -80,6 +80,11 @@ class Palace (Simulator):
         from .estimate import estimate
         return estimate(folder)
 
+    def suggest_mesh_size (self, model, stackup_file=None):
+        """From the widths and gaps of the lines, with the values of the mesh studies of gds2palace (mesh_size.py)"""
+        from ..mesh_size import at_metal_edges
+        return at_metal_edges(model, stackup_file)
+
     def _progress (self, line, state):
         from .progress import read_line
         read_line(line, state)

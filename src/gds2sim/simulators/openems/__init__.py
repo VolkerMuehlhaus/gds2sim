@@ -327,6 +327,11 @@ class OpenEMS (Simulator):
         from . import estimate      # not loaded with the package, see _run_module()
         return estimate.estimate(folder)
 
+    def suggest_mesh_size (self, model, stackup_file=None):
+        """No value: what the layout has, a place to start, and the studies that exist (mesh_size.py)"""
+        from . import mesh_size
+        return mesh_size.suggest(model)
+
     def _progress (self, line, state):
         _run_module().read_progress(line, state)
 

@@ -80,6 +80,12 @@ class ElmerEM (Simulator):
     def _after_mesh (self, model, msh_name, state):
         util_elmer.convert_mesh_to_elmer(msh_name, state)
 
+    def suggest_mesh_size (self, model, stackup_file=None):
+        """The values of Palace: the mesh is made by the same code. No mesh study with Elmer confirms them, and the
+        advice says so (mesh_size.py)"""
+        from ..mesh_size import at_metal_edges
+        return at_metal_edges(model, stackup_file, not_studied_with="Elmer")
+
     def _progress (self, line, state):
         elmer_progress.read_line(line, state, steps_are_frequencies=True)
 

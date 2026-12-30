@@ -27,6 +27,7 @@ A program uses a simulator only through the functions of Simulator, and never as
     built = simulator.build(model)          # mesh and input files
     steps = simulator.run_plan(built)       # the commands that solve it
     cost = simulator.estimate(built.folder) # what solving it will need: size, memory, run time
+    advice = simulator.suggest_mesh_size(model)     # a mesh size for this model, with its reasons
     found = simulator.results(built.folder)
 
 read() and build() raise ModelError (messages.py) if the model can't be built.
@@ -46,6 +47,7 @@ from ..core.messages import ModelError
 from ..run.job import RUN_LINE, step_of_line
 from ..results import Result    # a part of the interface: results() returns them
 from ..run.plan import Step, write_plan     # Step is a part of the interface: run_plan() returns steps
+from .mesh_size import MeshSizeAdvice       # a part of the interface: suggest_mesh_size() returns it
 
 
 @dataclasses.dataclass(frozen=True)
@@ -380,6 +382,23 @@ class Simulator:
         Raises ModelError if the folder has no model of this simulator.
         """
         return Estimate(notes=[f"There is no estimate for {self.label} models yet."])
+
+    def suggest_mesh_size (self, model, stackup_file=None):
+        """A mesh size for this model, from what its layout has and the rule of this simulator.
+
+        The same mesh size doesn't give the same accuracy in every simulator, and the setting doesn't even mean the
+        same everywhere: so each simulator has its rule. A value has a study behind it, which the basis names. Where
+        there is none, the advice has no value and says what is known.
+
+        Args:
+            model: from read()
+            stackup_file: the stackup of the model, if its settings don't name it (SubstrateFile). Values that were
+                found for one technology are only given for its stackups.
+
+        Returns:
+            MeshSizeAdvice (mesh_size.py)
+        """
+        return MeshSizeAdvice(basis=[f"There is no rule for the mesh size of {self.label or 'this simulator'} models."])
 
     def progress (self, line, state=None):
         """Take one line of the log of a run into its progress.
