@@ -1,0 +1,248 @@
+"""The tools of the server, called as functions: each one passes on what the library says.
+
+Run: python -m pytest mcp_server/tests
+"""
+import json
+import os
+import re
+import time
+
+import pytest
+
+import gds2sim
+import gds2sim_mcp
+from gds2sim import run
+from gds2sim.core import settings as settings_description
+from gds2sim_mcp import tools
+from gds2sim_mcp.tools import ToolProblem
+
+# a model script as setupSim writes it, with a layout drawn in the script: a line over a plane, a via port at each end
+SCRIPT = """
+import os
+from gds2sim.palace import *
+
+settings = {}
+settings['SubstrateFile'] = 'SG13G2_FEM_FDTD_300um.xml'
+settings['unit'] = 1e-6
+settings['margin'] = 50
+settings['air_around'] = 50
+settings['refined_cellsize'] = 5
+settings['meshsize_max'] = 70
+settings['fstart'] = 0
+settings['fstop'] = 50e9
+settings['fstep'] = 10e9
+settings['no_gui'] = True
+EXTRA
+
+materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate(
+    utilities.get_stackup_path(settings['SubstrateFile']))
+allpolygons = gds_reader.all_polygons_list()
+allpolygons.add_rectangle(0, -10, 200, 10, 134)
+allpolygons.add_rectangle(-20, -40, 220, 40, 8)
+allpolygons.add_rectangle(0, -10, 0, 10, 201)
+allpolygons.add_rectangle(200, -10, 200, 10, 202)
+LINES
+simulation_ports = simulation_setup.all_simulation_ports()
+for number in (1, 2):
+    simulation_ports.add_port(simulation_setup.simulation_port(portnumber=number, voltage=1, port_Z0=50,
+        source_layernum=200 + number, from_layername='Metal1', to_layername='TopMetal2', direction='z'))
+settings.update(simulation_ports=simulation_ports, materials_list=materials_list, dielectrics_list=dielectrics_list,
+                metals_list=metals_list, allpolygons=allpolygons, model_basename='line',
+                sim_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'palace_model', 'line_data'))
+BUILD
+"""
+COUPLED = "allpolygons.add_rectangle(0, 30, 200, 34, 134)\nallpolygons.add_rectangle(0, 36, 200, 40, 134)\n"
+
+
+def script(tmp_path, build="simulation_setup.create_palace(simulation_ports.all_active_excitations(), settings)",
+           lines="", extra=""):
+    path = tmp_path / "line.py"
+    path.write_text(SCRIPT.replace("BUILD", build).replace("LINES", lines).replace("EXTRA", extra), encoding="utf-8")
+    return str(path)
+
+
+def model_folder(tmp_path, code="print('solved')", simulator="palace", name="model"):
+    """The folder of a model that only needs Python to be 'solved': a run plan with one step."""
+    folder = tmp_path / name
+    folder.mkdir()
+    run.write_plan(str(folder), [run.Step("Solver", "python", ("-c", code), str(folder))], simulator)
+    return str(folder)
+
+
+def wait_for(folder, states=("finished", "failed", "stopped"), seconds=60):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        status = tools.simulation_status(folder)
+        if status["state"] in states:
+            return status
+        time.sleep(0.2)
+    raise AssertionError(f"still {status['state']} after {seconds} s")
+
+
+# ------------------------------------------------------------------------------------------------------ the table
+
+def test_the_tools_have_no_simulator_in_their_names():
+    """The simulator is an argument: a new simulator needs no new tool, and no prompt of a user breaks."""
+    names = [tool.__name__ for tool in tools.TOOLS]
+    assert len(names) == len(set(names))
+    words = set(settings_description.SIMULATORS) | {"gmsh", "fem", "fdtd"}
+    for name in names:
+        assert re.fullmatch(r"[a-z]+(_[a-z]+)+", name), name
+        assert not words & set(name.split("_")), f"{name} names a simulator"
+
+
+def test_every_tool_says_what_it_does():
+    for tool in tools.TOOLS:
+        assert tool.__doc__ and len(tool.__doc__.strip()) > 60, tool.__name__
+        assert tool.__annotations__.get("return") is dict, tool.__name__
+
+
+def test_the_version_is_the_one_of_the_library():
+    assert gds2sim_mcp.__version__ == gds2sim.__version__
+
+
+# -------------------------------------------------------------------------------------------------- what there is
+
+def test_list_simulators():
+    data = tools.list_simulators()
+    assert [entry["name"] for entry in data["simulators"]] == ["palace", "elmer", "elmer_thermal", "openems"]
+    palace = data["simulators"][0]
+    assert palace["mesh_kind"] == "gmsh" and palace["capabilities"]["ports"] is True
+    assert isinstance(palace["missing_here"], list)
+    assert data["versions"]["gds2sim"] == gds2sim.__version__ == data["versions"]["gds2sim_mcp"]
+    json.dumps(data)
+
+
+def test_describe_settings():
+    data = tools.describe_settings("openems")
+    assert "refined_cellsize" in json.dumps(data)
+    with pytest.raises(ToolProblem, match="There is no simulator 'hfss'"):
+        tools.describe_settings("hfss")
+
+
+# ------------------------------------------------------------------------------------------------ a model script
+
+def test_check_model_reads_a_script_without_building_it(tmp_path):
+    found = tools.check_model(script(tmp_path))
+    assert found["simulator"] == "palace" and found["errors"] == 0
+    assert found["model"]["name"] == "line" and found["model"]["ports"] == 2
+    assert not os.path.exists(os.path.join(found["model"]["folder"], "line.msh")), "nothing is meshed"
+
+
+def test_check_model_says_what_is_wrong(tmp_path):
+    found = tools.check_model(script(tmp_path), settings={"conductor_model": "gold"})
+    assert found["errors"] == 1 and found["model"] is None
+    wrong = [message for message in found["messages"] if message["level"] == "error"]
+    assert [message["setting"] for message in wrong] == ["conductor_model"]
+    assert "must be 'surface'" in wrong[0]["text"]
+    # a value that the library replaces is a warning, and the model can be built
+    found = tools.check_model(script(tmp_path), settings={"order": 7})
+    assert found["errors"] == 0 and any("order" in message["text"] for message in found["messages"])
+
+
+def test_a_script_that_builds_no_model(tmp_path):
+    with pytest.raises(ToolProblem, match="ended without building a model"):
+        tools.check_model(script(tmp_path, build="print('nothing')"))
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.check_model(str(tmp_path / "none.py"))
+    with pytest.raises(ToolProblem, match="NameError"):
+        tools.check_model(script(tmp_path, build="undefined_name"))
+
+
+def test_suggest_mesh_size(tmp_path):
+    advice = tools.suggest_mesh_size(script(tmp_path, lines=COUPLED))
+    assert advice["values"] == {"accurate": 1.0, "quick": 2.0}      # half the 2 um gap, and the gap
+    assert advice["refined_cellsize_now"] == 5
+    assert advice["measured"]["smallest"] == 2.0
+    assert "mesh studies of gds2palace" in advice["basis"][0]
+    assert advice["text"] == "refined_cellsize: 1 (accurate), 2 (quick)"
+
+
+def test_suggest_mesh_size_is_the_rule_of_the_simulator_of_the_script(tmp_path):
+    elmer = "simulation_setup.create_elmer(simulation_ports.all_active_excitations(), settings)"
+    advice = tools.suggest_mesh_size(script(tmp_path, build=elmer, lines=COUPLED))
+    assert advice["simulator"] == "elmer"
+    assert any("not confirmed" in line for line in advice["basis"])
+
+
+# ------------------------------------------------------------------------------------------ a model that is built
+
+def test_estimate_model(tmp_path):
+    folder = model_folder(tmp_path)
+    mesh = ("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n5\n" + "".join(f"{n} 0 0 {n}\n" for n in range(1, 6))
+            + "$EndNodes\n$Elements\n1000\n" + "".join(f"{n} 4 2 1 1 1 2 3 4\n" for n in range(1, 1001)) + "$EndElements\n")
+    with open(os.path.join(folder, "line.msh"), "w") as f:
+        f.write(mesh)
+    with open(os.path.join(folder, "config.json"), "w") as f:
+        json.dump({"Model": {"Mesh": "line.msh"}, "Solver": {"Order": 2}}, f)
+    found = tools.estimate_model(folder)
+    assert found["simulator"] == "palace" and found["counted"] == "unknowns" and found["size"] == 7000    # x 6.775, to thousands
+    assert found["memory_gb"] and found["seconds"] is None, "no run time for Palace: not known, not made up"
+    assert found["text"].startswith("7,000 unknowns")
+
+
+def test_a_folder_without_a_model(tmp_path):
+    with pytest.raises(ToolProblem, match="has no"):
+        tools.estimate_model(str(tmp_path))
+    with pytest.raises(ToolProblem, match="is not a folder"):
+        tools.estimate_model(str(tmp_path / "none"))
+
+
+def test_list_results(tmp_path):
+    folder = model_folder(tmp_path)
+    with open(os.path.join(folder, "line.s2p"), "w") as f:
+        f.write("# Hz S RI R 50\n")
+    found = tools.list_results(folder)
+    assert [(result["kind"], os.path.basename(result["path"])) for result in found["results"]] == [("S-parameters", "line.s2p")]
+
+
+# --------------------------------------------------------------------------------------------------------- running
+
+def test_list_targets_without_a_targets_file():
+    found = tools.list_targets()
+    assert found["targets"][0] == {"name": "local", "type": "local", "description": "this computer", "host": ""}
+
+
+def test_check_target_of_this_computer(tmp_path):
+    state = tools.check_target("local")
+    assert state["reachable"] and state["memory_total_gb"] > 0.5 and state["cores"] >= 1
+    assert state["can_start"] == (not state["busy"])
+    with pytest.raises(ToolProblem, match="No target 'moon'"):
+        tools.check_target("moon")
+    # with a model: its programs are looked for
+    state = tools.check_target(model_folder=model_folder(tmp_path))
+    assert state["target"] == "local" and state["model_folder"]
+
+
+def test_a_run_from_start_to_end(tmp_path):
+    folder = model_folder(tmp_path, "print('solving'); print('done')")
+    started = tools.submit_simulation(folder)
+    assert started["target"] == "local" and started["state"] in ("waiting", "running", "finished")
+    status = wait_for(folder)
+    assert status["state"] == "finished"
+    assert [step["state"] for step in status["steps"]] == ["done"]
+    assert "done" in status["log_end"]
+    assert tools.list_runs() == {"runs": []}
+
+
+def test_one_run_at_a_time_and_stop(tmp_path):
+    first = model_folder(tmp_path, "import time; print('started', flush=True); time.sleep(120)", name="first")
+    second = model_folder(tmp_path, name="second")
+    tools.submit_simulation(first)
+    try:
+        assert [entry["model_folder"] for entry in tools.list_runs()["runs"]] == [first]
+        with pytest.raises(ToolProblem, match="A run is going on on target 'local' already"):
+            tools.submit_simulation(second)
+        state = tools.check_target(model_folder=second)
+        assert state["busy"] and not state["can_start"]
+        assert [message["level"] for message in state["messages"]] == ["error"]
+    finally:
+        stopped = tools.stop_simulation(first)
+    assert stopped["state"] == "stopped"
+    assert tools.submit_simulation(second)["target"] == "local"
+    assert wait_for(second)["state"] == "finished"
+
+
+def test_status_without_a_run(tmp_path):
+    with pytest.raises(ToolProblem, match="No run was started"):
+        tools.simulation_status(model_folder(tmp_path))

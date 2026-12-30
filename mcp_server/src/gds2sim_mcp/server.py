@@ -1,0 +1,83 @@
+########################################################################
+#
+# Copyright 2025-2026 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+
+"""The MCP server of gds2sim, over stdio: python -m gds2sim_mcp.server, or the command gds2sim_mcp.
+
+It offers the functions of tools.TOOLS, each under its own name and with its docstring as description. Nothing
+else is here: a new tool is a function in tools.py and an entry in that table.
+"""
+
+import functools
+import sys
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+from gds2sim import __version__ as library_version
+
+from . import __version__, tools
+
+INSTRUCTIONS = f"""\
+Tools for EM and thermal simulation models of chip layouts with gds2sim: Palace, Elmer EM, Elmer thermal and
+openEMS, from a GDSII layout and an XML stackup file. One set of tools for all simulators: the simulator is an
+argument, or the model says it.
+
+This is a first version. It works with model scripts that exist, and with models that are built: check_model and
+suggest_mesh_size read a model script without building it; estimate_model, check_target, submit_simulation,
+simulation_status and list_results work on the folder of a model that was built. The model itself is built by
+setupSim or by running its script.
+
+How to work:
+- The designer decides: frequency range, ports, stackup, simulator, accuracy against run time. Ask, don't assume.
+- Propose a simulator by what it supports and where it can run (list_simulators), never by a ranking of accuracy.
+- Mesh size: propose the values of suggest_mesh_size, never a larger one, unless the designer asks for it. Where it
+  gives no value, say that no study gives one, and pass on what it says. Never make up a number.
+- Before a run: estimate_model and check_target. Tell the designer the target, the free memory and the estimate,
+  and start only after they agreed. One run at a time on a target: a second one is refused.
+- Stop a run only when the designer says so.
+- A value that a tool returns as None is not known. Say so.
+- All paths are on the computer where this server runs.
+
+Versions: gds2sim_mcp {__version__}, gds2sim {library_version}, Python {'.'.join(str(part) for part in sys.version_info[:3])}.
+"""
+
+server = MCPServer("gds2sim", version=__version__, instructions=INSTRUCTIONS)
+
+
+def _for_the_assistant (function):
+    """What a tool can't do reaches the assistant with its message. Other exceptions stay crashes, which the SDK
+    reports without details."""
+    @functools.wraps(function)
+    def call (*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except tools.ToolProblem as problem:
+            raise ToolError(str(problem)) from problem
+    return call
+
+
+for _tool in tools.TOOLS:
+    server.tool()(_for_the_assistant(_tool))
+
+
+def main ():
+    server.run("stdio")
+
+
+if __name__ == "__main__":
+    main()

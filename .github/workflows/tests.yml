@@ -1,4 +1,4 @@
-# Runs the tests of the library (tests/) and of setupSim (gui/tests). No solver runs: tests that need openEMS,
+# Runs the tests of the library (tests/), of setupSim (gui/tests) and of the MCP server (mcp_server/tests). No solver runs: tests that need openEMS,
 # WSL or a server skip. No build and no release: those are done by hand.
 # simstackup is not on PyPI: it comes from its public repository.
 name: Tests
@@ -6,7 +6,7 @@ name: Tests
 on:
   push:
     branches: [main]
-    paths: ["src/**", "gui/**", "tests/**", "compat/**", "pyproject.toml", ".github/workflows/tests.yml"]
+    paths: ["src/**", "gui/**", "mcp_server/**", "tests/**", "compat/**", "pyproject.toml", ".github/workflows/tests.yml"]
   pull_request:
   workflow_dispatch:
 
@@ -29,6 +29,8 @@ jobs:
             folder: "."
           - name: setupSim
             folder: gui
+          - name: MCP server
+            folder: mcp_server
     name: ${{ matrix.name }}
     env:
       QT_QPA_PLATFORM: offscreen
@@ -48,7 +50,7 @@ jobs:
       - name: Install
         run: |
           pip install -e ./simstackup
-          pip install -e . -e ./gui pytest
+          pip install -e . -e ./gui -e ./mcp_server pytest
           pip install --no-deps -e compat/gds2palace -e compat/gds2openEMS
       - name: Tests
         working-directory: ${{ matrix.folder }}

@@ -1,0 +1,323 @@
+########################################################################
+#
+# Copyright 2025-2026 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+
+"""The tools of the server, as plain functions that return data.
+
+Each one only calls the library gds2sim, as setupSim does: there is no knowledge of models here. The docstring of
+a function is what the assistant reads about the tool. TOOLS at the end is the table that the server offers.
+
+No tool has a simulator in its name: where a tool needs one, it is an argument, or the model says it.
+"""
+
+import dataclasses
+import json
+import os
+import subprocess
+import sys
+
+from gds2sim import __file__ as library_file
+from gds2sim import __version__ as library_version
+from gds2sim import run, simulators
+from gds2sim.core import messages as library_messages
+from gds2sim.core import settings as settings_description
+from gds2sim.core.messages import ModelError
+from gds2sim.run import RunError
+
+from . import __version__
+
+LIBRARY_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(library_file)))    # where the package gds2sim is
+LOG_LINES = 30          # of the end of a log, in simulation_status
+READ_TIMEOUT = 600      # seconds for a model script to read its layout
+
+
+class ToolProblem (Exception):
+    """What a tool can't do, as a message for the assistant: a missing file, a model that can't be read, a busy
+    target. The server passes on its text."""
+
+
+def _message(message):
+    return dataclasses.asdict(message)
+
+
+def _folder(model_folder):
+    folder = os.path.abspath(os.path.expanduser(model_folder))
+    if not os.path.isdir(folder):
+        raise ToolProblem(f"{folder} is not a folder.")
+    return folder
+
+
+def _plan(folder):
+    """The run plan that building a model left in its folder."""
+    try:
+        plan = run.read_plan(folder)
+    except (OSError, ValueError, RunError) as error:
+        raise ToolProblem(f"{folder} has no model that can be solved: {error}") from None
+    if not plan:
+        raise ToolProblem(f"{folder} has no run plan: build the model first.")
+    return plan
+
+
+def _simulator_of(folder):
+    plan = _plan(folder)
+    if not plan.simulator:
+        raise ToolProblem(f"The run plan in {folder} doesn't name its simulator.")
+    return simulators.get(plan.simulator), plan
+
+
+def _target(name):
+    try:
+        return run.get_target(name)
+    except RunError as error:
+        raise ToolProblem(str(error)) from None
+
+
+# ------------------------------------------------------------------------------------------------ what there is
+
+def list_simulators() -> dict:
+    """The simulators of gds2sim (Palace, Elmer EM, Elmer thermal, openEMS): what each one supports, and what is
+    missing on this computer to build or to solve its models. Also the versions of this server and of gds2sim.
+
+    Use it to propose a simulator: by what a simulator supports and where it can run, never by a ranking of
+    accuracy. The designer decides."""
+    data = simulators.as_data()
+    for entry in data["simulators"]:
+        simulator = simulators.get(entry["name"])
+        entry["mesh_kind"] = simulator.mesh_kind
+        entry["programs"] = list(simulator.programs)
+        entry["missing_here"] = [_message(message) for message in simulator.installed()]
+    data["versions"] = {"gds2sim_mcp": __version__, "gds2sim": library_version,
+                        "python": ".".join(str(part) for part in sys.version_info[:3])}
+    return data
+
+
+def describe_settings(simulator: str) -> dict:
+    """All settings of a model for one simulator: name, type, default, unit, allowed values, limits, and what the
+    setting does. simulator: palace, elmer, elmer_thermal or openems."""
+    if simulator not in settings_description.SIMULATORS:
+        raise ToolProblem(f"There is no simulator {simulator!r}: use one of {', '.join(settings_description.SIMULATORS)}.")
+    return settings_description.for_programs(simulator)
+
+
+# ---------------------------------------------------------------------------------------------- a model script
+
+def _read_script(model_script, settings):
+    """The report of gds2sim.scripting.read_script, from a process of its own: a script is code."""
+    script = os.path.abspath(os.path.expanduser(model_script))
+    if not os.path.isfile(script):
+        raise ToolProblem(f"{script} is not a file.")
+    command = [sys.executable, "-m", "gds2sim.scripting.read_script", script, "--json"]
+    for key, value in (settings or {}).items():
+        command += ["--set", f"{key}={value!r}"]
+    # no window, and the library that this server works with, wherever the script is
+    environment = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONIOENCODING="utf-8")
+    environment["PYTHONPATH"] = os.pathsep.join(
+        [LIBRARY_FOLDER] + [part for part in os.environ.get("PYTHONPATH", "").split(os.pathsep) if part])
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=READ_TIMEOUT, env=environment, cwd=os.path.dirname(script),
+                              stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise ToolProblem(f"Reading {script} took more than {READ_TIMEOUT} s.") from None
+    start = done.stdout.find("{")
+    try:
+        data = json.loads(done.stdout[start:]) if start >= 0 else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise ToolProblem(f"{os.path.basename(script)} could not be read:\n{(done.stderr or done.stdout)[-2000:]}")
+    if "error" in data:
+        raise ToolProblem(data["error"] + ("\n" + data["output"][-1500:] if data.get("output") else ""))
+    return data
+
+
+def check_model(model_script: str, settings: dict | None = None) -> dict:
+    """Read the model of a model script and say what is wrong with it, without building it: errors, warnings and
+    notes, each with the setting or layer it belongs to. With an error, the model can't be built.
+
+    The script runs up to the place where it would build its first model (create_palace(), create_elmer(),
+    create_elmer_thermal(), create_openems()). Nothing is meshed or solved.
+    settings: other values for some settings, to try them without changing the script."""
+    data = _read_script(model_script, settings)
+    return {key: data.get(key) for key in ("script", "simulator", "simulator_label", "model", "messages", "errors")}
+
+
+def suggest_mesh_size(model_script: str, settings: dict | None = None) -> dict:
+    """A value for refined_cellsize of the model of a model script, with its reasons: what was measured in the
+    layout, and the study that the values come from. The rule is the one of the simulator of the script: the same
+    mesh size doesn't give the same accuracy in every simulator.
+
+    values: 'accurate' for final numbers, 'quick' for design work. Propose these, never a larger one, unless the
+    designer asks for it. by_layer: a cheaper way to the same. An empty values means that no study gives a value
+    for this simulator or model: say so, pass on basis and notes, and don't make up a number."""
+    data = _read_script(model_script, settings)
+    return {"script": data["script"], "simulator": data["simulator"], "simulator_label": data["simulator_label"],
+            "refined_cellsize_now": (data.get("model") or {}).get("refined_cellsize"), **(data["mesh_size"] or {})}
+
+
+# -------------------------------------------------------------------------------------------- a model that is built
+
+def estimate_model(model_folder: str) -> dict:
+    """What solving a model will need, before the run: its size (unknowns or cells), the peak memory, and what can
+    be said about the run time, each with what it is based on. model_folder: the folder of a model that was built.
+
+    A value that is None is not known: don't fill it in. For openEMS, the time is that of the excitation pulses,
+    which is the least a run takes."""
+    folder = _folder(model_folder)
+    simulator, _ = _simulator_of(folder)
+    try:
+        estimate = simulator.estimate(folder)
+    except ModelError as error:
+        raise ToolProblem(str(error)) from None
+    return {"model_folder": folder, "simulator": simulator.name, "text": estimate.text(), **estimate.as_dict()}
+
+
+def list_results(model_folder: str) -> dict:
+    """The results in the folder of a model: S-parameter files, fields, temperatures, the run summary, each with
+    its path."""
+    folder = _folder(model_folder)
+    simulator, _ = _simulator_of(folder)
+    return {"model_folder": folder, "simulator": simulator.name,
+            "results": [{"kind": result.kind, "path": result.path, "note": result.note}
+                        for result in simulator.results(folder)]}
+
+
+# ------------------------------------------------------------------------------------------------------- running
+
+def list_targets() -> dict:
+    """Where models can be solved: this computer, its Linux (WSL), and the servers of the targets file
+    (~/.gds2sim/targets.toml), which setupSim uses too. check_target says what a target has free."""
+    try:
+        targets = run.load_targets()
+    except RunError as error:
+        raise ToolProblem(str(error)) from None
+    return {"targets_file": run.targets.targets_path(),
+            "targets": [{"name": target.name, "type": target.type, "description": target.description,
+                         "host": target.host} for target in targets.values()]}
+
+
+def _memory_of(simulator, folder):
+    """(typical, upper) of the estimate, or None"""
+    try:
+        return simulator.estimate(folder).memory_gb
+    except ModelError:
+        return None
+
+
+def check_target(target: str = "", model_folder: str = "") -> dict:
+    """A look at a target before a run: does it answer, how much memory is free, how many real cores does it have,
+    and does a solver run there already. With model_folder also: are the programs of the model there, and does the
+    estimated memory of the model fit.
+
+    messages: an error means that the run can't start there (not reachable, a program is missing, busy). Show
+    the designer the target, the free memory and the estimate, and start only after they agreed."""
+    steps, memory, folder = (), None, None
+    if model_folder:
+        folder = _folder(model_folder)
+        simulator, steps = _simulator_of(folder)
+        memory = _memory_of(simulator, folder)
+    chosen = _target(target) if target or not steps else None
+    try:
+        if chosen is None:
+            chosen = run.target_here(steps)
+        state = run.look_at(chosen, steps)
+        found = run.check(steps, chosen, memory_gb=memory, state=state)
+    except RunError as error:
+        raise ToolProblem(str(error)) from None
+    return {**state.as_dict(), "model_folder": folder, "estimated_memory_gb": memory,
+            "messages": [_message(message) for message in found],
+            "can_start": not library_messages.has_errors(found)}
+
+
+def submit_simulation(model_folder: str, target: str = "", memory_limit_gb: float | None = None,
+                      fields: bool = False) -> dict:
+    """Solve a model that was built, on a target. Only after the designer agreed to the target and to the
+    estimate (check_target, estimate_model).
+
+    The run is refused while a solver runs on the target or another run of this user is going on there: one run
+    at a time. It goes on when this server ends, and setupSim shows it too. simulation_status follows it.
+    target: a name of list_targets. Empty: this computer, or its Linux for a solver that needs it.
+    memory_limit_gb: the run is stopped when it uses more. fields: a server also sends back the large field files."""
+    folder = _folder(model_folder)
+    simulator, steps = _simulator_of(folder)
+    try:
+        chosen = _target(target) if target else run.target_here(steps)
+        job = run.start(steps, chosen, fields=fields, memory_limit_gb=memory_limit_gb, if_busy="refuse")
+    except RunError as error:
+        raise ToolProblem(str(error)) from None
+    status = job.status()
+    return {"model_folder": folder, "simulator": simulator.name, "target": chosen.name, "run": status.get("id"),
+            "state": status["state"]}
+
+
+def _progress(simulator, text):
+    state = None
+    for line in text.splitlines():
+        state = simulator.progress(line, state)
+    return state
+
+
+def simulation_status(model_folder: str) -> dict:
+    """Where the run of a model is: its state (waiting, running, finished, failed, stopped, interrupted), the
+    steps, the progress as the solver reports it, the peak memory, and the last lines of the log."""
+    folder = _folder(model_folder)
+    job = run.find(folder)
+    if job is None:
+        raise ToolProblem(f"No run was started in {folder}.")
+    status = job.status()
+    text = job.log()[0]
+    data = {"model_folder": folder, "run": status.get("id"), "state": status["state"],
+            "target": (status.get("target") or {}).get("name"), "message": status.get("message", ""),
+            "peak_memory_gb": status.get("peak_memory_gb"),
+            "steps": [{"label": step["label"], "state": step["state"], "started": step.get("started"),
+                       "ended": step.get("ended")} for step in status["steps"]],
+            "log_file": job.log_path, "log_end": text.splitlines()[-LOG_LINES:]}
+    try:
+        simulator, _ = _simulator_of(folder)
+        progress = _progress(simulator, text)
+    except ToolProblem:
+        progress = None
+    if progress is not None:
+        data["progress"] = {"text": progress.text(), "warnings": list(progress.warnings)}
+    return data
+
+
+def stop_simulation(model_folder: str) -> dict:
+    """End the run of a model, with all its processes. Only when the designer says so: what was solved up to
+    then is kept, the rest is lost."""
+    folder = _folder(model_folder)
+    job = run.find(folder)
+    if job is None:
+        raise ToolProblem(f"No run was started in {folder}.")
+    status = job.stop(wait=300)     # on a server, the results so far are copied back before the run has ended
+    return {"model_folder": folder, "run": status.get("id"), "state": status["state"],
+            "message": status.get("message", "")}
+
+
+def list_runs() -> dict:
+    """The runs of this user that have not ended, whoever started them: this server or setupSim."""
+    runs = []
+    for job in run.going():
+        status = job.status()
+        runs.append({"model_folder": job.folder, "run": status.get("id"), "state": status["state"],
+                     "target": (status.get("target") or {}).get("name"), "submitted": status.get("submitted")})
+    return {"runs": runs}
+
+
+# the table of the server: the tools in the order of a session
+TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, estimate_model, list_targets,
+         check_target, submit_simulation, simulation_status, stop_simulation, list_runs, list_results)

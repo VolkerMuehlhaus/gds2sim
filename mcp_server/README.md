@@ -1,0 +1,47 @@
+# gds2sim_mcp
+
+The MCP server of [gds2sim](https://github.com/VolkerMuehlhaus/gds2sim). With it, an AI assistant works with EM and thermal models of chip layouts: it checks a model, proposes a mesh size, says what a model will need, looks at the computer or server it should run on, starts the run and follows it.
+
+**State: in development, a first version.** It is not released, and it is not meant to be added to an assistant yet. The design is in the [architecture document, section 15](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/architecture/README.md#15-mcp-server). The server for today's tools is [gds2palace_mcp](https://github.com/VolkerMuehlhaus/gds2palace_mcp).
+
+## What it does
+
+One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a simulator in its name: the simulator is an argument, or the model says it.
+
+| Tool | What it does |
+|---|---|
+| `list_simulators` | the simulators, what each one supports, and what is missing on this computer |
+| `describe_settings` | all settings of a model for one simulator, with defaults, units and limits |
+| `check_model` | reads a model script without building it: errors, warnings and notes |
+| `suggest_mesh_size` | a mesh size for the model of a script, with what was measured and the study behind the values |
+| `estimate_model` | size, peak memory and what can be said about the run time of a model that was built |
+| `list_targets` | where models can be solved: this computer, its Linux (WSL), servers |
+| `check_target` | free memory, real cores, a solver that runs there already, and whether the model fits |
+| `submit_simulation` | solves a model on a target. One run at a time on a target |
+| `simulation_status` | state, steps, progress and the end of the log of a run |
+| `stop_simulation` | ends a run |
+| `list_runs` | the runs that have not ended, also those that setupSim started |
+| `list_results` | the result files of a model |
+
+Runs and targets are those of setupSim: a run that the assistant started shows up there, and the other way round. A run goes on when the server ends.
+
+## What it doesn't do yet
+
+- Build a model. The model is built by setupSim, or by running its script. Building must become a step that goes on when the server ends, as a run does.
+- Work with a settings file (`.simcfg`) in place of a script, and open the model in setupSim.
+- Propose ports, check a layout, simplify it.
+- Plots and numbers from S-parameters, pictures of the model and the fields.
+
+## A thin server
+
+`tools.py` has one function per tool. Each one only calls the library, as setupSim does, and returns plain data; its docstring is what the assistant reads. `server.py` offers the functions of the table `TOOLS`. A new tool is a function and an entry in that table. The server has no knowledge of models: a new simulator in the library needs no change here.
+
+## Try it
+
+In the environment of gds2sim:
+
+```
+pip install -e mcp_server
+python -m pytest mcp_server/tests
+gds2sim_mcp          # the server, over stdio
+```
