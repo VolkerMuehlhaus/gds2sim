@@ -14,6 +14,9 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `describe_settings` | all settings of a model for one simulator, with defaults, units and limits |
 | `check_model` | reads a model script without building it: errors, warnings and notes |
 | `suggest_mesh_size` | a mesh size for the model of a script, with what was measured and the study behind the values |
+| `build_model` | builds the model of a script: mesh, input files of the solver, run plan. Returns at once |
+| `build_status` | state and the end of the log of a build, and what the model will need when it is built |
+| `stop_build` | ends a build |
 | `estimate_model` | size, peak memory and what can be said about the run time of a model that was built |
 | `list_targets` | where models can be solved: this computer, its Linux (WSL), servers |
 | `check_target` | free memory, real cores, a solver that runs there already, and whether the model fits |
@@ -23,11 +26,10 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `list_runs` | the runs that have not ended, also those that setupSim started |
 | `list_results` | the result files of a model |
 
-Runs and targets are those of setupSim: a run that the assistant started shows up there, and the other way round. A run goes on when the server ends.
+Runs and targets are those of setupSim: a run that the assistant started shows up there, and the other way round. A run goes on when the server ends, and so does a build.
 
 ## What it doesn't do yet
 
-- Build a model. The model is built by setupSim, or by running its script. Building must become a step that goes on when the server ends, as a run does.
 - Work with a settings file (`.simcfg`) in place of a script, and open the model in setupSim.
 - Propose ports, check a layout, simplify it.
 - Plots and numbers from S-parameters, pictures of the model and the fields.

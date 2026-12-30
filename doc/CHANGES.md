@@ -89,7 +89,8 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 - **A look at the target before a run**: free memory, cores, and whether a solver runs there already. A second run on a busy target can be refused.
 - **What a model will need, before the run**: `simulator.estimate(folder)` gives size, memory and what can be said about the run time, for all four simulators. See [Estimates](architecture/README.md#estimates).
 - **A mesh size with its reasons**: `simulator.suggest_mesh_size(model)`. See [Mesh size advice](architecture/README.md#mesh-size-advice).
-- **A server for AI assistants, first version** (`mcp_server/`): one set of tools for all simulators. Not released; today's server is gds2palace_mcp. See [MCP server](architecture/README.md#15-mcp-server).
+- **A server for AI assistants, first version** (`mcp_server/`): one set of tools for all simulators, from checking and building a model to running it. Not released; today's server is gds2palace_mcp. See [MCP server](architecture/README.md#15-mcp-server).
+- **Building the model of a script without a window**: `python -m gds2sim.scripting.build_script model.py`. Nothing is solved.
 - **Reading results from the library**: S-parameters, fields, the run summary and temperatures, in the same form for all simulators. See [Results](architecture/README.md#11-results).
 - **The code of gds2openEMS is part of gds2sim**, with one GDSII reader and one stackup reader for all simulators. Scripts that import `gds2openEMS` work with the stand-in, and build the same models.
 

@@ -61,6 +61,7 @@ class ScriptModel:
     settings: dict              # as the script passed them to create_...()
     model: object = None        # from read() of the simulator. None: reading failed, see error
     error: ModelError = None
+    excite_ports: list = None   # the ports that the script solves, as it passed them to create_...(). None: all
 
     @property
     def messages (self):
@@ -105,7 +106,8 @@ def read_model (script, overrides=None):
             settings = kwargs.get("settings")
             if settings is None:
                 settings = next((value for value in reversed(args) if isinstance(value, dict)), None)
-            raise _ModelFound(_simulator, settings)
+            excite_ports = kwargs.get("excite_ports", args[0] if args and isinstance(args[0], (list, tuple)) else None)
+            raise _ModelFound(_simulator, settings, excite_ports)
 
         replaced.append((module, module.create_model))
         module.create_model = create_model
@@ -129,10 +131,10 @@ def read_model (script, overrides=None):
         raise ModelError(f"{os.path.basename(script)} ended without building a model through create_palace(), "
                          "create_elmer(), create_elmer_thermal() or create_openems().")
 
-    name, settings = found
+    name, settings, excite_ports = found
     settings.update(overrides or {})
     simulator = simulators.get(name or util_settings.simulator_of(settings))
-    result = ScriptModel(script, simulator, settings)
+    result = ScriptModel(script, simulator, settings, excite_ports=list(excite_ports) if excite_ports else None)
     try:
         result.model = simulator.read(settings)
     except ModelError as error:
@@ -168,6 +170,19 @@ def report (script, overrides=None):
     return data
 
 
+def overrides_of (items):
+    """{'refined_cellsize': 1.0} of ['refined_cellsize=1.0']: the values of --set, as Python literals where they are"""
+    import ast
+    overrides = {}
+    for item in items:
+        key, _, value = item.partition("=")
+        try:
+            overrides[key.strip()] = ast.literal_eval(value.strip())
+        except (ValueError, SyntaxError):
+            overrides[key.strip()] = value.strip()
+    return overrides
+
+
 def main (argv=None):
     import argparse
     parser = argparse.ArgumentParser(prog="python -m gds2sim.scripting.read_script",
@@ -177,15 +192,7 @@ def main (argv=None):
                         help="another value for a setting, as a Python literal")
     parser.add_argument("--json", action="store_true", help="print the result as JSON, for a program")
     args = parser.parse_args(argv)
-    import ast
-    overrides = {}
-    for item in args.set:
-        key, _, value = item.partition("=")
-        try:
-            overrides[key.strip()] = ast.literal_eval(value.strip())
-        except (ValueError, SyntaxError):
-            overrides[key.strip()] = value.strip()
-    data = report(args.script, overrides)
+    data = report(args.script, overrides_of(args.set))
     if args.json:
         print(json.dumps(data, indent=1, default=str))
     elif "error" in data:

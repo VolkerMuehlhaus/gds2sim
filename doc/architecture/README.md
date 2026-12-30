@@ -821,7 +821,7 @@ gds2sim gets a server of its own, `gds2sim_mcp`, built on the library. `gds2pala
 2. **The model of the assistant opens in setupSim.** The assistant saves the model as a settings file, which is the model for setupSim too ([section 5](#5-model-and-settings-file)). When the model is set up, the assistant asks the designer how to go on: open it in setupSim, or stay with the assistant. This question is part of the server's instructions for assistants. For setupSim, a tool starts it with the settings file. The file is the same in both cases, so the designer can change over later, and setupSim is not needed to build or run the model. A model that needs code of its own, such as a loop over a variable, stays a script, which setupSim edits in place. The function that makes a model from a settings file is in the package setupsim today (`script_writer.py`, without Qt). The server needs it in the library.
 3. **Checks that know the settings.** The settings description has the allowed values and limits of each setting, and the closest name for a misspelled one. The check of a model returns messages with the setting or layer they belong to ([Messages](#messages)).
 4. **Stop and memory limit.** Today's server can't stop a run. `run` ends exactly its own processes, and stops a run that uses more memory than a limit. The assistant stops a run only when the designer says so.
-5. **Runs that outlast the server.** Today's server keeps a model that is being meshed only in its memory, so a restart of the server loses it. It shows progress in windows, which need a display. `run` keeps the record of a run in files and gives progress as data. Building the model must become a step of the same kind.
+5. **Runs that outlast the server.** Today's server keeps a model that is being meshed only in its memory, so a restart of the server loses it. It shows progress in windows, which need a display. `run` keeps the record of a run in files and gives progress as data. Building the model must become a step of the same kind. Done, see [What is built](#what-is-built).
 6. **The assistant sees the model.** The field viewer of setupSim writes pictures without a window, so the assistant can get pictures of the mesh and of the fields.
 
 ### Mesh size and choice of the simulator
@@ -867,16 +867,23 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 |---|---|
 | `list_simulators`, `describe_settings` | `simulators.as_data()`, `installed()`, the settings description |
 | `check_model`, `suggest_mesh_size` | `scripting/read_script.py`: the script runs up to its first model, in a process of its own; then `read()`, `check()` and `suggest_mesh_size()` of the simulator |
+| `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |
 | `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
 | `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
 | `submit_simulation`, `simulation_status`, `stop_simulation`, `list_runs` | `run.start(if_busy="refuse")`, the record and the log of the run, `progress()` of the simulator, `run.going()` |
 
+**Building a model** is a run with one step, `python -m gds2sim.scripting.build_script model.py`, started with `run.start()` on this computer. So it has what a solver run has: it goes on when the server ends, it has a log, a state and a stop, and its memory is measured.
+
+- Its record is in `<model folder>/gds2sim_build`, not in the model folder itself. There, the record is the one of the solver run, and setupSim shows it as that.
+- The script runs up to its first `create_...()`, and that model is built with `build()` of its simulator, for the ports that the script passes. What the script does afterwards doesn't happen: a script that builds several models gets the first one built.
+- No build starts while the model is being built or solved.
+- The server reads the script first, in a process of its own, to check it and to know the folder of the model. The build reads it once more.
+
 Not built yet, in the order in which the server needs it:
 
-1. **Building a model.** The tools work with a model that setupSim or the script itself has built. Building must become a step of a run, so that it goes on when the server ends ([What gets better](#what-gets-better), item 5).
-2. **The settings file as the model.** The tools take a model script. For a settings file, the function that writes the script from it (`setupsim/script_writer.py`, with the part of `simulator_choice.py` that it uses) must move into the library.
-3. **The other advice**: port proposals and the checks of a layout.
-4. **Results**: the S-parameter tools of today's server, pictures of the model and the fields, the guide for assistants as a resource, and the tool that opens the model in setupSim.
+1. **The settings file as the model.** The tools take a model script. For a settings file, the function that writes the script from it (`setupsim/script_writer.py`, with the part of `simulator_choice.py` that it uses) must move into the library.
+2. **The other advice**: port proposals and the checks of a layout.
+3. **Results**: the S-parameter tools of today's server, pictures of the model and the fields, the guide for assistants as a resource, and the tool that opens the model in setupSim.
 
 ### From one server to the other
 

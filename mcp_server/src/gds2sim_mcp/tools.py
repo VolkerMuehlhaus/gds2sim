@@ -37,6 +37,7 @@ from gds2sim.core import messages as library_messages
 from gds2sim.core import settings as settings_description
 from gds2sim.core.messages import ModelError
 from gds2sim.run import RunError
+from gds2sim.scripting import build_script
 
 from . import __version__
 
@@ -167,6 +168,72 @@ def suggest_mesh_size(model_script: str, settings: dict | None = None) -> dict:
     data = _read_script(model_script, settings)
     return {"script": data["script"], "simulator": data["simulator"], "simulator_label": data["simulator_label"],
             "refined_cellsize_now": (data.get("model") or {}).get("refined_cellsize"), **(data["mesh_size"] or {})}
+
+
+def build_model(model_script: str, settings: dict | None = None) -> dict:
+    """Build the model of a model script: the mesh, the input files of the solver and the run plan. Nothing is
+    solved, and no window opens. The script is checked first, as check_model does: with an error, nothing is built.
+
+    Building can take minutes. It starts as a process of its own that goes on when this server ends, and this tool
+    returns at once: build_status follows it. Built is the first model of the script; what the script does after
+    it doesn't happen.
+    settings: other values for some settings, e.g. {"refined_cellsize": 2.0}. They are not written into the script.
+
+    Returns model_folder: the folder to pass to build_status, and to estimate_model, check_target and
+    submit_simulation when the build has finished."""
+    data = _read_script(model_script, settings)
+    if data["errors"]:
+        wrong = [message["text"] for message in data["messages"] if message["level"] == library_messages.ERROR]
+        raise ToolProblem("The model has errors and was not built:\n" + "\n".join(wrong))
+    folder = data["model"]["folder"]
+    try:
+        job = build_script.start(data["script"], folder, settings)
+    except RunError as error:
+        raise ToolProblem(str(error)) from None
+    return {"model_folder": folder, "script": data["script"], "simulator": data["simulator"],
+            "state": job.status()["state"],
+            "messages": [message for message in data["messages"] if message["level"] != library_messages.NOTE]}
+
+
+def _build_of(folder):
+    job = build_script.find(folder)
+    if job is None:
+        raise ToolProblem(f"No build was started for {folder} by this server. A model that setupSim or a script "
+                          "built needs none: estimate_model says whether it is there.")
+    return job
+
+
+def build_status(model_folder: str) -> dict:
+    """Where the build of a model is, after build_model: its state (waiting, running, finished, failed, stopped,
+    interrupted), the last lines of its log, and when it has finished: what solving the model will need.
+
+    While it is running, ask again after some time; meshing a large model takes minutes. With failed, the log says
+    why: fix the script or the settings, and build again."""
+    folder = _folder(model_folder)
+    job = _build_of(folder)
+    status = job.status()
+    text = job.log()[0]
+    step = status["steps"][0]
+    data = {"model_folder": folder, "state": status["state"], "message": status.get("message", ""),
+            "started": step.get("started"), "ended": step.get("ended"),
+            "log_file": job.log_path, "log_end": text.splitlines()[-LOG_LINES:]}
+    if status["state"] == "finished":
+        simulator, _ = _simulator_of(folder)
+        try:
+            estimate = simulator.estimate(folder)
+            data["estimate"] = {"text": estimate.text(), **estimate.as_dict()}
+        except ModelError as error:
+            data["estimate"] = {"text": "", "notes": [str(error)]}
+        data["simulator"] = simulator.name
+    return data
+
+
+def stop_build(model_folder: str) -> dict:
+    """End the build of a model, when the designer says so or it takes too long. The model is not there then:
+    build it again, for example with a larger mesh size or a simpler layout."""
+    folder = _folder(model_folder)
+    status = _build_of(folder).stop(wait=60)
+    return {"model_folder": folder, "state": status["state"], "message": status.get("message", "")}
 
 
 # -------------------------------------------------------------------------------------------- a model that is built
@@ -319,5 +386,5 @@ def list_runs() -> dict:
 
 
 # the table of the server: the tools in the order of a session
-TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, estimate_model, list_targets,
-         check_target, submit_simulation, simulation_status, stop_simulation, list_runs, list_results)
+TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, build_model, build_status,
+         stop_build, estimate_model, list_targets, check_target, submit_simulation, simulation_status, stop_simulation, list_runs, list_results)
