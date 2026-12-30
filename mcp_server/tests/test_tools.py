@@ -149,6 +149,59 @@ def test_a_script_that_builds_no_model(tmp_path):
         tools.check_model(script(tmp_path, build="undefined_name"))
 
 
+def wait_for_build(folder, seconds=300):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        status = tools.build_status(folder)
+        if status["state"] not in ("waiting", "running"):
+            return status
+        time.sleep(0.5)
+    raise AssertionError(f"the build did not end: {status}")
+
+
+def test_a_model_is_built_from_its_script_and_can_be_solved_then(tmp_path):
+    started = tools.build_model(script(tmp_path), settings={"refined_cellsize": 8})
+    folder = started["model_folder"]
+    assert started["simulator"] == "palace" and started["state"] in ("waiting", "running", "finished")
+    assert folder == str(tmp_path / "palace_model" / "line_data")
+    status = wait_for_build(folder)
+    assert status["state"] == "finished", status["log_end"]
+    assert "[gds2sim] Model built: " + folder in status["log_end"]
+    assert status["simulator"] == "palace" and status["estimate"]["size"] > 0
+    assert "unknowns, about" in status["estimate"]["text"]
+    # the other tools take the folder now, and the build is not a run of the model
+    assert tools.estimate_model(folder)["size"] == status["estimate"]["size"]
+    assert tools.check_target(model_folder=folder)["model_folder"] == folder
+    with pytest.raises(ToolProblem, match="No run was started"):
+        tools.simulation_status(folder)
+    assert tools.list_runs() == {"runs": []}
+
+
+def test_a_model_with_an_error_is_not_built(tmp_path):
+    with pytest.raises(ToolProblem, match="has errors and was not built:\n.*must be 'surface'"):
+        tools.build_model(script(tmp_path), settings={"conductor_model": "gold"})
+    assert not os.path.exists(tmp_path / "palace_model")
+    with pytest.raises(ToolProblem, match="ended without building a model"):
+        tools.build_model(script(tmp_path, build="print('nothing')"))
+    with pytest.raises(ToolProblem, match="No build was started"):
+        tools.build_status(str(tmp_path))
+
+
+def test_one_build_of_a_model_at_a_time_and_stop(tmp_path):
+    # a mesh that takes minutes: fine cells in the whole box
+    folder = tools.build_model(script(tmp_path), settings={"refined_cellsize": 0.3, "meshsize_max": 2})["model_folder"]
+    try:
+        with pytest.raises(ToolProblem, match="is being built already"):
+            tools.build_model(script(tmp_path))
+        assert tools.build_status(folder)["state"] in ("waiting", "running")
+    finally:
+        stopped = tools.stop_build(folder)
+    assert stopped["state"] == "stopped"
+    assert tools.build_status(folder)["state"] == "stopped"
+    with pytest.raises(ToolProblem, match="has no run plan"):
+        tools.estimate_model(folder)
+
+
 def test_suggest_mesh_size(tmp_path):
     advice = tools.suggest_mesh_size(script(tmp_path, lines=COUPLED))
     assert advice["values"] == {"accurate": 1.0, "quick": 2.0}      # half the 2 um gap, and the gap

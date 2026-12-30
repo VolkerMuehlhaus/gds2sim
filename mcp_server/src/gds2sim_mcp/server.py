@@ -37,16 +37,18 @@ Tools for EM and thermal simulation models of chip layouts with gds2sim: Palace,
 openEMS, from a GDSII layout and an XML stackup file. One set of tools for all simulators: the simulator is an
 argument, or the model says it.
 
-This is a first version. It works with model scripts that exist, and with models that are built: check_model and
-suggest_mesh_size read a model script without building it; estimate_model, check_target, submit_simulation,
-simulation_status and list_results work on the folder of a model that was built. The model itself is built by
-setupSim or by running its script.
+This is a first version. It works with model scripts that exist: check_model and suggest_mesh_size read a model
+script without building it, build_model builds its model, and build_status follows that. estimate_model,
+check_target, submit_simulation, simulation_status and list_results work on the folder of a model that was built,
+by build_model, by setupSim or by running its script.
 
 How to work:
 - The designer decides: frequency range, ports, stackup, simulator, accuracy against run time. Ask, don't assume.
 - Propose a simulator by what it supports and where it can run (list_simulators), never by a ranking of accuracy.
 - Mesh size: propose the values of suggest_mesh_size, never a larger one, unless the designer asks for it. Where it
   gives no value, say that no study gives one, and pass on what it says. Never make up a number.
+- Building: check_model first, and fix what it reports. build_model returns at once: follow the build with
+  build_status, and tell the designer when it takes long. Stop a build only when the designer says so.
 - Before a run: estimate_model and check_target. Tell the designer the target, the free memory and the estimate,
   and start only after they agreed. One run at a time on a target: a second one is refused.
 - Stop a run only when the designer says so.
