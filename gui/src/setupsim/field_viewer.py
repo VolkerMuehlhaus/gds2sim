@@ -182,9 +182,8 @@ _PART_LABELS = {"real": "real part", "imag": "imaginary part", "magnitude": "mag
 _ELMER_EM_FIELDS = {"electric field": "E", "magnetic flux density": "B", "magnetic field strength": "H"}
 _ELMER_EM_PARTS = {"re": "real", "im": "imag"}
 _PALACE_NAMES = {"S": "Poynting vector S", "U_e": "Electric energy density", "U_m": "Magnetic energy density"}
-# Palace: J is made here from E and the conductivity of each body (_attach_current_density()), for metal that is solved
-# inside; J_s is what Palace writes on the surfaces of metal that is not
-_PALACE_UNITS = {"J": "A/m²", "J_s": "A/m"}
+# Palace: J_s is what it writes on the surfaces of metal that is not solved inside
+_PALACE_UNITS = {"J_s": "A/m"}
 
 # Multiplier to convert a mesh's native point coordinates to um, for DISPLAY only
 # (the clip plane's own math stays in native coordinates - only the position
@@ -227,7 +226,7 @@ _FIELD_REAL_KEY = {
     "b": {_PALACE: "B_real", _ELMER_EM: "magnetic flux density re"},
     "s": {_PALACE: "S"},
     "h": {_OPENEMS: "H_real"},
-    "j": {_OPENEMS: "J_real", _PALACE: "J_real"},
+    "j": {_OPENEMS: "J_real"},
 }
 
 # Arrays where a dB range means 20*log10(ratio) (field/amplitude convention)
@@ -576,44 +575,6 @@ def _attach_complex_magnitudes(mesh, source):
             mesh[name + "_magnitude"] = np.linalg.norm(np.sqrt(mesh[real_key] ** 2 + mesh[imag_key] ** 2), axis=1)
 
 
-def _points_per_cell(mesh):
-    offsets = mesh.cell_offsets if hasattr(mesh, "cell_offsets") else mesh.offset      # the name before pyvista 0.47
-    return np.diff(np.asarray(offsets))
-
-
-def _attach_current_density(mesh, source, result_file):
-    """The current density in metal that is solved inside (Palace, conductor models 'solve_inside' and
-    'solve_inside_skin'), as point_data J_real, J_imag and J_magnitude in A/m²: J = conductivity x E, with the
-    conductivity of the body that each cell belongs to, from the model files. Zero in bodies that don't conduct; the
-    silicon has its (much smaller) current too.
-
-    Nothing is added when no metal is solved inside (conductor model 'surface': Palace writes the surface current
-    density J_s on the metal surfaces then), on a file of the surfaces, when the model files are not there, or when
-    cells share points: a point between metal and oxide would need two values. Palace gives each cell its own points.
-    """
-    if source != _PALACE or "J_real" in mesh.point_data or not isinstance(mesh, pv.UnstructuredGrid):
-        return
-    if "attribute" not in mesh.cell_data or not all(key in mesh.point_data for key in ("E_real", "E_imag")):
-        return
-    if mesh.n_cells == 0 or not np.isin(np.asarray(mesh.celltypes), _VOLUME_CELL_TYPES + (_LAGRANGE_TETRA,)).all():
-        return
-    values = em_layers.conductivities(source, result_file)
-    if not any(np.max(value) >= em_layers.CONDUCTOR for value in values.values()):
-        return
-    points_of_cells = np.asarray(mesh.cell_connectivity)
-    if len(points_of_cells) != mesh.n_points or len(np.unique(points_of_cells)) != mesh.n_points:
-        return
-    bodies = np.asarray(mesh.cell_data["attribute"])
-    of_cell = np.zeros((mesh.n_cells, 3))
-    for body, value in values.items():
-        of_cell[bodies == body] = value
-    of_point = np.zeros((mesh.n_points, 3))
-    of_point[points_of_cells] = np.repeat(of_cell, _points_per_cell(mesh), axis=0)
-    mesh["J_real"] = of_point * mesh["E_real"]
-    mesh["J_imag"] = of_point * mesh["E_imag"]
-    mesh["J_magnitude"] = np.linalg.norm(np.sqrt(mesh["J_real"] ** 2 + mesh["J_imag"] ** 2), axis=1)
-
-
 def _exact_clip_by_axis(mesh, axis, position, sign, slice_only=False):
     """Exact geometric clip on an axis-aligned plane (pv.DataSet.clip()) - cuts
     every cell straddling the plane and interpolates new points to build a
@@ -644,8 +605,7 @@ def _exact_clip_by_axis(mesh, axis, position, sign, slice_only=False):
     key/thread signature regardless of which mode is active.
 
     clip() joins the points of neighbouring cells. In a Palace result, where each cell has its own points, a point on
-    the surface of a metal then has one value for both sides: the current density showed in the oxide next to the
-    metal, and E of the oxide on the metal. So such a result (cell data "attribute": the body of each cell) is
+    the surface of a metal then has one value for both sides, e.g. E of the oxide on the metal. So such a result (cell data "attribute": the body of each cell) is
     clipped body by body, and the pieces are put together without joining points.
     """
     base_normal = _AXIS_NORMAL[axis]
@@ -740,6 +700,19 @@ def _visible_surface(mesh):
     if single.all():
         return surface
     return _outer_surface(surface.extract_cells(np.flatnonzero(single)))
+
+
+def _cells_above(mesh, values, limit):
+    """The cells of mesh that have a point whose value is at least limit (values: one per point), with their data.
+    What "Hide values below range" draws: a cell is kept or dropped whole."""
+    keep = np.asarray(values) >= limit
+    if keep.all():
+        return mesh
+    if isinstance(mesh, pv.UnstructuredGrid) and mesh.n_cells:
+        starts = np.asarray(mesh.cell_offsets if hasattr(mesh, "cell_offsets") else mesh.offset)[:-1]
+        of_cells = np.maximum.reduceat(keep[np.asarray(mesh.cell_connectivity)], starts)
+        return mesh.extract_cells(np.flatnonzero(of_cells))
+    return mesh.extract_points(keep, adjacent_cells=True, include_cells=True)
 
 
 class _ClipWorker(QThread):
@@ -927,7 +900,6 @@ def _with_unit(array_name, source, temperature_unit="K"):
 # Volume cells of a result mesh: linear and quadratic tetrahedra (the mesh also holds boundary triangles, whose
 # GeometryIds are boundary numbers, not body numbers)
 _VOLUME_CELL_TYPES = (pv.CellType.TETRA, pv.CellType.QUADRATIC_TETRA)
-_LAGRANGE_TETRA = pv.CellType.LAGRANGE_TETRAHEDRON      # what Palace writes
 
 # "Bottom" / "Top" of a layer put the clip plane this fraction of the layer thickness inside it: exactly at the
 # boundary, the plane lies on mesh faces, and it is not clear which side's values are shown (with heat flux output,
@@ -1103,6 +1075,8 @@ class FieldViewerWindow(QDialog):
         self._mesh_actor = None
         # (displayed mesh, its visible surface) - see _apply_display_mesh()
         self._render_surface_cache = (None, None)
+        # "Hide values below range": (mesh it was made from, (field, limit, offset), its cells above the limit)
+        self._cutoff_cache = (None, None, None)
         self._vector_actor = None
         self._current_axis = "Z"
         self._load_error = None
@@ -1529,6 +1503,12 @@ class FieldViewerWindow(QDialog):
         self.clim_max_edit.editingFinished.connect(self._on_redraw_needed)
         max_layout.addWidget(self.clim_max_edit)
         field_layout.addLayout(max_layout)
+        self.hide_below_cb = QCheckBox("Hide values below range")
+        self.hide_below_cb.setToolTip(
+            "Draw only the parts of the model where the field is above the lower end of the color range (Min, or "
+            "Max minus the dB range). What lies behind them becomes visible.")
+        self.hide_below_cb.toggled.connect(self._on_redraw_needed)
+        field_layout.addWidget(self.hide_below_cb)
         self.clim_reset_btn = QPushButton("Reset range to data")
         # Without this, Qt treats this as the dialog's default button (the only
         # QPushButton in the window) and fires it on Enter from *any* focused
@@ -2369,7 +2349,6 @@ class FieldViewerWindow(QDialog):
 
         _attach_complex_e_magnitude(self._full_mesh, self.source)
         _attach_complex_magnitudes(self._full_mesh, self.source)
-        _attach_current_density(self._full_mesh, self.source, self.file_path)
         self._refresh_layers()
 
         available = list(self._full_mesh.point_data.keys())
@@ -2852,6 +2831,21 @@ class FieldViewerWindow(QDialog):
             index = self.log_range_combo.count() - 1
         self.log_range_combo.setCurrentIndex(index)
 
+    def _outline_legend_text(self):
+        """The legend is drawn on top of the model, whose colors can be anything: its numbers and its title get a thin
+        edge, which VTK makes dark for light text and light for dark text. Nothing else is drawn over the model."""
+        if not self.show_legend_cb.isChecked():
+            return
+        try:
+            bar = self.plotter.scalar_bar
+        except (AttributeError, KeyError, StopIteration):
+            return
+        if bar is None:
+            return
+        for text in (bar.GetLabelTextProperty(), bar.GetTitleTextProperty()):
+            text.ShadowOn()
+            text.SetShadowOffset(1, -1)
+
     def _get_clim(self):
         """(min, max) parsed from the Min/Max fields, or None to let PyVista
         auto-scale from the currently displayed mesh (matches the behavior before
@@ -3149,6 +3143,24 @@ class FieldViewerWindow(QDialog):
             self.plotter.remove_actor(self._mesh_actor, render=False)
             self._mesh_actor = None
 
+        has_field = bool(array_name and array_name in display_mesh.point_data)
+        if has_field:
+            magnitudes = _array_magnitudes(display_mesh[array_name])
+            offset = self._temperature_offset()
+            if offset:
+                magnitudes = magnitudes - offset
+            clim = self._get_clim()
+            if self.hide_below_cb.isChecked() and clim is not None:
+                # "Hide values below range": only the cells that reach the lower end of the color range, made once
+                # per mesh, field and limit
+                key = (array_name, clim[0], offset)
+                if self._cutoff_cache[0] is not display_mesh or self._cutoff_cache[1] != key:
+                    self._cutoff_cache = (display_mesh, key, _cells_above(display_mesh, magnitudes, clim[0]))
+                display_mesh = self._cutoff_cache[2]
+                has_field = display_mesh.n_cells > 0
+                if has_field:
+                    magnitudes = _array_magnitudes(display_mesh[array_name]) - (offset or 0)
+
         # Drawn: the visible surface only (see _visible_surface()), computed
         # once per displayed mesh; the legend range and arrows still use the
         # whole display_mesh below.
@@ -3156,15 +3168,11 @@ class FieldViewerWindow(QDialog):
             self._render_surface_cache = (display_mesh, _visible_surface(display_mesh))
         render_mesh = self._render_surface_cache[1]
 
-        if array_name and array_name in display_mesh.point_data:
-            magnitudes = _array_magnitudes(display_mesh[array_name])
-            offset = self._temperature_offset()
+        if has_field:
             if offset:
                 # a temperature in °C or as ΔT: drawn from a converted copy, the loaded mesh stays in kelvin
-                magnitudes = magnitudes - offset
                 render_mesh = render_mesh.copy(deep=False)
                 render_mesh.point_data[array_name] = np.asarray(render_mesh.point_data[array_name]) - offset
-            clim = self._get_clim()
             # log_scale needs strictly-positive data (log of <=0 is undefined) - a
             # multi-component array (e.g. E_real) gets VTK-default-magnitude
             # colored, which is >=0, but guard the effective lower bound anyway
@@ -3183,6 +3191,9 @@ class FieldViewerWindow(QDialog):
                 scalar_bar_args={"title": self._color_title(array_name), "color": self._legend_text_color},
                 reset_camera=False,
             )
+            self._outline_legend_text()
+        elif display_mesh.n_cells == 0:
+            pass        # "Hide values below range", and nothing reaches the range
         else:
             opacity = self.opacity_slider.value() / 100.0
             show_edges = self.show_edges_cb.isChecked()
@@ -3194,7 +3205,7 @@ class FieldViewerWindow(QDialog):
             self.plotter.remove_actor(self._vector_actor, render=False)
             self._vector_actor = None
         if (self.show_vectors_cb.isChecked() and self.show_vectors_cb.isEnabled()
-                and array_name and array_name in display_mesh.point_data
+                and has_field and array_name in display_mesh.point_data
                 and display_mesh.point_data[array_name].ndim > 1):
             self._vector_actor = self._add_vector_glyphs(display_mesh, array_name)
 
@@ -3289,6 +3300,9 @@ def main():
                          help=f"arrow size as a percent of the mesh's bounding-box diagonal "
                               f"({_ARROW_SIZE_MIN_PERCENT}-{_ARROW_SIZE_MAX_PERCENT}, default "
                               f"{_VECTOR_ARROW_TARGET_FRACTION_PERCENT_DEFAULT})")
+    parser.add_argument("--hide-below-range", action="store_true",
+                        help="draw only the parts of the model where the field is above the lower end of the color "
+                             "range")
     parser.add_argument("--opacity", type=float, help="mesh opacity percent, 0-100 (default 100)")
     parser.add_argument("--overlay-mesh", action="store_true",
                          help="draw mesh cell edges on top of the colored surface")
@@ -3434,6 +3448,8 @@ def main():
 
     if args.color_scheme is not None:
         window._set_color_scheme(args.color_scheme)
+    if args.hide_below_range:
+        window.hide_below_cb.setChecked(True)
     if args.opacity is not None:
         window.opacity_slider.setValue(round(args.opacity))
     if args.overlay_mesh:

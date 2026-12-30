@@ -61,26 +61,6 @@ def conductor_ranges(source, result_file):
     return []
 
 
-def conductivities(source, result_file):
-    """{body number: conductivity in S/m} of the model that this field file is from: one value, or three for x, y, z
-    (a via array). Bodies that don't conduct are left out. {} if the model files are not there, or for a simulator
-    whose field files don't have the body number of each cell (only Palace has it)."""
-    if source != PALACE or not result_file:
-        return {}
-    folder = os.path.dirname(os.path.abspath(result_file))
-    for _ in range(_LEVELS_UP + 1):
-        found = _palace_config(folder, os.path.abspath(result_file))
-        if found is not None:
-            values = {}
-            for material in found[0].get("Domains", {}).get("Materials", []):
-                value = material.get("Conductivity", 0.0)
-                if np.max(value) > 0:
-                    values.update({int(body): value for body in material.get("Attributes", [])})
-            return values
-        folder = os.path.dirname(folder)
-    return {}
-
-
 # ------------------------------------------------------------------------------------------------------ Palace, Elmer EM
 
 def _palace_config(folder, result_file):
