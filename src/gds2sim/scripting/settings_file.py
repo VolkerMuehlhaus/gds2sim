@@ -22,6 +22,7 @@ setupSim writes from it with Create Model.
     found = settings_file.read("coil.simcfg")           # the settings, the ports, the simulator
     text = settings_file.script_text(found)             # the model script
     written = settings_file.write_script("coil.simcfg") # ... written next to the model, as Create Model does
+    settings_file.change("coil.simcfg", {"fstop": 60e9}) # other values for some settings, checked
 
     python -m gds2sim.scripting.settings_file coil.simcfg [--json]
 
@@ -317,9 +318,7 @@ def write_script (path, own_stackup_path=None, legacy_folders=()):
             return Written(script, "kept", found, f"{os.path.basename(script)} is there already and was not written "
                                                   f"from {os.path.basename(found.path)}.")
         if state != text_checksum(on_disk):
-            reason = ("is edited in place in setupSim" if state == EDITED else
-                      f"was changed since it was written from {os.path.basename(found.path)}")
-            return Written(script, "kept", found, f"{os.path.basename(script)} {reason}: the script is the model.")
+            return Written(script, "kept", found, _changed_script_note(found))
     try:
         os.makedirs(os.path.dirname(script), exist_ok=True)
         with open(script, "w", encoding="utf-8") as f:
@@ -328,6 +327,19 @@ def write_script (path, own_stackup_path=None, legacy_folders=()):
         raise ModelError(f"The model script {script} can't be written: {error}") from None
     _link(found, script, text)
     return Written(script, "written", found)
+
+
+def _changed_script_note (found):
+    """Why the script of a settings file is the model and not the file, or "": it is the script of this file and
+    was changed since it was written from it."""
+    script = found.script
+    on_disk = _script_on_disk(script) if os.path.isfile(script) else None
+    state = found.data.get("script_state")
+    if on_disk is None or found.data.get("written_with") != os.path.basename(script) or state == text_checksum(on_disk):
+        return ""
+    reason = ("is edited in place in setupSim" if state == EDITED else
+              f"was changed since it was written from {os.path.basename(found.path)}")
+    return f"{os.path.basename(script)} {reason}: the script is the model."
 
 
 def _link (found, script, text):
@@ -339,6 +351,122 @@ def _link (found, script, text):
     except OSError as error:
         raise ModelError(f"The settings file {found.path} can't be written: {error}") from None
     found.data = data
+
+
+# ---------------------------------------------------------------------------------------------- changing it
+
+def _for_the_file (setting, value):
+    """a value in the units of a model script (Hz) as a settings file has it (GHz)"""
+    if setting.key in script_writer._GHZ_VALUES:
+        return value / 1e9
+    if setting.key in script_writer._GHZ_LISTS:
+        return [item / 1e9 for item in value]
+    return value
+
+
+def _for_a_script (setting, value):
+    if value is None:
+        return None
+    if setting.key in script_writer._GHZ_VALUES:
+        return value * 1e9
+    if setting.key in script_writer._GHZ_LISTS:
+        return [item * 1e9 for item in value]
+    return value
+
+
+def _setting_to_change (simulator, key, value):
+    """The Setting for settings[key] of a settings file, and the value as the file has it. Raises ModelError for a
+    name that is no setting of the simulator, a setting that is not for a settings file, or a value that is not
+    allowed."""
+    kind, name, meant = settings_description.look_up(key, simulator.name)
+    if kind != "setting":
+        text = f"{simulator.label} has no setting {key!r}."
+        if kind == "other":
+            text = f"{key!r} is a setting of another simulator, {simulator.label} doesn't read it."
+        raise ModelError(text + (f" Did you mean {meant!r}?" if meant else ""), setting=key)
+    setting = simulator.settings[name]
+    if setting.scope == "control":
+        raise ModelError(f"settings['{name}'] says what a model script does when it runs. It is no setting of a "
+                         "model, and a settings file doesn't have it.", setting=name)
+    held_back = simulator_offer.NOT_OFFERED.get(simulator.name, {}).get(name)
+    if held_back:
+        raise ModelError(f"settings['{name}'] is not offered for {simulator.label} in a settings file: {held_back}.",
+                         setting=name)
+    if value is None:
+        return setting, None
+    if setting.type == "bool" and not isinstance(value, bool):
+        raise ModelError(f"settings['{name}'] must be true or false, not {value!r}.", setting=name)
+    if setting.type in ("float", "int", "bool") or setting.choices:
+        if not settings_description.is_allowed(setting, value):
+            text = f"settings['{name}'] must be {settings_description.allowed_text(setting)}, not {value!r}."
+            raise ModelError(text + (" " + setting.limit_note if setting.limit_note else ""), setting=name)
+    if setting.type == "int" and not setting.per_side:
+        value = int(value)
+    try:
+        return setting, _for_the_file(setting, value)
+    except TypeError:
+        raise ModelError(f"settings['{name}'] can't be {value!r}.", setting=name) from None
+
+
+@dataclasses.dataclass
+class Changed:
+    """What change() did."""
+    path: str
+    simulator: object           # the Simulator of the file, after the change
+    changes: dict               # {setting: (value before, value now)}, as a model script has them. None: not in the file
+
+
+def change (path, values=None, simulator=None):
+    """Write other values for some settings into a settings file, checked against the description of the settings.
+    Nothing is written if one of them can't be used. The model script is not written: write_script() does that.
+
+    Args:
+        path: the .simcfg or .tsimcfg file
+        values (dict): {setting: value}, in the units of a model script (frequencies in Hz). None takes a setting
+            out of the file: the model gets the start value of setupSim then.
+        simulator (str): another simulator for the model, e.g. 'openems'. The settings that only the simulator
+            before reads stay in the file, for the way back.
+
+    Returns:
+        Changed
+
+    Raises ModelError as read() does, for a setting or value that can't be used, and if the script of the file was
+    changed since it was written from it: the script is the model then, and a change of the file would not reach it.
+    """
+    found = read(path)
+    note = _changed_script_note(found)
+    if note:
+        raise ModelError(f"{note} A change of {os.path.basename(found.path)} would not reach the model: change the "
+                         "script.")
+    data = dict(found.data)
+    chosen = found.simulator
+    if simulator and simulator != chosen.name:
+        if simulator not in simulator_offer.OFFERED[found.physics]:
+            kind = "a thermal model" if found.physics == "thermal" else "an EM model"
+            raise ModelError(f"{os.path.basename(found.path)} is {kind}: its simulator can be "
+                             f"{' or '.join(simulator_offer.OFFERED[found.physics])}, not {simulator!r}.")
+        chosen = simulator_offer.get(simulator)
+        entry = simulator_offer.config_entry(chosen)
+        data = {**simulator_offer.kept_entries(data, entry), **entry}
+    saved = dict(data["saved_values"])
+    changes = {}
+    for key, value in (values or {}).items():
+        setting, in_file = _setting_to_change(chosen, key, value)
+        before = _for_a_script(setting, saved.get(setting.key))
+        if in_file is None:
+            saved.pop(setting.key, None)
+        else:
+            saved[setting.key] = in_file
+        if before != value:
+            changes[setting.key] = (before, value)
+    data["saved_values"] = saved
+    if data != found.data:
+        try:
+            with open(found.path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=4)
+        except OSError as error:
+            raise ModelError(f"The settings file {found.path} can't be written: {error}") from None
+    return Changed(found.path, chosen, changes)
 
 
 def report (path):

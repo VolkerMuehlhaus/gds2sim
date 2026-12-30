@@ -14,6 +14,7 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `describe_settings` | all settings of a model for one simulator, with defaults, units and limits |
 | `check_model` | reads a model without building it: errors, warnings and notes |
 | `suggest_mesh_size` | a mesh size for a model, with what was measured and the study behind the values |
+| `change_settings` | writes values into a settings file, checked, or chooses another simulator for its model |
 | `build_model` | builds a model: mesh, input files of the solver, run plan. Returns at once |
 | `build_status` | state and the end of the log of a build, and what the model will need when it is built |
 | `stop_build` | ends a build |
@@ -32,7 +33,7 @@ Runs and targets are those of setupSim: a run that the assistant started shows u
 
 ## What it doesn't do yet
 
-- Change a setting in a settings file, and open the model in setupSim.
+- Make a new settings file from a layout, and open the model in setupSim.
 - Propose ports, check a layout, simplify it.
 - Plots and numbers from S-parameters, pictures of the model and the fields.
 

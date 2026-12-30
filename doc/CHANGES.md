@@ -91,7 +91,7 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 - **A mesh size with its reasons**: `simulator.suggest_mesh_size(model)`. See [Mesh size advice](architecture/README.md#mesh-size-advice).
 - **A server for AI assistants, first version** (`mcp_server/`): one set of tools for all simulators, from checking and building a model to running it. Not released; today's server is gds2palace_mcp. See [MCP server](architecture/README.md#15-mcp-server).
 - **Building the model of a script without a window**: `python -m gds2sim.scripting.build_script model.py`. Nothing is solved.
-- **A settings file as the model, without a window**: `python -m gds2sim.scripting.settings_file coil.simcfg` writes the model script that Create Model writes. The server for AI assistants takes a settings file this way. See [MCP server](architecture/README.md#what-is-built).
+- **A settings file as the model, without a window**: `python -m gds2sim.scripting.settings_file coil.simcfg` writes the model script that Create Model writes. The server for AI assistants takes a settings file this way, and writes values that the designer agreed to into it. See [MCP server](architecture/README.md#what-is-built).
 - **Reading results from the library**: S-parameters, fields, the run summary and temperatures, in the same form for all simulators. See [Results](architecture/README.md#11-results).
 - **The code of gds2openEMS is part of gds2sim**, with one GDSII reader and one stackup reader for all simulators. Scripts that import `gds2openEMS` work with the stand-in, and build the same models.
 
