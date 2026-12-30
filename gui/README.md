@@ -14,7 +14,7 @@ Type `setupSim` to start it. File > Examples has models for each solver.
 
 ## Where it comes from
 
-setupSim was made from [setupEM](https://github.com/VolkerMuehlhaus/setupEM) and its thermal program setupThermal, and gets their fixes. That is why some files here have the old name: `setupEM.py`, `setupThermal.py`, and the [change log of setupEM](../doc/CHANGES_setupEM.md). The [video tutorial](https://www.youtube.com/playlist?list=PLQ6NbZzeLAVU) shows setupEM. Most of it is the same in setupSim.
+setupSim was made from [setupEM](https://github.com/VolkerMuehlhaus/setupEM) and its thermal program setupThermal, and gets their fixes. That is why some files here have the old name: `setupEM.py` and `setupThermal.py`. What came over from setupEM is in the [change log of setupEM](https://github.com/VolkerMuehlhaus/setupEM/blob/main/doc/CHANGES.md). The [video tutorial](https://www.youtube.com/playlist?list=PLQ6NbZzeLAVU) shows setupEM. Most of it is the same in setupSim.
 
 ## License
 
