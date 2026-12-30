@@ -616,7 +616,7 @@ The window has one simulator, an object of the library, and the tabs ask it what
 
 Any other setting of a simulator gets a generated row: in the Mesh tab, or in the Frequencies tab for a setting of the group "Frequencies" (the number of frequency points of openEMS).
 
-The Simulator menu is made from the simulators that setupSim offers. Two things are choices of setupSim and not properties of a simulator: which simulators it offers, and which settings it holds back for one of them (the conductor model for Elmer EM; the wall extension, which the split of a region sets for its pieces). Both are short tables in `simulator_choice.py`, with the reason.
+The Simulator menu is made from the simulators that setupSim offers. Two things are choices of setupSim and not properties of a simulator: which simulators it offers, and which settings it holds back for one of them (the conductor model for Elmer EM; the wall extension, which the split of a region sets for its pieces). Both are short tables, with the reason: in the library (`scripting/simulator_offer.py`), because the script writer asks them too, and under the names of `simulator_choice.py` in setupSim.
 
 ### Start Simulation
 
@@ -818,7 +818,7 @@ gds2sim gets a server of its own, `gds2sim_mcp`, built on the library. `gds2pala
 ### What gets better
 
 1. **All simulators.** One set of tools for Palace, Elmer EM, Elmer thermal and openEMS, with the temperature of each device as a result.
-2. **The model of the assistant opens in setupSim.** The assistant saves the model as a settings file, which is the model for setupSim too ([section 5](#5-model-and-settings-file)). When the model is set up, the assistant asks the designer how to go on: open it in setupSim, or stay with the assistant. This question is part of the server's instructions for assistants. For setupSim, a tool starts it with the settings file. The file is the same in both cases, so the designer can change over later, and setupSim is not needed to build or run the model. A model that needs code of its own, such as a loop over a variable, stays a script, which setupSim edits in place. The function that makes a model from a settings file is in the package setupsim today (`script_writer.py`, without Qt). The server needs it in the library.
+2. **The model of the assistant opens in setupSim.** The assistant saves the model as a settings file, which is the model for setupSim too ([section 5](#5-model-and-settings-file)). When the model is set up, the assistant asks the designer how to go on: open it in setupSim, or stay with the assistant. This question is part of the server's instructions for assistants. For setupSim, a tool starts it with the settings file. The file is the same in both cases, so the designer can change over later, and setupSim is not needed to build or run the model. A model that needs code of its own, such as a loop over a variable, stays a script, which setupSim edits in place. The function that makes a model from a settings file is in the library (`scripting/settings_file.py`, see [What is built](#what-is-built)).
 3. **Checks that know the settings.** The settings description has the allowed values and limits of each setting, and the closest name for a misspelled one. The check of a model returns messages with the setting or layer they belong to ([Messages](#messages)).
 4. **Stop and memory limit.** Today's server can't stop a run. `run` ends exactly its own processes, and stops a run that uses more memory than a limit. The assistant stops a run only when the designer says so.
 5. **Runs that outlast the server.** Today's server keeps a model that is being meshed only in its memory, so a restart of the server loses it. It shows progress in windows, which need a display. `run` keeps the record of a run in files and gives progress as data. Building the model must become a step of the same kind. Done, see [What is built](#what-is-built).
@@ -867,6 +867,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 |---|---|
 | `list_simulators`, `describe_settings` | `simulators.as_data()`, `installed()`, the settings description |
 | `check_model`, `suggest_mesh_size` | `scripting/read_script.py`: the script runs up to its first model, in a process of its own; then `read()`, `check()` and `suggest_mesh_size()` of the simulator |
+| the same three tools with a settings file | `scripting/settings_file.py`: writes the model script of the file first, then as above |
 | `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |
 | `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
 | `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
@@ -879,9 +880,16 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - No build starts while the model is being built or solved.
 - The server reads the script first, in a process of its own, to check it and to know the folder of the model. The build reads it once more.
 
+**A settings file as the model** (`.simcfg`, `.tsimcfg`): `settings_file.write_script()` writes the model script that setupSim writes with Create Model, to the same place, and notes in the settings file that this is its script. Then the tools work on the script. setupSim opens the file and finds the script as its own.
+
+- The script writer is in the library for this: `scripting/script_writer.py`, with the questions about the simulator that it asks (`scripting/simulator_offer.py`). setupSim uses the same files, so both write the same script. `gui/tests/test_settings_file_script.py` compares the two for examples of each simulator.
+- A script that was changed since it was written from the settings file is the model. It is kept, and the tool says so.
+- A setting that the file doesn't have gets the start value that setupSim comes with, and the tool names these settings. A file that a layout tool wrote has only the layout, the stackup and the ports, so the frequency range is among them: the assistant asks the designer. The start values that a designer set in the Preferences of setupSim are not used: they are stored by Qt, for the window.
+- How the solver runs on this computer (the engine of openEMS, the number of threads) is not written into the script. setupSim writes it there; without it, the choice for the computer holds, which is the same.
+
 Not built yet, in the order in which the server needs it:
 
-1. **The settings file as the model.** The tools take a model script. For a settings file, the function that writes the script from it (`setupsim/script_writer.py`, with the part of `simulator_choice.py` that it uses) must move into the library.
+1. **Changing a settings file.** A tool that writes a value into the settings file, e.g. the frequency range or the mesh size that the designer agreed to. Today the assistant passes such values with `settings`, for one call.
 2. **The other advice**: port proposals and the checks of a layout.
 3. **Results**: the S-parameter tools of today's server, pictures of the model and the fields, the guide for assistants as a resource, and the tool that opens the model in setupSim.
 

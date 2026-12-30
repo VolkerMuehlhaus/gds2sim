@@ -129,6 +129,22 @@ def test_check_model_reads_a_script_without_building_it(tmp_path):
     assert not os.path.exists(os.path.join(found["model"]["folder"], "line.msh")), "nothing is meshed"
 
 
+def test_a_settings_file_in_place_of_a_script(tmp_path):
+    from test_settings_file import BARE, model
+    path = model(tmp_path)
+    found = tools.check_model(path)
+    assert found["simulator"] == "palace" and found["errors"] == 0 and found["model"]["ports"] == 2
+    assert found["script"] == str(tmp_path / "line.py") and os.path.isfile(found["script"])
+    assert found["settings_file"]["state"] == "written" and found["settings_file"]["start_values"] == []
+    assert tools.check_model(path)["settings_file"]["state"] == "unchanged"
+    assert tools.suggest_mesh_size(path)["refined_cellsize_now"] == 5.0
+    # what a layout tool wrote: the assistant learns which settings are start values
+    assert "fstop" in tools.check_model(model(tmp_path, BARE, name="bare.simcfg"))["settings_file"]["start_values"]
+    (tmp_path / "wrong.simcfg").write_text("{}", encoding="utf-8")
+    with pytest.raises(ToolProblem, match="no saved_values"):
+        tools.check_model(str(tmp_path / "wrong.simcfg"))
+
+
 def test_check_model_says_what_is_wrong(tmp_path):
     found = tools.check_model(script(tmp_path), settings={"conductor_model": "gold"})
     assert found["errors"] == 1 and found["model"] is None

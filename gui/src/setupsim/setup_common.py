@@ -57,6 +57,8 @@ import gds2sim
 from gds2sim.palace import *
 from gds2sim import run as solver_run       # runs the run plan of a model: start, log, state, stop
 from gds2sim.core import messages as core_messages, utilities as core_utilities
+from gds2sim.scripting import settings_file
+from gds2sim.scripting.settings_file import legacy_stackup_message, shorten_path_for_display
 
 if __package__ in (None, ""):
     import gds_hierarchy_scan
@@ -497,97 +499,16 @@ def protected_script_message(path):
             "output directory on the Create Model(s) tab.")
 
 
-def shorten_path_for_display(path, head_len=14):
-    # A full network path can run to 100+ characters, unreadable crammed into a
-    # dialog box next to a second equally long path. Keep just enough of the head
-    # to hint at the drive/share, plus the filename - drop the unreadable middle.
-    path = path.replace('\\', '/')
-    filename = path.rsplit('/', 1)[-1]
-    if len(path) <= head_len + len(filename) + 5:
-        return path  # already short enough, don't bother truncating
-    return f"{path[:head_len]}.../{filename}"
-
-
 def resolve_missing_file_paths(saved_values, reference_dir, keys=("GdsFile", "SubstrateFile")):
-    """After loading a model (.py) or settings (.simcfg/.tsimcfg) file, GdsFile/
-    SubstrateFile paths stored for one OS/network-drive mapping often don't exist
-    verbatim on another (e.g. a Windows drive letter vs. a Linux mount point for
-    the same network share) - saved_values still holds the old, unreachable path.
-
-    For each key whose stored path doesn't resolve, look for a same-named file in
-    reference_dir (the folder the just-loaded file itself came from) and, if found,
-    switch saved_values to point at that instead. Returns a list of human-readable
-    messages describing each substitution made, for the caller to show the user -
-    silently swapping in a different file (even same-named) without saying so could
-    be confusing if it's actually a stale/different copy.
-
-    A stackup from setupEM's or setupSim's own data folder (the stackups it comes with) is looked up there first, also
-    among the legacy stackups (data/legacy), see own_stackup_path().
-
-    A stackup not found there is looked up among the stackups that ship with gds2palace (the same name): a
-    script written on Windows names D:/.../XML_stackup/latest/IHP/<name>, the same file is elsewhere on Linux.
-
-    A relative path (also ../../stackup.xml) is relative to reference_dir, never to setupEM's working directory;
-    found there, it becomes that absolute path without a message (it is the file the settings file names).
-    """
-    messages = []
-    for key in keys:
-        old_path = saved_values.get(key)
-        if not old_path:
-            continue
-        if not is_absolute_path(old_path):
-            here = os.path.normpath(os.path.join(reference_dir, str(old_path).replace('\\', '/')))
-            if os.path.isfile(here):
-                saved_values[key] = here.replace('\\', '/')
-                continue
-        elif os.path.isfile(old_path):
-            continue
-        name = os.path.basename(str(old_path).replace('\\', '/'))
-        candidate = own_stackup_path(old_path) if key == "SubstrateFile" else None
-        if not candidate:
-            candidate = os.path.join(reference_dir, name)
-            if not os.path.isfile(candidate) and key == "SubstrateFile":
-                candidate = _bundled_stackup_path(name)
-        if candidate and os.path.isfile(candidate):
-            saved_values[key] = candidate.replace('\\', '/')
-            if is_legacy_stackup(candidate):
-                messages.append(legacy_stackup_message(name, candidate))
-                continue
-            messages.append(
-                f"{key}: {shorten_path_for_display(old_path)} not found, "
-                f"using {shorten_path_for_display(candidate)} instead"
-            )
-    return messages
-
-
-def _bundled_stackup_path(name):
-    """Path of the stackup of that name that ships with gds2sim, else None: also a legacy one, for FEM or FDTD."""
-    for fdtd in (False, True):
-        try:
-            with core_messages.collect():       # the caller tells what it took, see legacy_stackup_message()
-                path = core_utilities.stackup_path(name, fdtd=fdtd)
-        except Exception:       # noqa: BLE001 - no stackup of that name
-            continue
-        if path and os.path.isfile(str(path)):
-            return str(path)
-    return None
+    """settings_file.resolve_missing_file_paths() of the library, which also looks among the stackups that come with
+    setupSim (data and data/legacy, see own_stackup_path())."""
+    return settings_file.resolve_missing_file_paths(saved_values, reference_dir, keys, own_stackup_path=own_stackup_path,
+                                                    legacy_folders=(LEGACY_STACKUP_DIR,))
 
 
 def is_legacy_stackup(path):
     """Is path one of the legacy stackups of setupSim (data/legacy) or of gds2sim (XML_stackups/legacy)?"""
-    folder = os.path.dirname(str(path or ""))
-    return bool(folder) and any(directory and same_path(folder, directory)
-                                for directory in (LEGACY_STACKUP_DIR, core_utilities.get_legacy_stackup_dir()))
-
-
-def legacy_stackup_message(name, path):
-    """The log line for a model that uses a legacy stackup: it keeps working, new models take the unified one."""
-    text = (f"Stackup {name} is a legacy stackup: using the copy in {shorten_path_for_display(path)}, "
-            "the model stays the same.")
-    replacement = core_utilities.unified_replacement(name)
-    if replacement:
-        text += f" For new models: {replacement}, the stackup for all simulators."
-    return text
+    return settings_file.is_legacy_stackup(path, (LEGACY_STACKUP_DIR,))
 
 
 def collect_module_level_constants(file_path):
