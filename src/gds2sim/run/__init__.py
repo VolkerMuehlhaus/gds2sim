@@ -21,13 +21,15 @@
     job = run.start(simulators.get("palace").run_plan(built), "wsl")
     job = run.start(run.read_plan(folder), "wsl")       # later, or in another program: a build leaves its plan
 
-targets.py: where a plan can run. job.py: start, status, log, stop. worker.py: the process that goes through the
-steps. script.py: run_simulation() for model scripts. Nothing here knows a simulator: a plan says which programs run, a target says how they are started there.
+targets.py: where a plan can run. job.py: start, status, log, stop, and the runs that have not ended. worker.py: the
+process that goes through the steps. target_state.py: a look at a target before a run. script.py: run_simulation() for model
+scripts. Nothing here knows a simulator: a plan says which programs run, a target says how they are started there.
 """
 
-from .job import Job, find, missing_programs, start
+from .target_state import TargetState, check, look_at
+from .job import Job, find, going, missing_programs, start
 from .plan import Plan, Step, read_plan, write_plan
 from .targets import RunError, Target, get_target, load_targets, target_here
 
-__all__ = ["Job", "Plan", "RunError", "Step", "Target", "find", "get_target", "load_targets", "missing_programs",
-           "read_plan", "start", "target_here", "write_plan"]
+__all__ = ["Job", "Plan", "RunError", "Step", "Target", "TargetState", "check", "find", "get_target", "going",
+           "load_targets", "look_at", "missing_programs", "read_plan", "start", "target_here", "write_plan"]

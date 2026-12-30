@@ -476,13 +476,16 @@ job.stop()
 - **An interrupted run**: when the computer is switched off, a step on a server goes on. `resume()` follows it again and then finishes the plan. A run is also interrupted when its server doesn't answer and the designer stops it, or when the results can't be copied back after several tries (`ServerLost`). The step keeps its state "running" then, and `stop()` or `resume()` work when the server is back.
 - **Whose process is it?** A system uses the number of a process again, after a restart very soon. So the record has the start time of the worker and of the running step next to their numbers (`worker_mark`, `pid_mark`), and a process is only ended when both fit. On Linux, in WSL and on a server, the session of a step counts only in the same start of the system.
 - **The target on this computer**: `run.target_here(plan)` returns the computer itself, or its WSL for a program that does not run on Windows. A program that offers no choice of the target uses it.
+- **A look at the target before a run**: `run.look_at(target, plan)` returns what is there now: whether the target answers, whether the programs of the plan are found, the free memory, the real cores, the solver processes that run there, and the runs of this user that are going on there. `run.check(plan, target, memory_gb)` makes messages of it. An error: the target doesn't answer, a program is missing, or the target is busy. A warning: the model needs more memory than is free, or a step asks for more processes than the target has real cores. Of other users, only the number of their solver processes and their login names are read.
+- **One run at a time**: a target is busy while a solver program runs there, whoever started it, or while a run of this user is going on there. `run.start(..., if_busy="refuse")` then starts nothing and says what runs. Without the option, a run starts as before: a program with a window can ask its user.
+- **The runs that have not ended**: `run.going()` lists them, for a program that doesn't know their folders, such as a server that was started again. Each start leaves a small file with the folder of the model in `~/.gds2sim/runs`. An entry is removed when its run has ended.
 
 `run` knows no simulator. The simulator's `progress()` turns the log lines into a common form, `Progress`: the step, the phase, port and frequency, mesh refinement, unknowns, processes, and warnings such as a solve that did not converge.
 
 ### Not there yet
 
-- A server doesn't refuse a second run while one is going on. The MCP server does.
-- The check of a target before a run: free memory, number of cores, the memory that the model will need.
+- setupSim doesn't use the look at the target yet: it starts a run without it.
+- The memory that a model will need, for every simulator.
 - Removing the copy on the server. It stays until the designer deletes it.
 - Several runs in a queue, and the pieces of a split region. This is in setupSim, on top of `run`: it starts the next run when one has ended.
 
