@@ -26,6 +26,7 @@ A program uses a simulator only through the functions of Simulator, and never as
     messages = simulator.check(model)       # what this simulator can't do with the model
     built = simulator.build(model)          # mesh and input files
     steps = simulator.run_plan(built)       # the commands that solve it
+    cost = simulator.estimate(built.folder) # what solving it will need: size, memory, run time
     found = simulator.results(built.folder)
 
 read() and build() raise ModelError (messages.py) if the model can't be built.
@@ -131,6 +132,58 @@ class Progress:
         if self.warnings:
             parts.append(f"{len(self.warnings)} warning" + ("s" if len(self.warnings) > 1 else ""))
         return " · ".join(part for part in parts if part)
+
+
+@dataclasses.dataclass
+class Estimate:
+    """What solving a model will need, estimated from its files before the run. What can't be said stays None.
+
+    Every number has its basis: the runs behind a fit, or what was measured on this computer, with the limits of
+    that. A number that nothing supports is left out."""
+    size: int = None            # the unknowns of a finite element model, the cells of a grid
+    counted: str = ""           # what size counts: "unknowns" or "cells"
+    memory_gb: tuple = None     # peak memory of all processes together: (typical, upper bound)
+    seconds: float = None       # the part of the run time that can be calculated: see time_is
+    time_is: str = ""           # what `seconds` is, and what the rest of the run time depends on
+    numbers: dict = dataclasses.field(default_factory=dict)     # more numbers of the simulator, by name
+    basis: list = dataclasses.field(default_factory=list)       # sentences: where the numbers come from
+    notes: list = dataclasses.field(default_factory=list)       # sentences: what the designer should know
+
+    def text (self):
+        """One line for a log or a status bar. "" if nothing can be said."""
+        parts = []
+        if self.size:
+            parts.append(f"{amount(self.size)} {self.counted}")
+        if self.memory_gb:
+            typical, upper = self.memory_gb
+            parts.append(f"about {gb(typical)} GB of memory" + (f" (up to {gb(upper)} GB)" if gb(upper) != gb(typical) else ""))
+        if self.seconds is not None and self.time_is:
+            parts.append(f"{duration(self.seconds)} for {self.time_is}")
+        return ", ".join(parts)
+
+    def as_dict (self):
+        return dataclasses.asdict(self)
+
+
+def amount (count):
+    """A large number for a sentence: 1.7 million, 430,000"""
+    if count >= 1e6:
+        return f"{count / 1e6:.2g} million" if count < 9.95e6 else f"{count / 1e6:.0f} million"
+    return f"{round(count, -3) if count >= 10000 else count:,}"
+
+
+def gb (value):
+    """Memory for a sentence: one digit below 10 GB"""
+    return f"{value:.1f}".rstrip("0").rstrip(".") if value < 9.95 else f"{value:.0f}"
+
+
+def duration (seconds):
+    """A time for a sentence: 40 s, 12 min, 2.5 h"""
+    if seconds < 90:
+        return f"{max(round(seconds), 1)} s"
+    if seconds < 5400:
+        return f"{round(seconds / 60)} min"
+    return f"{seconds / 3600:.1f} h"
 
 
 def find (folder, *patterns):
@@ -316,6 +369,17 @@ class Simulator:
             list of Step, in their order
         """
         raise NotImplementedError
+
+    def estimate (self, folder):
+        """What solving the model in a folder will need: its size, the memory, and what can be said about the run
+        time. From the files that build() wrote, so it also works in a program that did not build the model.
+
+        Returns:
+            Estimate. Empty where the simulator has no numbers that something supports: its notes say so.
+
+        Raises ModelError if the folder has no model of this simulator.
+        """
+        return Estimate(notes=[f"There is no estimate for {self.label} models yet."])
 
     def progress (self, line, state=None):
         """Take one line of the log of a run into its progress.

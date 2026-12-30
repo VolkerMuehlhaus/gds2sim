@@ -25,6 +25,9 @@ Which engine is fast depends on the computer, so the choice belongs to the compu
 file, ~/.gds2sim/openems.json (or the file that GDS2SIM_OPENEMS names). The run command (run.py) reads it. A model
 with settings['engine'] keeps its own engine.
 
+The speeds that --compare measures are stored in the same file. The estimate of a model (estimate.py) takes the time
+for one time step from them.
+
 openEMS itself is asked what works: a tiny model is set up with each engine, which takes less than a second. That
 covers the hardware, its driver and the version of openEMS. openEMS without an engine either stops with an error or
 silently takes another one, so the line about the engine in its output counts, not that it runs.
@@ -89,6 +92,41 @@ def is_new ():
     """Is this an openEMS that the designer was not asked about yet? False without openEMS."""
     version = installed_version()
     return bool(version) and read_choice().get("seen") != version
+
+
+# ----------------------------------------------------------------------------- the speeds measured on this computer
+
+def store_speeds (speeds):
+    """Keep what the speed test measured: {engine: {size: million cells per second, or None if it failed}}, with the
+    version of openEMS and the day. A new test replaces the old one."""
+    import datetime
+    kept = {engine or "default": {size: speed for size, speed in by_size.items() if speed}
+            for engine, by_size in speeds.items()}
+    this_computer.store(speeds={engine: by_size for engine, by_size in kept.items() if by_size},
+                        speeds_of=installed_version(), speeds_on=datetime.date.today().isoformat())
+
+
+def stored_speeds ():
+    """{engine: {size: million cells per second}} of the last speed test of this computer. {} without one, or if it
+    was made with another version of openEMS."""
+    stored = read_choice()
+    speeds = stored.get("speeds")
+    if not isinstance(speeds, dict) or stored.get("speeds_of") != installed_version():
+        return {}
+    return {DEFAULT if engine == "default" else engine: dict(by_size) for engine, by_size in speeds.items()
+            if isinstance(by_size, dict)}
+
+
+def speed_for (engine, model_cells):
+    """(million cells per second, size of the test model) that the speed test measured for an engine, with the test
+    model that is closest in size to a model with this number of cells. (None, "") without such a measurement."""
+    import math
+    by_size = {size: speed for size, speed in stored_speeds().get(engine, {}).items()
+               if size in SIZES and isinstance(speed, (int, float)) and speed > 0}
+    if not by_size:
+        return None, ""
+    size = min(by_size, key=lambda size: abs(math.log(cells(size) / max(model_cells, 1))))
+    return float(by_size[size]), size
 
 
 # ------------------------------------------------------------------------------------------------- which engines work
@@ -366,6 +404,7 @@ def _compare (found):
             speeds[engine][size] = speed
             print(f"{'failed' if speed is None else format(speed, '.0f'):>28}", end="", flush=True)
         print()
+    store_speeds(speeds)        # for the run time estimate of a model
     best, text = verdict(speeds)
     print(text + (f" To use {LABELS[best]}: --use {best}" if best else ""))
 

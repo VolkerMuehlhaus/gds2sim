@@ -75,6 +75,11 @@ class Palace (Simulator):
              if model.metals_list.getbylayername(group.layername) is not None},
             model.metals_list, model.materials_list, model.allpolygons, model.unit, model.frequencies.highest)
 
+    def estimate (self, folder):
+        """The unknowns, from the mesh, and the peak memory, from the unknowns (estimate.py)"""
+        from .estimate import estimate
+        return estimate(folder)
+
     def _progress (self, line, state):
         from .progress import read_line
         read_line(line, state)

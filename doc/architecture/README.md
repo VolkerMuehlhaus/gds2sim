@@ -256,6 +256,7 @@ class Simulator:
     def preview(self, model):          # show the geometry
     def build(self, model):            # mesh and input files
     def run_plan(self, built):         # the commands that solve it
+    def estimate(self, folder):        # what solving it will need: size, memory, run time
     def progress(self, line, state):   # one line of the log of a run, in a common form
     def results(self, folder):         # what there is to look at
 ```
@@ -272,12 +273,33 @@ model = simulator.read(settings)         # settings as in a model script, with l
 messages = simulator.check(model)
 built = simulator.build(model)           # built.files, built.standards
 steps = simulator.run_plan(built)
+cost = simulator.estimate(built.folder)  # see Estimates below
 job = run.start(steps, "wsl")            # gds2sim.run, see section 10
 found = simulator.results(built.folder)
 data = found[0].read()                   # gds2sim.results, see section 11
 ```
 
 The folder of a model is still a setting, `sim_path`.
+
+### Estimates
+
+`estimate(folder)` says what solving a model will need, before the run. It reads the files of the model, so it also works in a program that did not build the model. It returns an `Estimate`: the size (unknowns or cells), the peak memory as typical value and upper bound, and the part of the run time that can be calculated. `text()` is one line for a log.
+
+Every number has its basis, as sentences in `basis`: the runs behind a fit, or what was measured on this computer, with the limits of that. A number that nothing supports is left out, and `notes` say so.
+
+| Simulator | Size | Memory | Run time |
+|---|---|---|---|
+| Palace | unknowns, from the tetrahedra of the mesh and the order | from the unknowns, fitted to 207 runs. Typical: Palace 0.20, upper bound: Palace 0.19 | none: it depends on how many frequencies the adaptive sweep solves |
+| openEMS | cells of the grid | none yet | the excitation pulse of each port: a run takes at least that long |
+| Elmer EM, Elmer thermal | none yet | none yet | none yet |
+
+**The run time of an openEMS model** is the number of time steps times the time for one step.
+
+- The time for one step is the number of cells divided by the speed of the engine. The speed test of the engines ([openEMS in the window](#openems-in-the-window)) measures the speed on this computer, in million cells per second, and stores it in `~/.gds2sim/openems.json`. The estimate takes the test model that is closest in size.
+- openEMS itself says the time step and the length of the excitation pulse: `estimate()` starts it with the model file and `--no-simulation`, which takes seconds.
+- How many time steps follow the pulse can't be calculated: the run ends when the energy has decayed, and a structure that resonates needs many times the pulse. So the estimate is the time for the excitation pulses, and says that the run takes at least that long.
+
+`run.check(plan, target, memory_gb=estimate.memory_gb)` compares the memory with what is free on the target ([section 10](#10-running)).
 
 ### Why one flat class per simulator
 
@@ -484,8 +506,7 @@ job.stop()
 
 ### Not there yet
 
-- setupSim doesn't use the look at the target yet: it starts a run without it.
-- The memory that a model will need, for every simulator.
+- setupSim doesn't use the look at the target and the [estimate](#estimates) of a model yet: it starts a run without them.
 - Removing the copy on the server. It stays until the designer deletes it.
 - Several runs in a queue, and the pieces of a split region. This is in setupSim, on top of `run`: it starts the next run when one has ended.
 
