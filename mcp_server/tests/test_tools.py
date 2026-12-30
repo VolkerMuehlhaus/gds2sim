@@ -471,3 +471,44 @@ def test_one_run_at_a_time_and_stop(tmp_path):
 def test_status_without_a_run(tmp_path):
     with pytest.raises(ToolProblem, match="No run was started"):
         tools.simulation_status(model_folder(tmp_path))
+
+
+# ------------------------------------------------------------------------------------------ equivalent circuits
+
+@pytest.fixture
+def snp2le(monkeypatch):
+    """in place of the program snp2le: no fit runs in these tests (the library has one real fit)"""
+    def fit(file, **values):
+        return {"file": file, "netlist": ".SUBCKT line p1 p2\n.ENDS\n", "netlist_file": file[:-4] + ".cir", **values}
+
+    monkeypatch.setattr(tools.result_circuit, "structures", lambda: [{"key": "inductor-pi", "description": "Inductor"}])
+    monkeypatch.setattr(tools.result_circuit, "fit", fit)
+    monkeypatch.setattr(tools.result_circuit, "plot_command", lambda file, **values: ["python", "-m", "snp2le", file])
+
+
+def test_a_circuit_is_fitted_with_snp2le(tmp_path, snp2le, no_window):
+    path = tmp_path / "line.s2p"
+    path.write_text("# GHz S DB R 50\n1 -20 10 -0.1 -5 -0.1 -5 -20 10\n2 -18 20 -0.2 -9 -0.2 -9 -18 20\n")
+    assert tools.fit_equivalent_circuit("", "?")["structures"][0]["key"] == "inductor-pi"
+    result = tools.fit_equivalent_circuit(str(path), "inductor-pi", extraction_frequency_hz=1e9)
+    assert result["structure"] == "inductor-pi" and result["extraction_hz"] == 1e9 and "plot" not in result
+    assert not no_window.calls
+    shown = tools.fit_equivalent_circuit(str(path), "inductor-pi", show_plot=True)
+    assert "window" in shown["plot"] and no_window.calls[0][0][-1] == str(path)
+
+
+def test_no_circuit_of_a_file_with_a_port_that_was_not_solved(tmp_path, snp2le):
+    path = tmp_path / "line.s2p"
+    path.write_text("# GHz S DB R 50\n1 -20 10 -0.1 -5 0.0 0.0 0.0 0.0\n2 -18 20 -0.2 -9 0.0 0.0 0.0 0.0\n")
+    with pytest.raises(tools.ToolProblem, match="Port 2 of line.s2p was not solved"):
+        tools.fit_equivalent_circuit(str(path), "inductor-pi")
+    with pytest.raises(tools.ToolProblem, match="is not a file"):
+        tools.fit_equivalent_circuit(str(tmp_path / "none.s2p"))
+
+
+def test_a_problem_of_snp2le_is_passed_on(tmp_path, monkeypatch):
+    path = tmp_path / "line.s2p"
+    path.write_text("# GHz S DB R 50\n1 -20 10 -0.1 -5 -0.1 -5 -20 10\n2 -18 20 -0.2 -9 -0.2 -9 -18 20\n")
+    monkeypatch.setattr(tools.result_circuit, "installed", lambda: False)
+    with pytest.raises(tools.ToolProblem, match="pip install snp2le"):
+        tools.fit_equivalent_circuit(str(path), "inductor-pi")
