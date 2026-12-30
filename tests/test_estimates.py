@@ -120,11 +120,11 @@ def lines(count):
     return ",".join(str(value) for value in range(count))
 
 
-def openems_folder(tmp_path, ports=2, **run):
+def openems_folder(tmp_path, ports=2, grid=(100, 80, 50), **run):
     models = []
     for port in range(1, ports + 1):
         (tmp_path / f"sub-{port}").mkdir(parents=True)
-        (tmp_path / f"sub-{port}" / "line.xml").write_text(GRID.format(x=lines(100), y=lines(80), z=lines(50)))
+        (tmp_path / f"sub-{port}" / "line.xml").write_text(GRID.format(x=lines(grid[0]), y=lines(grid[1]), z=lines(grid[2])))
         models.append(f"sub-{port}/line.xml")
     (tmp_path / "openems_run.json").write_text(json.dumps({"name": "line", "models": models, "engine": None, **run}))
     return str(tmp_path)
@@ -144,16 +144,62 @@ def answer(monkeypatch, **said):
 
 def test_openems_cells_from_the_grid(tmp_path, this_computer):
     found = openems.estimate(openems_folder(tmp_path))
-    assert (found.size, found.counted, found.seconds, found.memory_gb) == (400000, "cells", None, None)
-    assert found.numbers == {"ports_to_solve": 2} and found.notes == [openems_estimate.NO_PROGRAM]
-    assert found.text() == "400,000 cells"
+    assert (found.size, found.counted, found.seconds) == (400000, "cells", None)
+    assert found.numbers == {"ports_to_solve": 2, "engine": "default"} and found.notes == [openems_estimate.NO_PROGRAM]
+    assert found.text() == "400,000 cells, about 0.1 GB of memory (up to 0.2 GB)"
+
+
+# The runs behind the memory lines of openems/estimate.py (2026-12-30): (million cells, peak memory in GB)
+MEASURED_MEMORY = {
+    "": [(0.61, 0.11), (2.00, 0.16), (7.24, 0.78), (20.49, 2.05)],
+    "cpu": [(0.61, 0.11), (2.00, 0.14), (7.24, 0.45), (20.49, 1.19)],
+    "gpu": [(0.61, 0.21), (2.00, 0.27), (7.24, 0.54), (20.49, 1.60),
+            # examples of setupSim: resistor, microstrip line, line with fields, transistor core, MIM, coplanar line
+            # with port walls, 2 nH inductor, GSG line, dual dipole
+            (0.26, 0.21), (0.40, 0.22), (0.40, 0.30), (0.51, 0.23), (0.56, 0.24), (0.97, 0.26), (2.00, 0.31),
+            (2.17, 0.31), (8.97, 0.65)],
+}
+MEASURED_GRAPHICS_CARD = [(0.61, 124), (2.00, 165), (7.24, 303), (20.49, 670)]    # (million cells, MiB)
+
+
+@pytest.mark.parametrize("engine", ["", "cpu", "gpu"])
+def test_openems_memory_lines_and_their_runs(engine):
+    for million_cells, measured in MEASURED_MEMORY[engine]:
+        (typical, upper), card = openems_estimate.memory(engine, million_cells * 1e6)
+        assert measured <= upper, "the upper value lies above every measured run"
+        assert abs(measured - typical) < 0.12
+        assert (card is None) == (engine != "gpu")
+    if engine == "gpu":
+        for million_cells, mib in MEASURED_GRAPHICS_CARD:
+            assert openems_estimate.memory("gpu", million_cells * 1e6)[1] == pytest.approx(mib / 1024, abs=0.01)
+    assert openems_estimate.memory("other", 1e6) == (None, None)
+
+
+def test_openems_memory_of_the_engine_of_the_model(tmp_path, this_computer):
+    found = openems.estimate(openems_folder(tmp_path, engine="gpu"))
+    assert found.memory_gb == pytest.approx((0.204, 0.324), abs=1e-3) and found.numbers["graphics_card_memory_gb"] == 0.12
+    assert found.text() == "400,000 cells, about 0.2 GB of memory (up to 0.3 GB)"
+    assert found.basis[1].startswith("Memory: a straight line through measured runs with the GPU engine (")
+    assert found.notes == ["The GPU engine also needs about 0.1 GB of the memory of the graphics card.",
+                           openems_estimate.NO_PROGRAM]
+    # the engine of this computer for a model that names none
+    engines.store(engine="cpu")
+    found = openems.estimate(openems_folder(tmp_path / "cpu"))
+    assert found.numbers["engine"] == "cpu" and "new CPU engine" in found.basis[1]
+    assert "graphics_card_memory_gb" not in found.numbers and found.notes == [openems_estimate.NO_PROGRAM]
+
+
+def test_openems_memory_beyond_the_measured_models(tmp_path, this_computer):
+    found = openems.estimate(openems_folder(tmp_path, grid=(1000, 1000, 50)))
+    assert found.size == 50_000_000 and found.memory_gb[0] == pytest.approx(5.05)
+    assert found.notes == [openems_estimate.EXTRAPOLATED, openems_estimate.NO_PROGRAM]
 
 
 def test_openems_without_a_speed_test(tmp_path, this_computer, monkeypatch):
     answer(monkeypatch, cells=400000, time_step_s=2e-15, pulse_time_steps=30000)
     found = openems.estimate(openems_folder(tmp_path))
     assert found.seconds is None and found.notes == [openems_estimate.NO_SPEED]
-    assert found.numbers == {"ports_to_solve": 2, "time_step_s": 2e-15, "pulse_time_steps": 30000, "engine": "default"}
+    assert found.numbers == {"ports_to_solve": 2, "engine": "default", "time_step_s": 2e-15, "pulse_time_steps": 30000}
 
 
 def test_openems_time_for_the_excitation_pulses(tmp_path, this_computer, monkeypatch):
@@ -164,10 +210,10 @@ def test_openems_time_for_the_excitation_pulses(tmp_path, this_computer, monkeyp
     # 400000 cells / 3000 million cells per second = 0.133 ms for a time step, x 30000 steps x 2 ports
     assert found.seconds == pytest.approx(8.0) and found.numbers["seconds_per_1000_time_steps"] == 0.133
     assert found.numbers["engine"] == "gpu" and found.numbers["speed_mcells_per_s"] == 3000.0
-    assert found.text() == ("400,000 cells, 8 s for the excitation pulses of 2 ports (30,000 time steps each): the run "
-                            "takes at least that long")
-    assert "measured 3000 million cells per second for the GPU engine with its small model (508,000 cells)" in found.basis[2]
-    assert found.notes == [openems_estimate.ROUGH]
+    assert found.text() == ("400,000 cells, about 0.2 GB of memory (up to 0.3 GB), 8 s for the excitation pulses of "
+                            "2 ports (30,000 time steps each): the run takes at least that long")
+    assert "measured 3000 million cells per second for the GPU engine with its small model (508,000 cells)" in found.basis[-1]
+    assert found.notes[1:] == [openems_estimate.ROUGH]
     # a model that names no engine has the one of the computer, and a large model takes the large test model
     slow = openems.estimate(openems_folder(tmp_path / "slow", ports=1))
     assert slow.numbers["speed_mcells_per_s"] == 500.0 and slow.seconds == pytest.approx(24.0)

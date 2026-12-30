@@ -290,8 +290,10 @@ Every number has its basis, as sentences in `basis`: the runs behind a fit, or w
 | Simulator | Size | Memory | Run time |
 |---|---|---|---|
 | Palace | unknowns, from the tetrahedra of the mesh and the order | from the unknowns, fitted to 207 runs. Typical: Palace 0.20, upper bound: Palace 0.19 | none: it depends on how many frequencies the adaptive sweep solves |
-| openEMS | cells of the grid | none yet | the excitation pulse of each port: a run takes at least that long |
+| openEMS | cells of the grid | from the cells, a straight line for each engine through measured runs. For the GPU engine also the memory of the graphics card | the excitation pulse of each port: a run takes at least that long |
 | Elmer EM, Elmer thermal | none yet | none yet | none yet |
+
+**The memory of an openEMS model** grows with its cells, and each engine has its own line (`MEMORY_GB` in `openems/estimate.py`, with the measured values). The runs behind it, of 30 December 2026: a line and an inductor model at 0.6, 2, 7 and 20 million cells with each engine, and nine examples of setupSim with the GPU engine, all with openEMS 0.37 on one Windows computer with an NVIDIA graphics card. The upper value is 10 % and 0.1 GB above the line, which is above every one of these runs. What was not measured: models with PML boundaries, other graphics cards, Linux, and models above 20 million cells (the estimate says when it extrapolates).
 
 **The run time of an openEMS model** is the number of time steps times the time for one step.
 

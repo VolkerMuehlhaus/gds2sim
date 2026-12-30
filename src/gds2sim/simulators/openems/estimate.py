@@ -15,7 +15,9 @@
 # limitations under the License.
 #
 ########################################################################
-"""What an openEMS model will need: its cells, its time step, and the time that the excitation pulse takes.
+"""What an openEMS model will need: its cells, its memory, its time step, and the time that the excitation pulse takes.
+
+The memory follows from the cells and the engine: a straight line for each engine, through measured runs (MEMORY_GB).
 
 The run time of an openEMS model is the number of time steps times the time for one step:
 
@@ -40,7 +42,7 @@ import tempfile
 import xml.etree.ElementTree
 
 from ...core.messages import ModelError
-from ..base import Estimate, amount
+from ..base import Estimate, amount, gb
 from . import this_computer
 
 _DIMENSIONS_RE = re.compile(r"FDTD simulation size: *(\d+)x(\d+)x(\d+) *--> *(\d+) FDTD cells")
@@ -54,6 +56,29 @@ NO_SPEED = ("The speed of the openEMS engines on this computer is not known yet,
             "'python -m gds2sim.simulators.openems.engines --compare'.")
 ROUGH = ("The speed test is a rough guide: real models can be slower than its test models, and the run goes on after "
          "the pulse until the energy has decayed, which takes longer for a structure that resonates.")
+
+# The peak memory of a run in GB: (offset, per million cells) for each engine, "" is the default engine of openEMS.
+# Straight lines by least squares through runs of 2026-12-30: openEMS 0.37.0.post1.dev69 on Windows, a line and an
+# inductor model at four mesh sizes with each engine, and nine examples of setupSim (0.26 to 9.0 million cells) with the
+# GPU engine. Boundaries PEC and MUR: no model with PML was measured.
+#   million cells      0.61   2.00   7.24  20.49
+#   default engine     0.11   0.16   0.78   2.05 GB
+#   new CPU engine     0.11   0.14   0.45   1.19 GB
+#   GPU engine         0.21   0.27   0.54   1.60 GB    and of an NVIDIA graphics card: 124, 165, 303, 670 MiB
+MEMORY_GB = {"": (0.0, 0.101), "cpu": (0.032, 0.0566), "gpu": (0.178, 0.0651)}
+GRAPHICS_CARD_GB = (0.105, 0.0268)      # what the GPU engine takes of the memory of the graphics card
+# The upper value is the line times MEMORY_MARGIN[0] plus MEMORY_MARGIN[1] GB: every measured run is below that
+# (tests/test_estimates.py has the runs).
+MEMORY_MARGIN = (1.1, 0.1)
+MEMORY_LEAST = 0.1                      # GB: no measured run needed less
+MEASURED_UP_TO = 20.5e6                 # cells of the largest measured model
+MEMORY_BASIS = ("Memory: a straight line through measured runs with the {engine} (openEMS 0.37 on Windows, models of "
+                "0.3 to 20 million cells with PEC and MUR boundaries, none with PML). The upper value lies above every "
+                "one of these runs.")
+GRAPHICS_CARD_BASIS = "Memory of the graphics card: measured in the same runs, with one NVIDIA graphics card."
+GRAPHICS_CARD_NOTE = "The GPU engine also needs about {memory} GB of the memory of the graphics card."
+EXTRAPOLATED = ("This model is larger than the largest one that was measured (20 million cells): its memory is "
+                "extrapolated.")
 
 
 def program ():
@@ -107,6 +132,21 @@ def ask_openems (model_file, timeout=600):
     return found
 
 
+def memory (engine, cells):
+    """What a run with this engine needs for a model with so many cells.
+
+    Returns:
+        ((typical, upper) in GB, GB of the graphics card or None). (None, None) for an engine that was not measured.
+    """
+    if engine not in MEMORY_GB:
+        return None, None
+    offset, per_million = MEMORY_GB[engine]
+    typical = max(offset + per_million * cells / 1e6, MEMORY_LEAST)
+    factor, more = MEMORY_MARGIN
+    card = GRAPHICS_CARD_GB[0] + GRAPHICS_CARD_GB[1] * cells / 1e6 if engine == "gpu" else None
+    return (typical, typical * factor + more), card
+
+
 def read_run (folder):
     """What build() wrote about the run of the model in a folder (run.py)"""
     from .run import RUN_FILE
@@ -130,8 +170,18 @@ def estimate (folder, ask=True):
     cells = grid_cells(model_file)
     said = ask_openems(model_file) if ask else {}
     cells = said.get("cells", cells)
-    found = Estimate(size=cells, counted="cells", numbers={"ports_to_solve": ports},
+    engine = run.get("engine") or engines.chosen()
+    found = Estimate(size=cells, counted="cells", numbers={"ports_to_solve": ports, "engine": engine or "default"},
                      basis=["Cells: the grid of the model, as openEMS counts them."])
+    found.memory_gb, card = memory(engine, cells)
+    if found.memory_gb:
+        found.basis.append(MEMORY_BASIS.format(engine=engines.LABELS[engine]))
+        if card:
+            found.numbers["graphics_card_memory_gb"] = round(card, 2)
+            found.basis.append(GRAPHICS_CARD_BASIS)
+            found.notes.append(GRAPHICS_CARD_NOTE.format(memory=gb(card)))
+        if cells > MEASURED_UP_TO:
+            found.notes.append(EXTRAPOLATED)
     if "time_step_s" not in said or "pulse_time_steps" not in said:
         if ask:
             found.notes.append(NO_PROGRAM)
@@ -139,9 +189,7 @@ def estimate (folder, ask=True):
     found.numbers.update(time_step_s=said["time_step_s"], pulse_time_steps=said["pulse_time_steps"])
     found.basis.append("Time step and length of the excitation pulse: openEMS itself, which set up the model without "
                        "solving it.")
-    engine = run.get("engine") or engines.chosen()
     speed, size = engines.speed_for(engine, cells)
-    found.numbers["engine"] = engine or "default"
     if speed is None:
         found.notes.append(NO_SPEED)
         return found
