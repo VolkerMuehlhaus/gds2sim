@@ -1,0 +1,537 @@
+"""MoM 2.5D: a model as flat layers (mesh/planar/layers.py), what is refused, the model file, the runner's check of
+mom25d's interface and the run command. All of it without mom25d, except the last test: that one solves a small
+model, and runs only where GDS2SIM_TEST_MOM25D_PYTHON names the python of a mom25d environment."""
+import ast
+import json
+import os
+import sys
+import types
+
+import numpy as np
+import pytest
+
+from gds2sim import simulators
+from gds2sim import util_stackup_reader as stackup_reader
+from gds2sim.core import messages, utilities
+from gds2sim.core import ports as core_ports
+from gds2sim.core.layout.gds_reader import all_polygons_list
+from gds2sim.core.messages import ModelError
+from gds2sim.mesh.planar import layers
+from gds2sim.results.touchstone import read_touchstone, write_touchstone
+from gds2sim.scripting import util_simulation_setup as simulation_setup
+from gds2sim.simulators.base import Progress
+from gds2sim.simulators.mom25d import run, runner, this_computer
+
+pytest.importorskip("shapely")
+
+STACKUP = "SG13G2_FEM_FDTD_300um.xml"
+UM = 1e-6
+
+
+def number(settings, name):
+    """The layer number of a layer of the stackup"""
+    return settings["metals_list"].getbylayername(name).layernum
+
+
+def line(tmp_path, stackup=STACKUP, plane="Metal1", **more):
+    """A TopMetal2 line from x = 0 to 200 over a plane, with a port between the two at each end."""
+    materials, dielectrics, metals = stackup_reader.read_substrate(utilities.get_stackup_path(stackup))
+    polygons = all_polygons_list()
+    polygons.add_rectangle(0, -10, 200, 10, metals.getbylayername("TopMetal2").layernum)
+    polygons.add_rectangle(-20, -40, 220, 40, metals.getbylayername(plane).layernum)
+    polygons.add_rectangle(0, -10, 0, 10, 201)
+    polygons.add_rectangle(200, -10, 200, 10, 202)
+    ports = core_ports.all_simulation_ports()
+    for n in (1, 2):
+        ports.add_port(via(n, 200 + n, plane))
+    sim_path = utilities.create_sim_path(str(tmp_path), "line", dirname="mom25d_model")
+    given = dict(unit=1e-6, refined_cellsize=2, fstart=0.1e9, fstop=20e9, numfreq=5, no_gui=True)
+    return dict({**given, **more}, materials_list=materials, dielectrics_list=dielectrics, metals_list=metals,
+                allpolygons=polygons, simulation_ports=ports, sim_path=sim_path, model_basename="line")
+
+
+def via(n, layer, lower="Metal1", upper="TopMetal2", direction="z"):
+    return core_ports.simulation_port(portnumber=n, voltage=1, port_Z0=50, source_layernum=layer,
+                                      from_layername=lower, to_layername=upper, direction=direction)
+
+
+def in_plane(n, layer, direction="x", target="TopMetal2"):
+    return core_ports.simulation_port(portnumber=n, voltage=1, port_Z0=50, source_layernum=layer,
+                                      target_layername=target, direction=direction)
+
+
+def with_a_gap(settings, direction="x"):
+    """The line with a gap from 150 to 160, and port 2 in it instead of at the end"""
+    polygons, ports = settings["allpolygons"], settings["simulation_ports"]
+    top = number(settings, "TopMetal2")
+    polygons.polygons[:] = [polygon for polygon in polygons.polygons if polygon.layernum not in (top, 202)]
+    polygons.add_rectangle(0, -10, 150, 10, top)
+    polygons.add_rectangle(160, -10, 200, 10, top)
+    polygons.add_rectangle(150, -10, 160, 10, 202)
+    ports.ports[:] = [port for port in ports.ports if port.portnumber != 2]
+    ports.add_port(in_plane(2, 202, direction))
+    return settings
+
+
+def described(settings):
+    simulator = simulators.get("mom25d")
+    return layers.describe(simulator.read(settings))
+
+
+def errors(settings):
+    return [message.text for message in described(settings).messages if message.level == messages.ERROR]
+
+
+def rounded(values, digits=3):
+    return [round(value / UM, digits) for value in values]
+
+
+# ----------------------------------------------------------------------------------------------- the flat layers
+
+def test_the_line_as_flat_layers(tmp_path):
+    planar = described(line(tmp_path))
+    assert planar.messages == []
+    data = planar.data
+    assert data["format"] == layers.FORMAT and data["name"] == "line" and data["bottom"] == "open"
+    assert [slab["name"] for slab in data["slabs"]] == ["Substrate", "EPI", "SiO2", "Passive"], \
+        "from bottom to top, without the air above"
+    assert rounded(slab["thickness"] for slab in data["slabs"]) == [280.12, 3.75, 15.73, 0.4]
+    assert data["slabs"][1]["sigma"] == 5 and data["slabs"][0]["eps_r"] == pytest.approx(11.9)
+    lower, upper = data["metals"]
+    assert (lower["name"], upper["name"]) == ("Metal1", "TopMetal2")
+    assert rounded([upper["z"], upper["thickness"]]) == [295.1, 3.0]
+    assert upper["sigma"] > 1e7 and not upper["plane"]
+    assert [rounded(point) for point in upper["polygons"][0]["outer"]] == [[0, -10], [0, 10], [200, 10], [200, -10]]
+    assert data["vias"] == []
+    json.dumps(data)        # plain data
+
+
+def test_a_port_between_two_layers_has_the_lower_metal_as_plus(tmp_path):
+    """Direction Z: the field of the port points up, whatever the order of the two layer names is."""
+    port = described(line(tmp_path)).data["ports"][0]
+    assert (port["number"], port["z0"], port["plus"], port["minus"]) == (1, 50.0, "Metal1", "TopMetal2")
+    assert [rounded(point) for point in port["line"]] == [[0, -10], [0, 10]] and port["minus_line"] is None
+
+    settings = line(tmp_path)
+    ports = settings["simulation_ports"].ports
+    ports[0] = via(1, 201, lower="TopMetal2", upper="Metal1")
+    ports[1] = via(2, 202, direction="-z")
+    first, second = described(settings).data["ports"]
+    assert (first["plus"], first["minus"]) == ("Metal1", "TopMetal2")
+    assert (second["plus"], second["minus"]) == ("TopMetal2", "Metal1")
+
+
+@pytest.mark.parametrize("direction, plus, minus", [("x", 150, 160), ("-x", 160, 150)])
+def test_a_port_in_the_plane_is_between_the_two_edges_of_its_shape(tmp_path, direction, plus, minus):
+    port = described(with_a_gap(line(tmp_path), direction)).data["ports"][1]
+    assert port["plus"] == port["minus"] == "TopMetal2"
+    assert [rounded(point) for point in port["line"]] == [[plus, -10], [plus, 10]]
+    assert [rounded(point) for point in port["minus_line"]] == [[minus, -10], [minus, 10]]
+
+
+def test_vias_are_between_the_metals_that_they_touch(tmp_path):
+    settings = line(tmp_path)
+    polygons = settings["allpolygons"]
+    polygons.add_rectangle(190, -5, 200, 5, number(settings, "TopVia2"))
+    polygons.add_rectangle(190, -5, 200, 5, number(settings, "Via1"))
+    planar = described(settings)
+    assert sorted(message.text for message in planar.messages) == [
+        "The vias on TopVia2 are left out: there is no metal in the layout at their lower end.",
+        "The vias on Via1 are left out: there is no metal in the layout at their upper end."]
+    assert planar.data["vias"] == []
+
+    polygons.add_rectangle(180, -10, 200, 10, number(settings, "TopMetal1"))
+    planar = described(settings)
+    assert len(planar.messages) == 1
+    (found,) = planar.data["vias"]
+    assert (found["name"], found["lower"], found["upper"]) == ("TopVia2", "TopMetal1", "TopMetal2")
+    assert found["sigma"] > 1e5 and len(found["polygons"]) == 1
+
+
+def test_a_plane_with_a_hole_keeps_the_hole(tmp_path):
+    """A layout draws it as one polygon that touches itself, or as pieces."""
+    settings = line(tmp_path)
+    polygons = settings["allpolygons"]
+    metal1 = number(settings, "Metal1")
+    polygons.polygons[:] = [polygon for polygon in polygons.polygons if polygon.layernum != metal1]
+    for box in ((-20, -40, 220, -20), (-20, 20, 220, 40), (-20, -20, 50, 20), (150, -20, 220, 20)):
+        polygons.add_rectangle(*box, metal1)
+    (plane,) = described(settings).data["metals"][0]["polygons"]
+    (hole,) = plane["holes"]
+    assert sorted(rounded(point) for point in hole) == [[50, -20], [50, 20], [150, -20], [150, 20]]
+
+
+def test_an_ideal_sheet_gets_a_thickness_and_one_at_the_bottom_is_the_ground(tmp_path):
+    settings = line(tmp_path, plane="SUBGND")
+    for port, n in zip(settings["simulation_ports"].ports, (1, 2)):
+        assert port.from_layername == "SUBGND"
+    planar = described(settings)
+    plane = planar.data["metals"][0]
+    assert plane["name"] == "SUBGND" and plane["sigma"] is None and plane["plane"]
+    assert rounded([plane["z"] + plane["thickness"], plane["thickness"]]) == [283.87, layers.SHEET_THICKNESS]
+    assert planar.data["bottom"] == "open"
+
+    settings = line(tmp_path, plane="BACKSIDEGND")
+    planar = described(settings)
+    assert planar.data["bottom"] == "ground" and [metal["name"] for metal in planar.data["metals"]] == ["TopMetal2"]
+    assert [message.level for message in planar.messages] == [messages.NOTE]
+    assert "BACKSIDEGND is an ideal ground plane at the bottom" in planar.messages[0].text
+    assert planar.data["ports"][0]["plus"] == layers.GROUND
+
+
+def test_a_metal_above_the_dielectrics_gets_air_around_it(tmp_path):
+    """The stackup with the passivation cut away: TopMetal2 stands out of the oxide."""
+    data = described(line(tmp_path, stackup="SG13G2_FEM_FDTD_300um_passicut.xml")).data
+    top = data["metals"][-1]
+    height = sum(slab["thickness"] for slab in data["slabs"])
+    assert data["slabs"][-1] == {"name": "air", "thickness": pytest.approx(data["slabs"][-1]["thickness"]),
+                                 "eps_r": 1.0, "tand": 0.0, "sigma": 0.0}
+    assert height == pytest.approx(top["z"] + top["thickness"] + layers.AIR_ABOVE * UM)
+
+
+def test_the_metals_have_their_conductivity_at_the_model_temperature(tmp_path):
+    sigma = {temperature: described(line(tmp_path, temperature=temperature)).data["metals"][-1]["sigma"]
+             for temperature in (None, 27, 125)}
+    assert sigma[None] == sigma[27] and sigma[125] == pytest.approx(sigma[27] / (1 + 0.0038 * 98), rel=1e-6)
+    with pytest.raises(ModelError, match="must be a number"):
+        simulators.get("mom25d").read(line(tmp_path, temperature="hot"))
+
+
+def test_ground_plane_layers_names_the_planes(tmp_path):
+    assert described(line(tmp_path, ground_plane_layers=["Metal1"])).data["metals"][0]["plane"]
+    assert errors(line(tmp_path, ground_plane_layers=["Metal9"])) == [
+        "settings['ground_plane_layers']: the layer Metal9 is not in the stackup."]
+
+
+# ------------------------------------------------------------------------------------------------- what is refused
+
+def test_a_drawn_dielectric_and_a_sheet_resistor_are_refused(tmp_path):
+    settings = line(tmp_path)
+    settings["allpolygons"].add_rectangle(50, -5, 60, 5, number(settings, "MIM"))
+    found = errors(settings)
+    assert any("shapes on MIM_DK, a dielectric with an outline" in text for text in found)
+    assert any("shapes on MIM, a layer with a sheet resistance" in text for text in found)
+    assert described(settings).data is None
+
+    settings = line(tmp_path)
+    settings["allpolygons"].add_rectangle(50, -5, 60, 5, number(settings, "RHIGH"))
+    assert any("shapes on RHIGH, a layer with a sheet resistance" in text for text in errors(settings))
+
+
+def test_a_stackup_with_a_passivation_that_follows_the_metal_is_refused(tmp_path):
+    settings = line(tmp_path, stackup="SG13G2_FEM_FDTD_300um_passi3D.xml")
+    assert number(settings, "SiO2_above_TM2") == 900
+    settings["allpolygons"].add_rectangle(-0.6, -10.6, 200.6, 10.6, 900)     # the reader makes it from TopMetal2
+    (found,) = errors(settings)
+    assert found.startswith("The model has shapes on SiO2_above_TM2, a dielectric with an outline")
+
+
+def test_metals_that_touch_in_height_are_refused(tmp_path):
+    settings = line(tmp_path)
+    metals = settings["metals_list"]
+    metals.getbylayername("TopMetal2").zmin = metals.getbylayername("Metal1").zmax
+    assert errors(settings) == ["The layers Metal1 and TopMetal2 touch or overlap in height, and both have shapes in "
+                                "the layout. This simulator needs a distance between two metals."]
+
+
+def test_ports_that_dont_fit_are_refused(tmp_path):
+    settings = line(tmp_path)
+    settings["allpolygons"].add_rectangle(200, 20, 200, 30, 202)
+    assert errors(settings) == ["Port 2: 2 shapes on its port layer 202. This simulator needs one shape for a port."]
+
+    settings = line(tmp_path)
+    settings["simulation_ports"].ports[1].portnumber = 3
+    assert errors(settings) == ["The ports must be numbered 1 to 2, each number once. Port numbers of this model: 1, 3."]
+
+    settings = line(tmp_path)
+    settings["simulation_ports"].ports[1] = via(2, 202, upper="Metal5")
+    assert errors(settings) == ["Port 2: the layer Metal5 has no shapes in the layout, or is no metal of this model."]
+
+    settings = line(tmp_path)
+    settings["simulation_ports"].ports[:] = []
+    assert errors(settings) == ["The model has no ports."]
+
+
+def test_the_check_and_the_build_refuse_what_the_layers_refuse(tmp_path):
+    simulator = simulators.get("mom25d")
+    settings = line(tmp_path)
+    settings["allpolygons"].add_rectangle(50, -5, 60, 5, number(settings, "RHIGH"))
+    model = simulator.read(settings)
+    assert [message.level for message in simulator.check(model)] == [messages.ERROR]
+    with pytest.raises(ModelError, match="sheet resistance"):
+        simulator.build(model)
+    assert not os.path.exists(model.file(run.MODEL_FILE))
+
+
+@pytest.mark.parametrize("more, text", [
+    (dict(fstop=0.05e9), "must be above"),
+    (dict(inner_cellsize=1), "must not be smaller than"),
+    (dict(fstart=0), "fstart"),
+    (dict(numfreq=1), "numfreq"),
+    (dict(boundary=["PORTWALL", "ABC", "ABC", "ABC", "ABC", "ABC"]), "has no port walls"),
+    (dict(sweep_accuracy=0), "sweep_accuracy"),
+])
+def test_settings_that_dont_fit_are_refused(tmp_path, more, text):
+    with pytest.raises(ModelError, match=text):
+        simulators.get("mom25d").read(line(tmp_path, **more))
+
+
+# ----------------------------------------------------------------------------------------------------- the model file
+
+def test_the_model_file_has_the_layers_and_what_the_solver_is_told(tmp_path):
+    simulator = simulators.get("mom25d")
+    built = simulator.build(simulator.read(line(tmp_path, numThreads=3)))
+    assert built.files == {"model": os.path.join(built.folder, run.MODEL_FILE)} and built.excite_ports == [[1], [2]]
+    with open(built.files["model"], encoding="utf-8") as f:
+        data = json.load(f)
+    assert data["format"] == runner.FORMAT == layers.FORMAT
+    solve = data["solve"]
+    assert solve["edge_cell"] == pytest.approx(2e-6) and solve["cell"] == pytest.approx(6e-6), \
+        "the cells inside are three times as wide, unless inner_cellsize says it"
+    assert solve["sheets"] == {"Metal1": 2, "TopMetal2": 4}, "a thick metal has more sheets than a thin one"
+    assert solve["accuracy"] == 1e-3 and solve["threads"] == 3
+    assert solve["frequencies"] == pytest.approx(np.linspace(0.1e9, 20e9, 5))
+
+    (step,) = simulator.run_plan(built)
+    assert step.program == "python" and step.arguments[-2:] == ("gds2sim.simulators.mom25d.run", ".")
+    assert step.makes == ("line.s2p",)
+    with open(os.path.join(built.folder, "gds2sim_run", "plan.json"), encoding="utf-8") as f:
+        assert len(json.load(f)["steps"]) == 1
+
+
+def test_a_script_makes_the_model_with_create_mom25d(tmp_path):
+    settings = line(tmp_path, inner_cellsize=8, thick_metal_sheets=2)
+    made, folder = simulation_setup.create_mom25d([], settings)
+    assert made == os.path.join(folder, run.MODEL_FILE) and os.path.isfile(made)
+    with open(made, encoding="utf-8") as f:
+        solve = json.load(f)["solve"]
+    assert solve["cell"] == pytest.approx(8e-6) and solve["sheets"] == {"Metal1": 2, "TopMetal2": 2}
+
+
+def test_the_simulator_is_one_of_gds2sim(tmp_path):
+    simulator = simulators.get("mom25d")
+    assert simulator.label == "MoM 2.5D" and simulator.physics == "em"
+    assert simulator.capabilities.ports and not simulator.capabilities.port_walls
+    assert simulator.mesh_request is None and not simulator.mesh_is_a_step
+    with pytest.raises(ModelError, match="no preview"):
+        simulator.preview(simulator.read(line(tmp_path)))
+
+
+# --------------------------------------------------------------------------------------------------------- the runner
+
+def test_the_runner_loads_nothing_of_gds2sim():
+    """It runs in the Python environment of mom25d, where gds2sim is not installed."""
+    with open(runner.__file__, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    loaded = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            loaded.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, "a relative import"
+            loaded.add(node.module.split(".")[0])
+    assert loaded <= {"inspect", "json", "os", "sys", "time", "warnings", "importlib", "urllib", "numpy", "shapely",
+                      "mom25d"}
+
+
+class Structure:
+    """What the runner calls of mom25d, with the arguments of its tested version. It keeps the calls."""
+
+    def __init__(self, slabs, bottom="air"):
+        self.calls = [("Structure", len(slabs), bottom)]
+
+    def add_metal(self, name, z, t, sigma, sheets=None, ground=False):
+        self.calls.append(("metal", name, sigma, sheets, ground))
+
+    def add_via_layer(self, name, lower, upper, sigma):
+        self.calls.append(("via", name, lower, upper))
+
+    def add_polygon(self, layer, polygon):
+        self.calls.append(("polygon", layer, len(polygon.interiors)))
+
+    def add_port(self, name, plus, minus, line, minus_line=None, z_ref=50.0):
+        self.calls.append(("port", name, plus, minus, minus_line is None, z_ref))
+
+    def mesh(self, edge, cell, more=None):
+        pass
+
+    def sweep(self, freqs, accuracy=1e-3, mesh=None, **options):
+        pass
+
+
+def skeleton(**other):
+    """A stand-in for mom25d.skeleton"""
+    def Slab(t, eps_r=1.0, tand=0.0, sigma=0.0):
+        return (t, eps_r)
+
+    def SkeletonSolver(structure, threads=None, verbose=False):
+        pass
+
+    return types.SimpleNamespace(**{"Slab": Slab, "Structure": Structure, "SkeletonSolver": SkeletonSolver, **other})
+
+
+def test_the_runner_notices_another_interface_of_mom25d():
+    assert runner.check_interface(skeleton()) == []
+
+    class Renamed(Structure):
+        add_via_layer = None
+
+        def add_port(self, name, plus, minus, line, reference=50.0):
+            pass
+
+    assert runner.check_interface(skeleton(Structure=Renamed, SkeletonSolver=None)) == [
+        "mom25d.skeleton.Structure.add_via_layer is not there",
+        "mom25d.skeleton.Structure.add_port has no argument 'minus_line'",
+        "mom25d.skeleton.Structure.add_port has no argument 'z_ref'",
+        "mom25d.skeleton.SkeletonSolver is not there"]
+
+
+def test_the_runner_builds_the_structure_from_the_model_file(tmp_path):
+    settings = with_a_gap(line(tmp_path, plane="BACKSIDEGND"))
+    polygons = settings["allpolygons"]
+    polygons.add_rectangle(0, -40, 200, 40, number(settings, "TopMetal1"))
+    polygons.add_rectangle(190, -5, 200, 5, number(settings, "TopVia2"))
+    polygons.add_rectangle(0, -40, 200, 40, number(settings, "SUBGND"))
+    data = described(settings).data
+    calls = runner.build(skeleton(), data, {"sheets": {"TopMetal2": 4}}).calls
+    assert calls[0] == ("Structure", 4, "gnd")
+    assert ("metal", "SUBGND", float("inf"), None, True) in calls, "an ideal metal, as a plane"
+    assert [call[3:] for call in calls if call[:2] == ("metal", "TopMetal2")] == [(4, False)], "four sheets"
+    assert ("via", "TopVia2", "TopMetal1", "TopMetal2") in calls
+    assert [call for call in calls if call[0] == "port"] == [
+        ("port", "P1", "gnd", "TopMetal2", True, 50.0), ("port", "P2", "TopMetal2", "TopMetal2", False, 50.0)]
+    assert sum(call[0] == "polygon" for call in calls) == 5
+
+
+def test_the_runner_refuses_a_file_of_another_format(tmp_path, capsys):
+    path = tmp_path / "mom25d_model.json"
+    path.write_text(json.dumps({"format": 99, "solve": {}}))
+    assert runner.main([str(path)]) == runner.REFUSED
+    assert "is not a model file that this version can read" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------------------------------- the run command
+
+def test_where_mom25d_is_on_this_computer(tmp_path, monkeypatch):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "choice" / "mom25d.json"))
+    simulator = simulators.get("mom25d")
+    assert this_computer.python() is None
+    assert [message.level for message in simulator.installed()] == [messages.NOTE]
+    this_computer.store(python=str(tmp_path / "gone" / "python.exe"))
+    assert this_computer.python() is None, "a program that is no longer there"
+    this_computer.store(python=sys.executable)
+    assert this_computer.python() == sys.executable and simulator.installed() == []
+
+    assert this_computer.is_tested(this_computer.TESTED) and this_computer.is_tested(this_computer.TESTED[:10])
+    assert this_computer.is_tested("0123456789") is False and this_computer.is_tested("") is None
+
+
+def test_the_run_command_needs_a_model_and_the_environment(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    assert run.solve(str(tmp_path)) == 1
+    assert "has no model of this simulator" in capsys.readouterr().out
+    simulator = simulators.get("mom25d")
+    built = simulator.build(simulator.read(line(tmp_path)))
+    assert run.solve(built.folder) == 1
+    assert "the Python environment of mom25d is not known on this computer" in capsys.readouterr().out
+
+
+def test_a_run_that_fails_leaves_no_result_of_an_earlier_one(tmp_path, monkeypatch, capfd):
+    """Here the runner is started with a Python that has no mom25d: it ends with the code for that."""
+    pytest.importorskip("numpy")
+    try:
+        import mom25d   # noqa: F401
+        pytest.skip("this Python environment has mom25d")
+    except ImportError:
+        pass
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=sys.executable)
+    simulator = simulators.get("mom25d")
+    built = simulator.build(simulator.read(line(tmp_path)))
+    earlier = [os.path.join(built.folder, name) for name in (run.RESULT_DATA, run.RESULT_RECORD, "line.s2p")]
+    for path in earlier:
+        with open(path, "w") as f:
+            f.write("earlier")
+    assert sorted(simulator.earlier_results(built.folder)) == sorted(earlier)
+    assert run.solve(built.folder) == runner.OTHER_INTERFACE
+    assert "mom25d's solver for chips could not be loaded" in capfd.readouterr().out
+    assert not any(os.path.exists(path) for path in earlier)
+
+
+def test_the_progress_of_a_run_is_read_from_its_lines():
+    simulator = simulators.get("mom25d")
+    state = Progress()
+    for text in ("mom25d 0.2.0, commit 5a7102e5bc", "Meshing the conductors"):
+        simulator._progress(text, state)
+    assert state.solver_version == "0.2.0 (5a7102e5bc)" and state.phase == "meshing"
+    for text in ("Mesh: 1800 cells, 5464 unknowns, 10.1 s", "Solving 500 frequencies from 0.1 to 30 GHz",
+                 "WARNING: mom25d: the mesh is coarse"):
+        simulator._progress(text, state)
+    assert (state.cells, state.unknowns, state.phase) == (1800, 5464, "solving")
+    assert state.warnings == ["mom25d: the mesh is coarse"]
+
+
+# ------------------------------------------------------------------------------------------------ the Touchstone file
+
+@pytest.mark.parametrize("count", [1, 2, 3, 5])
+def test_a_touchstone_file_is_read_back_as_written(tmp_path, count):
+    random = np.random.default_rng(count)
+    frequencies = np.linspace(1e8, 3e10, 7)
+    s = random.normal(size=(7, count, count)) + 1j * random.normal(size=(7, count, count))
+    path = str(tmp_path / f"written.s{count}p")
+    write_touchstone(path, frequencies, s, comments=["a line", "another one"])
+    read = read_touchstone(path)
+    assert read.z0 == 50.0
+    np.testing.assert_allclose(read.frequencies, frequencies, rtol=1e-9)
+    np.testing.assert_allclose(read.s, s, rtol=1e-8)
+    with open(path) as f:
+        text = f.read()
+    assert text.startswith("! a line\n! another one\n# HZ S RI R 50\n")
+    assert max(len(row.split()) for row in text.splitlines()[3:]) <= 9, "at most four values on a line"
+
+    if count > 1:
+        z0 = [50.0 + 25 * k for k in range(count)]
+        write_touchstone(path, frequencies, s, z0)
+        read = read_touchstone(path)
+        assert read.z0 == tuple(z0), "a reference impedance for each port: a file of version 2"
+        np.testing.assert_allclose(read.s, s, rtol=1e-8)
+
+
+def test_a_touchstone_file_is_not_written_with_the_wrong_ending(tmp_path):
+    from gds2sim.results.data import ResultError
+    with pytest.raises(ResultError):
+        write_touchstone(str(tmp_path / "wrong.s3p"), [1e9], np.zeros((1, 2, 2)))
+    assert os.listdir(tmp_path) == []
+
+
+# ----------------------------------------------------------------------------------------------------- with mom25d
+
+def test_a_model_is_solved_and_the_ports_have_the_sign_of_their_direction(tmp_path, monkeypatch, capfd):
+    """The line over a plane on TopMetal1, port 1 between the two at the left end (Z), port 2 in a gap of the line
+    (X), and behind the gap a via to the plane. At a low frequency this is a direct connection of the two ports with
+    the wires crossed: plus of port 1 is the plane, which the via connects to the minus edge of port 2. So S21 is -1
+    there, and +1 with port 2 turned around."""
+    python = os.environ.get("GDS2SIM_TEST_MOM25D_PYTHON")
+    if not python:
+        pytest.skip("GDS2SIM_TEST_MOM25D_PYTHON doesn't name the python of a mom25d environment")
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=python)
+    simulator = simulators.get("mom25d")
+    s21 = {}
+    for direction in ("x", "-x"):
+        settings = with_a_gap(line(tmp_path / direction, plane="TopMetal1", fstart=0.05e9, fstop=5e9, numfreq=11,
+                                   refined_cellsize=2.5, inner_cellsize=10), direction)
+        settings["simulation_ports"].ports[0] = via(1, 201, lower="TopMetal1")
+        settings["allpolygons"].add_rectangle(180, -8, 198, 8, number(settings, "TopVia2"))
+        built = simulator.build(simulator.read(settings))
+        assert run.solve(built.folder) == 0, capfd.readouterr().out
+        log = capfd.readouterr().out
+        assert "WARNING" not in log, log
+        (result,) = simulator.results(built.folder)
+        read = read_touchstone(result.path)
+        assert read.s.shape == (11, 2, 2) and read.z0 == 50.0
+        np.testing.assert_allclose(read.s[:, 0, 1], read.s[:, 1, 0], atol=1e-6)
+        assert np.all(np.linalg.svd(read.s, compute_uv=False) < 1 + 1e-6), "passive"
+        s21[direction] = read.s[0, 1, 0]
+    assert s21["x"].real == pytest.approx(-1, abs=0.02) and abs(s21["x"].imag) < 0.05
+    assert s21["-x"] == pytest.approx(-s21["x"], abs=1e-4)

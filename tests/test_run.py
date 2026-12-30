@@ -503,6 +503,8 @@ def test_run_knows_no_simulator_and_the_plans_say_what_a_server_needs(tmp_path):
         if name == "openems":
             pytest.importorskip("openEMS")
             given = openems_inputs(folder)
+        elif name == "mom25d":
+            given = inputs(folder, fstart=1e9, fstop=20e9)
         else:
             given = inputs(folder, thermal=simulator.physics == "thermal")
         built = simulator.build(simulator.read(given), mesh=False)

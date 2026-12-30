@@ -781,6 +781,30 @@ It is registered in one list in `simulators/__init__.py`, and setupSim offers it
 
 The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a method-of-moments solver would add its own part to `mesh`.
 
+### MoM 2.5D: a solver that changes fast
+
+**State:** started on 30 December 2026, on the branch `mom25d`. A first version works from model scripts (`create_mom25d()`, [MoM 2.5D](../mom25d.md)). The simulator is marked `experimental`: setupSim doesn't offer it, and `as_data()` and the server don't list it.
+
+[mom25d](https://github.com/erdarnel/mom25d) by Eric Darnel is a method-of-moments solver for flat layers. Its fast solver for chips solves an inductor in seconds where Palace takes minutes. It is the first simulator that was added through the steps above, and the first whose code changes almost daily, with results that change too. So the rule here is: **gds2sim must stay right when mom25d changes, and say so when it can't.**
+
+**Decided (31 December 2026):**
+
+1. **gds2sim never imports mom25d.** `build()` writes one model file of gds2sim's own (`mom25d_model.json`): the model as flat layers (`mesh/planar/layers.py`, which names no solver), plus mesh sizes and frequencies. Building and checking need no mom25d, so they are tested like the rest.
+2. **One file knows mom25d's interface**: `simulators/mom25d/runner.py`. It lists what it calls (`CALLS`) and checks that list against the installed mom25d before it builds anything. A change upstream gives one message, not a wrong result.
+3. **mom25d has its own Python environment.** It needs numba, and a new mom25d can be tried there without touching gds2sim. The run command (`run.py`, in gds2sim's Python) starts the runner with that environment's python and writes the Touchstone file from what comes back.
+4. **One tested commit** (`this_computer.TESTED`). A result from any other mom25d gets a warning in the log. The commit moves only on request, after the gate below, never by itself with a release.
+5. **The code comes from a mirror with a tag for each tested state**, not from upstream directly: the tool must not break when the upstream repository is renamed or rewritten.
+6. **What the solver can't have is refused, never approximated**: a dielectric drawn in the layout (with it MIM capacitors and a passivation that follows the metal), sheet resistors, port walls, ports of several shapes. There is no field output.
+7. **Runs on this computer only** at first.
+
+**The gate for a new mom25d:** its own tests of the chip solver; the interface check of the runner; and the reference models, solved with the old and the new commit, as a table of what changed in L, Q, self-resonance and S. The reference models are also compared with Palace (conductors meshed with skin layers, same stackup). The designer decides on the table.
+
+**Ports:** the voltage of a port counts from plus to minus, and the field of a port points along its direction, as in a volume mesh. So plus is the lower metal for Z, and the edge at the low coordinate for X and Y. Checked with a line that has a port of each kind: at a low frequency S21 is -1 by the circuit alone, and Palace and mom25d both give it (`tests/test_mom25d.py`, the last test).
+
+**Tests:** all but one need no mom25d. The last test of `tests/test_mom25d.py` solves a small model, where `GDS2SIM_TEST_MOM25D_PYTHON` names the python of a mom25d environment.
+
+**Still to do:** the reference set (transformer, balun, line, coil over a ground frame); the mirror and the installer of the environment; estimates; mesh size advice from a study; a preview; setupSim; the server.
+
 ## 15. MCP server
 
 **State:** decided on 29 December 2026. A first version is in `mcp_server/` since 30 December 2026: the package `gds2sim_mcp` with the tools that only call what the library has. See [What is built](#what-is-built).

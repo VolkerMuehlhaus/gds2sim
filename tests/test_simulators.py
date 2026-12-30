@@ -40,12 +40,21 @@ def line(tmp_path, name, **settings):
 # ------------------------------------------------------------------------------------------------------- the list
 
 def test_the_list_of_simulators():
-    assert simulators.names() == NAMES + ["openems"] == list(util_settings.SIMULATORS)
-    assert [s.label for s in simulators.SIMULATORS] == ["AWS Palace", "Elmer EM", "Elmer thermal", "openEMS"]
-    assert [s.physics for s in simulators.SIMULATORS] == ["em", "em", "thermal", "em"]
-    assert [s.mesh_request is not None for s in simulators.SIMULATORS] == [True, True, True, False]
+    assert simulators.names() == NAMES + ["openems", "mom25d"] == list(util_settings.SIMULATORS)
+    assert [s.label for s in simulators.SIMULATORS] == ["AWS Palace", "Elmer EM", "Elmer thermal", "openEMS", "MoM 2.5D"]
+    assert [s.physics for s in simulators.SIMULATORS] == ["em", "em", "thermal", "em", "em"]
+    assert [s.mesh_request is not None for s in simulators.SIMULATORS] == [True, True, True, False, False]
     with pytest.raises(ValueError, match="unknown simulator 'ansys', use one of palace, elmer, elmer_thermal, openems"):
         simulators.get("ansys")
+
+
+def test_an_experimental_simulator_is_for_scripts_only():
+    """Other programs get the list without it (as_data), and setupSim doesn't offer it."""
+    from gds2sim.scripting import simulator_offer
+    assert [s.name for s in simulators.SIMULATORS if s.experimental] == ["mom25d"]
+    assert [entry["name"] for entry in simulators.as_data()["simulators"]] == NAMES + ["openems"]
+    offered = {name for names in simulator_offer.OFFERED.values() for name in names}
+    assert not any(simulators.get(name).experimental for name in offered)
 
 
 def test_what_the_model_scripts_of_a_simulator_do():
@@ -55,7 +64,8 @@ def test_what_the_model_scripts_of_a_simulator_do():
         ("palace", "palace_model", "gds2sim.palace", "create_palace"),
         ("elmer", "elmer_model", "gds2sim.palace", "create_elmer"),
         ("elmer_thermal", "elmer_model", "gds2sim.palace", "create_elmer_thermal"),
-        ("openems", "output", "gds2sim.openems", "create_openems")]
+        ("openems", "output", "gds2sim.openems", "create_openems"),
+        ("mom25d", "mom25d_model", "gds2sim.palace", "create_mom25d")]
     for simulator in simulators.SIMULATORS:
         if simulator.name == "openems" and importlib.util.find_spec("CSXCAD") is None:
             continue        # its modules for scripts need openEMS
@@ -66,11 +76,11 @@ def test_what_the_model_scripts_of_a_simulator_do():
         start = simulator.script_start
         assert start.made and callable(for_scripts.run_simulation), simulator.name
         assert bool(start.run_script) == bool(start.run_script_call)
-    assert [s.script_start.run_script for s in simulators.SIMULATORS] == ["run_sim", "run_elmer", "run_elmer", ""]
-    assert [s.mesh_kind for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "grid"]
-    assert [s.viewer for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "AppCSXCAD"]
-    assert [s.mesh_is_a_step for s in simulators.SIMULATORS] == [True, True, True, False]
-    assert [s.reuses_results for s in simulators.SIMULATORS] == [False, False, False, True]
+    assert [s.script_start.run_script for s in simulators.SIMULATORS] == ["run_sim", "run_elmer", "run_elmer", "", ""]
+    assert [s.mesh_kind for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "grid", "planar"]
+    assert [s.viewer for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "AppCSXCAD", ""]
+    assert [s.mesh_is_a_step for s in simulators.SIMULATORS] == [True, True, True, False, False]
+    assert [s.reuses_results for s in simulators.SIMULATORS] == [False, False, False, True, False]
     # a script that names no folder gets the one of Palace
     folder = inspect.signature(utilities.create_sim_path).parameters["dirname"].default
     assert folder == simulators.get("palace").model_folder

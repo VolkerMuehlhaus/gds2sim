@@ -37,7 +37,8 @@ import numbers
 
 __version__ = "1.0.0"
 
-SIMULATORS = {"palace": "Palace", "elmer": "Elmer EM", "elmer_thermal": "Elmer thermal", "openems": "openEMS"}
+SIMULATORS = {"palace": "Palace", "elmer": "Elmer EM", "elmer_thermal": "Elmer thermal", "openems": "openEMS",
+              "mom25d": "MoM 2.5D"}
 
 # The format of what other programs read: for_programs() here, as_data() of gds2sim.simulators. One more when a field is
 # removed, renamed or gets another meaning. A new field or a new setting doesn't change it. See doc/FOR_OTHER_TOOLS.md
@@ -92,6 +93,8 @@ EM = FEM + OPENEMS
 ELMER = ("elmer", "elmer_thermal")
 PALACE = ("palace",)
 THERMAL = ("elmer_thermal",)
+PLANAR = ("mom25d",)                            # flat layers, the solver meshes the conductors itself
+EVERY = ALL + PLANAR
 
 LENGTH = dict(unit="drawing units", gui_unit="µm")
 FREQUENCY = dict(unit="Hz", gui_unit="GHz")
@@ -112,23 +115,23 @@ def _add(simulators, key, type, differs=None, **fields):
 # other programs keep them with the settings.
 
 _group = dict(group="Layout and stackup")
-_add(ALL, "GdsFile", "text", required=True, label="GDSII file", read_by="read_gds", **_group,
+_add(EVERY, "GdsFile", "text", required=True, label="GDSII file", read_by="read_gds", **_group,
      help="The layout. Hand-written scripts use the variable gds_filename.")
-_add(ALL, "SubstrateFile", "text", required=True, label="XML stackup file", read_by="read_substrate", **_group,
+_add(EVERY, "SubstrateFile", "text", required=True, label="XML stackup file", read_by="read_substrate", **_group,
      help="The stackup. Hand-written scripts use the variable XML_filename.")
-_add(ALL, "cellname", "text", default="", default_text="the top cell", label="Cellname", read_by="read_gds", **_group,
+_add(EVERY, "cellname", "text", default="", default_text="the top cell", label="Cellname", read_by="read_gds", **_group,
      help="The cell to simulate.")
-_add(ALL, "purpose", "list", default=[0], label="Read this datatype (purpose)", read_by="read_gds", **_group,
+_add(EVERY, "purpose", "list", default=[0], label="Read this datatype (purpose)", read_by="read_gds", **_group,
      help="GDSII datatypes to read, for layers without a Datatype in the stackup.",
      differs={"elmer_thermal": dict(gui_default=[0, 20])})
-_add(ALL, "variable_overrides", "dict", default={}, label="Stackup variables", read_by="read_substrate",
+_add(EVERY, "variable_overrides", "dict", default={}, label="Stackup variables", read_by="read_substrate",
      level="advanced", **_group, help="Other values for Variables of the stackup, e.g. {'total_thickness': 200}.")
-_add(ALL, "preprocess_gds", "bool", default=False, gui_default=True, label="Preprocess GDSII file", read_by="read_gds",
+_add(EVERY, "preprocess_gds", "bool", default=False, gui_default=True, label="Preprocess GDSII file", read_by="read_gds",
      **_group, help="Needed for polygons with holes or cutouts.")
 _add(ALL, "merge_polygon_size", "float", default=0, gui_default=2.0, minimum=0, label="Merge via arrays with spacing",
      read_by="read_gds", **LENGTH, **_group,
      help="Vias closer together than this become one block, for a smaller model. 0: no merging.")
-_add(ALL, "unit", "float", default=1e-6, unit="m", label="Drawing unit", level="expert", **_group,
+_add(EVERY, "unit", "float", default=1e-6, unit="m", label="Drawing unit", level="expert", **_group,
      help="Length of one drawing unit of the layout.")
 _add(ALL, "fill_factor_correction", "bool", default=False, gui_default=True, level="advanced",
      label="Correction for via array cross section", **_group,
@@ -141,15 +144,20 @@ _add(THERMAL, "via_rectangles", "bool", default_text="on for coarse device model
 # ------------------------------------------------------------------------------------------------------- frequencies
 
 _group = dict(group="Frequencies")
-_add(EM, "fstart", "float", default_text="no sweep", gui_default=0.0, minimum=0, label="fstart", **FREQUENCY, **_group,
+_add(EM + PLANAR, "fstart", "float", default_text="no sweep", gui_default=0.0, minimum=0, label="fstart", **FREQUENCY,
+     **_group,
      help="First frequency of the sweep. A model needs fstart and fstop, or fpoint, or fdump. 0 is replaced by a low "
           "frequency.",
      differs={"openems": dict(required=True, default_text="", help="Lowest frequency of the excitation pulse and of "
-                              "the results.")})
-_add(EM, "fstop", "float", default_text="no sweep", gui_default=50e9, minimum=0, label="fstop", **FREQUENCY, **_group,
+                              "the results."),
+              "mom25d": dict(required=True, default_text="", gui_default=0.1e9, exclusive=True, on_invalid="stop",
+                             help="Lowest frequency of the results. It must be above 0.")})
+_add(EM + PLANAR, "fstop", "float", default_text="no sweep", gui_default=50e9, minimum=0, label="fstop", **FREQUENCY,
+     **_group,
      help="Last frequency of the sweep.",
      differs={"openems": dict(required=True, default_text="", help="Highest frequency of the excitation pulse and of "
-                              "the results. The largest mesh cell is calculated for it.")})
+                              "the results. The largest mesh cell is calculated for it."),
+              "mom25d": dict(required=True, default_text="", help="Highest frequency of the results.")})
 _add(FEM, "fstep", "float", default_text="1/100 of the range from fstart to fstop", minimum=0, exclusive=True,
      label="fstep", **FREQUENCY, **_group, help="Frequency step in the results.",
      differs={"palace": dict(help="Frequency step in the results. With the adaptive sweep, not every step is solved.")})
@@ -170,8 +178,14 @@ _add(OPENEMS, "fdump_fields", "list", default=["E"], choices=("E", "H", "J", "ro
           "total current density, also through capacitances. Each component is the value that openEMS calculates on "
           "the cell edge that starts at its mesh point: voltages and currents taken from it are right, the place can "
           "be up to half a cell off.")
-_add(OPENEMS, "numfreq", "int", default=401, minimum=2, label="Frequency points", **_group,
-     help="Number of frequencies in the results, from fstart to fstop. It doesn't change the simulation time.")
+_add(OPENEMS + PLANAR, "numfreq", "int", default=401, minimum=2, label="Frequency points", **_group,
+     help="Number of frequencies in the results, from fstart to fstop. It doesn't change the simulation time.",
+     differs={"mom25d": dict(help="Number of frequencies in the results, from fstart to fstop. Only some of them are "
+                                  "solved, the others are calculated from those.")})
+_add(PLANAR, "sweep_accuracy", "float", default=1e-3, minimum=0, maximum=1, exclusive=True, on_invalid="stop",
+     level="advanced", label="Accuracy of the sweep", **_group,
+     help="The solver adds frequencies until its estimate of the largest error of an S-parameter (linear) is below "
+          "this. It is an estimate of the solver and the sweep only: it says nothing about the mesh.")
 _add(PALACE, "adaptive_sweep", "bool", default=True, level="expert", label="Adaptive frequency sweep", **_group,
      help="Solves a few frequencies and calculates the others from them.")
 
@@ -242,12 +256,24 @@ _add(FEM, "conductor_model", "text", default="surface", choices=("surface", "hyb
          help="'surface': fastest, good for inductance, coupling, resonances and match. 'solve_inside': conductors "
               "meshed as volumes, for Q and loss. 'solve_inside_skin': with thin layers for the skin effect. The "
               "models that mesh the conductors are much larger: more memory and run time.")})
-_add(ALL, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, exclusive=True,
+_add(PLANAR, "ground_plane_layers", "list", default=[], default_text="none", level="advanced",
+     label="Layers with ground planes", **_group,
+     help="Names of metal layers that hold wide planes, e.g. ['Metal1']. Such a layer gets fine cells only below the "
+          "other conductors. A layer of ideal metal without a thickness is always taken as a plane.")
+_add(PLANAR, "inner_cellsize", "float", default_text="three times refined_cellsize", minimum=0, exclusive=True,
+     label="Mesh size inside conductors", **LENGTH, **_group,
+     help="Size of the cells across a conductor, between the narrow cells at its edges.")
+_add(PLANAR, "thick_metal_sheets", "int", default=4, minimum=1, maximum=8, on_invalid="stop", level="advanced",
+     label="Sheets of a thick metal", **_group,
+     help="This solver replaces a metal by several sheets of current above each other. More sheets follow the "
+          "current in a thick metal better and take longer. Used for metals of 1 um and more; thinner ones have 2.")
+_add(EVERY, "refined_cellsize", "float", required=True, gui_default=5, minimum=0, exclusive=True,
      label="Mesh refinement at metal edges", **LENGTH, **_group, help="Mesh size at conductor edges.",
      differs={"elmer_thermal": dict(label="Mesh size at heat sources", help="Mesh size in a box around each heat "
                                     "source. Away from the sources the mesh grows slowly to the maximum size. Choose "
                                     "it from the smallest heat source, e.g. the emitter fingers of a transistor."),
-              "openems": dict(gui_default=1)})
+              "openems": dict(gui_default=1),
+              "mom25d": dict(gui_default=2, help="Width of the narrow cells along the conductor edges.")})
 _add(GMSH, "refined_cellsize_override", "list", default=[], default_text="none", level="advanced",
      label="Mesh refinement of single layers", **LENGTH, **_group,
      help="Another mesh size for single layers, e.g. [['Metal3', 10], ['Metal2', 2]].",
@@ -326,7 +352,7 @@ _add(ELMER, "iterative", "bool", default=False, label="Iterative solver", **_gro
 
 # ------------------------------------------------------------------------------------------------------- temperature
 
-_add(EM, "temperature", "float", default_text="the values of the stackup", unit="°C", gui_unit="°C",
+_add(EM + PLANAR, "temperature", "float", default_text="the values of the stackup", unit="°C", gui_unit="°C",
      label="Model temperature", group="Temperature",
      help="Metals and resistors with temperature coefficients in the stackup get their "
           "conductivity and sheet resistance at this temperature. Empty: the values of the stackup as they are.")
@@ -351,8 +377,9 @@ _add(THERMAL, "heat_flux_output", "bool", default=False, label="Heat flux and te
 _add(ELMER, "ELMER_MPI_THREADS", "int", default_text="1", minimum=1, scope="run", label="Multithreading",
      group="Running", help="Number of parallel Elmer processes. The mesh is divided for them when the model is built.",
      differs={"elmer": dict(gui_default=4)})
-_add(OPENEMS, "numThreads", "int", default=0, default_text="automatic", minimum=0, scope="run", label="Threads",
-     group="Running", help="Number of threads of openEMS. 0: openEMS decides.")
+_add(OPENEMS + PLANAR, "numThreads", "int", default=0, default_text="automatic", minimum=0, scope="run",
+     label="Threads", group="Running", help="Number of threads of openEMS. 0: openEMS decides.",
+     differs={"mom25d": dict(help="Number of threads of the solver. 0: the solver decides.")})
 # not checked (no on_invalid): a script can name any engine that its openEMS has, the value is passed on as it is
 _add(OPENEMS, "engine", "text", default_text="the one chosen for this computer", scope="run", level="advanced",
      choices=("cpu", "gpu"), choice_labels=("cpu: the new CPU engine", "gpu: the GPU engine"),
@@ -366,17 +393,22 @@ _add(OPENEMS, "gpu_device", "int", default_text="the best GPU", minimum=0, scope
 # ---------------------------------------------------------------------------------------------------- script control
 
 _group = dict(group="Script control", scope="control")
-_add(ALL, "preview_only", "bool", default=False, label="Preview only", **_group,
+_add(EVERY, "preview_only", "bool", default=False, label="Preview only", **_group,
      help="Shows the geometry without mesh, then stops.",
-     differs={"openems": dict(help="Shows the model in the viewer AppCSXCAD, then stops without simulating.")})
-_add(ALL, "no_preview", "bool", default=False, label="No preview", **_group,
+     differs={"openems": dict(help="Shows the model in the viewer AppCSXCAD, then stops without simulating."),
+              "mom25d": dict(help="Checks the model and writes its file, then stops without simulating. There is "
+                                  "no preview yet.")})
+_add(EVERY, "no_preview", "bool", default=False, label="No preview", **_group,
      help="Doesn't show the geometry before meshing.",
      differs={"openems": dict(help="Not used: a model that is built opens no viewer. Programs can set it for every "
-                                   "simulator.")})
-_add(ALL, "no_gui", "bool", default=False, label="No gmsh window", **_group,
+                                   "simulator."),
+              "mom25d": dict(help="Not used: there is no preview yet. Programs can set it for every simulator.")})
+_add(EVERY, "no_gui", "bool", default=False, label="No gmsh window", **_group,
      help="No gmsh window at all, for runs without a user.",
      differs={"openems": dict(label="No viewer window", help="No viewer window, for runs without a user. The "
-                              "simulation starts right away, also with preview_only.")})
+                              "simulation starts right away, also with preview_only."),
+              "mom25d": dict(label="No viewer window", help="Not used: a model opens no window. Programs can set it "
+                                                            "for every simulator.")})
 _add(GMSH, "save_gmsh_unrolled", "bool", default=False, level="expert", label="Save the geometry", **_group,
      help="Also saves the geometry without mesh.")
 _add(OPENEMS, "postprocess_only", "bool", default=False, label="Results only", **_group,
@@ -390,7 +422,7 @@ _add(FEM, "config_suffix", "text", default="", default_text="none", level="exper
 # Also in the settings dictionary, but not settings: what the script has read or created, the choice of the simulator,
 # and the list of layers, which scripts keep there.
 INPUTS = ("materials_list", "dielectrics_list", "metals_list", "allpolygons", "layernumbers", "simulation_ports",
-          "thermal_objects", "sim_path", "model_basename", "elmer", "elmer_thermal",
+          "thermal_objects", "sim_path", "model_basename", "elmer", "elmer_thermal", "mom25d",
           # openEMS scripts: the port that is excited, the field dumps, and their own functions for the mesh lines
           "excite_portnumbers", "field_dumps", "z_mesh_function", "xy_mesh_function")
 
@@ -426,9 +458,12 @@ def for_programs(simulator):
 
 
 def simulator_of(settings):
-    """Which simulator the settings are for. create_elmer() and create_elmer_thermal() set the flags."""
+    """Which simulator the settings are for. create_elmer(), create_elmer_thermal() and create_mom25d() set the
+    flags."""
     if settings.get("elmer_thermal"):
         return "elmer_thermal"
+    if settings.get("mom25d"):
+        return "mom25d"
     return "elmer" if settings.get("elmer") else "palace"
 
 

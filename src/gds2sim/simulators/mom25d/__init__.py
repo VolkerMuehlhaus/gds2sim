@@ -1,0 +1,211 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+"""MoM 2.5D: EM with the method of moments on flat layers, solved by mom25d (https://github.com/erdarnel/mom25d,
+its fast solver for chips, mom25d.skeleton).
+
+The dielectrics are layers without an end, only the conductors are meshed, and the solver does that itself. So a
+model is one file, the flat layers of mesh/planar/layers.py with the mesh sizes and the frequencies, and a run takes
+seconds to minutes.
+
+mom25d is not imported here, and not installed in the Python environment of gds2sim: run.py starts runner.py with
+the python of mom25d's own environment (this_computer.py). Building and checking a model need no mom25d.
+
+What the solver can't have is refused by check(), never approximated: a dielectric that is drawn in the layout
+(with it the MIM capacitor and a passivation that follows the metal), layers with a sheet resistance, port walls, ports of
+several shapes. It has no field output.
+"""
+
+import json
+import numbers
+import os
+
+from ...core import messages
+from ...core import settings as util_settings
+from ...core.messages import ModelError
+from ...mesh.planar import layers
+from ...mesh.planar.model import Model
+from ..base import Simulator, Capabilities, Built, Estimate, ScriptStart, Step, touchstone_files
+from . import this_computer
+
+RUN_MODULE = __name__ + ".run"
+THICK_METAL = 1.0       # in um: from this thickness on, a metal has settings['thick_metal_sheets'] sheets
+THIN_METAL_SHEETS = 2   # the sheets of a thinner metal. Said here, so that another default of the solver changes nothing
+CELL_RATIO = 3          # inner_cellsize, where it is not set, in multiples of refined_cellsize
+
+# what a model needs besides its settings
+_INPUTS = ("materials_list", "dielectrics_list", "metals_list", "allpolygons", "simulation_ports", "sim_path",
+           "model_basename")
+
+
+def _as_list (value):
+    return list(value) if isinstance(value, (list, tuple)) else [value]
+
+
+def _run_module():
+    """run.py (loads no mom25d). Not loaded with the package: Python starts it with `python -m`, and a module that
+    the package has loaded before is then there twice, with a warning in the log of every run."""
+    from . import run
+    return run
+
+
+class Mom25d (Simulator):
+    name = "mom25d"
+    label = "MoM 2.5D"
+    physics = "em"
+    experimental = True                 # for model scripts only, until the reference models are compared
+    model_folder = "mom25d_model"
+    script_function = "create_mom25d"
+    script_package = "gds2sim.palace"
+    script_start = ScriptStart(made="MoM 2.5D model file")
+    mesh_kind = "planar"
+    viewer = ""                         # no preview yet
+    preview_shows = ""
+    mesh_is_a_step = False              # the solver meshes the conductors itself, in seconds
+    mesh_request = None                 # no gmsh model
+    capabilities = Capabilities(ports=True, loss_tangent=True, adaptive_frequency_sweep=True)
+
+    def installed (self):
+        """What is missing here. A note: models can be built and checked, but not solved on this computer."""
+        if this_computer.python() is None:
+            return [messages.note("mom25d, the solver of MoM 2.5D models, was not found on this computer: no "
+                                  f"Python environment of it is stored in {this_computer.choice_path()}.")]
+        return []
+
+    def read (self, settings, *, in_place=False):
+        """Check the settings of a model. Layout, stackup and ports are taken as they are.
+
+        Returns:
+            Model (mesh/planar/model.py). Its messages are the warnings and notes of reading it.
+
+        Raises ModelError.
+        """
+        for key in ("boundary", "Boundaries"):
+            # settings of the other simulators are left out with a note. Not this one: it changes what the ports are
+            if "PORTWALL" in _as_list(settings.get(key)):
+                raise ModelError(f"settings['{key}'] has port walls (PORTWALL). A MoM 2.5D model has no box, so it "
+                                 "has no port walls: give the model ports between two layers or within a layer.",
+                                 setting=key)
+        with messages.collect() as found:
+            try:
+                values = util_settings.resolve(settings, report=messages.tell, simulator=self.name)
+            except util_settings.SettingsError as error:
+                raise ModelError(str(error), setting=error.setting) from error
+            for name in _INPUTS:
+                if values.get(name) is None:
+                    raise ModelError(f"settings['{name}'] is missing.", setting=name)
+            if not values['fstop'] > values['fstart']:
+                raise ModelError(f"settings['fstop'] = {values['fstop']:g} must be above settings['fstart'] = "
+                                 f"{values['fstart']:g}.", setting='fstop')
+            if values['numfreq'] < 2:
+                raise ModelError(f"settings['numfreq'] = {values['numfreq']} must be 2 or more.", setting='numfreq')
+            # temperature coefficients of the stackup at the model temperature, as in the models of the other simulators
+            temperature, materials = values.get('temperature'), values['materials_list']
+            if temperature is not None:
+                if not isinstance(temperature, numbers.Real) or isinstance(temperature, bool):
+                    raise ModelError(f"settings['temperature'] = {temperature!r} must be a number (degC)",
+                                     setting='temperature')
+                for line in materials.temperature_lines(temperature):
+                    messages.tell(line)
+                values['materials_list'] = materials.at_temperature(temperature)
+            inner = values.get('inner_cellsize')
+            if inner is not None and inner < values['refined_cellsize']:
+                raise ModelError(f"settings['inner_cellsize'] = {inner:g} must not be smaller than "
+                                 f"settings['refined_cellsize'] = {values['refined_cellsize']:g}: the cells at the "
+                                 "conductor edges are the narrow ones.", setting='inner_cellsize')
+        return Model(values, self.name, values['unit'], values['sim_path'], values['model_basename'],
+                     values['materials_list'], values['dielectrics_list'], values['metals_list'], values['allpolygons'],
+                     values['simulation_ports'], messages=found)
+
+    def check (self, model):
+        """What can't be a model of flat layers, and the port check of all simulators."""
+        return layers.describe(model).messages + self.check_ports(model)
+
+    def preview (self, model, excite_ports=None):
+        raise ModelError("MoM 2.5D models have no preview yet.")
+
+    def build (self, model, excite_ports=None, *, mesh=True, viewer=None, standard_builder=None):
+        """Write the model file.
+
+        Args:
+            model (Model): from read()
+            excite_ports: not used: the solver always solves all ports together
+            mesh: False only says that nothing is left to run
+
+        Returns:
+            Built. files has 'model', the file that the run command solves.
+
+        Raises ModelError.
+        """
+        return super().build(model, excite_ports, mesh=mesh, viewer=viewer, standard_builder=standard_builder)
+
+    def _build (self, model, excite_ports, mesh, viewer, standard_builder):
+        planar = layers.describe(model)
+        for message in planar.messages + self.check_ports(model):
+            if message.level == messages.ERROR:
+                raise ModelError(message.text, message.setting, message.layer)
+            messages.tell(f"{'WARNING' if message.level == messages.WARNING else 'Note'}: {message.text}",
+                          setting=message.setting, layer=message.layer)
+        data = {**planar.data, "solve": self._solve_settings(model, planar.data)}
+        os.makedirs(model.sim_path, exist_ok=True)
+        path = model.file(_run_module().MODEL_FILE)
+        with open(path + ".new", "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(path + ".new", path)
+        numbers = [port.portnumber for port in model.simulation_ports.ports]
+        return Built(self.name, model, model.sim_path, model.model_basename, {"model": path}, [[n] for n in numbers])
+
+    @staticmethod
+    def _solve_settings (model, data):
+        """What the solver is told besides the layers: mesh sizes and sheets in m, and the frequencies in Hz."""
+        import numpy as np
+        settings, unit = model.settings, model.unit
+        edge = settings['refined_cellsize']
+        cell = settings.get('inner_cellsize') or CELL_RATIO * edge
+        sheets = {}
+        for metal in data["metals"]:
+            if metal["plane"]:
+                sheets[metal["name"]] = 1
+            elif metal["thickness"] >= THICK_METAL * 1e-6:
+                sheets[metal["name"]] = int(settings['thick_metal_sheets'])
+            else:
+                sheets[metal["name"]] = THIN_METAL_SHEETS
+        return {"edge_cell": edge * unit, "cell": cell * unit, "sheets": sheets,
+                "accuracy": settings['sweep_accuracy'], "threads": int(settings['numThreads'] or 0),
+                "frequencies": [float(f) for f in np.linspace(settings['fstart'], settings['fstop'],
+                                                              int(settings['numfreq']))]}
+
+    def run_plan (self, built):
+        """One step: the command of run.py, which solves all ports together and writes the Touchstone file. The solver
+        runs on this computer."""
+        ports = len(built.model.simulation_ports.ports)
+        run = _run_module()
+        return [Step("MoM 2.5D", "python", ("-u", "-m", RUN_MODULE, "."), built.folder,
+                     makes=(f"{built.basename}.s{ports}p",), results=(run.RESULT_DATA, run.RESULT_RECORD))]
+
+    def earlier_results (self, folder):
+        return _run_module().earlier_results(folder)
+
+    def estimate (self, folder):
+        return Estimate(notes=["There is no estimate for MoM 2.5D models yet. They are small: the inductors that "
+                               "were tried took seconds and a few GB."])
+
+    def _progress (self, line, state):
+        _run_module().read_progress(line, state)
+
+    def results (self, folder):
+        return touchstone_files(folder)

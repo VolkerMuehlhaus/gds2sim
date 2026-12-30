@@ -35,8 +35,9 @@ from .palace import Palace
 from .elmer_em import ElmerEM
 from .elmer_thermal import ElmerThermal
 from .openems import OpenEMS
+from .mom25d import Mom25d
 
-SIMULATORS = (Palace(), ElmerEM(), ElmerThermal(), OpenEMS())
+SIMULATORS = (Palace(), ElmerEM(), ElmerThermal(), OpenEMS(), Mom25d())
 
 __all__ = ["SIMULATORS", "get", "names", "as_data", "Simulator", "Capabilities", "Built", "Step", "Result", "Progress"]
 
@@ -54,9 +55,10 @@ def get (name):
 
 
 def as_data ():
-    """The simulators and what each one supports as plain dictionaries, for other programs (doc/FOR_OTHER_TOOLS.md)."""
+    """The simulators and what each one supports as plain dictionaries, for other programs (doc/FOR_OTHER_TOOLS.md).
+    Without the experimental ones, which are for model scripts only so far."""
     return {"format": DATA_FORMAT, "gds2sim": __version__, "simulators": [
         {"name": simulator.name, "label": simulator.label, "physics": simulator.physics,
          "script_package": simulator.script_package, "script_function": simulator.script_function,
          "model_folder": simulator.model_folder, "capabilities": dataclasses.asdict(simulator.capabilities)}
-        for simulator in SIMULATORS]}
+        for simulator in SIMULATORS if not simulator.experimental]}
