@@ -30,7 +30,7 @@ import dataclasses
 
 from .. import __version__
 from ..core.settings import DATA_FORMAT
-from .base import Simulator, Capabilities, Built, Step, Result, Progress
+from .base import Simulator, Capabilities, Built, Step, Result, Progress, remove_results
 from .palace import Palace
 from .elmer_em import ElmerEM
 from .elmer_thermal import ElmerThermal

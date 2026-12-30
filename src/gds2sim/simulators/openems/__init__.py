@@ -26,6 +26,7 @@ Loading this module doesn't load the Python modules of openEMS: they are loaded 
 script asks for one of the names below.
 """
 
+import glob
 import importlib
 import importlib.util
 import json
@@ -196,6 +197,18 @@ class OpenEMS (Simulator):
             found.append(messages.note("openEMS models have no dielectric loss tangent, only the conductivity of a "
                                        f"material. The loss tangent is left out for: {', '.join(lossy)}."))
         return found
+
+    def viewer_command (self, folder):
+        """The model of the first port in the viewer AppCSXCAD."""
+        files = sorted(glob.glob(os.path.join(glob.escape(folder), 'sub-*', '*.xml')))
+        if not files:
+            raise ModelError(f"{folder} has no model file of openEMS (sub-<port>/<model>.xml): build the model first.")
+        try:
+            from CSXCAD import AppCSXCAD_BIN
+        except ImportError:
+            raise ModelError("The Python modules of openEMS (CSXCAD) are not installed here: they say where the "
+                             "viewer AppCSXCAD is.") from None
+        return [AppCSXCAD_BIN, files[0]]
 
     def preview (self, model, excite_ports=None):
         """Show the model of the first port in the viewer AppCSXCAD, and wait until it is closed."""

@@ -40,14 +40,19 @@ import glob
 import importlib.util
 import os
 import shutil
+import sys
 
 from ..core import messages
 from ..core import settings as util_settings
 from ..core.messages import ModelError
 from ..run.job import RUN_LINE, step_of_line
 from ..results import Result    # a part of the interface: results() returns them
-from ..run.plan import Step, write_plan     # Step is a part of the interface: run_plan() returns steps
+from ..run.plan import Step, read_plan, write_plan     # Step is a part of the interface: run_plan() returns steps
 from .mesh_size import MeshSizeAdvice       # a part of the interface: suggest_mesh_size() returns it
+
+
+# the window of gmsh on a file, as the command gmsh of the Python package does it, with the Python of this process
+GMSH_WINDOW = "import sys, gmsh; gmsh.initialize(['gmsh'] + sys.argv[1:], run=True); gmsh.finalize()"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -108,6 +113,7 @@ class Progress:
     frequency: tuple = None     # (number, of how many): the place in the frequency sweep
     frequency_hz: float = None
     refinement: int = None      # adaptive mesh refinement: how often the mesh of this solve was refined
+    solver_version: str = None  # as the solver names it in its log. It stays for the whole run
     warnings: list = dataclasses.field(default_factory=list)    # texts for the designer, e.g. a solve that did not
     #                                                             converge. They stay for the whole run
     private: dict = dataclasses.field(default_factory=dict)     # what the simulator keeps between two lines, and
@@ -194,6 +200,15 @@ def find (folder, *patterns):
     for pattern in patterns:
         found.update(glob.glob(os.path.join(glob.escape(folder), '**', pattern), recursive=True))
     return sorted(found)
+
+
+def remove_results (paths):
+    """Delete files and folders, as earlier_results() of a simulator names them."""
+    for path in paths:
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        elif os.path.exists(path):
+            os.remove(path)
 
 
 def touchstone_files (folder):
@@ -287,6 +302,63 @@ class Simulator:
             list of Message. With an error in it, build() refuses the model.
         """
         return []
+
+    def earlier_results (self, folder):
+        """What an earlier run has left in the folder of a model, for a program that asks before it starts a new
+        run: the files and folders that the solver steps of the run plan leave (Step.results), and the S-parameter
+        files. Not the result of a calibration standard: a run solves it again only when the standard has changed.
+        Never a file that a step reads. remove_results() deletes them.
+
+        Returns:
+            list of paths. Empty for a simulator that solves only what has changed and removes old results by
+            itself (reuses_results), and for a folder without a run plan.
+        """
+        try:
+            plan = read_plan(folder) if os.path.isdir(folder) else None
+        except Exception:       # noqa: BLE001 - a plan that can't be read: nothing is known to be a result
+            plan = None
+        if not plan or self.reuses_results:
+            return []
+
+        def same (path):
+            return os.path.normcase(os.path.normpath(path))
+
+        def inside (path, other):
+            return same(path) == same(other) or same(path).startswith(same(other) + os.sep)
+
+        needed = [os.path.join(folder, name) for step in plan for name in step.needs]
+        kept = [os.path.join(folder, step.result_of) for step in plan if step.result_of]
+        found = []
+        for step in plan:
+            if step.key:
+                continue
+            for pattern in step.results:
+                found += glob.glob(os.path.join(glob.escape(folder), pattern))
+        found += [result.path for result in self.results(folder) if result.kind == 'S-parameters']
+        paths = []
+        for path in sorted(set(os.path.normpath(path) for path in found), key=len):
+            if any(inside(path, other) for other in kept) or any(inside(need, path) for need in needed):
+                continue
+            if any(inside(path, other) for other in paths):
+                continue        # in a folder that is in the list itself
+            if os.path.isdir(path) and not os.listdir(path):
+                continue
+            paths.append(path)
+        return paths
+
+    def viewer_command (self, folder):
+        """The command that shows the model of a folder in the viewer of this simulator, for a program that starts
+        it as a process of its own: the mesh in gmsh.
+
+        Returns:
+            list: the program and its arguments
+
+        Raises ModelError if the folder has nothing to show.
+        """
+        meshes = sorted(glob.glob(os.path.join(glob.escape(folder), '*.msh')))
+        if not meshes:
+            raise ModelError(f"{folder} has no mesh file (.msh): build the model first.")
+        return [sys.executable, "-c", GMSH_WINDOW, meshes[0]]
 
     def preview (self, model, excite_ports=None):
         """Show the geometry in the gmsh window, with the mesh sizes set, without meshing. The input files of the
@@ -413,7 +485,7 @@ class Simulator:
         state = state or Progress()
         step = step_of_line(line)
         if step is not None:
-            return Progress(step=step, warnings=state.warnings)
+            return Progress(step=step, warnings=state.warnings, solver_version=state.solver_version)
         if not line.startswith(RUN_LINE):
             self._progress(line.rstrip("\r\n"), state)
         return state

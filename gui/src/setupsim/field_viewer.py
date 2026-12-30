@@ -171,6 +171,9 @@ _ELMER_THERMAL = "elmer_thermal"
 # openEMS, converted by gds2sim (simulators/openems/fields.py): rectilinear grids in um, the arrays <field>_real and
 # <field>_imag for the fields E, H, J and rotH that the model asked for, one dataset per frequency (timestep in GHz)
 _OPENEMS = "openems"
+# the source of each simulator of gds2sim (--simulator); the window asks simulator_choice.FIELD_VIEWER_SOURCE, which
+# a test compares with this
+_SOURCE_OF_SIMULATOR = {"palace": _PALACE, "elmer": _ELMER_EM, "elmer_thermal": _ELMER_THERMAL, "openems": _OPENEMS}
 _OPENEMS_FIELDS = ("E", "H", "J", "rotH")
 _OPENEMS_UNITS = {"E": "V/m", "H": "A/m", "J": "A/m²", "rotH": "A/m²"}
 
@@ -3238,14 +3241,18 @@ class _StandaloneMainWindow:
 def main():
     # arguments first: --help, --version and a wrong argument need no display
     parser = argparse.ArgumentParser(prog="setupSimFieldViewer", description="Standalone 3D field result viewer")
-    parser.add_argument("file_path", nargs="?",
+    parser.add_argument("file_path", nargs="*",
                          help="path to a .pvd/.pvtu/.vtu field-result file. If omitted, "
-                              "use --run-path with --source to resolve one automatically.")
+                              "use --run-path with --source to resolve one automatically. With several "
+                              "files, the window offers them in its list of result files, and the first one "
+                              "is shown.")
     parser.add_argument("--run-path",
                          help="a *_data run directory to search for field-result files "
                               "in, instead of passing file_path directly")
     parser.add_argument("--source", choices=[_PALACE, _ELMER_EM, _ELMER_THERMAL, _OPENEMS], default=_PALACE,
                          help="which default array/colormap preset to use (default: palace)")
+    parser.add_argument("--simulator", choices=list(_SOURCE_OF_SIMULATOR),
+                        help="the simulator of the result, by its name in gds2sim, in place of --source")
     parser.add_argument("--temp-unit", choices=list(_TEMP_UNIT_KEYS), default="C",
                          help="unit of an Elmer thermal temperature in the color scale and the markers: C (degrees "
                               "Celsius, default), K (kelvin) or dT (rise above the lowest temperature of the "
@@ -3347,7 +3354,9 @@ def main():
     if args.zoom is not None and args.zoom <= 0:
         parser.error("--zoom must be positive")
 
-    file_paths = [args.file_path] if args.file_path else []
+    if args.simulator:
+        args.source = _SOURCE_OF_SIMULATOR[args.simulator]
+    file_paths = list(args.file_path)
     if not file_paths and args.run_path:
         if args.source == _PALACE:
             model_basename = os.path.basename(os.path.normpath(args.run_path)).removesuffix("_data")

@@ -14,6 +14,12 @@ from setupsim import field_viewer   # noqa: E402
 METAL, OXIDE = 1, 3
 
 
+def test_the_viewer_knows_each_simulator_by_name():
+    """--simulator, for a program that knows only the simulator of a model (the MCP server)"""
+    from setupsim import simulator_choice
+    assert field_viewer._SOURCE_OF_SIMULATOR == simulator_choice.FIELD_VIEWER_SOURCE
+
+
 def test_names_and_units():
     assert field_viewer._with_unit("J_s_real", "palace") == "Surface current density, real part [A/m]"
     assert field_viewer._with_unit("J_s_magnitude", "palace") == "Surface current density, magnitude [A/m]"

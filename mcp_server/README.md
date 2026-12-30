@@ -17,13 +17,13 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `change_settings` | writes values into a settings file, checked, or chooses another simulator for its model |
 | `open_in_setupsim` | opens the model in setupSim, when the designer asks for it |
 | `build_model` | builds a model: mesh, input files of the solver, run plan. Returns at once |
-| `build_status` | state and the end of the log of a build, and what the model will need when it is built |
+| `build_status` | state and the end of the log of a build, and what the model will need when it is built. Can wait for the end |
 | `stop_build` | ends a build |
 | `estimate_model` | size, peak memory and what can be said about the run time of a model that was built |
 | `list_targets` | where models can be solved: this computer, its Linux (WSL), servers |
 | `check_target` | free memory, real cores, a solver that runs there already, and whether the model fits |
-| `submit_simulation` | solves a model on a target. One run at a time on a target |
-| `simulation_status` | state, steps, progress and the end of the log of a run |
+| `submit_simulation` | solves a model on a target. One run at a time on a target. Asks first when the folder has results of an earlier run |
+| `simulation_status` | state, steps, progress, the version of the solver and the end of the log of a run. Can wait for the end |
 | `stop_simulation` | ends a run |
 | `list_runs` | the runs that have not ended, also those that setupSim started |
 | `list_results` | the result files of a model |
@@ -31,6 +31,9 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `sparameter_summary` | numbers from S-parameter files: range, passivity, dB and phase at frequencies |
 | `passive_values` | L or C, R, Q and self-resonance of an inductor or capacitor |
 | `fit_equivalent_circuit` | a SPICE netlist of an S-parameter file, with [snp2le](https://github.com/iic-jku/snp2le): inductor, MIM capacitor, line and other structures, or a universal passive model |
+| `show_model` | opens a model that was built in the viewer of its simulator: the mesh in gmsh, an openEMS model in AppCSXCAD |
+| `show_fields` | opens fields, currents and temperatures in the field viewer of setupSim, or writes a picture of them that the assistant can read |
+| `show_sparameters` | opens the S-parameter files of a model as plots in the result viewer of setupSim |
 
 The guide for assistants of gds2sim (`AGENTS.md`) is the resource `gds2sim://agents-guide`.
 

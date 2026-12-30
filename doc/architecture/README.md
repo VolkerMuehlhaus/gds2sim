@@ -874,10 +874,12 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `summarize_results` | `read()` of each result of the folder: the run summary, temperatures, device temperatures, heat flow, and what each S-parameter file holds |
 | `sparameter_summary`, `passive_values` | `results/numbers.py`: range, passivity, dB and phase; L or C, R, Q and self-resonance of an inductor or capacitor |
 | `fit_equivalent_circuit` | `results/circuit.py`: starts snp2le in its batch mode and returns the netlist, the element values and what snp2le says about the fit |
+| `show_model` | `viewer_command()` of the simulator: gmsh on the mesh file, AppCSXCAD on the model of the first port, started as a program of its own |
+| `show_fields`, `show_sparameters` | start the field viewer and the result viewer of setupSim as programs of their own (`python -m setupsim.field_viewer`, `setupsim.result_viewer`). With `picture_file`, the field viewer writes a picture without a window and ends |
 | `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |
 | `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
 | `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
-| `submit_simulation`, `simulation_status`, `stop_simulation`, `list_runs` | `run.start(if_busy="refuse")`, the record and the log of the run, `progress()` of the simulator, `run.going()` |
+| `submit_simulation`, `simulation_status`, `stop_simulation`, `list_runs` | `run.start(if_busy="refuse")`, the record and the log of the run, `progress()` of the simulator (with the version of the solver, where its log names it), `run.going()`. Before a run: `earlier_results()` of the simulator, the list that setupSim asks about too |
 
 **Building a model** is a run with one step, `python -m gds2sim.scripting.build_script model.py`, started with `run.start()` on this computer. So it has what a solver run has: it goes on when the server ends, it has a log, a state and a stop, and its memory is measured.
 
@@ -899,7 +901,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 Not built yet, in the order in which the server needs it:
 
 1. **The other advice**: port proposals and the checks of a layout, and with the ports a new settings file from a layout.
-2. **Results as pictures**: plots of S-parameters, pictures of the model and the fields, and the other S-parameter tools of today's server (mixed mode, figures of merit).
+2. **More of the results**: plots of S-parameters and a picture of the model as pictures for the assistant (the fields have one, the plots and the model open only as windows), and the other S-parameter tools of today's server (mixed mode, figures of merit).
 
 ### From one server to the other
 

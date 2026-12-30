@@ -61,12 +61,23 @@ How to work:
   build_status, and tell the designer when it takes long. Stop a build only when the designer says so.
 - Before a run: estimate_model and check_target. Tell the designer the target, the free memory and the estimate,
   and start only after they agreed. One run at a time on a target: a second one is refused.
+- The folder of a model holds the results of one run. submit_simulation refuses a new run while results of an
+  earlier one are there: ask the designer what to do with them.
+- To wait for a build or a run, use wait_seconds of build_status and simulation_status, not a shell.
+- Field output is a setting of the model (describe_settings) and stays in the settings file after the run: every
+  later run writes the fields again, which takes time and disk space. When the designer wanted the fields once,
+  ask whether to take the setting out again (change_settings with null).
+- The version of the solver: simulation_status has it once a run has started, from the log of the solver.
 - Stop a run only when the designer says so.
 - Results: summarize_results gives the run and what was found, sparameter_summary and passive_values the numbers
   of S-parameter files. Report numbers with their frequency. For L, C or Q of a device with two ports, ask the
   designer how it is connected in the circuit.
 - A circuit model (SPICE netlist) of a result: fit_equivalent_circuit, which runs snp2le. Never write a fit of
   your own. Pass on what it says about the fit.
+- When the designer wants to see something, show it with the programs of gds2sim, never with a script of your
+  own: show_model (the model and its mesh), show_fields (fields, currents, temperatures), show_sparameters
+  (curves). They open windows on the designer's screen, which you don't see. show_fields can also write a picture
+  that you can read.
 - A value that a tool returns as None is not known. Say so.
 - All paths are on the computer where this server runs.
 
