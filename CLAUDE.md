@@ -8,7 +8,7 @@ gds2sim is the next generation of gds2palace, gds2openEMS and setupEM: one libra
 - **Own Python environment.** Never install gds2sim or its stand-ins where the real gds2palace, gds2openEMS or setupEM are used: the stand-ins have the names gds2palace and gds2openEMS and would replace them. For all tests, the environment also needs the Python modules of openEMS (CSXCAD and openEMS) and PySide6.
 - **No easyMesh**: this mesher of gds2openEMS is no longer supported, and its code is not in gds2sim.
 - **Never upload `compat/gds2palace` or `compat/gds2openEMS` to PyPI.**
-- **Own change list**: add every difference from gds2palace and gds2openEMS to [doc/CHANGES.md](doc/CHANGES.md), in short designer wording.
+- **Own change list**: add every difference from gds2palace and gds2openEMS to [doc/CHANGES.md](doc/CHANGES.md), in short designer wording: one or two short sentences for an entry, in the group it belongs to, and a link to the document that has the detail. Nobody reads a long entry. What a function does in detail belongs in the reference or the architecture page, not here.
 
 ## Folders
 
