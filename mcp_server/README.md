@@ -15,6 +15,7 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `check_model` | reads a model without building it: errors, warnings and notes |
 | `suggest_mesh_size` | a mesh size for a model, with what was measured and the study behind the values |
 | `change_settings` | writes values into a settings file, checked, or chooses another simulator for its model |
+| `open_in_setupsim` | opens the model in setupSim, when the designer asks for it |
 | `build_model` | builds a model: mesh, input files of the solver, run plan. Returns at once |
 | `build_status` | state and the end of the log of a build, and what the model will need when it is built |
 | `stop_build` | ends a build |
@@ -27,13 +28,15 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `list_runs` | the runs that have not ended, also those that setupSim started |
 | `list_results` | the result files of a model |
 
+The guide for assistants of gds2sim (`AGENTS.md`) is the resource `gds2sim://agents-guide`.
+
 A model is a model script, or a settings file of setupSim (`.simcfg`, `.tsimcfg`). For a settings file, the tools write its model script first, as Create Model of setupSim does. A script that was changed by hand since then is kept, and is the model.
 
 Runs and targets are those of setupSim: a run that the assistant started shows up there, and the other way round. A run goes on when the server ends, and so does a build.
 
 ## What it doesn't do yet
 
-- Make a new settings file from a layout, and open the model in setupSim.
+- Make a new settings file from a layout.
 - Propose ports, check a layout, simplify it.
 - Plots and numbers from S-parameters, pictures of the model and the fields.
 

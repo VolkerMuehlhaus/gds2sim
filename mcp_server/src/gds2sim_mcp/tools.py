@@ -45,6 +45,8 @@ from . import __version__
 LIBRARY_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(library_file)))    # where the package gds2sim is
 LOG_LINES = 30          # of the end of a log, in simulation_status
 READ_TIMEOUT = 600      # seconds for a model script to read its layout
+SETUPSIM_START = 3      # seconds after which setupSim counts as started
+GUIDE = "gds2sim://agents-guide"       # the resource with the guide for assistants
 
 
 class ToolProblem (Exception):
@@ -243,6 +245,71 @@ def build_model(model_script: str, settings: dict | None = None) -> dict:
             "messages": [message for message in data["messages"] if message["level"] != library_messages.NOTE]}
 
 
+# ---------------------------------------------------------------------------------------------- setupSim
+
+def _setupsim_command(path):
+    """The command that opens a model in setupSim, with the Python of this server. None: setupSim is not installed
+    there."""
+    import importlib.util
+    if importlib.util.find_spec("setupsim") is None:
+        return None
+    # a model script is opened as a settings file is, but only with the name of the argument
+    return [sys.executable, "-m", "setupsim"] + ([path] if library_settings_file.is_settings_file(path)
+                                                 else ["-simcfg", path])
+
+
+def _has_a_screen():
+    return sys.platform in ("win32", "darwin") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def open_in_setupsim(model: str) -> dict:
+    """Open a model in setupSim, the program with a window, on the screen of the computer where this server runs.
+    Only when the designer asked for it. setupSim is not needed to build or run a model.
+
+    model: the settings file of the model (.simcfg, .tsimcfg), or a model script, which setupSim edits in place.
+    setupSim shows the same model: the settings that change_settings wrote, the model that was built, a run that
+    is going on, and its results. It starts as a program of its own and stays open when this server ends."""
+    path = os.path.abspath(os.path.expanduser(model))
+    if not os.path.isfile(path):
+        raise ToolProblem(f"{path} is not a file.")
+    if not (library_settings_file.is_settings_file(path) or path.lower().endswith(".py")):
+        raise ToolProblem(f"{os.path.basename(path)} is neither a settings file (.simcfg, .tsimcfg) nor a model "
+                          "script (.py).")
+    command = _setupsim_command(path)
+    if command is None:
+        raise ToolProblem("setupSim is not installed in the Python environment of this server "
+                          f"({os.path.dirname(sys.executable)}). The designer can open {path} in their setupSim.")
+    if not _has_a_screen():
+        raise ToolProblem("This computer has no screen for a window (no DISPLAY). The designer can open "
+                          f"{path} in setupSim on a computer that has one.")
+    own = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+           if sys.platform == "win32" else {"start_new_session": True})
+    try:
+        process = subprocess.Popen(command, cwd=os.path.dirname(path), stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **own)
+    except OSError as error:
+        raise ToolProblem(f"setupSim could not be started: {error}") from None
+    try:
+        code = process.wait(SETUPSIM_START)
+    except subprocess.TimeoutExpired:
+        code = None         # it runs
+    if code:
+        raise ToolProblem(f"setupSim ended at once (exit code {code}). Start it by hand to see why: "
+                          f"setupSim \"{path}\"")
+    return {"opened": path, "in": "setupSim"}
+
+
+def agents_guide() -> str:
+    """AGENTS.md of gds2sim: how model scripts are written, the settings, ports, and common mistakes. The server
+    offers it as the resource GUIDE."""
+    from gds2sim.core import utilities
+    path = utilities.get_agents_guide_path()
+    if path is None:
+        raise ToolProblem("The guide for assistants (AGENTS.md) is not part of this installation of gds2sim.")
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def _build_of(folder):
     job = build_script.find(folder)
     if job is None:
@@ -434,5 +501,6 @@ def list_runs() -> dict:
 
 
 # the table of the server: the tools in the order of a session
-TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, change_settings, build_model, build_status,
-         stop_build, estimate_model, list_targets, check_target, submit_simulation, simulation_status, stop_simulation, list_runs, list_results)
+TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, change_settings, open_in_setupsim,
+         build_model, build_status, stop_build, estimate_model, list_targets, check_target, submit_simulation,
+         simulation_status, stop_simulation, list_runs, list_results)
