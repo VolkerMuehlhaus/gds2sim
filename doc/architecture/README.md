@@ -873,6 +873,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | resource `gds2sim://agents-guide` | `AGENTS.md`, which ships with gds2sim |
 | `summarize_results` | `read()` of each result of the folder: the run summary, temperatures, device temperatures, heat flow, and what each S-parameter file holds |
 | `sparameter_summary`, `passive_values` | `results/numbers.py`: range, passivity, dB and phase; L or C, R, Q and self-resonance of an inductor or capacitor |
+| `fit_equivalent_circuit` | `results/circuit.py`: starts snp2le in its batch mode and returns the netlist, the element values and what snp2le says about the fit |
 | `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |
 | `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
 | `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
@@ -898,7 +899,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 Not built yet, in the order in which the server needs it:
 
 1. **The other advice**: port proposals and the checks of a layout, and with the ports a new settings file from a layout.
-2. **Results as pictures and circuits**: plots of S-parameters, pictures of the model and the fields, equivalent circuits, and the other S-parameter tools of today's server (mixed mode, figures of merit).
+2. **Results as pictures**: plots of S-parameters, pictures of the model and the fields, and the other S-parameter tools of today's server (mixed mode, figures of merit).
 
 ### From one server to the other
 

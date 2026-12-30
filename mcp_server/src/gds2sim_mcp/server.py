@@ -65,6 +65,8 @@ How to work:
 - Results: summarize_results gives the run and what was found, sparameter_summary and passive_values the numbers
   of S-parameter files. Report numbers with their frequency. For L, C or Q of a device with two ports, ask the
   designer how it is connected in the circuit.
+- A circuit model (SPICE netlist) of a result: fit_equivalent_circuit, which runs snp2le. Never write a fit of
+  your own. Pass on what it says about the fit.
 - A value that a tool returns as None is not known. Say so.
 - All paths are on the computer where this server runs.
 

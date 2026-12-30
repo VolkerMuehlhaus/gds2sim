@@ -37,6 +37,7 @@ from gds2sim.core import messages as library_messages
 from gds2sim.core import settings as settings_description
 from gds2sim.core.messages import ModelError
 from gds2sim import results as library_results
+from gds2sim.results import circuit as result_circuit
 from gds2sim.results import numbers as result_numbers
 from gds2sim.run import RunError
 from gds2sim.scripting import build_script
@@ -284,11 +285,9 @@ def open_in_setupsim(model: str) -> dict:
     if not _has_a_screen():
         raise ToolProblem("This computer has no screen for a window (no DISPLAY). The designer can open "
                           f"{path} in setupSim on a computer that has one.")
-    own = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
-           if sys.platform == "win32" else {"start_new_session": True})
     try:
         process = subprocess.Popen(command, cwd=os.path.dirname(path), stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **own)
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_own_process())
     except OSError as error:
         raise ToolProblem(f"setupSim could not be started: {error}") from None
     try:
@@ -510,6 +509,60 @@ def passive_values(file: str, device: str = "inductor", connection: str = "",
         raise ToolProblem(str(error)) from None
 
 
+def _own_process():
+    return ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+            if sys.platform == "win32" else {"start_new_session": True})
+
+
+def fit_equivalent_circuit(file: str, structure: str = "", extraction_frequency_hz: float | None = None,
+                           fit_from_hz: float | None = None, fit_to_hz: float | None = None,
+                           order: int | None = None, netlist_format: str = "ngspice", output_file: str = "",
+                           show_plot: bool = False) -> dict:
+    """Fit an equivalent circuit to an S-parameter file and write it as a SPICE netlist, with snp2le
+    (https://github.com/iic-jku/snp2le). Use this for every circuit model of a result; never write a fit yourself.
+
+    file: a Touchstone file with all ports solved. Take the result of the run itself (list_results: the
+    S-parameters without a note), or the de-embedded one for a model with port walls.
+    structure: the circuit. Call the tool with structure "?" to get the list: inductor-pi (values at one frequency),
+    inductor-wideband (fitted over the band, with skin effect and substrate), mim-cap, tline-rlgc and others. ""
+    is the universal model: a passive fit of any S-parameters without physical elements, order = its largest order.
+    Ask the designer which circuit they want when the device does not say it. snp2le does not check that the
+    structure fits the device: a capacitor model of an inductor is written without a warning.
+    extraction_frequency_hz: for structures with values at one frequency (snp2le takes 10 GHz otherwise).
+    fit_from_hz, fit_to_hz: the range that is fitted; the whole file if left out.
+    netlist_format: "ngspice", "xyce" or "vacask". output_file: where the netlist goes; next to the S-parameter
+    file if left out.
+    show_plot: also opens snp2le's window with data and model on the screen of this computer, when the designer
+    wants to see the fit.
+
+    Returns the netlist, the element values, and in notes what snp2le says about the fit (range, self-resonance,
+    peak Q of model and of data): pass these on, they tell how good the model is."""
+    try:
+        if structure.strip() == "?":
+            return {"structures": result_circuit.structures(),
+                    "universal": "structure \"\": a passive fit of any S-parameters, without physical elements"}
+        data = _touchstone(file)
+        missing = _not_solved(data)
+        if missing:
+            raise ToolProblem(f"Port {', '.join(str(port) for port in missing)} of {os.path.basename(file)} was "
+                              "not solved (the run excited only some ports), so no circuit can be fitted to it.")
+        values = dict(structure=structure.strip(), extraction_hz=extraction_frequency_hz, from_hz=fit_from_hz,
+                      to_hz=fit_to_hz, order=order, netlist_format=netlist_format, output_file=output_file)
+        result = result_circuit.fit(file, **values)
+        if show_plot:
+            if not _has_a_screen():
+                result["plot"] = "not shown: this computer has no screen for a window (no DISPLAY)"
+            else:
+                subprocess.Popen(result_circuit.plot_command(file, **values), stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_own_process())
+                result["plot"] = "snp2le shows data and model in its window on the screen of this computer"
+        return result
+    except library_results.ResultError as error:
+        raise ToolProblem(str(error)) from None
+    except OSError as error:
+        raise ToolProblem(f"snp2le could not be started: {error}") from None
+
+
 # ------------------------------------------------------------------------------------------------------- running
 
 def list_targets() -> dict:
@@ -636,4 +689,4 @@ def list_runs() -> dict:
 TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, change_settings, open_in_setupsim,
          build_model, build_status, stop_build, estimate_model, list_targets, check_target, submit_simulation,
          simulation_status, stop_simulation, list_runs, list_results, summarize_results, sparameter_summary,
-         passive_values)
+         passive_values, fit_equivalent_circuit)
