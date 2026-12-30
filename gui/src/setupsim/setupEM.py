@@ -3000,39 +3000,15 @@ class CreateModelTab(CreateModelTabBase):
         """Solver output of a previous run in run_path, as files and folders: what the solver steps of the run plan
         leave (Step.results), and the S-parameter files. Not the result of a calibration standard: the run solves
         it again only when the standard has changed. Never a file that a step reads. Nothing for a simulator that
-        solves only what has changed and removes old results by itself (openEMS): no question then."""
+        solves only what has changed and removes old results by itself (openEMS): no question then. The list is
+        earlier_results() of the simulator, which programs without a window use too."""
         try:
             plan = solver_run.read_plan(run_path) if os.path.isdir(run_path) else None
         except solver_run.RunError:
             plan = None
-        if not plan or self._simulator_of(plan).reuses_results:
+        if not plan:
             return []
-
-        def same(path):
-            return os.path.normcase(os.path.normpath(path))
-
-        def inside(path, folder):
-            return same(path) == same(folder) or same(path).startswith(same(folder) + os.sep)
-
-        needed = [os.path.join(run_path, name) for step in plan for name in step.needs]
-        kept = [os.path.join(run_path, step.result_of) for step in plan if step.result_of]
-        found = []
-        for step in plan:
-            if step.key:
-                continue
-            for pattern in step.results:
-                found += glob.glob(os.path.join(glob.escape(run_path), pattern))
-        found += [result.path for result in self._simulator_of(plan).results(run_path) if result.kind == 'S-parameters']
-        targets = []
-        for path in sorted(set(os.path.normpath(path) for path in found), key=len):
-            if any(inside(path, folder) for folder in kept) or any(inside(need, path) for need in needed):
-                continue
-            if any(inside(path, target) for target in targets):
-                continue        # in a folder that is a target itself
-            if os.path.isdir(path) and not os.listdir(path):
-                continue
-            targets.append(path)
-        return targets
+        return self._simulator_of(plan).earlier_results(run_path)
 
     def _ask_previous_results(self, text):
         """Delete / Keep / Cancel simulation: True, False or None (cancelled, or the dialog closed)."""

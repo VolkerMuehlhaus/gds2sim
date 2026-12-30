@@ -20,6 +20,11 @@ def feed(lines, name="palace", state=None):
     return state
 
 
+def test_the_version_of_palace():
+    assert feed(["Git changeset ID: v0.20.0"]).solver_version == "0.20.0"
+    assert feed(SETUP_TWO).solver_version is None, "a log that doesn't name it"
+
+
 def test_a_frequency_sweep():
     state = feed(SETUP_TWO + ["Sweeping excitation index 1 (1/2):",
                               "Assembling system matrices, number of global unknowns:",

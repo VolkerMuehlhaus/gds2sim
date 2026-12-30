@@ -41,6 +41,7 @@ Memory is not read from the log: Palace's own estimate can be far off. The run m
 import re
 
 MPI = re.compile(r"Running with (\d+) MPI processes")
+VERSION = re.compile(r"(?:Git changeset ID|Palace version):\s*v?(\S+)")
 UNKNOWNS = re.compile(r"\bND \(p = \d+\): (\d+)")
 EXCITATION_MAP = re.compile(r"^Excitation(?: (\d+)/(\d+))? with index (\d+) has contributions from:")
 EXCITATION = re.compile(r"(Sweeping|Adding) excitation index (\d+)(?: \((\d+)/(\d+)\))?:")
@@ -88,6 +89,10 @@ def read_line (line, state):
     match = MPI.search(line)
     if match:
         state.processes = int(match[1])
+        return
+    match = VERSION.search(line)
+    if match:
+        state.solver_version = match[1]
         return
     match = UNKNOWNS.search(line)
     if match:

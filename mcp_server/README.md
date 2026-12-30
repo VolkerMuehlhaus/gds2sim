@@ -17,13 +17,13 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `change_settings` | writes values into a settings file, checked, or chooses another simulator for its model |
 | `open_in_setupsim` | opens the model in setupSim, when the designer asks for it |
 | `build_model` | builds a model: mesh, input files of the solver, run plan. Returns at once |
-| `build_status` | state and the end of the log of a build, and what the model will need when it is built |
+| `build_status` | state and the end of the log of a build, and what the model will need when it is built. Can wait for the end |
 | `stop_build` | ends a build |
 | `estimate_model` | size, peak memory and what can be said about the run time of a model that was built |
 | `list_targets` | where models can be solved: this computer, its Linux (WSL), servers |
 | `check_target` | free memory, real cores, a solver that runs there already, and whether the model fits |
-| `submit_simulation` | solves a model on a target. One run at a time on a target |
-| `simulation_status` | state, steps, progress and the end of the log of a run |
+| `submit_simulation` | solves a model on a target. One run at a time on a target. Asks first when the folder has results of an earlier run |
+| `simulation_status` | state, steps, progress, the version of the solver and the end of the log of a run. Can wait for the end |
 | `stop_simulation` | ends a run |
 | `list_runs` | the runs that have not ended, also those that setupSim started |
 | `list_results` | the result files of a model |

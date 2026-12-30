@@ -113,6 +113,24 @@ def test_what_is_missing_on_this_computer(monkeypatch):
     assert simulators.get("palace").installed() == []
 
 
+def test_results_of_an_earlier_run(tmp_path):
+    """what a program asks about before a new run; setupSim's tests have the cases of Palace and Elmer"""
+    from gds2sim import run
+    folder = str(tmp_path)
+    palace = simulators.get("palace")
+    assert palace.earlier_results(folder) == [], "no plan: nothing is known to be a result"
+    run.write_plan(folder, [run.Step("Palace", "run_palace", ("config.json",), folder, needs=("config.json", "m.msh"),
+                                     results=("output/m",))], "palace")
+    for name in ("config.json", "m.msh", "output/m/port-S.csv", "output/m/m.s2p", "elsewhere/n.s2p"):
+        os.makedirs(os.path.dirname(os.path.join(folder, name)), exist_ok=True)
+        open(os.path.join(folder, name), "w").close()
+    found = palace.earlier_results(folder)
+    assert [os.path.relpath(path, folder).replace(os.sep, "/") for path in found] == ["output/m", "elsewhere/n.s2p"]
+    assert simulators.get("openems").earlier_results(folder) == [], "it removes its old results by itself"
+    simulators.remove_results(found)
+    assert palace.earlier_results(folder) == [] and os.path.isfile(os.path.join(folder, "m.msh"))
+
+
 def test_the_command_that_shows_a_model(tmp_path):
     """for a program that starts the viewer as a process of its own, such as the MCP server"""
     palace = simulators.get("palace")

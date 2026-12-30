@@ -581,6 +581,82 @@ def test_one_run_at_a_time_and_stop(tmp_path):
     assert wait_for(second)["state"] == "finished"
 
 
+def test_a_new_run_asks_about_the_results_of_an_earlier_one(tmp_path):
+    folder = tmp_path / "model"
+    folder.mkdir()
+    code = "import os; os.makedirs('output/model', exist_ok=True); open('output/model/new.csv', 'w').close()"
+    run.write_plan(str(folder), [run.Step("Solver", "python", ("-c", code), str(folder), needs=("config.json",),
+                                          results=("output/model",))], "palace")
+    (folder / "config.json").write_text("{}")
+    folder = str(folder)
+    assert tools.submit_simulation(folder)["earlier_results"] == "none"
+    assert wait_for(folder)["state"] == "finished"
+    result = os.path.join(folder, "output", "model")
+    open(os.path.join(result, "old.csv"), "w").close()
+    with pytest.raises(ToolProblem, match="has results of an earlier run.*output.model.*Ask the designer"):
+        tools.submit_simulation(folder)
+    with pytest.raises(ToolProblem, match="earlier_results is"):
+        tools.submit_simulation(folder, earlier_results="yes")
+    assert tools.submit_simulation(folder, earlier_results="keep")["earlier_results"] == "kept"
+    assert wait_for(folder)["state"] == "finished"
+    assert sorted(os.listdir(result)) == ["new.csv", "old.csv"]
+    assert tools.submit_simulation(folder, earlier_results="delete")["earlier_results"] == "deleted"
+    assert wait_for(folder)["state"] == "finished"
+    assert os.listdir(result) == ["new.csv"] and os.path.isfile(os.path.join(folder, "config.json"))
+
+
+def test_results_of_a_run_that_is_going_on_are_not_deleted(tmp_path):
+    code = "import os, time; os.makedirs('output/model'); open('output/model/so_far.csv', 'w').close(); " \
+           "print('started', flush=True); time.sleep(120)"
+    folder = tmp_path / "model"
+    folder.mkdir()
+    run.write_plan(str(folder), [run.Step("Solver", "python", ("-c", code), str(folder),
+                                          results=("output/model",))], "palace")
+    folder = str(folder)
+    tools.submit_simulation(folder)
+    try:
+        so_far = os.path.join(folder, "output", "model", "so_far.csv")
+        for _ in range(100):
+            if os.path.isfile(so_far):
+                break
+            time.sleep(0.2)
+        with pytest.raises(ToolProblem, match="A run of this model is going on"):
+            tools.submit_simulation(folder, earlier_results="delete")
+        assert os.path.isfile(so_far)
+        # waiting: the answer comes after the time that was asked for, while the run goes on
+        start = time.monotonic()
+        assert tools.simulation_status(folder, wait_seconds=1)["state"] == "running"
+        assert 1 <= time.monotonic() - start < 30
+    finally:
+        tools.stop_simulation(folder)
+
+
+def test_status_waits_for_the_end_of_a_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "LOOK_AGAIN", 0.1)
+    folder = tmp_path / "model"
+    folder.mkdir()
+    code = "import time; time.sleep(1); print('Git changeset ID: v0.20.0'); print('done')"
+    run.write_plan(str(folder), [run.Step("Solver", "python", ("-c", code), str(folder)),
+                                 run.Step("S-parameter files", "python", ("-c", "pass"), str(folder))], "palace")
+    folder = str(folder)
+    tools.submit_simulation(folder)
+    status = tools.simulation_status(folder, wait_seconds=60)
+    assert status["state"] == "finished" and "done" in status["log_end"]
+    assert status["solver_version"] == "0.20.0", "from the log of the solver, also after its step"
+    assert tools.simulation_status(folder, wait_seconds=60)["state"] == "finished", "at once when it has ended"
+
+
+def test_the_longest_wait(monkeypatch):
+    class Going:
+        def status(self):
+            return {"state": "running"}
+    monkeypatch.setattr(tools, "LONGEST_WAIT", 0.3)
+    monkeypatch.setattr(tools, "LOOK_AGAIN", 0.1)
+    start = time.monotonic()
+    assert tools._wait(Going(), 3600) == {"state": "running"}
+    assert time.monotonic() - start < 5
+
+
 def test_status_without_a_run(tmp_path):
     with pytest.raises(ToolProblem, match="No run was started"):
         tools.simulation_status(model_folder(tmp_path))

@@ -30,6 +30,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 from gds2sim import __file__ as library_file
 from gds2sim import __version__ as library_version
@@ -50,6 +51,9 @@ LIBRARY_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(library_file)))
 LOG_LINES = 30          # of the end of a log, in simulation_status
 READ_TIMEOUT = 600      # seconds for a model script to read its layout
 SETUPSIM_START = 3      # seconds after which setupSim counts as started
+LONGEST_WAIT = 300      # seconds that build_status and simulation_status wait at most
+LOOK_AGAIN = 2          # seconds between two looks while they wait
+GOING = ("waiting", "running")
 PICTURE_TIMEOUT = 600   # seconds for a picture of fields
 VIEWS = ("X+", "X-", "Y+", "Y-", "Z+", "Z-", "ISO")
 GUIDE = "gds2sim://agents-guide"       # the resource with the guide for assistants
@@ -471,15 +475,26 @@ def _build_of(folder):
     return job
 
 
-def build_status(model_folder: str) -> dict:
+def _wait(job, seconds):
+    """The status of a build or run, at once or when it has ended, after `seconds` at the latest."""
+    until = time.monotonic() + min(max(seconds or 0, 0), LONGEST_WAIT)
+    while True:
+        status = job.status()
+        if status["state"] not in GOING or time.monotonic() >= until:
+            return status
+        time.sleep(LOOK_AGAIN)
+
+
+def build_status(model_folder: str, wait_seconds: float = 0) -> dict:
     """Where the build of a model is, after build_model: its state (waiting, running, finished, failed, stopped,
     interrupted), the last lines of its log, and when it has finished: what solving the model will need.
 
-    While it is running, ask again after some time; meshing a large model takes minutes. With failed, the log says
-    why: fix the script or the settings, and build again."""
+    wait_seconds: answer when the build has ended, or after this time (at most 300 s). Use it in place of waiting
+    in a shell; meshing a large model takes minutes, so ask again while the state is running, and tell the
+    designer. With failed, the log says why: fix the script or the settings, and build again."""
     folder = _folder(model_folder)
     job = _build_of(folder)
-    status = job.status()
+    status = _wait(job, wait_seconds)
     text = job.log()[0]
     step = status["steps"][0]
     data = {"model_folder": folder, "state": status["state"], "message": status.get("message", ""),
@@ -763,16 +778,36 @@ def check_target(target: str = "", model_folder: str = "") -> dict:
 
 
 def submit_simulation(model_folder: str, target: str = "", memory_limit_gb: float | None = None,
-                      fields: bool = False) -> dict:
+                      fields: bool = False, earlier_results: str = "") -> dict:
     """Solve a model that was built, on a target. Only after the designer agreed to the target and to the
     estimate (check_target, estimate_model).
 
     The run is refused while a solver runs on the target or another run of this user is going on there: one run
     at a time. It goes on when this server ends, and setupSim shows it too. simulation_status follows it.
     target: a name of list_targets. Empty: this computer, or its Linux for a solver that needs it.
-    memory_limit_gb: the run is stopped when it uses more. fields: a server also sends back the large field files."""
+    memory_limit_gb: the run is stopped when it uses more. fields: a server also sends back the large field files.
+    earlier_results: the folder of a model holds the results of one run. When it has results of an earlier run,
+    the new run is refused with their list: ask the designer, as setupSim does. "delete" removes them before
+    the run starts; "keep" starts with them in place, and the run overwrites the files that it writes again. To
+    keep results for a comparison, copy them out of the folder first."""
     folder = _folder(model_folder)
     simulator, steps = _simulator_of(folder)
+    if earlier_results not in ("", "delete", "keep"):
+        raise ToolProblem("earlier_results is \"delete\", \"keep\" or empty.")
+    job = run.find(folder)
+    if job is not None and job.status()["state"] in GOING:      # its results so far are not those of an earlier run
+        raise ToolProblem(f"A run of this model is going on in {folder}: simulation_status follows it.")
+    earlier = simulator.earlier_results(folder)
+    if earlier and not earlier_results:
+        raise ToolProblem(f"{folder} has results of an earlier run, which a new run replaces: {', '.join(earlier)}. "
+                          "Ask the designer: delete them before the run (earlier_results \"delete\"), keep them "
+                          "in place (\"keep\": the run overwrites the files that it writes again), or copy them "
+                          "somewhere else first.")
+    if earlier and earlier_results == "delete":
+        try:
+            simulators.remove_results(earlier)
+        except OSError as error:
+            raise ToolProblem(f"The earlier results could not be deleted: {error}") from None
     try:
         chosen = _target(target) if target else run.target_here(steps)
         job = run.start(steps, chosen, fields=fields, memory_limit_gb=memory_limit_gb, if_busy="refuse")
@@ -780,7 +815,8 @@ def submit_simulation(model_folder: str, target: str = "", memory_limit_gb: floa
         raise ToolProblem(str(error)) from None
     status = job.status()
     return {"model_folder": folder, "simulator": simulator.name, "target": chosen.name, "run": status.get("id"),
-            "state": status["state"]}
+            "state": status["state"],
+            "earlier_results": {"delete": "deleted", "keep": "kept"}[earlier_results] if earlier else "none"}
 
 
 def _progress(simulator, text):
@@ -790,14 +826,18 @@ def _progress(simulator, text):
     return state
 
 
-def simulation_status(model_folder: str) -> dict:
+def simulation_status(model_folder: str, wait_seconds: float = 0) -> dict:
     """Where the run of a model is: its state (waiting, running, finished, failed, stopped, interrupted), the
-    steps, the progress as the solver reports it, the peak memory, and the last lines of the log."""
+    steps, the progress as the solver reports it, the peak memory, the version of the solver if its log names it,
+    and the last lines of the log.
+
+    wait_seconds: answer when the run has ended, or after this time (at most 300 s). Use it in place of waiting in
+    a shell, and ask again while the state is running."""
     folder = _folder(model_folder)
     job = run.find(folder)
     if job is None:
         raise ToolProblem(f"No run was started in {folder}.")
-    status = job.status()
+    status = _wait(job, wait_seconds)
     text = job.log()[0]
     data = {"model_folder": folder, "run": status.get("id"), "state": status["state"],
             "target": (status.get("target") or {}).get("name"), "message": status.get("message", ""),
@@ -812,6 +852,7 @@ def simulation_status(model_folder: str) -> dict:
         progress = None
     if progress is not None:
         data["progress"] = {"text": progress.text(), "warnings": list(progress.warnings)}
+        data["solver_version"] = progress.solver_version
     return data
 
 

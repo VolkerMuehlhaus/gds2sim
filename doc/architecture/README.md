@@ -879,7 +879,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |
 | `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
 | `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
-| `submit_simulation`, `simulation_status`, `stop_simulation`, `list_runs` | `run.start(if_busy="refuse")`, the record and the log of the run, `progress()` of the simulator, `run.going()` |
+| `submit_simulation`, `simulation_status`, `stop_simulation`, `list_runs` | `run.start(if_busy="refuse")`, the record and the log of the run, `progress()` of the simulator (with the version of the solver, where its log names it), `run.going()`. Before a run: `earlier_results()` of the simulator, the list that setupSim asks about too |
 
 **Building a model** is a run with one step, `python -m gds2sim.scripting.build_script model.py`, started with `run.start()` on this computer. So it has what a solver run has: it goes on when the server ends, it has a log, a state and a stop, and its memory is measured.
 
