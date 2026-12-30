@@ -876,6 +876,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `transform_sparameters`, `figures_of_merit` | `results/networks.py`, `results/figures.py`: the modules of today's server, with frequencies in Hz and without its plots. The Touchstone reader takes the files they write (version 2, one reference impedance per port) |
 | `fit_equivalent_circuit` | `results/circuit.py`: starts snp2le in its batch mode and returns the netlist, the element values and what snp2le says about the fit |
 | `inspect_layout` | `core/layout/inspect.py`: the layers of a layout against the stackup, and the shapes on port layers |
+| `add_ports` | `core/layout/inspect.py` `add_port_shapes()`: lines or rectangles on free layers, into a copy of the layout. No proposals: the designer says where |
 | `new_settings_file`, `set_ports` | `settings_file.new()`, `settings_file.set_ports()`: the file that New of setupSim leaves, and the ports as its Ports tab saves them |
 | `list_stackups`, `describe_stackup`, `show_stackup` | `core/stackup_summary.py`: the stackups that ship, and a stackup file as plain data, with the heights that simstackup resolves. The Stackup Editor of setupSim as a program of its own |
 | `show_model` | `viewer_command()` of the simulator: gmsh on the mesh file, AppCSXCAD on the model of the first port, started as a program of its own |
@@ -904,7 +905,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 
 Not built yet, in the order in which the server needs it:
 
-1. **The other advice**: port proposals for a layout without port shapes (with the shapes written into the layout), the check of ports against the metal, and the checks of a layout (complexity, repeated patterns). A new settings file from a layout that has port shapes is built.
+1. **The other advice**: the checks of a layout (complexity, repeated patterns). Built: a new settings file from a layout, port shapes written into a copy of a layout, and the check of ports against the conductors, which is part of `check()` of every simulator (`core/port_check.py`) and not of the server. Port proposals are left out on purpose (2026-12-30): they are rules of thumb with many exceptions, and a designer with a layout tool draws the ports there. If tries show that assistants can't place ports, the simplest case comes first: a pin or label over a ground plane.
 2. **More of the results**: plots of S-parameters and a picture of the model as pictures for the assistant (the fields have one, the plots and the model open only as windows). The other S-parameter tools of today's server (mixed mode, figures of merit) are built.
 
 ### From one server to the other

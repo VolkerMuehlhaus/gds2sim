@@ -158,6 +158,18 @@ def _box(poly):
     return float(poly.xmin), float(poly.xmax), float(poly.ymin), float(poly.ymax)
 
 
+def _port_quads(marker, polys, metals_list, is_tube):
+    """The surfaces of a port as a gmsh model has them: from the description that the port check uses too"""
+    import types
+    from gds2sim.core import port_shapes
+    port = types.SimpleNamespace(portnumber=0, source_layernum=None, direction=marker.get("direction"),
+                                 target_layername=marker.get("target_layername") or None,
+                                 from_layername=marker.get("from_layername"), to_layername=marker.get("to_layername"))
+    elements = port_shapes.of_port(port, [_box(poly) for poly in polys], metals_list, port_shapes.SHEETS,
+                                   tubes=is_tube or False)
+    return [element.corners for element in elements]
+
+
 def marker_part(key, marker, color, label, polys, metals_list, is_tube=None):
     """A port, heat source or fixed temperature, where the model has it. None if its layers are not in the
     stackup: the 2D view still shows the drawn shape."""
@@ -179,19 +191,7 @@ def marker_part(key, marker, color, label, polys, metals_list, is_tube=None):
             return None
         lower, upper = (first, second) if first.zmin < second.zmin else (second, first)
         z0, z1 = float(lower.zmax), float(upper.zmin)
-        for poly in polys:
-            x0, x1, y0, y1 = _box(poly)
-
-            def wall_x(y):
-                return [(x0, y, z0), (x0, y, z1), (x1, y, z1), (x1, y, z0)]
-
-            def wall_y(x):
-                return [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)]
-
-            if is_tube is not None and is_tube(x1 - x0, y1 - y0):
-                part.quads += [wall_y(x0), wall_y(x1), wall_x(y0), wall_x(y1)]
-            else:
-                part.quads.append(wall_y(x0) if (y1 - y0) > (x1 - x0) else wall_x(y0))
+        part.quads += _port_quads(marker, polys, metals_list, is_tube)
         part.anchor = middle + [(z0 + z1) / 2]
         way = _direction(marker.get("direction"))
         if way is not None and way[0] == 2 and z1 != z0:
@@ -204,9 +204,7 @@ def marker_part(key, marker, color, label, polys, metals_list, is_tube=None):
     z0, z1 = float(target.zmin), float(target.zmax)
     if kind == PORT:
         # port in the plane: a sheet at the bottom of its layer
-        for poly in polys:
-            x0, x1, y0, y1 = _box(poly)
-            part.quads.append([(x0, y0, z0), (x0, y1, z0), (x1, y1, z0), (x1, y0, z0)])
+        part.quads += _port_quads(marker, polys, metals_list, is_tube)
         part.anchor = middle + [z0]
         way = _direction(marker.get("direction"))
         if way is not None and way[0] < 2:

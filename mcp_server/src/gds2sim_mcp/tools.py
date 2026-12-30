@@ -320,6 +320,35 @@ def inspect_layout(layout_file: str, stackup_file: str = "", cellname: str = "")
         raise ToolProblem(error.message.text) from None
 
 
+def add_ports(layout_file: str, shapes: list[dict], output_file: str = "", stackup_file: str = "",
+              cellname: str = "") -> dict:
+    """Draw the shapes of ports into a copy of a layout that has none (inspect_layout: no port_shapes). The
+    layout itself is never changed. Only where the designer has no layout tool for it: with KLayout, they draw
+    the ports there.
+
+    Ask the designer where each port is and between which two layers, or on which layer; never choose a place
+    yourself. Use the extents of the layers from inspect_layout to turn their answer into coordinates, and
+    say the coordinates before you write them.
+
+    shapes: [{"layer": 201, "box": [xmin, ymin, xmax, ymax]}, ...], in the unit of the layout. One free layer
+    from 201 to 299 for each port.
+    - A port between two layers (a line end over a ground plane): a line across the line where the port is,
+      so a box without width, e.g. [100, -5, 100, 5]. It becomes a vertical port between the two layers.
+    - A port in the plane of one layer: the rectangle of the gap between the two metal ends.
+    stackup_file: refuses a layer that the stackup uses.
+    output_file: without it <name>_ports.gds next to the layout.
+
+    Then: new_settings_file with the output file as the layout, set_ports with the layers and directions, and
+    check_model, which warns about a port that touches no conductor."""
+    try:
+        return layout_inspect.add_port_shapes(
+            os.path.abspath(os.path.expanduser(layout_file)), shapes,
+            os.path.abspath(os.path.expanduser(output_file)) if output_file else "", cellname,
+            os.path.abspath(os.path.expanduser(stackup_file)) if stackup_file else "")
+    except ModelError as error:
+        raise ToolProblem(error.message.text) from None
+
+
 def _settings_file_result(found):
     return {"settings_file": found.path, "simulator": found.simulator.name, "simulator_label": found.simulator.label,
             "layout": found.values.get("GdsFile"), "stackup": found.values.get("SubstrateFile"),
@@ -1097,4 +1126,4 @@ TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, cha
          simulation_status, stop_simulation, list_runs, list_results, summarize_results, sparameter_summary,
          passive_values, fit_equivalent_circuit, show_fields, show_sparameters, show_model, list_stackups,
          describe_stackup, show_stackup, inspect_layout, new_settings_file, set_ports, transform_sparameters,
-         figures_of_merit)
+         figures_of_merit, add_ports)

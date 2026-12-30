@@ -220,6 +220,8 @@ Draw one rectangle from the signal to each ground, on two layers. Give both the 
 
 Click **Show layout** on the Input Files tab, then **3D** in the switch above the picture. Each port is drawn where the model has it: a via port between its two layers, with an arrow from its start to its end, a port in the plane at the bottom of its layer. A port at a port wall is drawn with the gap that the model cuts into the line at the wall, and the row **Reference plane** below the wall shows where its results start. See [Input Files tab](setupsim_reference.md#input-files-tab).
 
+When a model is read, each port is also checked against the layout. A warning says that one end of a port touches no conductor, or that a conductor lies between its two ends and shorts it. The model is still built: look at the port in the 3D view, and at its shape and its layers.
+
 ### Are there wave ports?
 
 No, only lumped ports. For a line at the edge of the layout there is the port wall: the port is measured with two short lines and taken out of the result, so the reference plane is exact. It works with Palace and openEMS.

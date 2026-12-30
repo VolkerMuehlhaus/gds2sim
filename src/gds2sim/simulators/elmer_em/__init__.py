@@ -63,7 +63,7 @@ class ElmerEM (Simulator):
                 found.append(messages.error(
                     f'port {number} has several shapes on its port layer, or its shape is drawn with an area (a tube '
                     'port): a multielement port. This is supported for Palace only, not for Elmer.'))
-        return found
+        return found + self.check_ports(model)
 
     def _start (self, model):
         # the number of Elmer processes is part of the model: case.sif names it, and the mesh is divided for it

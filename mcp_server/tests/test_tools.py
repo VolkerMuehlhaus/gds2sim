@@ -175,6 +175,62 @@ def test_a_model_from_a_layout(tmp_path):
         tools.inspect_layout(str(tmp_path / "none.gds"))
 
 
+def test_ports_drawn_into_a_copy_of_the_layout(tmp_path):
+    """The layout of settings_file_model without its port shapes gets them again, in a copy, and the model of the
+    copy has ports that are connected. A port beside the line is warned about by check_model."""
+    import gdstk
+    from gds2sim.core import utilities
+    settings_file_model(tmp_path)
+    stackup = utilities.stackup_path("SG13G2_FEM_FDTD_300um.xml")
+    library = gdstk.read_gds(str(tmp_path / "line.gds"))
+    cell = library.top_level()[0]
+    drawn = {polygon.layer: polygon.bounding_box() for polygon in cell.polygons if polygon.layer in (201, 202)}
+    cell.filter([(201, 0), (202, 0)], True)
+    bare = str(tmp_path / "bare.gds")
+    library.write_gds(bare)
+    before = os.path.getmtime(bare)
+    assert tools.inspect_layout(bare, stackup)["port_shapes"] == []
+
+    def box(layer):
+        (x0, y0), (x1, y1) = drawn[layer]
+        return [x0, y0, x1, y1]
+
+    made = tools.add_ports(bare, [{"layer": 201, "box": box(201)}, {"layer": 202, "box": box(202)}],
+                           stackup_file=stackup)
+    assert made["output_file"] == str(tmp_path / "bare_ports.gds") and os.path.getmtime(bare) == before
+    assert [shape["kind"] for shape in made["shapes"]] == ["area", "area"]
+    assert tools.add_ports(bare, [{"layer": 203, "box": [0, -5, 0, 5]}], str(tmp_path / "l.gds"))["shapes"][0]["kind"] == "line"
+    assert [shape["bbox"] for shape in tools.inspect_layout(made["output_file"], stackup)["port_shapes"]] == [box(201), box(202)]
+    path = str(tmp_path / "bare.simcfg")
+    tools.new_settings_file(path, made["output_file"], stackup, "palace")
+    ports = [{"portnumber": number, "source_layernum": 200 + number, "from_layername": "Metal1",
+              "to_layername": "TopMetal2", "direction": "Z"} for number in (1, 2)]
+    tools.set_ports(path, ports)
+    found = tools.check_model(path)
+    assert found["errors"] == 0 and not [m for m in found["messages"] if "Port" in m["text"]]
+    # the same port shape 300 um away: the model is still built, with a warning
+    x0, y0, x1, y1 = box(202)
+    away = tools.add_ports(bare, [{"layer": 201, "box": box(201)}, {"layer": 202, "box": [x0 + 300, y0, x1 + 300, y1]}],
+                           str(tmp_path / "away.gds"))
+    path = str(tmp_path / "away.simcfg")
+    tools.new_settings_file(path, away["output_file"], stackup, "palace")
+    tools.set_ports(path, ports)
+    found = tools.check_model(path)
+    warned = [m for m in found["messages"] if "Port 2" in m["text"]]
+    assert found["errors"] == 0 and warned and all(m["level"] == "warning" for m in warned)
+    assert "no conductor at its" in warned[0]["text"]
+
+    for shapes, words in (([{"layer": 8, "box": [0, 0, 0, 5]}], "port shapes go on layers 201 to 299"),
+                          ([{"layer": 201, "box": [0, 0, 0, 0]}], "with a length"),
+                          ([{"layer": 201}], "A shape is"), ([], "No shapes given")):
+        with pytest.raises(ToolProblem, match=words):
+            tools.add_ports(bare, shapes)
+    with pytest.raises(ToolProblem, match="has shapes in the layout already"):
+        tools.add_ports(made["output_file"], [{"layer": 201, "box": [0, 0, 0, 5]}])
+    with pytest.raises(ToolProblem, match="never changed"):
+        tools.add_ports(bare, [{"layer": 201, "box": [0, 0, 0, 5]}], output_file=bare)
+
+
 def test_a_settings_file_in_place_of_a_script(tmp_path):
     path = settings_file_model(tmp_path, fstart=0.0, fstop=40.0, refined_cellsize=5.0)
     found = tools.check_model(path)

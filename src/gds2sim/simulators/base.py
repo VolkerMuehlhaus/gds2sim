@@ -301,7 +301,24 @@ class Simulator:
         Returns:
             list of Message. With an error in it, build() refuses the model.
         """
-        return []
+        return self.check_ports(model)
+
+    def port_elements (self, model):
+        """What this simulator makes of the port shapes of the model: list of core.port_shapes.Element"""
+        from ..core import port_shapes
+        style = port_shapes.BOXES if self.mesh_kind == "grid" else port_shapes.SHEETS
+        return port_shapes.of_model(model.allpolygons.polygons, model.metals_list, model.simulation_ports, style)
+
+    def check_ports (self, model):
+        """Warnings about ports that touch no conductor or are shorted (core/port_check.py). The ports at a port
+        wall are left out: core/port_walls.py has checked them. check() of a simulator includes these."""
+        if not self.capabilities.ports or getattr(model, "simulation_ports", None) is None:
+            return []
+        from ..core import port_check
+        walls = model.port_walls if isinstance(getattr(model, "port_walls", None), dict) else {}
+        at_walls = {number for group in walls.get("groups", []) for number in group.get("ports", [])}
+        return port_check.check(self.port_elements(model), model.allpolygons.polygons, model.metals_list, at_walls,
+                                bottom_is_metal=self.mesh_kind == "grid")
 
     def earlier_results (self, folder):
         """What an earlier run has left in the folder of a model, for a program that asks before it starts a new
