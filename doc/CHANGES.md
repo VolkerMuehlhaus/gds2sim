@@ -120,6 +120,7 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 ### Fixes
 
 - **Port inductance of wide ports**: the `_deembedded` files (Palace and openEMS) were wrong for ports much wider than long. For ports up to 3 times wider than long, the value changes by 8 % or less. gds2palace has the same fix. (0.1.0b11)
+- An assembly split at the bumps (chiplet_xml_composer): layout and stackup of a piece are found. Before, **Show layout** and **Show Stackup** said that the files were missing.
 - Conformal passivation (`_passi3D`): a layout with holes and slanted edges on TopMetal2, such as the Butler matrix, no longer stops with "touches another conductor layer". (0.1.0b6)
 - openEMS: a simulation that is not stable ends with an error, and writes no S-parameter file. It can happen with `PML_8` sides next to silicon or metal: use `MUR` there.
 - openEMS: the estimated port inductance had the wrong sign for a port with the direction `-x` or `-y`.
