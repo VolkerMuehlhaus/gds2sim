@@ -196,7 +196,7 @@ class OpenEMS (Simulator):
         if lossy:
             found.append(messages.note("openEMS models have no dielectric loss tangent, only the conductivity of a "
                                        f"material. The loss tangent is left out for: {', '.join(lossy)}."))
-        return found
+        return found + self.check_ports(model)
 
     def viewer_command (self, folder):
         """The model of the first port in the viewer AppCSXCAD."""

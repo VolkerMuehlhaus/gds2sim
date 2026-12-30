@@ -81,6 +81,82 @@ def _roles (stackup_file, variable_overrides):
     return roles
 
 
+def read_library (gds_file, cellname=""):
+    """(the layout as gdstk has it, the cell that a model takes). Raises ModelError for a file that can't be read."""
+    import gdstk
+    if not os.path.isfile(gds_file):
+        raise ModelError(f"{gds_file} is not a file.")
+    try:
+        library = gdstk.read_gds(gds_file)
+    except Exception as error:      # noqa: BLE001 - gdstk raises several kinds for a file that is no GDSII
+        raise ModelError(f"{gds_file} can't be read as a GDSII file: {error}") from None
+    if not library.cells:
+        raise ModelError(f"{gds_file} has no cells.")
+    return library, select_design_cell(library, cellname)
+
+
+def add_port_shapes (gds_file, shapes, output_file="", cellname="", stackup_file=""):
+    """Write a copy of a layout with shapes for ports: lines or rectangles on layers that are free. The layout
+    itself is never changed. Where the shapes go is said by the designer: nothing is proposed here.
+
+    Args:
+        gds_file: the layout
+        shapes: [{"layer": 201, "box": [xmin, ymin, xmax, ymax]}, ...] in the unit of the file. A box without
+            width or height is a line. Several shapes can have the same layer.
+        output_file: default <name>_ports.gds next to the layout
+        cellname: the cell that gets the shapes; default: the design cell, as a model takes it
+        stackup_file: with it, a layer that the stackup uses is refused
+
+    Returns:
+        dict: output_file, cell, shapes (layer, bbox, kind as in describe())
+
+    Raises ModelError.
+    """
+    import gdstk
+    gds_file = os.path.abspath(gds_file)
+    if not output_file:
+        base, extension = os.path.splitext(gds_file)
+        output_file = f"{base}_ports{extension or '.gds'}"
+    output_file = os.path.abspath(output_file)
+    if os.path.normcase(output_file) == os.path.normcase(gds_file):
+        raise ModelError("The output file must be another file than the layout: the layout is never changed.")
+    library, cell = read_library(gds_file, cellname)
+    if not shapes:
+        raise ModelError("No shapes given: each is {\"layer\": 201, \"box\": [xmin, ymin, xmax, ymax]}.")
+    used = {int(polygon.layer) for any_cell in library.cells for polygon in any_cell.polygons}
+    used |= {int(layer) for any_cell in library.cells for path in any_cell.paths for layer in path.layers}
+    in_stackup = set()
+    if stackup_file:
+        in_stackup = {key if isinstance(key, int) else key[0] for key in _roles(stackup_file, None)}
+    written = []
+    for shape in shapes:
+        try:
+            layer = int(shape["layer"])
+            xmin, ymin, xmax, ymax = (float(value) for value in shape["box"])
+        except (KeyError, TypeError, ValueError):
+            raise ModelError(f"A shape is {{\"layer\": 201, \"box\": [xmin, ymin, xmax, ymax]}}, not {shape!r}.") from None
+        if layer not in PORT_LAYERS:
+            raise ModelError(f"Layer {layer}: port shapes go on layers {PORT_LAYERS[0]} to {PORT_LAYERS[-1]}.")
+        if layer in in_stackup:
+            raise ModelError(f"Layer {layer} is a layer of the stackup: a shape there is read as part of the "
+                             "model, not as a port.")
+        if layer in used:
+            raise ModelError(f"Layer {layer} has shapes in the layout already: take a free layer.")
+        if xmin > xmax or ymin > ymax or (xmin == xmax and ymin == ymax):
+            raise ModelError(f"Layer {layer}: the box {shape['box']} is [xmin, ymin, xmax, ymax], with a length "
+                             "in at least one direction.")
+        cell.add(gdstk.rectangle((xmin, ymin), (xmax, ymax), layer=layer, datatype=0))
+        written.append({"layer": layer, "bbox": [xmin, ymin, xmax, ymax],
+                        "kind": "line" if xmin == xmax or ymin == ymax else "area"})
+    try:
+        os.makedirs(os.path.dirname(output_file), exist_ok=True)
+        # max_points: gdstk would otherwise split every polygon of the layout with more than 199 points
+        library.write_gds(output_file, max_points=8190)
+    except OSError as error:
+        raise ModelError(f"{output_file} could not be written: {error}") from None
+    return {"output_file": output_file, "cell": cell.name, "shapes": written}
+
+
 def describe (gds_file, stackup_file="", cellname="", variable_overrides=None):
     """What a layout holds.
 
@@ -97,17 +173,8 @@ def describe (gds_file, stackup_file="", cellname="", variable_overrides=None):
 
     Raises ModelError for a file that can't be read.
     """
-    import gdstk
     gds_file = os.path.abspath(gds_file)
-    if not os.path.isfile(gds_file):
-        raise ModelError(f"{gds_file} is not a file.")
-    try:
-        library = gdstk.read_gds(gds_file)
-    except Exception as error:      # noqa: BLE001 - gdstk raises several kinds for a file that is no GDSII
-        raise ModelError(f"{gds_file} can't be read as a GDSII file: {error}") from None
-    if not library.cells:
-        raise ModelError(f"{gds_file} has no cells.")
-    cell = select_design_cell(library, cellname)
+    library, cell = read_library(gds_file, cellname)
     notes = []
     if cellname and cell.name != cellname:
         notes.append(f"Cell '{cellname}' not found, used the design cell '{cell.name}' (the largest top-level cell).")

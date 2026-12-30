@@ -39,7 +39,9 @@ argument, or the model says it.
 
 This is a first version. It works with models as a model script or as a settings file of setupSim (.simcfg,
 .tsimcfg). For a layout without a settings file: inspect_layout, describe_stackup, then new_settings_file and
-set_ports write one, after the designer said which stackup, simulator and ports. check_model and suggest_mesh_size read a model without building it, build_model builds it,
+set_ports write one, after the designer said which stackup, simulator and ports. If the layout has no port
+shapes and the designer has no layout tool to draw them, add_ports draws them into a copy, at the places that
+the designer names. check_model warns about a port that touches no conductor or is shorted: pass that on. check_model and suggest_mesh_size read a model without building it, build_model builds it,
 and build_status follows that. For a settings file, the tools write its model script first, as Create Model of
 setupSim does; setupSim opens the same file. change_settings writes values into a settings file. estimate_model,
 check_target, submit_simulation, simulation_status, list_results and summarize_results work on the folder of a

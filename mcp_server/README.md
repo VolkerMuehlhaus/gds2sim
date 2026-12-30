@@ -14,6 +14,7 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `describe_settings` | all settings of a model for one simulator, with defaults, units and limits |
 | `inspect_layout` | what a GDSII layout holds, per layer and against a stackup, with the shapes that ports are made from |
 | `new_settings_file` | starts a model from a layout: a new settings file with layout, stackup and simulator |
+| `add_ports` | draws port shapes into a copy of a layout that has none, at the places that the designer names |
 | `set_ports` | writes the ports of an EM model into its settings file, checked |
 | `check_model` | reads a model without building it: errors, warnings and notes |
 | `suggest_mesh_size` | a mesh size for a model, with what was measured and the study behind the values |
