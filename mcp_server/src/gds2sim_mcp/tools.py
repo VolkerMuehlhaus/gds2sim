@@ -62,6 +62,8 @@ GOING = ("waiting", "running")
 PICTURE_TIMEOUT = 600   # seconds for a picture of fields
 VIEWS = ("X+", "X-", "Y+", "Y-", "Z+", "Z-", "ISO")
 GUIDE = "gds2sim://agents-guide"       # the resource with the guide for assistants
+CHOICES = "gds2sim://choosing-settings"    # the resource with its sections on choosing settings
+CHOICES_SECTIONS = ("## 9. Choosing settings", "## 11. ")      # from the first heading up to the second
 
 
 class ToolProblem (Exception):
@@ -547,6 +549,18 @@ def agents_guide() -> str:
         raise ToolProblem("The guide for assistants (AGENTS.md) is not part of this installation of gds2sim.")
     with open(path, encoding="utf-8") as f:
         return f.read()
+
+
+def choosing_settings() -> str:
+    """The sections of the guide on choosing settings and on what to ask the designer: short enough to be read
+    before every model, which the whole guide is not. The server offers them as the resource CHOICES."""
+    guide = agents_guide()
+    first, after = CHOICES_SECTIONS
+    start = guide.find(first)
+    end = guide.find(after, start)
+    if start < 0 or end < 0:
+        raise ToolProblem("The guide for assistants of this installation has no section on choosing settings.")
+    return guide[start:end].strip() + "\n"
 
 
 def _build_of(folder):

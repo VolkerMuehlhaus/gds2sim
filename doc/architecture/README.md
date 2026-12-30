@@ -871,6 +871,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `change_settings` | `settings_file.change()` |
 | `open_in_setupsim` | starts setupSim with the settings file or the script, as a program of its own |
 | resource `gds2sim://agents-guide` | `AGENTS.md`, which ships with gds2sim |
+| resource `gds2sim://choosing-settings` | sections 9 and 10 of `AGENTS.md`: what mesh size, FEM order and conductor model are for and what they cost, and what to ask the designer. Short, so that it is read before every model |
 | `summarize_results` | `read()` of each result of the folder: the run summary, temperatures, device temperatures, heat flow, and what each S-parameter file holds |
 | `sparameter_summary`, `passive_values` | `results/numbers.py`: range, passivity, dB and phase; L or C, R, Q and self-resonance of an inductor or capacitor |
 | `transform_sparameters`, `figures_of_merit` | `results/networks.py`, `results/figures.py`: the modules of today's server, with frequencies in Hz and without its plots. The Touchstone reader takes the files they write (version 2, one reference impedance per port) |

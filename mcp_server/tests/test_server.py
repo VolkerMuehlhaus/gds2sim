@@ -41,7 +41,8 @@ def test_the_server_offers_the_table_of_tools(tmp_path):
     data = json.loads(found["simulators"].content[0].text)
     assert len(data["simulators"]) == 4
     # the guide for assistants, which the instructions name
-    assert [str(resource.uri) for resource in found["resources"]] == [tools.GUIDE] and tools.GUIDE in start.instructions
+    assert sorted(str(resource.uri) for resource in found["resources"]) == sorted([tools.GUIDE, tools.CHOICES])
+    assert tools.CHOICES in start.instructions and tools.GUIDE in start.instructions
     assert found["guide"].contents[0].text.startswith("# AGENTS.md")
     assert "open_in_setupsim" in start.instructions
     assert "Never write a script or a formula of your own" in start.instructions
