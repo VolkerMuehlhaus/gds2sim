@@ -616,6 +616,40 @@ def test_a_port_that_was_not_excited_is_known_in_the_files_made_from_the_run(tmp
             tools.passive_values(str(tmp_path / name), "inductor", "series")
 
 
+def test_s_parameters_in_another_form_and_figures_of_merit(tmp_path):
+    """The tools pass on what the library returns (its own tests have the maths), in Hz, as plain data."""
+    path = tmp_path / "line.s2p"
+    path.write_text(TOUCHSTONE)
+    mixed = tools.transform_sparameters(str(path), "mixed_mode", pairs=[[1, 2]], frequencies_hz=[5e9])
+    assert mixed["output_file"] == str(tmp_path / "line_mixedmode.s2p") and mixed["names"]["S11"] == "Sdd11"
+    assert [port["z0_ohm"] for port in mixed["ports"]] == [100.0, 25.0]
+    assert mixed["parameters"]["S11 (Sdd11)"]["at"][0]["hz"] == 5e9
+    json.dumps(mixed)
+    # the file that was written is one for the other tools, with its two reference impedances
+    assert tools.sparameter_summary([mixed["output_file"]])["files"][0]["z0_ohm"] == [100.0, 25.0]
+    one = tools.transform_sparameters(str(path), "terminate", terminations={"2": "short"})
+    assert one["output_file"].endswith("line_terminated.s1p") and tools.passive_values(one["output_file"])["connection"] == "one_port"
+    figures = tools.figures_of_merit(str(path), "line", length_um=500, frequencies_hz=[5e9], fmin_hz=2e9)
+    assert figures["band_hz"][0] == 2e9 and figures["values"]["z0_real_ohm"]["at"][0]["hz"] == 5e9
+    json.dumps(figures)
+    with pytest.raises(ToolProblem, match="needs pairs"):
+        tools.transform_sparameters(str(path), "mixed_mode")
+    with pytest.raises(ToolProblem, match="A coupler needs a 4-port file"):
+        tools.figures_of_merit(str(path), "coupler")
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.figures_of_merit(str(tmp_path / "none.s2p"), "line", length_um=500)
+
+
+def test_no_other_form_of_a_file_with_a_port_that_was_not_excited(tmp_path):
+    rows = "".join(f"{f} -20 10 -0.5 -30 0.0 0.0 0.0 0.0\n" for f in range(1, 6))
+    (tmp_path / "line.s2p").write_text("# GHz S DB R 50\n" + rows)
+    with pytest.raises(ToolProblem, match="Port 2 of line.s2p was not solved"):
+        tools.transform_sparameters(str(tmp_path / "line.s2p"), "renormalize", z0_ohm=75)
+    with pytest.raises(ToolProblem, match="Port 2 of line.s2p was not solved"):
+        tools.figures_of_merit(str(tmp_path / "line.s2p"), "transformer")
+    assert not (tmp_path / "line_renormalized.s2p").exists()
+
+
 # --------------------------------------------------------------------------------------------------------- running
 
 def test_list_targets_without_a_targets_file():

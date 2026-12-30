@@ -43,6 +43,8 @@ from gds2sim.core.messages import ModelError
 from gds2sim import results as library_results
 from gds2sim.results import circuit as result_circuit
 from gds2sim.results import numbers as result_numbers
+from gds2sim.results import figures as result_figures
+from gds2sim.results import networks as result_networks
 from gds2sim.run import RunError
 from gds2sim.scripting import build_script
 from gds2sim.scripting import settings_file as library_settings_file
@@ -807,6 +809,85 @@ def passive_values(file: str, device: str = "inductor", connection: str = "",
         raise ToolProblem(str(error)) from None
 
 
+def _all_ports_solved(file, what):
+    """The path of an S-parameter file whose ports were all excited; a ToolProblem otherwise."""
+    data = _touchstone(file)
+    missing = _not_solved(data)
+    if missing:
+        raise ToolProblem(f"Port {', '.join(str(port) for port in missing)} of {os.path.basename(file)} was not "
+                          f"solved (the run excited only some ports), so {what}.")
+    return data.path
+
+
+def transform_sparameters(file: str, operation: str, output_file: str = "", pairs: list[list[int]] | None = None,
+                          z0_ohm: float | list[float] | None = None,
+                          terminations: dict[str, float | str] | None = None, second_file: str = "",
+                          frequencies_hz: list[float] | None = None) -> dict:
+    """Write the S-parameters of a file in another form, as a new Touchstone file; the input is never changed.
+    Use this, never a script of your own, for mixed-mode (differential and common mode) results.
+
+    file: a Touchstone file with all ports solved.
+    operation:
+    - "mixed_mode": pairs = [[positive port, negative port], ...], e.g. [[1, 3], [2, 4]]. Ports in no pair stay
+      single-ended. Ask the designer which ports form a pair and which one is positive, if the layout doesn't
+      say it. The output has the differential and single-ended ports first, then the common-mode ports (see
+      ports), with 2 x z0 for differential and z0 / 2 for common mode. names says what each S-parameter of the
+      output is (S21 -> Sdd21), parameters has their values (also at frequencies_hz), cmrr the common-mode
+      rejection.
+    - "renormalize": z0_ohm, one value for all ports or one per port.
+    - "terminate": terminations = {"3": 50, "2": "short"}: port number -> ohm, "open" or "short". The other
+      ports are numbered again in their order.
+    - "cascade": second_file, a file with two ports, whose port 1 is connected to port 2 of file.
+    output_file: where the result goes; without it <name>_<operation>.sNp next to the input.
+
+    The output is an S-parameter file like any other: sparameter_summary, passive_values (e.g. of a differential
+    inductor), fit_equivalent_circuit and show_sparameters take it. A file with different reference impedances
+    at its ports is written as Touchstone 2.0: say so when it goes to another program."""
+    try:
+        path = _all_ports_solved(file, "it can't be transformed")
+        if operation == "cascade" and second_file:
+            second_file = _all_ports_solved(second_file, "it can't be cascaded")
+        return result_networks.transform(path, operation, output_file, pairs, z0_ohm, terminations, second_file,
+                                         [float(value) for value in frequencies_hz or []])
+    except library_results.ResultError as error:
+        raise ToolProblem(str(error)) from None
+    except OSError as error:
+        raise ToolProblem(f"The file could not be written: {error}") from None
+
+
+def figures_of_merit(file: str, device: str, ports: dict[str, int | list[int]] | None = None,
+                     pairs: list[list[int]] | None = None, length_um: float | None = None,
+                     frequencies_hz: list[float] | None = None, fmin_hz: float | None = None,
+                     fmax_hz: float | None = None) -> dict:
+    """The figures of merit of a transformer, balun, coupler, power divider or transmission line, from an
+    S-parameter file with all ports solved. Use this, never formulas of your own.
+
+    device and its ports (role -> port number; the defaults in brackets):
+    - "transformer": primary (1), secondary (2). L and Q of both windings, coupling k, the lowest possible
+      insertion loss and the terminations for it, self-resonances.
+    - "balun": input (1), outputs ([2, 3], positive first). Insertion loss, amplitude and phase imbalance, CMRR,
+      return loss.
+    - "coupler": input, through, coupled, isolated: no defaults, ask the designer. Coupling, isolation,
+      directivity, balance, phase difference.
+    - "power_divider": input (1), outputs ([2, 3]). Split, balance, isolation, return loss.
+    - "line": input (1), output (2), and length_um, the length between the ports: characteristic impedance,
+      effective permittivity, loss per mm. The ports and their feed count as part of the line.
+    pairs: for a differential transformer or line in a file with four ports, [[+, -], [+, -]], primary (or the
+    input of the line) first; the values are those of the differential two-port.
+    frequencies_hz: values at these frequencies. fmin_hz, fmax_hz: the band in which lowest and highest value
+    are looked for; the whole file without them. Ask the designer for the band of the device.
+
+    values has for each figure min and max with their frequencies, worst where one end is the bad one, and the
+    values at frequencies_hz. Units are in the names (l1_h in henry, _db, _deg, _ohm); notes has the
+    definitions: pass on the ones that matter."""
+    try:
+        path = _all_ports_solved(file, "its figures of merit can't be calculated")
+        return result_figures.figures_of_merit(path, device, ports, pairs, length_um,
+                                               [float(value) for value in frequencies_hz or []], fmin_hz, fmax_hz)
+    except library_results.ResultError as error:
+        raise ToolProblem(str(error)) from None
+
+
 def _own_process():
     # no console: with DETACHED_PROCESS, the start program of a Python environment opens one for the real Python
     return ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
@@ -1015,4 +1096,5 @@ TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, cha
          build_model, build_status, stop_build, estimate_model, list_targets, check_target, submit_simulation,
          simulation_status, stop_simulation, list_runs, list_results, summarize_results, sparameter_summary,
          passive_values, fit_equivalent_circuit, show_fields, show_sparameters, show_model, list_stackups,
-         describe_stackup, show_stackup, inspect_layout, new_settings_file, set_ports)
+         describe_stackup, show_stackup, inspect_layout, new_settings_file, set_ports, transform_sparameters,
+         figures_of_merit)

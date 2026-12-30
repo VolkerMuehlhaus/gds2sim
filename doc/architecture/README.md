@@ -873,6 +873,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | resource `gds2sim://agents-guide` | `AGENTS.md`, which ships with gds2sim |
 | `summarize_results` | `read()` of each result of the folder: the run summary, temperatures, device temperatures, heat flow, and what each S-parameter file holds |
 | `sparameter_summary`, `passive_values` | `results/numbers.py`: range, passivity, dB and phase; L or C, R, Q and self-resonance of an inductor or capacitor |
+| `transform_sparameters`, `figures_of_merit` | `results/networks.py`, `results/figures.py`: the modules of today's server, with frequencies in Hz and without its plots. The Touchstone reader takes the files they write (version 2, one reference impedance per port) |
 | `fit_equivalent_circuit` | `results/circuit.py`: starts snp2le in its batch mode and returns the netlist, the element values and what snp2le says about the fit |
 | `inspect_layout` | `core/layout/inspect.py`: the layers of a layout against the stackup, and the shapes on port layers |
 | `new_settings_file`, `set_ports` | `settings_file.new()`, `settings_file.set_ports()`: the file that New of setupSim leaves, and the ports as its Ports tab saves them |
@@ -904,7 +905,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 Not built yet, in the order in which the server needs it:
 
 1. **The other advice**: port proposals for a layout without port shapes (with the shapes written into the layout), the check of ports against the metal, and the checks of a layout (complexity, repeated patterns). A new settings file from a layout that has port shapes is built.
-2. **More of the results**: plots of S-parameters and a picture of the model as pictures for the assistant (the fields have one, the plots and the model open only as windows), and the other S-parameter tools of today's server (mixed mode, figures of merit).
+2. **More of the results**: plots of S-parameters and a picture of the model as pictures for the assistant (the fields have one, the plots and the model open only as windows). The other S-parameter tools of today's server (mixed mode, figures of merit) are built.
 
 ### From one server to the other
 

@@ -59,7 +59,7 @@ class SParameters:
     path: str
     frequencies: object     # in Hz, numpy array
     s: object               # complex numpy array [frequency, port, port]
-    z0: float = 50.0        # reference impedance in ohm
+    z0: object = 50.0       # reference impedance in ohm: one value, or a tuple with one per port
     note: str = ""
 
     @property
