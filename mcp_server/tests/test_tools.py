@@ -352,15 +352,11 @@ def test_fields_open_in_the_field_viewer(tmp_path, no_window, monkeypatch):
     assert command[-2] == "--ready-file", "the viewer says when its window is there: it reads the result first"
     assert how["cwd"] == folder and how["stdout"] == tools.subprocess.DEVNULL
     assert how.get("start_new_session") or how.get("creationflags"), "it stays open when the server ends"
-    tools.show_fields(folder, file=files[1], field="E_real", frequency_number=2, range_db=40, cut_axis="z",
-                      cut_position_um=12.5, view="z+", hide_below_range=True, show_mesh=True)
+    tools.show_fields(folder, field="E_real", frequency_number=2, range_db=40, view="z+")
     assert no_window.calls[1][0][3:-2] == [
-        files[1], "--simulator", "palace", "--array", "E_real", "--cycle", "2", "--log-range-db", "40",
-        "--clip-axis", "Z", "--clip-position", "12.5", "--view-axis", "Z+", "--hide-below-range", "--overlay-mesh"]
-    tools.show_fields(folder, cut_axis="X")
-    assert no_window.calls[2][0][-4:-2] == ["X", "--clip-max"], "without a position: where the field is largest"
-    for wrong, said in ((dict(file="other.pvd"), "not a field file"), (dict(cut_axis="W"), "X, Y or Z"),
-                        (dict(cut_position_um=1.0), "needs cut_axis"), (dict(view="top"), "view is one of"),
+        *files, "--simulator", "palace", "--array", "E_real", "--cycle", "2", "--log-range-db", "40",
+        "--view-axis", "Z+"]
+    for wrong, said in ((dict(view="top"), "view is one of"),
                         (dict(frequency_number=0), "counts from 1"), (dict(range_db=-40), "positive"),
                         (dict(zoom=2), "for a picture"), (dict(center_um=[0, 0, 0]), "for a picture")):
         with pytest.raises(ToolProblem, match=said):
@@ -370,7 +366,7 @@ def test_fields_open_in_the_field_viewer(tmp_path, no_window, monkeypatch):
         tools.show_fields(folder)
     with pytest.raises(ToolProblem, match="has no fields"):
         tools.show_fields(model_folder(tmp_path, name="without"))
-    assert len(no_window.calls) == 3
+    assert len(no_window.calls) == 2
 
 
 class Painted:
@@ -455,12 +451,24 @@ def test_a_model_opens_in_the_viewer_of_its_simulator(tmp_path, no_window):
         tools.show_model(grid)
 
 
+def test_the_texts_for_the_assistant_stay_short():
+    """An assistant carries the descriptions of all tools and the instructions in every session. A tool says
+    what it does, what its arguments are and what to ask the designer; the rest belongs in the guide. An
+    option of a viewer that the designer can set in its window is no argument of a tool."""
+    import inspect
+    from gds2sim_mcp import server
+    words = {tool.__name__: len(inspect.getdoc(tool).split()) for tool in tools.TOOLS}
+    assert max(words.values()) <= 180, max(words, key=words.get)
+    assert sum(words.values()) <= 75 * len(tools.TOOLS), "on average 75 words for a tool"
+    assert len(server.INSTRUCTIONS.split()) <= 320
+    arguments = {tool.__name__: len(inspect.signature(tool).parameters) for tool in tools.TOOLS}
+    assert max(arguments.values()) <= 9, max(arguments, key=arguments.get)
+
+
 def test_a_cut_at_a_layer(tmp_path, no_window):
     folder, files = solved_with_fields(tmp_path)
     tools.show_fields(folder, field="J_s_real", cut_layer="TopMetal2", view="Z+")
     assert no_window.calls[0][0][-8:-2] == ["--array", "J_s_real", "--clip-layer", "TopMetal2", "--view-axis", "Z+"]
-    with pytest.raises(ToolProblem, match="in place of cut_axis"):
-        tools.show_fields(folder, cut_layer="TopMetal2", cut_axis="Z")
 
 
 def test_a_stackup_in_numbers(tmp_path):

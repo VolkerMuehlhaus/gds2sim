@@ -34,58 +34,29 @@ from . import __version__, tools
 
 INSTRUCTIONS = f"""\
 Tools for EM and thermal simulation models of chip layouts with gds2sim: Palace, Elmer EM, Elmer thermal and
-openEMS, from a GDSII layout and an XML stackup file. One set of tools for all simulators: the simulator is an
-argument, or the model says it.
+openEMS, from a GDSII layout and an XML stackup file. One set of tools for all simulators.
 
-This is a first version. It works with models as a model script or as a settings file of setupSim (.simcfg,
-.tsimcfg). For a layout without a settings file: inspect_layout, describe_stackup, then new_settings_file and
-set_ports write one, after the designer said which stackup, simulator and ports. If the layout has no port
-shapes and the designer has no layout tool to draw them, add_ports draws them into a copy, at the places that
-the designer names. check_model warns about a port that touches no conductor or is shorted: pass that on. check_model and suggest_mesh_size read a model without building it, build_model builds it,
-and build_status follows that. For a settings file, the tools write its model script first, as Create Model of
-setupSim does; setupSim opens the same file. change_settings writes values into a settings file. estimate_model,
-check_target, submit_simulation, simulation_status, list_results and summarize_results work on the folder of a
-model that was built, by build_model, by setupSim or by running its script.
+A model is a settings file of setupSim (.simcfg, .tsimcfg) or a model script. The usual order:
+1. The model: an existing file, or for a layout without one: inspect_layout, describe_stackup,
+   new_settings_file, set_ports.
+2. check_model, suggest_mesh_size, change_settings, until the model is right.
+3. build_model, build_status.
+4. estimate_model, check_target, submit_simulation, simulation_status.
+5. Results: summarize_results and the S-parameter tools; show_model, show_fields, show_sparameters and
+   show_stackup open windows for the designer.
 
-How to work:
-- Before you write or change a model script, read the resource {tools.GUIDE}: the guide for assistants of
-  gds2sim, with the form of a script, the settings, ports and common mistakes.
-- The designer decides: frequency range, ports, stackup, simulator, accuracy against run time. Ask, don't assume.
-- Propose a simulator by what it supports and where it can run (list_simulators), never by a ranking of accuracy.
-- Mesh size: propose the values of suggest_mesh_size, never a larger one, unless the designer asks for it. Where it
-  gives no value, say that no study gives one, and pass on what it says. Never make up a number.
-- A value that the designer agreed to, such as the frequency range or the mesh size, goes into the settings file
-  with change_settings, so that it is their model from then on. To only try a value, pass it as settings to
-  check_model or build_model. For a model script, tell the designer the lines to change.
-- When a model is set up and checked, ask the designer how they want to go on: with you, or in setupSim, the
-  program with a window. Don't choose for them. open_in_setupsim opens the model there. The model is the same
-  file in both, so they can change over at any time, and setupSim is not needed to build or run it.
-- Building: check_model first, and fix what it reports. build_model returns at once: follow the build with
-  build_status, and tell the designer when it takes long. Stop a build only when the designer says so.
-- Before a run: estimate_model and check_target. Tell the designer the target, the free memory and the estimate,
-  and start only after they agreed. One run at a time on a target: a second one is refused.
-- The folder of a model holds the results of one run. submit_simulation refuses a new run while results of an
-  earlier one are there: ask the designer what to do with them.
-- To wait for a build or a run, use wait_seconds of build_status and simulation_status, not a shell.
-- Field output is a setting of the model (describe_settings) and stays in the settings file after the run: every
-  later run writes the fields again, which takes time and disk space. When the designer wanted the fields once,
-  ask whether to take the setting out again (change_settings with null).
-- The version of the solver: simulation_status has it once a run has started, from the log of the solver.
-- Stop a run only when the designer says so.
-- Results: summarize_results gives the run and what was found, sparameter_summary and passive_values the numbers
-  of S-parameter files. Report numbers with their frequency. For L, C or Q of a device with two ports, ask the
-  designer how it is connected in the circuit.
-- Differential and common mode, other reference impedances, ports terminated: transform_sparameters writes a
-  new S-parameter file, which the other tools take. Transformer, balun, coupler, power divider and line values:
-  figures_of_merit. Never calculate these with a script of your own.
-- A circuit model (SPICE netlist) of a result: fit_equivalent_circuit, which runs snp2le. Never write a fit of
-  your own. Pass on what it says about the fit.
-- When the designer wants to see something, show it with the programs of gds2sim, never with a script of your
-  own: show_model (the model and its mesh), show_fields (fields, currents, temperatures), show_sparameters
-  (curves), show_stackup (the stackup). They open windows on the designer's screen, which you don't see. show_fields can also write a picture
-  that you can read.
-- The stackup: describe_stackup has layers, heights and materials. Never calculate heights from the XML file.
-- A value that a tool returns as None is not known. Say so.
+Rules:
+- The designer decides: frequency range, ports, stackup, simulator, accuracy against run time, and whether to
+  go on with you or in setupSim (open_in_setupsim) once the model is checked. Ask, don't assume.
+- Use the tools for everything they do. Never write a script or a formula of your own for a mesh, a plot, a
+  fit, heights of a stackup or values from S-parameters.
+- Never make up a number. A value that a tool returns as None is not known: say so.
+- Start a build or a run only after the designer agreed, and stop one only when they say so. Before a run,
+  tell them the target, the free memory and the estimate.
+- A value that the designer agreed to goes into the settings file with change_settings. Field output stays set
+  there after a run: ask whether to take it out again.
+- Pass on warnings and notes of the tools. Report numbers with their frequency.
+- Before you write or change a model script, read the resource {tools.GUIDE}.
 - All paths are on the computer where this server runs.
 
 Versions: gds2sim_mcp {__version__}, gds2sim {library_version}, Python {'.'.join(str(part) for part in sys.version_info[:3])}.
