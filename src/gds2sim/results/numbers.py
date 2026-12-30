@@ -83,6 +83,27 @@ def _not_empty (data):
         raise ResultError(f"{data.path} has no frequency points.")
 
 
+# what the files that are made from the S-parameters of a run have at the end of their names
+MADE_FROM_RAW = ("_deembedded", "_dc")
+
+
+def ports_not_solved_in_the_run (data):
+    """ports_not_solved() for a file of a model folder. A file that was made from the one of the run
+    (de-embedded, with a DC point) doesn't show these ports by itself: the file of the run, next to it, does."""
+    import os
+    from .touchstone import read_touchstone
+    stem, suffix = os.path.splitext(data.path)
+    raw = stem
+    for end in MADE_FROM_RAW:
+        raw = raw.removesuffix(end)
+    if raw != stem and os.path.isfile(raw + suffix):
+        try:
+            return ports_not_solved(read_touchstone(raw + suffix))
+        except (ResultError, OSError):
+            pass
+    return ports_not_solved(data)
+
+
 def summary (data, parameters=None, frequencies=None, not_solved=None):
     """What an SParameters holds, as plain data: ports, frequency range, passivity, reciprocity, and for each
     S-parameter the lowest and highest dB value with its frequency, and dB and phase at the given frequencies.

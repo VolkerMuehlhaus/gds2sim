@@ -108,11 +108,9 @@ def _target(name):
 # ------------------------------------------------------------------------------------------------ what there is
 
 def list_simulators() -> dict:
-    """The simulators of gds2sim (Palace, Elmer EM, Elmer thermal, openEMS): what each one supports, and what is
-    missing on this computer to build or to solve its models. Also the versions of this server and of gds2sim.
-
-    Use it to propose a simulator: by what a simulator supports and where it can run, never by a ranking of
-    accuracy. The designer decides."""
+    """The simulators of gds2sim: what each one supports, and what is missing on this computer to build or to
+    solve its models. Also the versions of this server and of gds2sim. Propose a simulator by what it supports
+    and where it can run, never by a ranking of accuracy."""
     data = simulators.as_data()
     for entry in data["simulators"]:
         simulator = simulators.get(entry["name"])
@@ -125,8 +123,8 @@ def list_simulators() -> dict:
 
 
 def describe_settings(simulator: str) -> dict:
-    """All settings of a model for one simulator: name, type, default, unit, allowed values, limits, and what the
-    setting does. simulator: palace, elmer, elmer_thermal or openems."""
+    """All settings of a model for one simulator (palace, elmer, elmer_thermal, openems): name, type, default,
+    unit, allowed values, limits, and what the setting does."""
     if simulator not in settings_description.SIMULATORS:
         raise ToolProblem(f"There is no simulator {simulator!r}: use one of {', '.join(settings_description.SIMULATORS)}.")
     return settings_description.for_programs(simulator)
@@ -180,32 +178,26 @@ def _read_script(model_script, settings):
 
 
 def check_model(model_script: str, settings: dict | None = None) -> dict:
-    """Read a model and say what is wrong with it, without building it: errors, warnings and notes, each with the
+    """Read a model without building it and say what is wrong: errors, warnings and notes, each with the
     setting or layer it belongs to. With an error, the model can't be built.
 
-    model_script: a model script, or a settings file of setupSim (.simcfg, .tsimcfg). The same holds for
-    suggest_mesh_size and build_model.
-    A script runs up to the place where it would build its first model (create_palace(), create_elmer(),
-    create_elmer_thermal(), create_openems()). Nothing is meshed or solved.
-    For a settings file, its model script is written first, where Create Model of setupSim writes it, and
-    settings_file in the result says what was done. state 'kept': the script was changed after it was written from
-    the settings file, so the script is the model and was not replaced; tell the designer. start_values: settings
-    that the file doesn't have and that got the start values of setupSim; name them to the designer, and ask for
-    the frequency range if fstart or fstop is among them.
-    settings: other values for some settings, to try them without changing the script."""
+    model_script: a model script, or a settings file of setupSim (.simcfg, .tsimcfg); the same in
+    suggest_mesh_size and build_model. For a settings file, its script is written first, as Create Model of
+    setupSim does. settings_file in the result: state 'kept' means that the script was changed by hand and is the
+    model now; start_values are settings that the file doesn't have: name them to the designer, and ask for the
+    frequency range if fstart or fstop is among them.
+    settings: other values for some settings, to try them without changing the model."""
     data = _read_script(model_script, settings)
     return {key: data.get(key) for key in ("script", "simulator", "simulator_label", "model", "messages", "errors",
                                            "settings_file")}
 
 
 def suggest_mesh_size(model_script: str, settings: dict | None = None) -> dict:
-    """A value for refined_cellsize of the model of a model script or settings file, with its reasons: what was measured in the
-    layout, and the study that the values come from. The rule is the one of the simulator of the script: the same
-    mesh size doesn't give the same accuracy in every simulator.
+    """A value for refined_cellsize of a model, with its reasons, by the rule of its simulator.
 
-    values: 'accurate' for final numbers, 'quick' for design work. Propose these, never a larger one, unless the
-    designer asks for it. by_layer: a cheaper way to the same. An empty values means that no study gives a value
-    for this simulator or model: say so, pass on basis and notes, and don't make up a number."""
+    values: 'accurate' for final numbers, 'quick' for design work; by_layer: a cheaper way to the same. Propose
+    these, never a larger one, unless the designer asks for it. Empty values: no study gives a value for this
+    simulator or model. Say so, pass on basis and notes, and don't make up a number."""
     data = _read_script(model_script, settings)
     return {"script": data["script"], "simulator": data["simulator"], "simulator_label": data["simulator_label"],
             "refined_cellsize_now": (data.get("model") or {}).get("refined_cellsize"), **(data["mesh_size"] or {}),
@@ -213,17 +205,12 @@ def suggest_mesh_size(model_script: str, settings: dict | None = None) -> dict:
 
 
 def change_settings(settings_file: str, settings: dict | None = None, simulator: str = "") -> dict:
-    """Write other values for some settings into a settings file of setupSim (.simcfg, .tsimcfg), or choose another
-    simulator for its model. Only what the designer agreed to: the file is their model, and setupSim opens it.
+    """Write values into a settings file of setupSim, or choose another simulator for its model. Only what the
+    designer agreed to: the file is their model.
 
-    settings: {name: value}, with the names, units and limits of describe_settings (frequencies in Hz). null takes
-    a setting out of the file. Every value is checked first: with one that can't be used, nothing is written.
-    simulator: palace, elmer or openems for an EM model. The settings of the simulator before stay in the file.
-
-    The model script is not written here: check_model, suggest_mesh_size and build_model write it from the changed
-    file. Run check_model afterwards. A model whose script was changed by hand is refused: change the script then.
-
-    Returns changed: {name: {"before": ..., "now": ...}}, null for a setting that is not in the file."""
+    settings: {name: value} as describe_settings has them (frequencies in Hz); null takes a setting out. With a
+    value that can't be used, nothing is written. simulator: palace, elmer or openems for an EM model.
+    Run check_model afterwards. A model whose script was changed by hand is refused: change the script then."""
     path = os.path.abspath(os.path.expanduser(settings_file))
     if not os.path.isfile(path):
         raise ToolProblem(f"{path} is not a file.")
@@ -236,16 +223,11 @@ def change_settings(settings_file: str, settings: dict | None = None, simulator:
 
 
 def build_model(model_script: str, settings: dict | None = None) -> dict:
-    """Build the model of a model script or settings file: the mesh, the input files of the solver and the run plan. Nothing is
-    solved, and no window opens. The script is checked first, as check_model does: with an error, nothing is built.
+    """Build the model of a model script or settings file: the mesh, the input files of the solver and the run
+    plan. Nothing is solved, no window opens. It is checked first, as check_model does.
 
-    Building can take minutes. It starts as a process of its own that goes on when this server ends, and this tool
-    returns at once: build_status follows it. Built is the first model of the script; what the script does after
-    it doesn't happen.
-    settings: other values for some settings, e.g. {"refined_cellsize": 2.0}. They are not written into the script.
-
-    Returns model_folder: the folder to pass to build_status, and to estimate_model, check_target and
-    submit_simulation when the build has finished."""
+    Returns at once with model_folder: follow the build with build_status. It goes on when this server ends.
+    settings: other values for some settings, e.g. {"refined_cellsize": 2.0}; they are not written into the model."""
     data = _read_script(model_script, settings)
     if data["errors"]:
         wrong = [message["text"] for message in data["messages"] if message["level"] == library_messages.ERROR]
@@ -263,21 +245,17 @@ def build_model(model_script: str, settings: dict | None = None) -> dict:
 # ---------------------------------------------------------------------------------------------- stackups
 
 def list_stackups() -> dict:
-    """The stackup files that ship with gds2sim, each for all simulators, with path and description. A designer
-    can have their own file too."""
+    """The stackup files that ship with gds2sim, with path and description. A designer can have their own."""
     return {"stackups": stackup_summary.shipped()}
 
 
 def describe_stackup(stackup_file: str, variables: dict | None = None) -> dict:
-    """What a stackup file holds: the layers with GDS layer, material and heights, the dielectrics, the
-    materials, the variables with their allowed values, and GDS layers that are free for ports. Use this for
-    every question about a stackup; never work out heights from the XML file yourself.
+    """What a stackup file holds: layers with GDS layer, material and heights, dielectrics, materials,
+    variables, and GDS layers that are free for ports. Use this for every question about a stackup; never work
+    out heights from the XML file yourself.
 
-    stackup_file: the XML file, e.g. `stackup` of check_model, or a path of list_stackups.
-    variables: {name: value} for variables of the file, as the setting variable_overrides of a model; the
-    heights are those for these values.
-    Heights (zmin, zmax) and thicknesses are in the unit of the stackup, um for the files that ship with
-    gds2sim, from the bottom of the stack."""
+    variables: {name: value} for variables of the file; the heights are those for these values. Heights are in
+    the unit of the stackup (um in the files of gds2sim), from the bottom."""
     path = os.path.abspath(os.path.expanduser(stackup_file))
     if not os.path.isfile(path):
         raise ToolProblem(f"{path} is not a file.")
@@ -288,9 +266,8 @@ def describe_stackup(stackup_file: str, variables: dict | None = None) -> dict:
 
 
 def show_stackup(stackup_file: str) -> dict:
-    """Open a stackup file in the Stackup Editor of setupSim, a window on the screen of the computer where this
-    server runs, with a drawing of the cross-section. When the designer wants to see or change the stackup. You
-    don't see the window; for the numbers use describe_stackup."""
+    """Open a stackup file in the Stackup Editor of setupSim, a window on the screen of this computer, when the
+    designer wants to see or change it. You don't see the window; for numbers use describe_stackup."""
     path = os.path.abspath(os.path.expanduser(stackup_file))
     if not os.path.isfile(path):
         raise ToolProblem(f"{path} is not a file.")
@@ -303,15 +280,12 @@ def show_stackup(stackup_file: str) -> dict:
 # ------------------------------------------------------------------------------------- a model from a layout
 
 def inspect_layout(layout_file: str, stackup_file: str = "", cellname: str = "") -> dict:
-    """What a GDSII layout holds: the cell, the extent, and per layer the number of shapes, the extent, the
-    smallest side and gap. With stackup_file, each layer says what the stackup reads it as (stackup_role), and
-    which layers of the stackup have no shapes.
+    """What a GDSII layout holds: cell, extent, and per layer the shapes, extent, smallest side and gap. With
+    stackup_file: what the stackup reads each layer as.
 
-    port_shapes: the shapes on layers 201 to 299 that the stackup doesn't use, one by one with their extent
-    (bbox: xmin, ymin, xmax, ymax). Ports and heat sources are made from such shapes: a line or a rectangle
-    where the port is. A layout without them has no ports yet: the designer draws them in their layout
-    tool, or exports the model from KLayout with the plug-in klayout_em_export.
-    Coordinates are in the unit of the file (unit_m; 1e-06: um)."""
+    port_shapes: the shapes on layers 201 to 299 that the stackup doesn't use, with their extent (xmin, ymin,
+    xmax, ymax). Ports and heat sources are made from them. None: the layout has no ports yet. Coordinates are in
+    the unit of the file (unit_m)."""
     try:
         return layout_inspect.describe(os.path.abspath(os.path.expanduser(layout_file)),
                                        os.path.abspath(os.path.expanduser(stackup_file)) if stackup_file else "",
@@ -322,24 +296,15 @@ def inspect_layout(layout_file: str, stackup_file: str = "", cellname: str = "")
 
 def add_ports(layout_file: str, shapes: list[dict], output_file: str = "", stackup_file: str = "",
               cellname: str = "") -> dict:
-    """Draw the shapes of ports into a copy of a layout that has none (inspect_layout: no port_shapes). The
-    layout itself is never changed. Only where the designer has no layout tool for it: with KLayout, they draw
-    the ports there.
+    """Draw port shapes into a copy of a layout that has none; the layout itself is never changed. Only where
+    the designer has no layout tool for it. Ask the designer where each port is; never choose a place yourself,
+    and say the coordinates before you write them.
 
-    Ask the designer where each port is and between which two layers, or on which layer; never choose a place
-    yourself. Use the extents of the layers from inspect_layout to turn their answer into coordinates, and
-    say the coordinates before you write them.
-
-    shapes: [{"layer": 201, "box": [xmin, ymin, xmax, ymax]}, ...], in the unit of the layout. One free layer
-    from 201 to 299 for each port.
-    - A port between two layers (a line end over a ground plane): a line across the line where the port is,
-      so a box without width, e.g. [100, -5, 100, 5]. It becomes a vertical port between the two layers.
-    - A port in the plane of one layer: the rectangle of the gap between the two metal ends.
-    stackup_file: refuses a layer that the stackup uses.
-    output_file: without it <name>_ports.gds next to the layout.
-
-    Then: new_settings_file with the output file as the layout, set_ports with the layers and directions, and
-    check_model, which warns about a port that touches no conductor."""
+    shapes: [{"layer": 201, "box": [xmin, ymin, xmax, ymax]}, ...] in the unit of the layout, one free layer from
+    201 to 299 per port.
+    - A port between two layers (a line end over a ground plane): a line across the line, a box without width.
+    - A port in the plane of one layer: the rectangle of the gap between two metal ends.
+    output_file: default <name>_ports.gds. Then new_settings_file with that file, set_ports, check_model."""
     try:
         return layout_inspect.add_port_shapes(
             os.path.abspath(os.path.expanduser(layout_file)), shapes,
@@ -357,15 +322,12 @@ def _settings_file_result(found):
 
 def new_settings_file(settings_file: str, layout_file: str, stackup_file: str, simulator: str = "",
                       cellname: str = "") -> dict:
-    """Start a model from a layout: write a new settings file of setupSim with the layout and the stackup, as
-    New in setupSim does. Only when the designer has no settings file for the model yet, and after they said
-    which stackup and simulator.
+    """Start a model from a layout: write a new settings file of setupSim with layout and stackup, after the
+    designer said which stackup and simulator. A file that exists is refused.
 
-    settings_file: the file to write, next to the layout; .simcfg for an EM model, .tsimcfg for a thermal one. A
-    file that exists is refused.
-    simulator: palace, elmer or openems for an EM model (list_simulators). Empty: palace, elmer_thermal.
-    The model has no ports and the start values of all settings then. Go on with set_ports (inspect_layout shows
-    the port shapes), change_settings for the frequency range and the mesh size (suggest_mesh_size), check_model."""
+    settings_file: .simcfg for an EM model, .tsimcfg for a thermal one, next to the layout.
+    simulator: palace, elmer or openems for an EM model. Empty: palace, elmer_thermal.
+    Then: set_ports, change_settings for frequency range and mesh size, check_model."""
     try:
         found = library_settings_file.new(os.path.abspath(os.path.expanduser(settings_file)),
                                           os.path.abspath(os.path.expanduser(layout_file)),
@@ -377,18 +339,16 @@ def new_settings_file(settings_file: str, layout_file: str, stackup_file: str, s
 
 def set_ports(settings_file: str, ports: list[dict]) -> dict:
     """Write the ports of an EM model into its settings file, in place of those it has. Only ports that the
-    designer agreed to: ask where the ports are and what they refer to, don't assume.
+    designer agreed to: ask where the ports are and what they refer to.
 
-    ports: one entry per port, with
+    ports: one entry per port:
       portnumber: 1, 2, ...
-      source_layernum: the GDS layer with the shape of this port (inspect_layout: port_shapes), one layer per port
-      direction and layers: "Z" with from_layername and to_layername for a port between two layers of the stackup
-      at the place of the shape, e.g. from a ground layer up to the signal layer; or "X" / "Y" (the direction of
-      the current, "-X" / "-Y" for the other polarity) with target_layername for a port in the plane of a metal
-      layer, where the shape fills a gap in that metal
-      port_Z0: ohm, default 50. voltage: default 1; 0 for a port that is not excited
-    Layer names are those of the stackup (describe_stackup). Run check_model afterwards: it reads the model with
-    these ports and says what doesn't fit. A model whose script was changed by hand is refused."""
+      source_layernum: the GDS layer with its shape (inspect_layout: port_shapes), one layer per port
+      direction "Z" with from_layername and to_layername: between two layers of the stackup, e.g. ground to signal
+      direction "X" or "Y" ("-X", "-Y": other polarity) with target_layername: in the plane of a metal layer,
+      where the shape fills a gap
+      port_Z0: ohm, default 50. voltage: default 1; 0: not excited
+    Run check_model afterwards. A model whose script was changed by hand is refused."""
     path = os.path.abspath(os.path.expanduser(settings_file))
     if not os.path.isfile(path):
         raise ToolProblem(f"{path} is not a file.")
@@ -416,12 +376,9 @@ def _has_a_screen():
 
 
 def open_in_setupsim(model: str) -> dict:
-    """Open a model in setupSim, the program with a window, on the screen of the computer where this server runs.
-    Only when the designer asked for it. setupSim is not needed to build or run a model.
-
-    model: the settings file of the model (.simcfg, .tsimcfg), or a model script, which setupSim edits in place.
-    setupSim shows the same model: the settings that change_settings wrote, the model that was built, a run that
-    is going on, and its results. It starts as a program of its own and stays open when this server ends."""
+    """Open a model (settings file or model script) in setupSim, the program with a window, on the screen of the
+    computer where this server runs. Only when the designer asked for it. setupSim shows the same model, its
+    build, its run and its results, and stays open when this server ends."""
     path = os.path.abspath(os.path.expanduser(model))
     if not os.path.isfile(path):
         raise ToolProblem(f"{path} is not a file.")
@@ -480,58 +437,31 @@ def _needs_a_screen():
         raise ToolProblem("This computer has no screen for a window (no DISPLAY).")
 
 
-def show_fields(model_folder: str, file: str = "", field: str = "", frequency_number: int | None = None,
-                range_db: float | None = None, cut_axis: str = "", cut_position_um: float | None = None,
-                view: str = "", hide_below_range: bool = False, show_mesh: bool = False,
-                picture_file: str = "", zoom: float | None = None, center_um: list[float] | None = None,
-                cut_layer: str = "") -> dict:
-    """Show the fields of a result in setupSim's 3D field viewer: fields, currents, temperatures. Use this
-    whenever the designer wants to see them; never write a plot script of your own.
+def show_fields(model_folder: str, field: str = "", frequency_number: int | None = None,
+                range_db: float | None = None, cut_layer: str = "", view: str = "", picture_file: str = "",
+                zoom: float | None = None, center_um: list[float] | None = None) -> dict:
+    """Show fields, currents or temperatures of a result in the field viewer of setupSim. Use this whenever the
+    designer wants to see them; never write a plot script of your own.
 
-    Without picture_file, the viewer opens as a window on the screen of the computer where this server runs. The
-    designer chooses field, frequency, cut and range there, so the other arguments are only a start. You don't
-    see the window: ask the designer.
-    With picture_file (a .png path), no window opens: the viewer writes the picture there, and you can read
-    it. A picture that you read leaves this computer: for a design that is confidential, ask first.
+    Without picture_file a window opens on the screen of this computer, where the designer chooses everything
+    else; you don't see it. With picture_file (.png), no window opens and you can read the picture; for a
+    confidential design, ask first.
 
-    model_folder: the folder of a model that was solved with field output (list_results: kind 'fields').
-    file: one of its field files; default: all of them. The viewer shows the first one that has the field; in
-    the window the designer can change to the others.
-    field: the name of the field as a file has it, e.g. E_real, B_real, U_e, S, J_s_real. A wrong name is
-    answered with the names that each file has. Default: what the viewer shows first for this simulator.
-    frequency_number: for a file with several frequencies, which one, counted from 1 (summarize_results lists
-    the frequencies).
-    range_db: logarithmic colors, from the largest value down to this many dB below it, e.g. 40.
-    cut_layer: cut the model open just above this layer, by its name in the stackup, e.g. TopMetal2. Seen from
-    above (view Z+), the simulation box hides the metal: use this to see fields or currents on a metal layer. A
-    wrong name is answered with the layers that the model has.
-    cut_axis, cut_position_um: in place of cut_layer, cut at this position along X, Y or Z. Without a position:
-    where the field has its largest value.
-    view: the direction to look from: X+, X-, Y+, Y-, Z+ (from above), Z-, ISO.
-    hide_below_range: draw only where the field is above the lower end of the color range, e.g. to see the
-    conductors that carry current.
-    show_mesh: draw the edges of the mesh cells.
-    zoom, center_um: for a picture only. The picture shows the whole model with its box; zoom 3 shows it three
-    times as large, around the point center_um [x, y, z] (default: the middle of the model)."""
+    model_folder: a model that was solved with field output.
+    field: e.g. E_real, B_real, J_s_real; a wrong name is answered with the names that the files have.
+    frequency_number: for several frequencies, counted from 1.
+    range_db: logarithmic colors, this many dB down from the largest value.
+    cut_layer: cut the model open just above this layer of the stackup, e.g. TopMetal2: needed to see a metal
+    layer from above (view Z+), where the simulation box hides it.
+    view: X+, X-, Y+, Y-, Z+ (from above), Z-, ISO.
+    zoom, center_um: for a picture: zoom 3 shows the model three times as large, around [x, y, z]."""
     folder = _folder(model_folder)
     simulator, _ = _simulator_of(folder)
     files = [result.path for result in simulator.results(folder) if result.kind == "fields"]
     if not files:
         raise ToolProblem(f"{folder} has no fields: the field output must be set before the model is solved "
                           "(describe_settings: the settings of the field output).")
-    if file:
-        wanted = os.path.normcase(os.path.abspath(os.path.expanduser(file)))
-        chosen = [path for path in files if os.path.normcase(os.path.abspath(path)) == wanted]
-        if not chosen:
-            raise ToolProblem(f"{file} is not a field file of this model. It has: {', '.join(files)}")
-        files = chosen
-    cut_axis, view = cut_axis.upper(), view.upper()
-    if cut_axis not in ("", "X", "Y", "Z"):
-        raise ToolProblem("cut_axis is X, Y or Z.")
-    if cut_position_um is not None and not cut_axis:
-        raise ToolProblem("cut_position_um needs cut_axis.")
-    if cut_layer and cut_axis:
-        raise ToolProblem("cut_layer stands in place of cut_axis and cut_position_um.")
+    view = view.upper()
     if view not in ("",) + VIEWS:
         raise ToolProblem(f"view is one of {', '.join(VIEWS)}.")
     if frequency_number is not None and frequency_number < 1:
@@ -540,13 +470,9 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
         raise ToolProblem("range_db is a positive number of dB.")
     options = ["--simulator", simulator.name]
     for name, value in (("--array", field), ("--cycle", frequency_number), ("--log-range-db", range_db),
-                        ("--clip-axis", cut_axis), ("--clip-position", cut_position_um),
                         ("--clip-layer", cut_layer), ("--view-axis", view)):
         if value not in ("", None):
             options += [name, str(value)]
-    if cut_axis and cut_position_um is None:
-        options.append("--clip-max")
-    options += ["--hide-below-range"] * bool(hide_below_range) + ["--overlay-mesh"] * bool(show_mesh)
     if (zoom is not None or center_um) and not picture_file:
         raise ToolProblem("zoom and center_um are for a picture. In the window, the designer zooms with the mouse.")
     if zoom is not None:
@@ -588,12 +514,9 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
 
 
 def show_sparameters(model_folder: str) -> dict:
-    """Show the S-parameter files of a model as plots in setupSim's result viewer, a window on the screen of the
-    computer where this server runs: magnitude, phase, Smith chart, and values such as L, C and Q. Use it when
-    the designer wants to see curves. You don't see the window; for numbers, use sparameter_summary and
-    passive_values.
-
-    model_folder: the folder of a model, or any folder with Touchstone files below it."""
+    """Show the S-parameter files of a model as plots in the result viewer of setupSim, a window on the screen of
+    this computer, when the designer wants to see curves. You don't see the window; for numbers, use
+    sparameter_summary and passive_values."""
     folder = _folder(model_folder)
     command = _viewer_command("result_viewer")
     _needs_a_screen()
@@ -602,11 +525,8 @@ def show_sparameters(model_folder: str) -> dict:
 
 
 def show_model(model_folder: str) -> dict:
-    """Show a model that was built in the viewer of its simulator, a window on the screen of the computer where
-    this server runs: the mesh in gmsh (Palace, Elmer), the model with its grid in AppCSXCAD (openEMS). Use it when
-    the designer wants to see the model or its mesh. You don't see the window: ask the designer.
-
-    model_folder: the folder of a model that build_model, setupSim or its script built."""
+    """Show a model that was built in the viewer of its simulator (gmsh, AppCSXCAD), a window on the screen of
+    this computer, when the designer wants to see the model or its mesh. You don't see the window."""
     folder = _folder(model_folder)
     simulator, _ = _simulator_of(folder)
     try:
@@ -648,12 +568,11 @@ def _wait(job, seconds):
 
 
 def build_status(model_folder: str, wait_seconds: float = 0) -> dict:
-    """Where the build of a model is, after build_model: its state (waiting, running, finished, failed, stopped,
-    interrupted), the last lines of its log, and when it has finished: what solving the model will need.
+    """Where the build of a model is: state (waiting, running, finished, failed, stopped, interrupted), the last
+    lines of its log, and when it has finished, what solving the model will need.
 
-    wait_seconds: answer when the build has ended, or after this time (at most 300 s). Use it in place of waiting
-    in a shell; meshing a large model takes minutes, so ask again while the state is running, and tell the
-    designer. With failed, the log says why: fix the script or the settings, and build again."""
+    wait_seconds: answer when the build has ended, or after this time (at most 300 s). Use it in place of a shell,
+    ask again while it is running, and tell the designer when it takes long. With failed, the log says why."""
     folder = _folder(model_folder)
     job = _build_of(folder)
     status = _wait(job, wait_seconds)
@@ -674,8 +593,7 @@ def build_status(model_folder: str, wait_seconds: float = 0) -> dict:
 
 
 def stop_build(model_folder: str) -> dict:
-    """End the build of a model, when the designer says so or it takes too long. The model is not there then:
-    build it again, for example with a larger mesh size or a simpler layout."""
+    """End the build of a model, when the designer says so. The model is not there then."""
     folder = _folder(model_folder)
     status = _build_of(folder).stop(wait=60)
     return {"model_folder": folder, "state": status["state"], "message": status.get("message", "")}
@@ -684,11 +602,9 @@ def stop_build(model_folder: str) -> dict:
 # -------------------------------------------------------------------------------------------- a model that is built
 
 def estimate_model(model_folder: str) -> dict:
-    """What solving a model will need, before the run: its size (unknowns or cells), the peak memory, and what can
-    be said about the run time, each with what it is based on. model_folder: the folder of a model that was built.
-
-    A value that is None is not known: don't fill it in. For openEMS, the time is that of the excitation pulses,
-    which is the least a run takes."""
+    """What solving a model that was built will need: its size, the peak memory, and what can be said about the
+    run time, each with what it is based on. A value that is None is not known: don't fill it in. For openEMS the
+    time is the least that a run takes."""
     folder = _folder(model_folder)
     simulator, _ = _simulator_of(folder)
     try:
@@ -744,14 +660,9 @@ def _in_numbers(data):
 
 
 def summarize_results(model_folder: str) -> dict:
-    """The results of a model in numbers, also while its run goes on: size, time and memory of the run with the
-    passes of mesh refinement, the S-parameter files with ports and frequency range, the lowest and highest
-    temperature, the temperature of each heat source and device, and where the heat leaves the model.
-
-    Each entry has kind, path and note (e.g. 'de-embedded'), and what was read from the file. problem: why a
-    file could not be read, e.g. because the run has not written it yet. A value that is null is not in the file.
-    Temperatures are in kelvin. For the S-parameters themselves: sparameter_summary, and passive_values for an
-    inductor or capacitor."""
+    """The results of a model in numbers, also while its run goes on: size, time and memory of the run, the
+    S-parameter files with ports and frequency range, temperatures (in kelvin) of the model, of each heat source
+    and device, and where the heat leaves the model. problem: why a file could not be read. null: not in the file."""
     folder = _folder(model_folder)
     simulator, _ = _simulator_of(folder)
     entries = []
@@ -765,23 +676,7 @@ def summarize_results(model_folder: str) -> dict:
     return {"model_folder": folder, "simulator": simulator.name, "results": entries}
 
 
-# what the files that are made from the S-parameters of a run have at the end of their names
-MADE_FROM_RAW = ("_deembedded", "_dc")
-
-
-def _not_solved(data):
-    """The ports that were not excited in the run of an S-parameter file. A file that was made from the one of
-    the run (de-embedded, with a DC point) doesn't show them by itself: the file of the run, next to it, does."""
-    stem, suffix = os.path.splitext(data.path)
-    raw = stem
-    for end in MADE_FROM_RAW:
-        raw = raw.removesuffix(end)
-    if raw != stem and os.path.isfile(raw + suffix):
-        try:
-            return result_numbers.ports_not_solved(library_results.read_touchstone(raw + suffix))
-        except library_results.ResultError:
-            pass
-    return result_numbers.ports_not_solved(data)
+_not_solved = result_numbers.ports_not_solved_in_the_run
 
 
 def _touchstone(path):
@@ -796,17 +691,13 @@ def _touchstone(path):
 
 def sparameter_summary(files: list[str], parameters: list[str] | None = None,
                        frequencies_hz: list[float] | None = None) -> dict:
-    """Numbers from S-parameter files (Touchstone: .s1p, .s2p, ...), of a model or from elsewhere, e.g. a
-    measurement: ports, frequency range, reference impedance, whether the data are passive and reciprocal, and
-    for each S-parameter the lowest and highest dB value with its frequency, and dB and phase at frequencies_hz.
+    """Numbers from S-parameter files (Touchstone), of a model or from elsewhere: ports, frequency range,
+    reference impedance, whether the data are passive and reciprocal, and per S-parameter the lowest and highest
+    dB value with its frequency, and dB and phase at frequencies_hz (at the nearest point of the file).
 
-    files: paths, e.g. from list_results. Several files to compare, e.g. raw and de-embedded.
-    parameters: e.g. ["S11", "S21"]. Without it: all Sij with i >= j, up to four ports.
-    A value at a frequency is the one of the nearest point of the file, and hz says which one that was.
-    passive false: at some frequency the data give more power than they get. Tell the designer, with the
-    frequency: the result is wrong there.
-    ports_not_solved: ports that were not excited in the run. The S-parameters for a wave into them are not in
-    the file, and passive is null then: it needs all ports."""
+    files: several to compare, e.g. raw and de-embedded. parameters: e.g. ["S11", "S21"].
+    passive false: tell the designer, with the frequency: the result is wrong there.
+    ports_not_solved: ports that the run did not excite; passive is null then."""
     try:
         frequencies = [float(value) for value in frequencies_hz or []]
         found = []
@@ -820,16 +711,13 @@ def sparameter_summary(files: list[str], parameters: list[str] | None = None,
 
 def passive_values(file: str, device: str = "inductor", connection: str = "",
                    frequencies_hz: list[float] | None = None) -> dict:
-    """Inductance or capacitance, resistance and quality factor of an inductor or capacitor, from an S-parameter
-    file with one or two ports: the values at the lowest frequency of the file, the highest Q below the
-    self-resonance, the self-resonance frequency, and the values at frequencies_hz.
+    """Inductance or capacitance, resistance, Q and self-resonance of an inductor or capacitor, from an
+    S-parameter file with one or two ports. Units are in the names (inductance_h, capacitance_f).
 
     device: "inductor" or "capacitor".
-    connection, for a file with two ports: "differential" (between the two ports, none grounded), "single_ended"
-    (port 2 grounded) or "series" (the series branch of the pi model). Q and the self-resonance differ a lot
-    between them. Ask the designer how the device is connected in the circuit; don't choose one yourself.
-    self_resonance_hz null: there is none in the frequency range of the file.
-    Units are in the names: inductance_h in henry, capacitance_f in farad."""
+    connection, for two ports: "differential", "single_ended" (port 2 grounded) or "series" (the series branch
+    of the pi model). Q and self-resonance differ a lot between them: ask the designer how the device is
+    connected in the circuit, don't choose one yourself."""
     try:
         data = _touchstone(file)
         return result_numbers.passive_values(data, device, connection,
@@ -852,26 +740,18 @@ def transform_sparameters(file: str, operation: str, output_file: str = "", pair
                           z0_ohm: float | list[float] | None = None,
                           terminations: dict[str, float | str] | None = None, second_file: str = "",
                           frequencies_hz: list[float] | None = None) -> dict:
-    """Write the S-parameters of a file in another form, as a new Touchstone file; the input is never changed.
-    Use this, never a script of your own, for mixed-mode (differential and common mode) results.
+    """Write the S-parameters of a file (all ports solved) in another form, as a new Touchstone file that the
+    other tools take. Use this, never a script of your own.
 
-    file: a Touchstone file with all ports solved.
     operation:
-    - "mixed_mode": pairs = [[positive port, negative port], ...], e.g. [[1, 3], [2, 4]]. Ports in no pair stay
-      single-ended. Ask the designer which ports form a pair and which one is positive, if the layout doesn't
-      say it. The output has the differential and single-ended ports first, then the common-mode ports (see
-      ports), with 2 x z0 for differential and z0 / 2 for common mode. names says what each S-parameter of the
-      output is (S21 -> Sdd21), parameters has their values (also at frequencies_hz), cmrr the common-mode
-      rejection.
-    - "renormalize": z0_ohm, one value for all ports or one per port.
-    - "terminate": terminations = {"3": 50, "2": "short"}: port number -> ohm, "open" or "short". The other
-      ports are numbered again in their order.
-    - "cascade": second_file, a file with two ports, whose port 1 is connected to port 2 of file.
-    output_file: where the result goes; without it <name>_<operation>.sNp next to the input.
-
-    The output is an S-parameter file like any other: sparameter_summary, passive_values (e.g. of a differential
-    inductor), fit_equivalent_circuit and show_sparameters take it. A file with different reference impedances
-    at its ports is written as Touchstone 2.0: say so when it goes to another program."""
+    - "mixed_mode": pairs = [[positive port, negative port], ...]; ports in no pair stay single-ended. Ask the
+      designer which ports form a pair. names says what each S-parameter of the output is (S21 -> Sdd21); cmrr is
+      the common-mode rejection.
+    - "renormalize": z0_ohm, one value or one per port.
+    - "terminate": terminations = {"3": 50, "2": "short"} (ohm, "open" or "short"); the other ports are numbered
+      again.
+    - "cascade": second_file, whose port 1 is connected to port 2 of file.
+    output_file: default <name>_<operation>.sNp next to the input."""
     try:
         path = _all_ports_solved(file, "it can't be transformed")
         if operation == "cascade" and second_file:
@@ -888,27 +768,18 @@ def figures_of_merit(file: str, device: str, ports: dict[str, int | list[int]] |
                      pairs: list[list[int]] | None = None, length_um: float | None = None,
                      frequencies_hz: list[float] | None = None, fmin_hz: float | None = None,
                      fmax_hz: float | None = None) -> dict:
-    """The figures of merit of a transformer, balun, coupler, power divider or transmission line, from an
-    S-parameter file with all ports solved. Use this, never formulas of your own.
+    """The figures of merit of a device, from an S-parameter file with all ports solved. Use this, never
+    formulas of your own. notes has the definitions.
 
-    device and its ports (role -> port number; the defaults in brackets):
-    - "transformer": primary (1), secondary (2). L and Q of both windings, coupling k, the lowest possible
-      insertion loss and the terminations for it, self-resonances.
-    - "balun": input (1), outputs ([2, 3], positive first). Insertion loss, amplitude and phase imbalance, CMRR,
-      return loss.
-    - "coupler": input, through, coupled, isolated: no defaults, ask the designer. Coupling, isolation,
-      directivity, balance, phase difference.
-    - "power_divider": input (1), outputs ([2, 3]). Split, balance, isolation, return loss.
-    - "line": input (1), output (2), and length_um, the length between the ports: characteristic impedance,
-      effective permittivity, loss per mm. The ports and their feed count as part of the line.
-    pairs: for a differential transformer or line in a file with four ports, [[+, -], [+, -]], primary (or the
-    input of the line) first; the values are those of the differential two-port.
-    frequencies_hz: values at these frequencies. fmin_hz, fmax_hz: the band in which lowest and highest value
-    are looked for; the whole file without them. Ask the designer for the band of the device.
-
-    values has for each figure min and max with their frequencies, worst where one end is the bad one, and the
-    values at frequencies_hz. Units are in the names (l1_h in henry, _db, _deg, _ohm); notes has the
-    definitions: pass on the ones that matter."""
+    device and ports (role -> port number, defaults in brackets):
+    - "transformer": primary (1), secondary (2)
+    - "balun": input (1), outputs ([2, 3], positive first)
+    - "coupler": input, through, coupled, isolated: no defaults, ask the designer
+    - "power_divider": input (1), outputs ([2, 3])
+    - "line": input (1), output (2), with length_um between the ports
+    pairs: for a differential transformer or line in a file with four ports, [[+, -], [+, -]], primary first.
+    frequencies_hz: values at these frequencies. fmin_hz, fmax_hz: the band for lowest and highest values; ask
+    the designer for the band of the device."""
     try:
         path = _all_ports_solved(file, "its figures of merit can't be calculated")
         return result_figures.figures_of_merit(path, device, ports, pairs, length_um,
@@ -927,25 +798,15 @@ def fit_equivalent_circuit(file: str, structure: str = "", extraction_frequency_
                            fit_from_hz: float | None = None, fit_to_hz: float | None = None,
                            order: int | None = None, netlist_format: str = "ngspice", output_file: str = "",
                            show_plot: bool = False) -> dict:
-    """Fit an equivalent circuit to an S-parameter file and write it as a SPICE netlist, with snp2le
-    (https://github.com/iic-jku/snp2le). Use this for every circuit model of a result; never write a fit yourself.
+    """Fit an equivalent circuit to an S-parameter file (all ports solved) and write it as a SPICE netlist,
+    with snp2le. Use this for every circuit model; never write a fit yourself. Pass on notes: they say how good
+    the model is.
 
-    file: a Touchstone file with all ports solved. Take the result of the run itself (list_results: the
-    S-parameters without a note), or the de-embedded one for a model with port walls.
-    structure: the circuit. Call the tool with structure "?" to get the list: inductor-pi (values at one frequency),
-    inductor-wideband (fitted over the band, with skin effect and substrate), mim-cap, tline-rlgc and others. ""
-    is the universal model: a passive fit of any S-parameters without physical elements, order = its largest order.
-    Ask the designer which circuit they want when the device does not say it. snp2le does not check that the
-    structure fits the device: a capacitor model of an inductor is written without a warning.
-    extraction_frequency_hz: for structures with values at one frequency (snp2le takes 10 GHz otherwise).
-    fit_from_hz, fit_to_hz: the range that is fitted; the whole file if left out.
-    netlist_format: "ngspice", "xyce" or "vacask". output_file: where the netlist goes; next to the S-parameter
-    file if left out.
-    show_plot: also opens snp2le's window with data and model on the screen of this computer, when the designer
-    wants to see the fit.
-
-    Returns the netlist, the element values, and in notes what snp2le says about the fit (range, self-resonance,
-    peak Q of model and of data): pass these on, they tell how good the model is."""
+    structure: "?" returns the list (inductor-pi, inductor-wideband, mim-cap, tline-rlgc, ...); "" is a universal
+    passive fit without physical elements. Ask the designer which circuit they want when the device does not say
+    it: snp2le does not check that the structure fits the device.
+    extraction_frequency_hz: for structures with values at one frequency. fit_from_hz, fit_to_hz: the range.
+    netlist_format: "ngspice", "xyce" or "vacask". show_plot: also opens snp2le's window with data and model."""
     try:
         if structure.strip() == "?":
             return {"structures": result_circuit.structures(),
@@ -976,7 +837,7 @@ def fit_equivalent_circuit(file: str, structure: str = "", extraction_frequency_
 
 def list_targets() -> dict:
     """Where models can be solved: this computer, its Linux (WSL), and the servers of the targets file
-    (~/.gds2sim/targets.toml), which setupSim uses too. check_target says what a target has free."""
+    (~/.gds2sim/targets.toml), which setupSim uses too."""
     try:
         targets = run.load_targets()
     except RunError as error:
@@ -995,12 +856,9 @@ def _memory_of(simulator, folder):
 
 
 def check_target(target: str = "", model_folder: str = "") -> dict:
-    """A look at a target before a run: does it answer, how much memory is free, how many real cores does it have,
-    and does a solver run there already. With model_folder also: are the programs of the model there, and does the
-    estimated memory of the model fit.
-
-    messages: an error means that the run can't start there (not reachable, a program is missing, busy). Show
-    the designer the target, the free memory and the estimate, and start only after they agreed."""
+    """A look at a target before a run: does it answer, free memory, real cores, a solver that runs there
+    already. With model_folder: are the programs of the model there, and does its estimated memory fit. An error
+    in messages: the run can't start there."""
     steps, memory, folder = (), None, None
     if model_folder:
         folder = _folder(model_folder)
@@ -1022,16 +880,13 @@ def check_target(target: str = "", model_folder: str = "") -> dict:
 def submit_simulation(model_folder: str, target: str = "", memory_limit_gb: float | None = None,
                       fields: bool = False, earlier_results: str = "") -> dict:
     """Solve a model that was built, on a target. Only after the designer agreed to the target and to the
-    estimate (check_target, estimate_model).
+    estimate (check_target, estimate_model). The run goes on when this server ends, and setupSim shows it too;
+    follow it with simulation_status.
 
-    The run is refused while a solver runs on the target or another run of this user is going on there: one run
-    at a time. It goes on when this server ends, and setupSim shows it too. simulation_status follows it.
     target: a name of list_targets. Empty: this computer, or its Linux for a solver that needs it.
     memory_limit_gb: the run is stopped when it uses more. fields: a server also sends back the large field files.
-    earlier_results: the folder of a model holds the results of one run. When it has results of an earlier run,
-    the new run is refused with their list: ask the designer, as setupSim does. "delete" removes them before
-    the run starts; "keep" starts with them in place, and the run overwrites the files that it writes again. To
-    keep results for a comparison, copy them out of the folder first."""
+    earlier_results: when the folder has results of an earlier run, the run is refused with their list. Ask the
+    designer: "delete" removes them first, "keep" lets the run overwrite what it writes again."""
     folder = _folder(model_folder)
     simulator, steps = _simulator_of(folder)
     if earlier_results not in ("", "delete", "keep"):
@@ -1069,12 +924,11 @@ def _progress(simulator, text):
 
 
 def simulation_status(model_folder: str, wait_seconds: float = 0) -> dict:
-    """Where the run of a model is: its state (waiting, running, finished, failed, stopped, interrupted), the
-    steps, the progress as the solver reports it, the peak memory, the version of the solver if its log names it,
-    and the last lines of the log.
+    """Where the run of a model is: state (waiting, running, finished, failed, stopped, interrupted), steps,
+    progress, peak memory, the version of the solver, and the last lines of the log.
 
-    wait_seconds: answer when the run has ended, or after this time (at most 300 s). Use it in place of waiting in
-    a shell, and ask again while the state is running."""
+    wait_seconds: answer when the run has ended, or after this time (at most 300 s). Use it in place of a shell,
+    and ask again while it is running."""
     folder = _folder(model_folder)
     job = run.find(folder)
     if job is None:
