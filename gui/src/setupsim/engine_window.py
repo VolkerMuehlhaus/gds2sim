@@ -198,6 +198,7 @@ class EngineWindow(QDialog):
 
     def _measure_next(self):
         if not self.waiting:
+            self.engines.store_speeds(self.speeds)      # what was measured, for the run time estimate of a model
             best, text = self.engines.verdict(self.speeds)
             self.rows[best].setChecked(True)
             self._compared(f"Million cells per second. {text}")

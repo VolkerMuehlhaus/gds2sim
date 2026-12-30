@@ -256,6 +256,8 @@ class Simulator:
     def preview(self, model):          # show the geometry
     def build(self, model):            # mesh and input files
     def run_plan(self, built):         # the commands that solve it
+    def estimate(self, folder):        # what solving it will need: size, memory, run time
+    def suggest_mesh_size(self, model):    # a mesh size for this model, with its reasons
     def progress(self, line, state):   # one line of the log of a run, in a common form
     def results(self, folder):         # what there is to look at
 ```
@@ -272,12 +274,52 @@ model = simulator.read(settings)         # settings as in a model script, with l
 messages = simulator.check(model)
 built = simulator.build(model)           # built.files, built.standards
 steps = simulator.run_plan(built)
+cost = simulator.estimate(built.folder)  # see Estimates below
 job = run.start(steps, "wsl")            # gds2sim.run, see section 10
 found = simulator.results(built.folder)
 data = found[0].read()                   # gds2sim.results, see section 11
 ```
 
 The folder of a model is still a setting, `sim_path`.
+
+### Estimates
+
+`estimate(folder)` says what solving a model will need, before the run. It reads the files of the model, so it also works in a program that did not build the model. It returns an `Estimate`: the size (unknowns or cells), the peak memory as typical value and upper bound, and the part of the run time that can be calculated. `text()` is one line for a log.
+
+Every number has its basis, as sentences in `basis`: the runs behind a fit, or what was measured on this computer, with the limits of that. A number that nothing supports is left out, and `notes` say so.
+
+| Simulator | Size | Memory | Run time |
+|---|---|---|---|
+| Palace | unknowns, from the tetrahedra of the mesh and the order | from the unknowns, fitted to 207 runs. Typical: Palace 0.20, upper bound: Palace 0.19 | none: it depends on how many frequencies the adaptive sweep solves |
+| openEMS | cells of the grid | from the cells, a straight line for each engine through measured runs. For the GPU engine also the memory of the graphics card | the excitation pulse of each port: a run takes at least that long |
+| Elmer EM, Elmer thermal | none yet | none yet | none yet |
+
+**The memory of an openEMS model** grows with its cells, and each engine has its own line (`MEMORY_GB` in `openems/estimate.py`, with the measured values). The runs behind it, of 30 December 2026: a line and an inductor model at 0.6, 2, 7 and 20 million cells with each engine, and nine examples of setupSim with the GPU engine, all with openEMS 0.37 on one Windows computer with an NVIDIA graphics card. The upper value is 10 % and 0.1 GB above the line, which is above every one of these runs. What was not measured: models with PML boundaries, other graphics cards, Linux, and models above 20 million cells (the estimate says when it extrapolates).
+
+**The run time of an openEMS model** is the number of time steps times the time for one step.
+
+- The time for one step is the number of cells divided by the speed of the engine. The speed test of the engines ([openEMS in the window](#openems-in-the-window)) measures the speed on this computer, in million cells per second, and stores it in `~/.gds2sim/openems.json`. The estimate takes the test model that is closest in size.
+- openEMS itself says the time step and the length of the excitation pulse: `estimate()` starts it with the model file and `--no-simulation`, which takes seconds.
+- How many time steps follow the pulse can't be calculated: the run ends when the energy has decayed, and a structure that resonates needs many times the pulse. So the estimate is the time for the excitation pulses, and says that the run takes at least that long.
+
+`run.check(plan, target, memory_gb=estimate.memory_gb)` compares the memory with what is free on the target ([section 10](#10-running)).
+
+### Mesh size advice
+
+`suggest_mesh_size(model)` proposes a value for `refined_cellsize`. It returns a `MeshSizeAdvice`: the values for an accurate and a quick model, what was measured in the layout, and the basis of the values as sentences. `by_layer` is a cheaper way to the same accuracy: the small value only for the layers or heat sources that need it, as entries of `refined_cellsize_override`.
+
+A value needs a study that supports it. Where there is none, `values` is empty, and the advice says what is known. So a program can show the suggestion and its reasons, and never passes on a guess as a rule.
+
+| Simulator | Starts from | Values |
+|---|---|---|
+| Palace | the smallest width of a line or gap between coupled lines, on the two highest conductor layers | for the IHP SG13 stackups, from the six [mesh studies of gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/tree/main/more_examples/mesh_convergence). For other stackups: the width or gap itself |
+| Elmer EM | the same | those of Palace: the mesh is made by the same code. No mesh study with Elmer confirms them, and the advice says so |
+| openEMS | the same | none: no mesh study with openEMS gives a rule. The advice names the place to start of the gds2openEMS guide, 1/5 to 1/10 of the smallest width or gap, and the two studies that exist |
+| Elmer thermal | the smallest side of each heat source | per heat source, where the device data of the technology have a rule with its study (`thermal_data/`): a resistor from its width, the footprint of a coarse transistor model up to a largest size. None for other heat sources |
+
+The measuring is in `core/layout/measure.py` and knows no simulator. It is the measuring of `suggest_mesh_size` in `gds2palace_mcp`, and gives the same widths, gaps and values for the Palace examples of setupSim (compared on 30 December 2026). One difference: `by_layer` gives each layer the value for its own lines; today's server gives all of them the smallest value.
+
+What a cell size costs in openEMS is a question for `estimate()`: build the model with that cell size, which takes seconds, and ask.
 
 ### Why one flat class per simulator
 
@@ -484,8 +526,7 @@ job.stop()
 
 ### Not there yet
 
-- setupSim doesn't use the look at the target yet: it starts a run without it.
-- The memory that a model will need, for every simulator.
+- setupSim doesn't use the look at the target and the [estimate](#estimates) of a model yet: it starts a run without them.
 - Removing the copy on the server. It stays until the designer deletes it.
 - Several runs in a queue, and the pieces of a split region. This is in setupSim, on top of `run`: it starts the next run when one has ended.
 
@@ -792,6 +833,8 @@ Two kinds of advice need more than a copy of today's tools.
 | openEMS | the cell size at metal edges. The smallest cell sets the time step of the whole run | none yet |
 | Elmer thermal | the mesh size at the heat sources | none yet. It starts from the smallest heat source, not from the lines |
 
+In the library since 30 December 2026: [Mesh size advice](#mesh-size-advice) says what each simulator returns today.
+
 - The rules are in the library, as a question to the simulator, so that setupSim can show the same suggestion.
 - A suggestion names what it is based on: the measured width or gap, and the study or the technology that its values come from.
 - A number that no study supports is not invented. For openEMS, the first version says what was measured and what a cell size costs, see below. A rule with values needs a study like the one for Palace.
@@ -810,7 +853,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - the check of a target before a run: free memory, number of cores ([Not there yet](#not-there-yet))
 - the estimate of the memory that a model needs: in setupSim and in today's server, not in the library
 - a server that refuses a second run while one is going on
-- the advice tools of item 4 above, with a mesh size rule for each simulator
+- the advice tools of item 4 above, with a mesh size rule for each simulator. The mesh size is there ([Mesh size advice](#mesh-size-advice)). The proposals for ports and the checks of a layout are not
 - an estimate of memory and run time for every simulator, to compare what a model costs in each. Today there is one for Palace only. For openEMS it comes from the cells, the time step and the speed of the engine, see above. For that, the speeds that the engine test measures must be stored: today only the chosen engine is
 
 ### From one server to the other

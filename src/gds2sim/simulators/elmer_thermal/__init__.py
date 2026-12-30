@@ -52,6 +52,11 @@ class ElmerThermal (Simulator):
     def _after_mesh (self, model, msh_name, state):
         util_elmer.convert_mesh_to_elmer(msh_name, state)
 
+    def suggest_mesh_size (self, model, stackup_file=None):
+        """From the heat sources: a value for those that the device data have a rule for (mesh_size.py)"""
+        from .mesh_size import suggest
+        return suggest(model)
+
     def _progress (self, line, state):
         elmer_progress.read_line(line, state, steps_are_frequencies=False)
 

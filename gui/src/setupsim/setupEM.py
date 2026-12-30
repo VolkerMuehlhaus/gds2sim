@@ -161,20 +161,9 @@ def simulation_ports_to_struct (simulation_ports):
 
 
 
-# Palace peak memory, summed over all MPI ranks, against degrees of freedom: (offset in GB, GB per million DOF) per
-# FEM order. Least-squares fits of 207 runs on hpz2 on 2026-12-05, all with 16 MPI ranks and the complex coarse
-# solve (gds2palace's default): the mesh convergence studies, the L6n2 models, the conductor model study and four
-# AMR models, up to 4.5 million DOF at order 2 and 11 million at order 3.
-# - typical: Palace 0.20, the version of the installers' container (114 runs at order 2, within 0.86-1.19 of the fit);
-# - upper bound: Palace 0.19, the version of the pip package palace-solver (the no-sudo route). For the same model
-#   and mesh, 0.19 needs about 1.6 times the memory of 0.20 (0.20/0.19 = 0.63 in 56 pairs at order 2, 0.48 at order 1).
-#   Its slope is the largest measured ratio, so no 0.19 or 0.20 run lies above it.
-# Order 1 and 3 come from few runs (6 and 4 per version, one model family each; order 1 only up to 0.35 million DOF).
-# Without the complex coarse solve the same numbers are used: earlier A/B runs never needed more memory with it off
-# (order 2: 1.0-1.6 times less). The earlier fit (11.7 GB per million DOF times 1.6 for the complex coarse solve,
-# from Palace 0.18 runs) was about twice the measured peak of Palace 0.20.
-_RAM_TYPICAL = {1: (1.2, 16.3), 2: (0.7, 8.9), 3: (1.2, 4.7)}
-_RAM_UPPER = {1: (1.8, 43.3), 2: (1.6, 15.0), 3: (2.0, 6.9)}
+# Palace peak memory against the unknowns: the fits are in the library, with the runs that they come from
+# (gds2sim/simulators/palace/estimate.py), so that the estimate of a model and this note use the same numbers
+from gds2sim.simulators.palace.estimate import MEMORY_TYPICAL as _RAM_TYPICAL, MEMORY_UPPER as _RAM_UPPER  # noqa: E402
 _RAM_NOTE_TOOLTIP = ("Estimated peak RAM of Palace at this number of degrees of freedom, summed over all MPI ranks.\n"
                      "Typical: Palace 0.20, the version that setupSim installs. Up to: Palace 0.19, the\n"
                      "version of the pip package palace-solver, which needs about 1.6 times as much.\n"

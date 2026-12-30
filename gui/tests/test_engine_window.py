@@ -179,7 +179,10 @@ def test_the_comparison_selects_the_fastest(answers):
     assert [window.fields[key].text() for key in window.fields] == ["208", "34", "1081", "654", "3481", "2480"]
     assert window.engine() == "gpu" and "Fastest here: GPU engine. A rough guide" in window.status.text()
     assert [title.text() for title in window.titles] == ["small model", "large model"]
-    assert window.compare_button.text() == engine_window.TEST and stored() == {}, "stored with OK only"
+    assert window.compare_button.text() == engine_window.TEST and "engine" not in stored(), "stored with OK only"
+    # what was measured is kept, for the run time estimate of a model
+    assert engines.stored_speeds() == {"": {"small": 208.0, "large": 34.0}, "cpu": {"small": 1081.0, "large": 654.0},
+                                       "gpu": {"small": 3481.0, "large": 2480.0}}
 
 
 def test_an_engine_that_fails_is_not_selected(answers):

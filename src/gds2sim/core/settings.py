@@ -430,6 +430,16 @@ def simulator_of(settings):
     return "elmer" if settings.get("elmer") else "palace"
 
 
+STACKUP_FILE = "SubstrateFile"
+
+
+def stackup_file(settings):
+    """The stackup file that the settings name, as setupSim and its scripts do. "" for a script that reads its stackup
+    without naming it in the settings. No model is built from this setting: read_substrate() of the script reads the
+    file. So it is not in the list of settings that the stand-in for gds2palace shows to other programs."""
+    return settings.get(STACKUP_FILE) or ""
+
+
 # ---------------------------------------------------------------------------------------------------------- checking
 
 def _listed(values):
