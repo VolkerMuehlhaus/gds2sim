@@ -21,6 +21,6 @@
 |---|---|
 | [Architecture](architecture/README.md) | how gds2sim is built |
 | [gds2sim for other tools](FOR_OTHER_TOOLS.md) | settings and simulators as data, for other programs |
-| [Change log of setupEM](CHANGES_setupEM.md) | from which setupSim was made |
+| [Change log of setupEM](https://github.com/VolkerMuehlhaus/setupEM/blob/main/doc/CHANGES.md) | from which setupSim was made |
 
 `PYPI.md` is the text of the page on PyPI.

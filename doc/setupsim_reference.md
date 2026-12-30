@@ -669,4 +669,4 @@ Files using Reference-relative positioning or Derived Layers require `schemaVers
 - [List of all settings](architecture/settings.md)
 - [gds2palace workflow user's guide](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/userguide_md_format/gds2palace_workflow_userguide.md): ports, mesh and accuracy of Palace and Elmer models, in depth
 - [XML stackup format reference](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md) and [evolution of the stackup file format](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/evolution_of_stackup_file_format.md) - what every attribute means, and why the format grew the way it did.
-- [Change log of setupEM](CHANGES_setupEM.md), from which setupSim was made
+- [Change log of setupEM](https://github.com/VolkerMuehlhaus/setupEM/blob/main/doc/CHANGES.md), from which setupSim was made
