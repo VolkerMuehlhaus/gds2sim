@@ -25,6 +25,15 @@ def test_the_version_of_palace():
     assert feed(SETUP_TWO).solver_version is None, "a log that doesn't name it"
 
 
+def test_the_version_of_elmer_and_of_openems():
+    """the lines are from logs of real runs"""
+    for name in ("elmer", "elmer_thermal"):
+        state = feed(["ELMER SOLVER (v 26.2) STARTED AT: 2026/12/30 09:56:35", "ParCommInit: Initialize #PEs: 1"], name)
+        assert (state.solver_version, state.processes) == ("26.2", 1)
+    state = feed([" | openEMS 64bit -- version v0.37.0-69-g1b46454", "\t\thdf5   -- Version: 2.2.0"], "openems")
+    assert state.solver_version == "0.37.0-69-g1b46454"
+
+
 def test_a_frequency_sweep():
     state = feed(SETUP_TWO + ["Sweeping excitation index 1 (1/2):",
                               "Assembling system matrices, number of global unknowns:",

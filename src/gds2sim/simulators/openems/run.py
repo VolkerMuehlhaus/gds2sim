@@ -64,6 +64,7 @@ DEEMBEDDED = "_deembedded"          # in the name of the file without the port i
 _PORT_RE = re.compile(re.escape(PORT_LINE) + r" ([\d, ]+) \((\d+) of (\d+)\), ends (?:at (-?[\d.]+) dB|"
                       r"when the port signals are over)(?:, calibration line (\S+))?")
 _CELLS_RE = re.compile(r"FDTD simulation size: .*--> *(\d+) FDTD cells")
+_VERSION_RE = re.compile(r"openEMS 64bit -- version v?(\S+)")      # openEMS: " | openEMS 64bit -- version v0.37.0-69-g1b46454"
 _ENERGY_RE = re.compile(r"Energy:[^(]*\(- *([\d.]+) *dB\)")       # openEMS: "|| Energy: ~7.76e-22 (- 0.00dB)"
 
 
@@ -87,6 +88,10 @@ def read_progress (line, state):
         state.phase = state.private["port"] + "starting"
         return
     port = state.private.get("port", "")
+    found = _VERSION_RE.search(line)
+    if found:
+        state.solver_version = found[1]
+        return
     found = _CELLS_RE.search(line)
     if found:
         state.cells = int(found[1])
