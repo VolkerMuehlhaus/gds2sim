@@ -874,6 +874,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `summarize_results` | `read()` of each result of the folder: the run summary, temperatures, device temperatures, heat flow, and what each S-parameter file holds |
 | `sparameter_summary`, `passive_values` | `results/numbers.py`: range, passivity, dB and phase; L or C, R, Q and self-resonance of an inductor or capacitor |
 | `fit_equivalent_circuit` | `results/circuit.py`: starts snp2le in its batch mode and returns the netlist, the element values and what snp2le says about the fit |
+| `list_stackups`, `describe_stackup`, `show_stackup` | `core/stackup_summary.py`: the stackups that ship, and a stackup file as plain data, with the heights that simstackup resolves. The Stackup Editor of setupSim as a program of its own |
 | `show_model` | `viewer_command()` of the simulator: gmsh on the mesh file, AppCSXCAD on the model of the first port, started as a program of its own |
 | `show_fields`, `show_sparameters` | start the field viewer and the result viewer of setupSim as programs of their own (`python -m setupsim.field_viewer`, `setupsim.result_viewer`). With `picture_file`, the field viewer writes a picture without a window and ends |
 | `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |

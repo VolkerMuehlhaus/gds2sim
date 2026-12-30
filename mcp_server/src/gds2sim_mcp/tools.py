@@ -37,6 +37,7 @@ from gds2sim import __version__ as library_version
 from gds2sim import run, simulators
 from gds2sim.core import messages as library_messages
 from gds2sim.core import settings as settings_description
+from gds2sim.core import stackup_summary
 from gds2sim.core.messages import ModelError
 from gds2sim import results as library_results
 from gds2sim.results import circuit as result_circuit
@@ -256,6 +257,46 @@ def build_model(model_script: str, settings: dict | None = None) -> dict:
             "messages": [message for message in data["messages"] if message["level"] != library_messages.NOTE]}
 
 
+# ---------------------------------------------------------------------------------------------- stackups
+
+def list_stackups() -> dict:
+    """The stackup files that ship with gds2sim, each for all simulators, with path and description. A designer
+    can have their own file too."""
+    return {"stackups": stackup_summary.shipped()}
+
+
+def describe_stackup(stackup_file: str, variables: dict | None = None) -> dict:
+    """What a stackup file holds: the layers with GDS layer, material and heights, the dielectrics, the
+    materials, the variables with their allowed values, and GDS layers that are free for ports. Use this for
+    every question about a stackup; never work out heights from the XML file yourself.
+
+    stackup_file: the XML file, e.g. `stackup` of check_model, or a path of list_stackups.
+    variables: {name: value} for variables of the file, as the setting variable_overrides of a model; the
+    heights are those for these values.
+    Heights (zmin, zmax) and thicknesses are in the unit of the stackup, um for the files that ship with
+    gds2sim, from the bottom of the stack."""
+    path = os.path.abspath(os.path.expanduser(stackup_file))
+    if not os.path.isfile(path):
+        raise ToolProblem(f"{path} is not a file.")
+    try:
+        return stackup_summary.describe(path, variables)
+    except ModelError as error:
+        raise ToolProblem(error.message.text) from None
+
+
+def show_stackup(stackup_file: str) -> dict:
+    """Open a stackup file in the Stackup Editor of setupSim, a window on the screen of the computer where this
+    server runs, with a drawing of the cross-section. When the designer wants to see or change the stackup. You
+    don't see the window; for the numbers use describe_stackup."""
+    path = os.path.abspath(os.path.expanduser(stackup_file))
+    if not os.path.isfile(path):
+        raise ToolProblem(f"{path} is not a file.")
+    command = _viewer_command("stackupEditor")
+    _needs_a_screen()
+    _open_window(command + [path], os.path.dirname(path), "The Stackup Editor")
+    return {"opened": path, "in": "the Stackup Editor of setupSim, on the screen of this computer"}
+
+
 # ---------------------------------------------------------------------------------------------- setupSim
 
 def _setupsim_command(path):
@@ -341,7 +382,8 @@ def _needs_a_screen():
 def show_fields(model_folder: str, file: str = "", field: str = "", frequency_number: int | None = None,
                 range_db: float | None = None, cut_axis: str = "", cut_position_um: float | None = None,
                 view: str = "", hide_below_range: bool = False, show_mesh: bool = False,
-                picture_file: str = "", zoom: float | None = None, center_um: list[float] | None = None) -> dict:
+                picture_file: str = "", zoom: float | None = None, center_um: list[float] | None = None,
+                cut_layer: str = "") -> dict:
     """Show the fields of a result in setupSim's 3D field viewer: fields, currents, temperatures. Use this
     whenever the designer wants to see them; never write a plot script of your own.
 
@@ -359,8 +401,11 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
     frequency_number: for a file with several frequencies, which one, counted from 1 (summarize_results lists
     the frequencies).
     range_db: logarithmic colors, from the largest value down to this many dB below it, e.g. 40.
-    cut_axis, cut_position_um: cut the model open at this position along X, Y or Z, e.g. Z at the height of a
-    metal layer. Without a position: where the field has its largest value.
+    cut_layer: cut the model open just above this layer, by its name in the stackup, e.g. TopMetal2. Seen from
+    above (view Z+), the simulation box hides the metal: use this to see fields or currents on a metal layer. A
+    wrong name is answered with the layers that the model has.
+    cut_axis, cut_position_um: in place of cut_layer, cut at this position along X, Y or Z. Without a position:
+    where the field has its largest value.
     view: the direction to look from: X+, X-, Y+, Y-, Z+ (from above), Z-, ISO.
     hide_below_range: draw only where the field is above the lower end of the color range, e.g. to see the
     conductors that carry current.
@@ -384,6 +429,8 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
         raise ToolProblem("cut_axis is X, Y or Z.")
     if cut_position_um is not None and not cut_axis:
         raise ToolProblem("cut_position_um needs cut_axis.")
+    if cut_layer and cut_axis:
+        raise ToolProblem("cut_layer stands in place of cut_axis and cut_position_um.")
     if view not in ("",) + VIEWS:
         raise ToolProblem(f"view is one of {', '.join(VIEWS)}.")
     if frequency_number is not None and frequency_number < 1:
@@ -392,7 +439,8 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
         raise ToolProblem("range_db is a positive number of dB.")
     options = ["--simulator", simulator.name]
     for name, value in (("--array", field), ("--cycle", frequency_number), ("--log-range-db", range_db),
-                        ("--clip-axis", cut_axis), ("--clip-position", cut_position_um), ("--view-axis", view)):
+                        ("--clip-axis", cut_axis), ("--clip-position", cut_position_um),
+                        ("--clip-layer", cut_layer), ("--view-axis", view)):
         if value not in ("", None):
             options += [name, str(value)]
     if cut_axis and cut_position_um is None:
@@ -896,4 +944,5 @@ def list_runs() -> dict:
 TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, change_settings, open_in_setupsim,
          build_model, build_status, stop_build, estimate_model, list_targets, check_target, submit_simulation,
          simulation_status, stop_simulation, list_runs, list_results, summarize_results, sparameter_summary,
-         passive_values, fit_equivalent_circuit, show_fields, show_sparameters, show_model)
+         passive_values, fit_equivalent_circuit, show_fields, show_sparameters, show_model, list_stackups,
+         describe_stackup, show_stackup)
