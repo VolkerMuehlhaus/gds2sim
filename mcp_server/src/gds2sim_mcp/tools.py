@@ -51,6 +51,7 @@ LIBRARY_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(library_file)))
 LOG_LINES = 30          # of the end of a log, in simulation_status
 READ_TIMEOUT = 600      # seconds for a model script to read its layout
 SETUPSIM_START = 3      # seconds after which setupSim counts as started
+VIEWER_START = 120      # seconds that the field viewer has to show its window: it reads the result first
 LONGEST_WAIT = 300      # seconds that build_status and simulation_status wait at most
 LOOK_AGAIN = 2          # seconds between two looks while they wait
 GOING = ("waiting", "running")
@@ -296,17 +297,23 @@ def open_in_setupsim(model: str) -> dict:
     return {"opened": path, "in": "setupSim"}
 
 
-def _open_window(command, folder, name, by_hand=""):
+def _open_window(command, folder, name, by_hand="", ready_file=""):
     """Start a program with a window as a process of its own, which stays open when this server ends. A program
-    that ends at once is a problem, with what it wrote about it."""
+    that ends at once is a problem, with what it wrote about it. ready_file: a file that the program writes when
+    its window is there; the wait is for that then, since a program that reads a large result first can end with
+    an error later than "at once"."""
     try:
         with tempfile.TemporaryFile() as said:
             process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=said, **_own_process())
-            try:
-                code = process.wait(SETUPSIM_START)
-            except subprocess.TimeoutExpired:
-                return          # it runs
+            until = time.monotonic() + (VIEWER_START if ready_file else SETUPSIM_START)
+            while True:
+                try:
+                    code = process.wait(min(0.2, max(until - time.monotonic(), 0)))
+                    break
+                except subprocess.TimeoutExpired:
+                    if time.monotonic() >= until or (ready_file and os.path.exists(ready_file)):
+                        return          # it runs
             said.seek(0)
             lines = said.read().decode("utf-8", "replace").strip().splitlines()[-5:]
     except OSError as error:
@@ -345,9 +352,10 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
     it. A picture that you read leaves this computer: for a design that is confidential, ask first.
 
     model_folder: the folder of a model that was solved with field output (list_results: kind 'fields').
-    file: one of its field files; default: all of them in the window, the first one in a picture.
-    field: the name of the field as the file has it, e.g. E_real, B_real, U_e, S, J_s_real. A wrong name in a
-    picture is answered with the names that the file has. Default: what the viewer shows first for this simulator.
+    file: one of its field files; default: all of them. The viewer shows the first one that has the field; in
+    the window the designer can change to the others.
+    field: the name of the field as a file has it, e.g. E_real, B_real, U_e, S, J_s_real. A wrong name is
+    answered with the names that each file has. Default: what the viewer shows first for this simulator.
     frequency_number: for a file with several frequencies, which one, counted from 1 (summarize_results lists
     the frequencies).
     range_db: logarithmic colors, from the largest value down to this many dB below it, e.g. 40.
@@ -403,7 +411,10 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
     command = _viewer_command("field_viewer")
     if not picture_file:
         _needs_a_screen()
-        _open_window(command + files + options, folder, "The field viewer")
+        with tempfile.TemporaryDirectory() as said_here:
+            ready = os.path.join(said_here, "shown")
+            _open_window(command + files + options + ["--ready-file", ready], folder, "The field viewer",
+                         ready_file=ready)
         return {"opened": files, "in": "the field viewer of setupSim, on the screen of this computer"}
     picture = os.path.abspath(os.path.expanduser(picture_file))
     if not picture.lower().endswith(".png"):
@@ -412,7 +423,7 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
         raise ToolProblem(f"{os.path.dirname(picture)} is not a folder.")
     before = os.stat(picture).st_mtime_ns if os.path.isfile(picture) else None
     try:
-        done = subprocess.run(command + files[:1] + options + ["--screenshot", picture], cwd=folder,
+        done = subprocess.run(command + files + options + ["--screenshot", picture], cwd=folder,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=PICTURE_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise ToolProblem(f"The picture was not ready after {PICTURE_TIMEOUT} s.") from None
@@ -422,7 +433,9 @@ def show_fields(model_folder: str, file: str = "", field: str = "", frequency_nu
     if done.returncode or not os.path.isfile(picture) or os.stat(picture).st_mtime_ns == before:
         raise ToolProblem("The field viewer wrote no picture"
                           + (": " + " ".join(said[-5:]) if said else f" (exit code {done.returncode})."))
-    return {"picture": picture, "of": files[0]}
+    shown = [line.split(": ", 1)[1].strip() for line in done.stdout.decode("utf-8", "replace").splitlines()
+             if line.startswith("Result file: ")]
+    return {"picture": picture, "of": shown[-1] if shown else files[0]}
 
 
 def show_sparameters(model_folder: str) -> dict:
@@ -677,7 +690,8 @@ def passive_values(file: str, device: str = "inductor", connection: str = "",
 
 
 def _own_process():
-    return ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+    # no console: with DETACHED_PROCESS, the start program of a Python environment opens one for the real Python
+    return ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
             if sys.platform == "win32" else {"start_new_session": True})
 
 

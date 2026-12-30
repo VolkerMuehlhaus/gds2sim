@@ -5,6 +5,7 @@ Run: python -m pytest mcp_server/tests
 import json
 import os
 import re
+import sys
 import time
 
 import pytest
@@ -210,6 +211,7 @@ def no_window(monkeypatch):
     monkeypatch.setattr(tools, "_setupsim_command", lambda path: ["python", "-m", "setupsim", path])
     monkeypatch.setattr(tools, "_viewer_command", lambda module: ["python", "-m", "setupsim." + module])
     monkeypatch.setattr(tools, "SETUPSIM_START", 0)
+    monkeypatch.setattr(tools, "VIEWER_START", 0)
     return Started
 
 
@@ -266,16 +268,17 @@ def test_fields_open_in_the_field_viewer(tmp_path, no_window, monkeypatch):
     folder, files = solved_with_fields(tmp_path)
     assert tools.show_fields(folder)["opened"] == files
     command, how = no_window.calls[0]
-    assert command == ["python", "-m", "setupsim.field_viewer", *files, "--simulator", "palace"]
+    assert command[:-2] == ["python", "-m", "setupsim.field_viewer", *files, "--simulator", "palace"]
+    assert command[-2] == "--ready-file", "the viewer says when its window is there: it reads the result first"
     assert how["cwd"] == folder and how["stdout"] == tools.subprocess.DEVNULL
     assert how.get("start_new_session") or how.get("creationflags"), "it stays open when the server ends"
     tools.show_fields(folder, file=files[1], field="E_real", frequency_number=2, range_db=40, cut_axis="z",
                       cut_position_um=12.5, view="z+", hide_below_range=True, show_mesh=True)
-    assert no_window.calls[1][0][3:] == [
+    assert no_window.calls[1][0][3:-2] == [
         files[1], "--simulator", "palace", "--array", "E_real", "--cycle", "2", "--log-range-db", "40",
         "--clip-axis", "Z", "--clip-position", "12.5", "--view-axis", "Z+", "--hide-below-range", "--overlay-mesh"]
     tools.show_fields(folder, cut_axis="X")
-    assert no_window.calls[2][0][-2:] == ["X", "--clip-max"], "without a position: where the field is largest"
+    assert no_window.calls[2][0][-4:-2] == ["X", "--clip-max"], "without a position: where the field is largest"
     for wrong, said in ((dict(file="other.pvd"), "not a field file"), (dict(cut_axis="W"), "X, Y or Z"),
                         (dict(cut_position_um=1.0), "needs cut_axis"), (dict(view="top"), "view is one of"),
                         (dict(frequency_number=0), "counts from 1"), (dict(range_db=-40), "positive"),
@@ -292,15 +295,16 @@ def test_fields_open_in_the_field_viewer(tmp_path, no_window, monkeypatch):
 
 class Painted:
     """in place of subprocess.run: writes the picture that the command asks for, or says why not"""
-    def __init__(self, error=""):
-        self.error, self.commands = error, []
+    def __init__(self, error="", said=""):
+        self.error, self.said, self.commands = error, said, []
 
     def __call__(self, command, **how):
         self.commands.append(command)
         if not self.error:
             with open(command[command.index("--screenshot") + 1], "wb") as file:
                 file.write(b"png")
-        return tools.subprocess.CompletedProcess(command, 1 if self.error else 0, b"", self.error.encode())
+        return tools.subprocess.CompletedProcess(command, 1 if self.error else 0, self.said.encode(),
+                                                 self.error.encode())
 
 
 def test_a_picture_of_fields(tmp_path, no_window, monkeypatch):
@@ -311,8 +315,11 @@ def test_a_picture_of_fields(tmp_path, no_window, monkeypatch):
     monkeypatch.setattr(tools, "_has_a_screen", lambda: False)      # a picture needs none
     assert tools.show_fields(folder, picture_file=picture, zoom=3, center_um=[1, 2, 3]) == {
         "picture": picture, "of": files[0]}
-    assert painted.commands[0][3:] == [files[0], "--simulator", "palace", "--zoom", "3", "--focus", "1.0", "2.0",
+    assert painted.commands[0][3:] == [*files, "--simulator", "palace", "--zoom", "3", "--focus", "1.0", "2.0",
                                        "3.0", "--screenshot", picture]
+    # the viewer takes the file that has the field, and says which
+    monkeypatch.setattr(tools.subprocess, "run", Painted(said=f"Result file: {files[1]}\nSaved screenshot to x\n"))
+    assert tools.show_fields(folder, field="J_s_real", picture_file=picture)["of"] == files[1]
     assert no_window.calls == []
     with pytest.raises(ToolProblem, match=".png file"):
         tools.show_fields(folder, picture_file=str(tmp_path / "fields.jpg"))
@@ -322,6 +329,21 @@ def test_a_picture_of_fields(tmp_path, no_window, monkeypatch):
     monkeypatch.setattr(tools.subprocess, "run", Painted("Error: --array 'J' not found. Available arrays: E_real"))
     with pytest.raises(ToolProblem, match="wrote no picture: Error.*Available arrays: E_real"):
         tools.show_fields(folder, field="J", picture_file=picture)
+
+
+def test_a_viewer_that_ends_with_an_error_after_reading_its_file(tmp_path, monkeypatch):
+    """The field viewer reads the result before it can say that a field is not there: longer than "at once"."""
+    monkeypatch.setattr(tools, "SETUPSIM_START", 0)
+    monkeypatch.setattr(tools, "_has_a_screen", lambda: True)
+    late = "import sys, time; time.sleep(1.5); sys.exit('Error: --array is in none of the files')"
+    with pytest.raises(ToolProblem, match="ended at once.*in none of the files"):
+        tools._open_window([sys.executable, "-c", late], str(tmp_path), "The field viewer",
+                           ready_file=str(tmp_path / "shown"))
+    shown = str(tmp_path / "shown")
+    stays = f"import time; open({shown!r}, 'w').close(); time.sleep(20)"
+    start = time.monotonic()
+    tools._open_window([sys.executable, "-c", stays], str(tmp_path), "The field viewer", ready_file=shown)
+    assert time.monotonic() - start < 15, "the window is there: no reason to wait longer"
 
 
 def test_sparameters_open_in_the_result_viewer(tmp_path, no_window, monkeypatch):
