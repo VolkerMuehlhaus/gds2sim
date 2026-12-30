@@ -27,6 +27,9 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `stop_simulation` | ends a run |
 | `list_runs` | the runs that have not ended, also those that setupSim started |
 | `list_results` | the result files of a model |
+| `summarize_results` | the results of a model in numbers: the run, S-parameter files, temperatures, heat flow |
+| `sparameter_summary` | numbers from S-parameter files: range, passivity, dB and phase at frequencies |
+| `passive_values` | L or C, R, Q and self-resonance of an inductor or capacitor |
 
 The guide for assistants of gds2sim (`AGENTS.md`) is the resource `gds2sim://agents-guide`.
 
@@ -38,7 +41,7 @@ Runs and targets are those of setupSim: a run that the assistant started shows u
 
 - Make a new settings file from a layout.
 - Propose ports, check a layout, simplify it.
-- Plots and numbers from S-parameters, pictures of the model and the fields.
+- Plots of S-parameters, pictures of the model and the fields, equivalent circuits.
 
 ## A thin server
 

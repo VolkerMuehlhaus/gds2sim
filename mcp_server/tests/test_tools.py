@@ -374,6 +374,53 @@ def test_list_results(tmp_path):
     assert [(result["kind"], os.path.basename(result["path"])) for result in found["results"]] == [("S-parameters", "line.s2p")]
 
 
+TOUCHSTONE = "# GHz S RI R 50\n" + "".join(
+    f"{f} 0.1 {0.01 * f} {0.9 - 0.01 * f} -0.1 {0.9 - 0.01 * f} -0.1 0.1 {0.01 * f}\n" for f in range(1, 11))
+
+
+def test_the_results_in_numbers(tmp_path):
+    folder = model_folder(tmp_path)
+    with open(os.path.join(folder, "line.s2p"), "w") as f:
+        f.write(TOUCHSTONE)
+    with open(os.path.join(folder, "line_dc.s2p"), "w") as f:
+        f.write("# GHz S RI R 50\n1 0.1\n")      # not finished
+    found = {os.path.basename(entry["path"]): entry for entry in tools.summarize_results(folder)["results"]}
+    line = found["line.s2p"]
+    assert (line["kind"], line["ports"], line["points"]) == ("S-parameters", 2, 10)
+    assert (line["f_start_hz"], line["f_stop_hz"], line["passive"]) == (1e9, 10e9, True)
+    assert "don't fit 2 ports" in found["line_dc.s2p"]["problem"], "the other results are still read"
+    json.dumps(found)       # plain data
+
+
+def test_numbers_of_s_parameter_files(tmp_path):
+    path = tmp_path / "line.s2p"
+    path.write_text(TOUCHSTONE)
+    found = tools.sparameter_summary([str(path)], ["S21"], [5.2e9])["files"][0]
+    assert found["parameters"]["S21"]["at"][0]["hz"] == 5e9 and found["parameters"]["S21"]["db_max_at_hz"] == 1e9
+    with pytest.raises(ToolProblem, match="no S31"):
+        tools.sparameter_summary([str(path)], ["S31"])
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.sparameter_summary([str(tmp_path / "none.s2p")])
+    values = tools.passive_values(str(path), "inductor", "series", [5e9])
+    assert values["connection"] == "series" and values["at"][0]["hz"] == 5e9
+    json.dumps(values)
+    with pytest.raises(ToolProblem, match="needs the connection"):
+        tools.passive_values(str(path), "inductor")
+
+
+def test_a_port_that_was_not_excited_is_known_in_the_files_made_from_the_run(tmp_path):
+    # only port 1 was excited: the file of the run has 0 dB (= 1) in the places of S12 and S22
+    rows = "".join(f"{f} -20 10 -0.5 -30 0.0 0.0 0.0 0.0\n" for f in range(1, 6))
+    (tmp_path / "line.s2p").write_text("# GHz S DB R 50\n" + rows)
+    (tmp_path / "line_dc_deembedded.s2p").write_text("# GHz S DB R 50\n" + rows.replace("0.0 0.0 0.0 0.0", "-0.1 2 -0.2 3"))
+    for name in ("line.s2p", "line_dc_deembedded.s2p"):
+        found = tools.sparameter_summary([str(tmp_path / name)])["files"][0]
+        assert found["ports_not_solved"] == [2] and found["passive"] is None, name
+        assert list(found["parameters"]) == ["S11", "S21"]
+        with pytest.raises(ToolProblem, match="not excited"):
+            tools.passive_values(str(tmp_path / name), "inductor", "series")
+
+
 # --------------------------------------------------------------------------------------------------------- running
 
 def test_list_targets_without_a_targets_file():

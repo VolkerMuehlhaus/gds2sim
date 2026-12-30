@@ -41,8 +41,8 @@ This is a first version. It works with models that exist, as a model script or a
 (.simcfg, .tsimcfg): check_model and suggest_mesh_size read a model without building it, build_model builds it,
 and build_status follows that. For a settings file, the tools write its model script first, as Create Model of
 setupSim does; setupSim opens the same file. change_settings writes values into a settings file. estimate_model,
-check_target, submit_simulation, simulation_status and list_results work on the folder of a model that was built,
-by build_model, by setupSim or by running its script.
+check_target, submit_simulation, simulation_status, list_results and summarize_results work on the folder of a
+model that was built, by build_model, by setupSim or by running its script.
 
 How to work:
 - Before you write or change a model script, read the resource {tools.GUIDE}: the guide for assistants of
@@ -62,6 +62,9 @@ How to work:
 - Before a run: estimate_model and check_target. Tell the designer the target, the free memory and the estimate,
   and start only after they agreed. One run at a time on a target: a second one is refused.
 - Stop a run only when the designer says so.
+- Results: summarize_results gives the run and what was found, sparameter_summary and passive_values the numbers
+  of S-parameter files. Report numbers with their frequency. For L, C or Q of a device with two ports, ask the
+  designer how it is connected in the circuit.
 - A value that a tool returns as None is not known. Say so.
 - All paths are on the computer where this server runs.
 

@@ -36,6 +36,8 @@ from gds2sim import run, simulators
 from gds2sim.core import messages as library_messages
 from gds2sim.core import settings as settings_description
 from gds2sim.core.messages import ModelError
+from gds2sim import results as library_results
+from gds2sim.results import numbers as result_numbers
 from gds2sim.run import RunError
 from gds2sim.scripting import build_script
 from gds2sim.scripting import settings_file as library_settings_file
@@ -378,6 +380,136 @@ def list_results(model_folder: str) -> dict:
                         for result in simulator.results(folder)]}
 
 
+def _plain(value):
+    """a result of the library as what JSON has: no numpy numbers, no tuples, no nan"""
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {key: _plain(item) for key, item in dataclasses.asdict(value).items()}
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if hasattr(value, "tolist"):        # numpy
+        return _plain(value.tolist())
+    if isinstance(value, float) and value != value:
+        return None
+    return value
+
+
+def _in_numbers(data):
+    """What summarize_results says about one result that was read."""
+    if isinstance(data, library_results.SParameters):
+        found = result_numbers.summary(data, parameters=["S11"], not_solved=_not_solved(data))
+        return {key: found[key] for key in ("ports", "points", "f_start_hz", "f_stop_hz", "z0_ohm", "passive",
+                                            "ports_not_solved")}
+    if isinstance(data, library_results.RunSummary):
+        return {"mesh_refined": data.refined, "passes": _plain(data.passes), "warnings": data.warnings(),
+                "max_iterations": data.max_iterations}
+    if isinstance(data, library_results.HeatFlow):
+        return {"input_power_w": data.input_power_w, "heat_out_w": data.total_w,
+                "rows": [dict(_plain(row), share=row.share(data.input_power_w)) for row in data.rows]}
+    if isinstance(data, library_results.Fields):
+        found = {"states": len(data.steps), "frequencies_hz": _plain(data.frequencies), "port": data.port,
+                 "where": data.where}
+        return {key: value for key, value in found.items() if value not in (None, [], "")}
+    # the columns of a table are the keys of its rows
+    return {key: value for key, value in _plain(data).items() if key not in ("path", "note", "columns")}
+
+
+def summarize_results(model_folder: str) -> dict:
+    """The results of a model in numbers, also while its run goes on: size, time and memory of the run with the
+    passes of mesh refinement, the S-parameter files with ports and frequency range, the lowest and highest
+    temperature, the temperature of each heat source and device, and where the heat leaves the model.
+
+    Each entry has kind, path and note (e.g. 'de-embedded'), and what was read from the file. problem: why a
+    file could not be read, e.g. because the run has not written it yet. A value that is null is not in the file.
+    Temperatures are in kelvin. For the S-parameters themselves: sparameter_summary, and passive_values for an
+    inductor or capacitor."""
+    folder = _folder(model_folder)
+    simulator, _ = _simulator_of(folder)
+    entries = []
+    for result in simulator.results(folder):
+        entry = {"kind": result.kind, "path": result.path, "note": result.note}
+        try:
+            entry.update(_in_numbers(result.read()))
+        except library_results.ResultError as error:
+            entry["problem"] = str(error)
+        entries.append(entry)
+    return {"model_folder": folder, "simulator": simulator.name, "results": entries}
+
+
+# what the files that are made from the S-parameters of a run have at the end of their names
+MADE_FROM_RAW = ("_deembedded", "_dc")
+
+
+def _not_solved(data):
+    """The ports that were not excited in the run of an S-parameter file. A file that was made from the one of
+    the run (de-embedded, with a DC point) doesn't show them by itself: the file of the run, next to it, does."""
+    stem, suffix = os.path.splitext(data.path)
+    raw = stem
+    for end in MADE_FROM_RAW:
+        raw = raw.removesuffix(end)
+    if raw != stem and os.path.isfile(raw + suffix):
+        try:
+            return result_numbers.ports_not_solved(library_results.read_touchstone(raw + suffix))
+        except library_results.ResultError:
+            pass
+    return result_numbers.ports_not_solved(data)
+
+
+def _touchstone(path):
+    path = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(path):
+        raise ToolProblem(f"{path} is not a file.")
+    try:
+        return library_results.read_touchstone(path)
+    except library_results.ResultError as error:
+        raise ToolProblem(str(error)) from None
+
+
+def sparameter_summary(files: list[str], parameters: list[str] | None = None,
+                       frequencies_hz: list[float] | None = None) -> dict:
+    """Numbers from S-parameter files (Touchstone: .s1p, .s2p, ...), of a model or from elsewhere, e.g. a
+    measurement: ports, frequency range, reference impedance, whether the data are passive and reciprocal, and
+    for each S-parameter the lowest and highest dB value with its frequency, and dB and phase at frequencies_hz.
+
+    files: paths, e.g. from list_results. Several files to compare, e.g. raw and de-embedded.
+    parameters: e.g. ["S11", "S21"]. Without it: all Sij with i >= j, up to four ports.
+    A value at a frequency is the one of the nearest point of the file, and hz says which one that was.
+    passive false: at some frequency the data give more power than they get. Tell the designer, with the
+    frequency: the result is wrong there.
+    ports_not_solved: ports that were not excited in the run. The S-parameters for a wave into them are not in
+    the file, and passive is null then: it needs all ports."""
+    try:
+        frequencies = [float(value) for value in frequencies_hz or []]
+        found = []
+        for path in files:
+            data = _touchstone(path)
+            found.append(result_numbers.summary(data, parameters, frequencies, _not_solved(data)))
+        return {"files": found}
+    except library_results.ResultError as error:
+        raise ToolProblem(str(error)) from None
+
+
+def passive_values(file: str, device: str = "inductor", connection: str = "",
+                   frequencies_hz: list[float] | None = None) -> dict:
+    """Inductance or capacitance, resistance and quality factor of an inductor or capacitor, from an S-parameter
+    file with one or two ports: the values at the lowest frequency of the file, the highest Q below the
+    self-resonance, the self-resonance frequency, and the values at frequencies_hz.
+
+    device: "inductor" or "capacitor".
+    connection, for a file with two ports: "differential" (between the two ports, none grounded), "single_ended"
+    (port 2 grounded) or "series" (the series branch of the pi model). Q and the self-resonance differ a lot
+    between them. Ask the designer how the device is connected in the circuit; don't choose one yourself.
+    self_resonance_hz null: there is none in the frequency range of the file.
+    Units are in the names: inductance_h in henry, capacitance_f in farad."""
+    try:
+        data = _touchstone(file)
+        return result_numbers.passive_values(data, device, connection,
+                                             [float(value) for value in frequencies_hz or []], _not_solved(data))
+    except library_results.ResultError as error:
+        raise ToolProblem(str(error)) from None
+
+
 # ------------------------------------------------------------------------------------------------------- running
 
 def list_targets() -> dict:
@@ -503,4 +635,5 @@ def list_runs() -> dict:
 # the table of the server: the tools in the order of a session
 TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, change_settings, open_in_setupsim,
          build_model, build_status, stop_build, estimate_model, list_targets, check_target, submit_simulation,
-         simulation_status, stop_simulation, list_runs, list_results)
+         simulation_status, stop_simulation, list_runs, list_results, summarize_results, sparameter_summary,
+         passive_values)
