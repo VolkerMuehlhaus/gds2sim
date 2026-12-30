@@ -21,7 +21,8 @@
         print(result.kind, result.note, result.path)
         data = result.read()        # SParameters, Fields, RunSummary, ...
 
-data.py: the classes. touchstone.py, vtk.py: readers for file formats that no simulator owns. The files of one
+data.py: the classes. touchstone.py, vtk.py: readers for file formats that no simulator owns. numbers.py: numbers
+from S-parameters (range, passivity, L, C, Q), for programs that report without a plot. The files of one
 simulator are read in its folder under simulators. Viewers are not here, they belong to setupSim.
 """
 

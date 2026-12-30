@@ -574,7 +574,7 @@ setupSim opens the matching viewer for the kind. The viewers are part of setupSi
 - A run summary for Elmer. Elmer writes these numbers into its log only.
 - Converting the results of Palace and Elmer is still done by the script `combine_extend_snp.py`, as a step of the run plan: Touchstone files from the solver output, de-embedding, the DC point. For openEMS, the run command writes both Touchstone files, the raw and the de-embedded one (`results/deembedding.py` for the estimated port inductance, `results/port_calibration.py` for port walls). There is no DC point for openEMS.
 - The scripts `palace_summary.py` and `thermal_summary.py` keep their own readers. They also run by themselves on a server, and fixes from gds2palace merge into them.
-- Tables and plots as text or picture. They belong to the programs that show results.
+- Plots as pictures. They belong to the programs that show results. Numbers from S-parameters are in `results/numbers.py`, for programs that report without a plot: frequency range, passivity, dB and phase at frequencies, and L or C, R, Q and self-resonance of an inductor or capacitor. It also tells the ports that were not excited in a run: a Touchstone file has a fixed place for their S-parameters, and what fills it (0, or 0 dB, which reads as 1) is no result.
 
 `port_information.json` is written by both packages today, and stays the link between a model and its result files.
 
@@ -871,6 +871,8 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `change_settings` | `settings_file.change()` |
 | `open_in_setupsim` | starts setupSim with the settings file or the script, as a program of its own |
 | resource `gds2sim://agents-guide` | `AGENTS.md`, which ships with gds2sim |
+| `summarize_results` | `read()` of each result of the folder: the run summary, temperatures, device temperatures, heat flow, and what each S-parameter file holds |
+| `sparameter_summary`, `passive_values` | `results/numbers.py`: range, passivity, dB and phase; L or C, R, Q and self-resonance of an inductor or capacitor |
 | `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |
 | `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
 | `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
@@ -896,7 +898,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 Not built yet, in the order in which the server needs it:
 
 1. **The other advice**: port proposals and the checks of a layout, and with the ports a new settings file from a layout.
-2. **Results**: the S-parameter tools of today's server, the temperature of each device, and pictures of the model and the fields.
+2. **Results as pictures and circuits**: plots of S-parameters, pictures of the model and the fields, equivalent circuits, and the other S-parameter tools of today's server (mixed mode, figures of merit).
 
 ### From one server to the other
 
