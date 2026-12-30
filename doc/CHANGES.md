@@ -36,7 +36,8 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 - **File > Examples**: 28 examples with picture, keywords and model size. "Copy and Open" makes your own copy. See [Examples](setupsim_reference.md#examples).
 - **Preferences: start values for each simulator.** A mesh size for Palace is no longer the start value of an openEMS model. See [Preferences](setupsim_reference.md#preferences).
 - **Field viewer**: the fields have names in words with their units. A right-click on the Z slider jumps to a layer, now also in EM results. (0.1.0b7)
-- **Field viewer: current density in Palace results.** With metal solved inside, the viewer shows the current density J in the conductors, as for openEMS. See [3D Field Viewer](setupsim_reference.md#3d-field-viewer).
+- **Field viewer: "Hide values below range"** draws only where the field reaches the color range, so that what lies behind becomes visible. The legend text has a thin edge and can be read on any model. See [3D Field Viewer](setupsim_reference.md#3d-field-viewer).
+- **Field viewer, Palace results**: the surface current density has its name, unit and magnitude, and a clip no longer mixes the values of two materials at their boundary.
 - **Update with one click**: Help > Version information shows the newest versions and installs them. See [Update](installation.md#update). (0.1.0b5)
 
 **Settings files and scripts**
