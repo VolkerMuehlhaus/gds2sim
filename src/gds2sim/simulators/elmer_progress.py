@@ -17,6 +17,7 @@
 ########################################################################
 """Progress of an ElmerSolver run, from the lines of its log. For both Elmer simulators.
 
+    ELMER SOLVER (v 26.2) STARTED AT: 2026/12/30 09:56:35
     ParCommInit:  Initialize #PEs:            2
     MAIN: Time: 3/40:   3.000E+00            EM: the frequencies are Elmer's time steps
     ERROR:: ...  /  ... Numerical Error: Too many iterations was needed.
@@ -25,12 +26,17 @@
 import re
 
 PROCESSES = re.compile(r"Initialize #PEs:\s*(\d+)")
+VERSION = re.compile(r"^ELMER SOLVER \(v ([^)\s]+)\) STARTED")
 TIME_STEP = re.compile(r"^MAIN: Time: (\d+)/(\d+):")
 TROUBLE = re.compile(r"^ERROR::|Numerical Error|Failed convergence tolerances")
 
 
 def read_line (line, state, steps_are_frequencies):
     """Take one line of Elmer's log into the progress of a run"""
+    match = VERSION.search(line)
+    if match:
+        state.solver_version = match[1]
+        return
     match = PROCESSES.search(line)
     if match:
         state.processes = int(match[1])
