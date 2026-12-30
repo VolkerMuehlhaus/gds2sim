@@ -409,6 +409,11 @@ The built-in viewer clips the model along a single axis-aligned plane to reveal 
 
 The smallest drawn arrow is 15 % of the longest in every mode except Fixed.
 
+**Currents in a Palace result:** which field shows the current depends on the conductor model.
+
+- **Metal solved inside** (`solve_inside`, `solve_inside_skin`): the volume file has **Current density J** in A/m², with real part, imaginary part and magnitude. Clip through a conductor to see how the current spreads over its cross-section. The viewer calculates it from E and the conductivity of each body, so it needs the model files next to the results. The silicon has its current too, far smaller. The picture is only as fine as the mesh inside the metal: with cells much larger than the skin depth it shows a pattern of the cells along a line, which is not physical.
+- **Surface model** (`surface`): nothing is solved inside the metal, so there is no J. Open the file "on the boundaries": **Surface current density** in A/m is the current on the metal surfaces.
+
 **Value markers:** check Probe in the View box (key P) and click the model to place a numbered marker showing the field value at that point. This works from any angle, on the clipped solid, its cut face or the 2D plane; dragging still rotates. The Markers list beside the view shows the marker number, value and x / y / z in µm, with Remove, Clear and Copy (tab-separated, for spreadsheets). Temperatures are shown in the unit of the Field panel. Right-click the model for Jump to Maximum in Cut Plane (with the clip plane on), Jump to Maximum on Surface of Body N (the body you clicked, e.g. the chip), Add Marker Here, Remove Marker N and Clear Markers. Markers update when you change the field, result file or cycle.
 
 **Keys** (click the 3D view first): R / F / Home reset camera, I isometric, X / Y / Z axis views (Shift: negative side), + / − zoom, arrow keys pan, O parallel projection, M find max., A arrows, P probe, PgUp / PgDn move the clip plane, Ctrl+C copy the view. Right-click opens the context menu; right-drag zooms.
