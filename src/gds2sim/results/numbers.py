@@ -107,7 +107,7 @@ def summary (data, parameters=None, frequencies=None, not_solved=None):
         pairs = [(i, j) for i, j in default_parameters(data.ports) if j not in missing]
         pairs += [(j, i) for i, j in default_parameters(data.ports) if j in missing and i not in missing and i != j]
     found = {"file": data.path, "note": data.note, "ports": data.ports, "points": len(f),
-             "f_start_hz": float(f[0]), "f_stop_hz": float(f[-1]), "z0_ohm": float(data.z0),
+             "f_start_hz": float(f[0]), "f_stop_hz": float(f[-1]), "z0_ohm": _z0_plain(data.z0),
              "ports_not_solved": missing}
     if missing:
         # whether the data are passive and reciprocal needs the whole matrix
@@ -140,20 +140,27 @@ def summary (data, parameters=None, frequencies=None, not_solved=None):
     return found
 
 
+def _z0_plain (z0):
+    """One number, or a list with one per port."""
+    return float(z0) if isinstance(z0, (int, float)) else [float(value) for value in z0]
+
+
 def _z_and_y (data):
-    """Z and Y matrices over frequency, from S with one reference impedance for all ports. Frequencies where the
-    matrix can't be inverted (an ideal open or short) get nan."""
+    """Z and Y matrices over frequency, from S with real reference impedances (one for all ports, or one each).
+    Frequencies where the matrix can't be inverted (an ideal open or short) get nan."""
     import numpy as np
     s = np.asarray(data.s, dtype=complex)
     one = np.eye(data.ports)
+    root = np.diag(np.sqrt(np.broadcast_to(np.asarray(data.z0, dtype=float), (data.ports,))))
+    back = np.linalg.inv(root)
     z, y = np.full_like(s, np.nan), np.full_like(s, np.nan)
     for k in range(len(s)):
         try:
-            z[k] = data.z0 * (one + s[k]) @ np.linalg.inv(one - s[k])
+            z[k] = root @ (one + s[k]) @ np.linalg.inv(one - s[k]) @ root
         except np.linalg.LinAlgError:
             pass
         try:
-            y[k] = (one - s[k]) @ np.linalg.inv(one + s[k]) / data.z0
+            y[k] = back @ (one - s[k]) @ np.linalg.inv(one + s[k]) @ back
         except np.linalg.LinAlgError:
             pass
     return z, y

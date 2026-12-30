@@ -53,7 +53,12 @@ def test_touchstone_in_db_and_in_magnitude_and_over_several_lines(tmp_path):
 
 @pytest.mark.parametrize("name, text, words", [
     ("y.s1p", "# GHZ Y RI R 50\n1 0 0\n", "Y-parameters"),
-    ("v2.s1p", "[Version] 2.0\n# GHZ S RI R 50\n1 0 0\n", "version 2"),
+    ("lower.s2p", "[Version] 2.0\n# GHZ S RI R 50\n[Number of Ports] 2\n[Matrix Format] Lower\n"
+                  "[Network Data]\n1 0 0 0 0 0 0\n", "matrix format 'Lower'"),
+    ("mixed.s2p", "[Version] 2.0\n# GHZ S RI R 50\n[Number of Ports] 2\n[Mixed-Mode Order] D1,2 C1,2\n"
+                  "[Network Data]\n1 0 0 0 0 0 0 0 0\n", "mixed-mode data"),
+    ("few.s2p", "[Version] 2.0\n# GHZ S RI R 50\n[Number of Ports] 2\n[Reference] 50\n"
+                "[Network Data]\n1 0 0 0 0 0 0 0 0\n", "1 values for 2 ports"),
     ("short.s2p", "# GHZ S RI R 50\n1 0 0 0 0\n", "don't fit 2 ports"),
     ("empty.s2p", "# GHZ S RI R 50\n", "don't fit 2 ports"),
     ("text.s1p", "# GHZ S RI R 50\n1 0 nothing\n", "not a number"),
@@ -387,3 +392,27 @@ def test_every_result_of_every_simulator_can_be_read(tmp_path):
             assert result.reader is not None or result.kind == "S-parameters", (name, result)
             kinds.add(result.kind)
     assert kinds == {"S-parameters", "run summary", "fields", "temperatures", "device temperatures", "heat flow"}
+
+
+@pytest.mark.parametrize("order, s21", [("21_12", 0.3), ("12_21", 0.2), (None, 0.3)])
+def test_a_touchstone_file_of_version_2(tmp_path, order, s21):
+    """Version 2 says in which order a file with two ports has S21 and S12, and has a reference impedance for each
+    port, which can go on in the next line."""
+    lines = ["[Version] 2.0", "# GHZ S RI R 50", "[Number of Ports] 2"]
+    lines += [f"[Two-Port Data Order] {order}"] if order else []
+    lines += ["[Number of Frequencies] 1", "[Reference] 100", "25", "[Network Data]", "1 0.1 0 0.3 0 0.2 0 0.4 0",
+              "[Noise Data]", "1 2 3 4 5", "[End]"]
+    path = tmp_path / "v2.s2p"
+    path.write_text("\n".join(lines) + "\n")
+    data = results.read_touchstone(str(path))
+    assert data.z0 == (100.0, 25.0) and data.frequencies[0] == 1e9
+    assert data.value(2, 1)[0] == pytest.approx(s21) and data.value(2, 2)[0] == pytest.approx(0.4)
+
+
+def test_version_2_with_the_same_reference_at_all_ports(tmp_path):
+    """One number then, as for a file of version 1; and the number of ports can come from the file (.ts)."""
+    path = tmp_path / "three.ts"
+    path.write_text("[Version] 2.0\n# GHZ S RI R 50\n[Number of Ports] 3\n[Reference] 75 75 75\n[Network Data]\n"
+                    "1 0 0 0 0 0 0\n 0 0 0 0 0.5 0\n 0 0 0 0 0 0\n[End]\n")
+    data = results.read_touchstone(str(path))
+    assert data.z0 == 75.0 and data.ports == 3 and data.value(2, 3)[0] == pytest.approx(0.5)

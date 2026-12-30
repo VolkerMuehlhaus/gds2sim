@@ -33,6 +33,8 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `summarize_results` | the results of a model in numbers: the run, S-parameter files, temperatures, heat flow |
 | `sparameter_summary` | numbers from S-parameter files: range, passivity, dB and phase at frequencies |
 | `passive_values` | L or C, R, Q and self-resonance of an inductor or capacitor |
+| `transform_sparameters` | writes S-parameters in another form: mixed mode (differential and common mode, CMRR), other reference impedances, ports terminated, two files in a row |
+| `figures_of_merit` | transformer, balun, coupler, power divider and line values from an S-parameter file |
 | `fit_equivalent_circuit` | a SPICE netlist of an S-parameter file, with [snp2le](https://github.com/iic-jku/snp2le): inductor, MIM capacitor, line and other structures, or a universal passive model |
 | `show_model` | opens a model that was built in the viewer of its simulator: the mesh in gmsh, an openEMS model in AppCSXCAD |
 | `show_fields` | opens fields, currents and temperatures in the field viewer of setupSim, or writes a picture of them that the assistant can read. Can cut the model open at a layer |
