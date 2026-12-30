@@ -375,6 +375,42 @@ def test_a_model_opens_in_the_viewer_of_its_simulator(tmp_path, no_window):
         tools.show_model(grid)
 
 
+def test_a_cut_at_a_layer(tmp_path, no_window):
+    folder, files = solved_with_fields(tmp_path)
+    tools.show_fields(folder, field="J_s_real", cut_layer="TopMetal2", view="Z+")
+    assert no_window.calls[0][0][-8:-2] == ["--array", "J_s_real", "--clip-layer", "TopMetal2", "--view-axis", "Z+"]
+    with pytest.raises(ToolProblem, match="in place of cut_axis"):
+        tools.show_fields(folder, cut_layer="TopMetal2", cut_axis="Z")
+
+
+def test_a_stackup_in_numbers(tmp_path):
+    names = [entry["name"] for entry in tools.list_stackups()["stackups"]]
+    assert "SG13G2_FEM_FDTD_300um.xml" in names
+    path = tools.list_stackups()["stackups"][names.index("SG13G2_FEM_FDTD_300um.xml")]["path"]
+    data = tools.describe_stackup(path)
+    top = [layer for layer in data["layers_bottom_to_top"] if layer["name"] == "TopMetal2"][0]
+    assert (top["gds_layer"], top["zmin"], top["zmax"]) == (134, 295.1, 298.1)
+    json.dumps(data)        # plain data
+    thin = tools.describe_stackup(path, {"total_thickness": 200})
+    assert [layer for layer in thin["layers_bottom_to_top"] if layer["name"] == "TopMetal2"][0]["zmax"] == 198.1
+    with pytest.raises(ToolProblem, match="below its minimum"):
+        tools.describe_stackup(path, {"total_thickness": 5})
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.describe_stackup(str(tmp_path / "none.xml"))
+
+
+def test_a_stackup_opens_in_the_stackup_editor(tmp_path, no_window, monkeypatch):
+    path = tmp_path / "stack.xml"
+    path.write_text("<Stackup/>")
+    assert tools.show_stackup(str(path))["opened"] == str(path)
+    assert no_window.calls[0][0] == ["python", "-m", "setupsim.stackupEditor", str(path)]
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.show_stackup(str(tmp_path / "none.xml"))
+    monkeypatch.setattr(tools, "_has_a_screen", lambda: False)
+    with pytest.raises(ToolProblem, match="no screen"):
+        tools.show_stackup(str(path))
+
+
 def test_the_viewers_need_setupsim(monkeypatch):
     import importlib.util
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)

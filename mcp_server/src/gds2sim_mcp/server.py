@@ -76,8 +76,9 @@ How to work:
   your own. Pass on what it says about the fit.
 - When the designer wants to see something, show it with the programs of gds2sim, never with a script of your
   own: show_model (the model and its mesh), show_fields (fields, currents, temperatures), show_sparameters
-  (curves). They open windows on the designer's screen, which you don't see. show_fields can also write a picture
+  (curves), show_stackup (the stackup). They open windows on the designer's screen, which you don't see. show_fields can also write a picture
   that you can read.
+- The stackup: describe_stackup has layers, heights and materials. Never calculate heights from the XML file.
 - A value that a tool returns as None is not known. Say so.
 - All paths are on the computer where this server runs.
 

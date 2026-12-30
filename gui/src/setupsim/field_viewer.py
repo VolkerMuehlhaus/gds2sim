@@ -908,6 +908,9 @@ _VOLUME_CELL_TYPES = (pv.CellType.TETRA, pv.CellType.QUADRATIC_TETRA)
 # boundary, the plane lies on mesh faces, and it is not clear which side's values are shown (with heat flux output,
 # there is one value per body there).
 _LAYER_CLIP_INSET = 0.01
+# --clip-layer ... above: this part of the height of the model above the top of the layer, so that the top face of the
+# layer stays in the picture
+_LAYER_CLIP_ABOVE = 0.0005
 
 
 def _body_z_ranges(mesh, body_names):
@@ -3292,6 +3295,13 @@ def main():
     parser.add_argument("--clip-max", action="store_true",
                          help="move the clip plane to the hotspot (largest value of the "
                               "selected field) along --clip-axis, like Find max. (requires it)")
+    parser.add_argument("--clip-layer", metavar="NAME",
+                        help="clip along Z at a layer of the model, by its name in the layer menu of the Z slider "
+                             "(the conductors of an EM model, the bodies of a thermal one), in place of "
+                             "--clip-axis Z --clip-position")
+    parser.add_argument("--clip-layer-side", choices=["above", "top", "middle", "bottom"], default="above",
+                        help="with --clip-layer: just above the layer, so that its top face stays (default), or "
+                             "inside it near its top, in its middle or near its bottom")
     parser.add_argument("--arrows", action="store_true",
                          help="overlay vector-field direction arrows (only takes effect "
                               "when the selected array is a vector)")
@@ -3341,6 +3351,8 @@ def main():
         parser.error("--clip-position/--clip-max require --clip-axis")
     if args.clip_position is not None and args.clip_max:
         parser.error("--clip-position and --clip-max are mutually exclusive")
+    if args.clip_layer and (args.clip_axis or args.clip_position is not None or args.clip_max):
+        parser.error("--clip-layer stands in place of --clip-axis, --clip-position and --clip-max")
     if args.opacity is not None and not (0 <= args.opacity <= 100):
         parser.error("--opacity must be between 0 and 100")
     if args.arrow_length and args.arrows_scaled and args.arrow_length != "scaled":
@@ -3527,6 +3539,25 @@ def main():
             window.clip_slider.setValue(
                 window._position_um_to_slider_value(args.clip_axis, args.clip_position))
             window.clip_enabled_cb.setChecked(True)
+
+    if args.clip_layer:
+        window.axis_radio_z.setChecked(True)
+        wanted = args.clip_layer.strip().lower()
+        found = [index for index, (name, _zmin, _zmax) in enumerate(window._layer_ranges)
+                 if wanted in [part.strip().lower() for part in name.split(",")]]
+        if not found:
+            names = ", ".join(name for name, _zmin, _zmax in window._layer_ranges)
+            die(f"--clip-layer {args.clip_layer!r} is not a layer of this model. "
+                + (f"Its layers: {names}" if names else "No layers are known for this result."))
+        if args.clip_layer_side == "above":
+            _name, zmin, zmax = window._layer_ranges[found[0]]
+            lowest, highest = window._full_mesh.bounds[4], window._full_mesh.bounds[5]
+            window.clip_slider.setValue(window._position_native_to_slider_value(
+                "Z", zmax + _LAYER_CLIP_ABOVE * (highest - lowest)))
+            window._update_clip_position_label()
+            window.clip_enabled_cb.setChecked(True)
+        else:
+            window._move_slider_to_layer(found[0], args.clip_layer_side)
 
     if args.screenshot:
         # _ClipWorker's succeeded/failed signals only get delivered while the
