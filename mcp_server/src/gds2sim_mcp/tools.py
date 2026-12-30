@@ -37,7 +37,8 @@ from gds2sim.core import messages as library_messages
 from gds2sim.core import settings as settings_description
 from gds2sim.core.messages import ModelError
 from gds2sim.run import RunError
-from gds2sim.scripting import build_script, settings_file
+from gds2sim.scripting import build_script
+from gds2sim.scripting import settings_file as library_settings_file
 
 from . import __version__
 
@@ -120,7 +121,7 @@ def _script_of(path):
     """The model script of a settings file, written as Create Model of setupSim writes it: what
     gds2sim.scripting.settings_file did. A settings file is data, so this needs no process of its own."""
     try:
-        return settings_file.report(path)
+        return library_settings_file.report(path)
     except ModelError as error:
         raise ToolProblem(error.message.text) from None
 
@@ -132,7 +133,7 @@ def _read_script(model_script, settings):
     if not os.path.isfile(script):
         raise ToolProblem(f"{script} is not a file.")
     from_file = None
-    if settings_file.is_settings_file(script):
+    if library_settings_file.is_settings_file(script):
         from_file = _script_of(script)
         script = from_file["script"]
     command = [sys.executable, "-m", "gds2sim.scripting.read_script", script, "--json"]
@@ -192,6 +193,29 @@ def suggest_mesh_size(model_script: str, settings: dict | None = None) -> dict:
     return {"script": data["script"], "simulator": data["simulator"], "simulator_label": data["simulator_label"],
             "refined_cellsize_now": (data.get("model") or {}).get("refined_cellsize"), **(data["mesh_size"] or {}),
             "settings_file": data["settings_file"]}
+
+
+def change_settings(settings_file: str, settings: dict | None = None, simulator: str = "") -> dict:
+    """Write other values for some settings into a settings file of setupSim (.simcfg, .tsimcfg), or choose another
+    simulator for its model. Only what the designer agreed to: the file is their model, and setupSim opens it.
+
+    settings: {name: value}, with the names, units and limits of describe_settings (frequencies in Hz). null takes
+    a setting out of the file. Every value is checked first: with one that can't be used, nothing is written.
+    simulator: palace, elmer or openems for an EM model. The settings of the simulator before stay in the file.
+
+    The model script is not written here: check_model, suggest_mesh_size and build_model write it from the changed
+    file. Run check_model afterwards. A model whose script was changed by hand is refused: change the script then.
+
+    Returns changed: {name: {"before": ..., "now": ...}}, null for a setting that is not in the file."""
+    path = os.path.abspath(os.path.expanduser(settings_file))
+    if not os.path.isfile(path):
+        raise ToolProblem(f"{path} is not a file.")
+    try:
+        done = library_settings_file.change(path, settings, simulator or None)
+    except ModelError as error:
+        raise ToolProblem(error.message.text) from None
+    return {"settings_file": done.path, "simulator": done.simulator.name, "simulator_label": done.simulator.label,
+            "changed": {key: {"before": before, "now": now} for key, (before, now) in done.changes.items()}}
 
 
 def build_model(model_script: str, settings: dict | None = None) -> dict:
@@ -410,5 +434,5 @@ def list_runs() -> dict:
 
 
 # the table of the server: the tools in the order of a session
-TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, build_model, build_status,
+TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, change_settings, build_model, build_status,
          stop_build, estimate_model, list_targets, check_target, submit_simulation, simulation_status, stop_simulation, list_runs, list_results)

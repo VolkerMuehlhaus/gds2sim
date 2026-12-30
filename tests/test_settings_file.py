@@ -150,6 +150,74 @@ def test_a_port_that_setupsim_refuses(tmp_path):
     assert not os.path.exists(tmp_path / "line.py")
 
 
+# ---------------------------------------------------------------- changing a settings file
+
+def test_values_are_written_into_the_file(tmp_path):
+    path = model(tmp_path, klayout={"piece": "A"})
+    done = settings_file.change(path, {"fstop": 60e9, "refined_cellsize": 2, "fpoint": [24e9, 60e9], "order": 3.0})
+    assert done.changes == {"fstop": (40e9, 60e9), "refined_cellsize": (5.0, 2), "fpoint": (None, [24e9, 60e9]),
+                            "order": (2, 3.0)}
+    data = content(path)
+    saved = data["saved_values"]
+    assert saved["fstop"] == 60.0 and saved["fpoint"] == [24.0, 60.0], "in GHz, as setupSim saves them"
+    assert saved["order"] == 3 and isinstance(saved["order"], int)
+    assert saved["GdsFile"] == "line.gds" and data["klayout"] == {"piece": "A"}, "the rest of the file stays"
+    found = read_script.read_model(settings_file.write_script(path).script)
+    assert found.settings["fstop"] == 60e9 and found.settings["refined_cellsize"] == 2
+    # the same value again: nothing to do, and the file is not written
+    before = os.path.getmtime(path)
+    assert settings_file.change(path, {"fstop": 60e9}).changes == {}
+    assert os.path.getmtime(path) == before
+
+
+def test_a_setting_is_taken_out_of_the_file(tmp_path):
+    path = model(tmp_path)
+    assert settings_file.change(path, {"meshsize_max": None}).changes == {"meshsize_max": (70.0, None)}
+    assert "meshsize_max" not in content(path)["saved_values"]
+    assert "meshsize_max" in settings_file.read(path).filled, "the start value of setupSim holds"
+
+
+@pytest.mark.parametrize("values, text", [
+    ({"order": 7}, "must be"), ({"refined_cellsize": -1}, "must be"), ({"conductor_model": "gold"}, "must be"),
+    ({"refined_cellsize": "fine"}, "must be"), ({"preprocess_gds": "yes"}, "true or false"),
+    ({"fstopp": 1e9}, "Did you mean 'fstop'"), ({"energy_limit": -50}, "another simulator"),
+    ({"no_gui": True}, "no setting of a model"), ({"wall_extension": 5}, "not offered"),
+    ({"fstop": "high"}, "must be"), ({"fpoint": ["24 GHz"]}, "can't be"),
+])
+def test_what_can_not_be_used_changes_nothing(tmp_path, values, text):
+    path = model(tmp_path)
+    before = content(path)
+    with pytest.raises(ModelError, match=text):
+        settings_file.change(path, {"fstart": 1e9, **values})
+    assert content(path) == before, "not the good value either"
+
+
+def test_another_simulator(tmp_path):
+    path = model(tmp_path)
+    done = settings_file.change(path, {"energy_limit": -50}, simulator="openems")
+    assert done.simulator.name == "openems" and content(path)["simulator"] == "openems"
+    assert settings_file.read(path).simulator.name == "openems"
+    assert content(path)["saved_values"]["conductor_model"] == "surface", "for the way back"
+    assert "create_openems" in settings_file.script_text(settings_file.read(path))
+    settings_file.change(path, simulator="elmer")
+    assert content(path)["elmer_mode"] is True and "simulator" not in content(path)
+    with pytest.raises(ModelError, match="is an EM model"):
+        settings_file.change(path, simulator="elmer_thermal")
+
+
+def test_a_file_whose_script_was_changed_is_not_changed(tmp_path):
+    path = model(tmp_path)
+    script = settings_file.write_script(path).script
+    settings_file.change(path, {"fstop": 60e9})        # the script is as it was written: the file is the model
+    assert settings_file.write_script(path).state == "written"
+    with open(script, "a", encoding="utf-8") as f:
+        f.write("# my change\n")
+    before = content(path)
+    with pytest.raises(ModelError, match="would not reach the model"):
+        settings_file.change(path, {"fstop": 70e9})
+    assert content(path) == before
+
+
 def test_what_is_no_settings_file(tmp_path):
     with pytest.raises(ModelError, match="neither .simcfg nor .tsimcfg"):
         settings_file.read(str(tmp_path / "line.py"))

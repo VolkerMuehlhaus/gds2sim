@@ -167,6 +167,23 @@ def test_a_settings_file_in_place_of_a_script(tmp_path):
         tools.check_model(str(tmp_path / "wrong.simcfg"))
 
 
+def test_change_settings_writes_into_the_settings_file(tmp_path):
+    path = settings_file_model(tmp_path)
+    assert "fstop" in tools.check_model(path)["settings_file"]["start_values"]
+    done = tools.change_settings(path, {"fstart": 1e9, "fstop": 30e9, "refined_cellsize": 4.0})
+    assert done["simulator"] == "palace"
+    assert done["changed"]["fstop"] == {"before": None, "now": 30e9}
+    found = tools.check_model(path)
+    assert found["settings_file"]["state"] == "written" and "fstop" not in found["settings_file"]["start_values"]
+    assert tools.suggest_mesh_size(path)["refined_cellsize_now"] == 4.0
+    with pytest.raises(ToolProblem, match="Did you mean 'fstop'"):
+        tools.change_settings(path, {"fstopp": 1})
+    assert tools.change_settings(path, simulator="openems")["simulator_label"] == "openEMS"
+    assert tools.check_model(path)["simulator"] == "openems"
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.change_settings(str(tmp_path / "none.simcfg"), {"fstop": 1e9})
+
+
 def test_check_model_says_what_is_wrong(tmp_path):
     found = tools.check_model(script(tmp_path), settings={"conductor_model": "gold"})
     assert found["errors"] == 1 and found["model"] is None

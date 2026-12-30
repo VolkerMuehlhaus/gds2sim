@@ -868,6 +868,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `list_simulators`, `describe_settings` | `simulators.as_data()`, `installed()`, the settings description |
 | `check_model`, `suggest_mesh_size` | `scripting/read_script.py`: the script runs up to its first model, in a process of its own; then `read()`, `check()` and `suggest_mesh_size()` of the simulator |
 | the same three tools with a settings file | `scripting/settings_file.py`: writes the model script of the file first, then as above |
+| `change_settings` | `settings_file.change()` |
 | `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |
 | `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
 | `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
@@ -885,13 +886,13 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - The script writer is in the library for this: `scripting/script_writer.py`, with the questions about the simulator that it asks (`scripting/simulator_offer.py`). setupSim uses the same files, so both write the same script. `gui/tests/test_settings_file_script.py` compares the two for examples of each simulator.
 - A script that was changed since it was written from the settings file is the model. It is kept, and the tool says so.
 - A setting that the file doesn't have gets the start value that setupSim comes with, and the tool names these settings. A file that a layout tool wrote has only the layout, the stackup and the ports, so the frequency range is among them: the assistant asks the designer. The start values that a designer set in the Preferences of setupSim are not used: they are stored by Qt, for the window.
+- `change_settings` writes values into the file (`settings_file.change()`), e.g. the frequency range or the mesh size that the designer agreed to, or another simulator. Each value is checked against the settings description, and nothing is written if one can't be used. A file whose script was changed by hand is refused: its change would not reach the model.
 - How the solver runs on this computer (the engine of openEMS, the number of threads) is not written into the script. setupSim writes it there; without it, the choice for the computer holds, which is the same.
 
 Not built yet, in the order in which the server needs it:
 
-1. **Changing a settings file.** A tool that writes a value into the settings file, e.g. the frequency range or the mesh size that the designer agreed to. Today the assistant passes such values with `settings`, for one call.
-2. **The other advice**: port proposals and the checks of a layout.
-3. **Results**: the S-parameter tools of today's server, pictures of the model and the fields, the guide for assistants as a resource, and the tool that opens the model in setupSim.
+1. **The other advice**: port proposals and the checks of a layout, and with the ports a new settings file from a layout.
+2. **Results**: the S-parameter tools of today's server, pictures of the model and the fields, the guide for assistants as a resource, and the tool that opens the model in setupSim.
 
 ### From one server to the other
 

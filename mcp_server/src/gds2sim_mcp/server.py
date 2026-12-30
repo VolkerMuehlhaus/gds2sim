@@ -40,7 +40,7 @@ argument, or the model says it.
 This is a first version. It works with models that exist, as a model script or as a settings file of setupSim
 (.simcfg, .tsimcfg): check_model and suggest_mesh_size read a model without building it, build_model builds it,
 and build_status follows that. For a settings file, the tools write its model script first, as Create Model of
-setupSim does; setupSim opens the same file. estimate_model,
+setupSim does; setupSim opens the same file. change_settings writes values into a settings file. estimate_model,
 check_target, submit_simulation, simulation_status and list_results work on the folder of a model that was built,
 by build_model, by setupSim or by running its script.
 
@@ -49,6 +49,9 @@ How to work:
 - Propose a simulator by what it supports and where it can run (list_simulators), never by a ranking of accuracy.
 - Mesh size: propose the values of suggest_mesh_size, never a larger one, unless the designer asks for it. Where it
   gives no value, say that no study gives one, and pass on what it says. Never make up a number.
+- A value that the designer agreed to, such as the frequency range or the mesh size, goes into the settings file
+  with change_settings, so that it is their model from then on. To only try a value, pass it as settings to
+  check_model or build_model. For a model script, tell the designer the lines to change.
 - Building: check_model first, and fix what it reports. build_model returns at once: follow the build with
   build_status, and tell the designer when it takes long. Stop a build only when the designer says so.
 - Before a run: estimate_model and check_target. Tell the designer the target, the free memory and the estimate,
