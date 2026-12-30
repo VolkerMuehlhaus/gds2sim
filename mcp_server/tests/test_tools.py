@@ -186,6 +186,74 @@ def test_change_settings_writes_into_the_settings_file(tmp_path):
         tools.change_settings(str(tmp_path / "none.simcfg"), {"fstop": 1e9})
 
 
+# ------------------------------------------------------------------------------------------------ setupSim
+
+class Started:
+    """in place of subprocess.Popen: no window opens in a test"""
+    calls = []
+    code = None         # None: it keeps running
+
+    def __init__(self, command, **how):
+        Started.calls.append((command, how))
+
+    def wait(self, timeout):
+        if Started.code is None:
+            raise tools.subprocess.TimeoutExpired("setupSim", timeout)
+        return Started.code
+
+
+@pytest.fixture
+def no_window(monkeypatch):
+    Started.calls, Started.code = [], None
+    monkeypatch.setattr(tools.subprocess, "Popen", Started)
+    monkeypatch.setattr(tools, "_has_a_screen", lambda: True)
+    monkeypatch.setattr(tools, "_setupsim_command", lambda path: ["python", "-m", "setupsim", path])
+    monkeypatch.setattr(tools, "SETUPSIM_START", 0)
+    return Started
+
+
+def test_a_model_opens_in_setupsim(tmp_path, no_window):
+    path = settings_file_model(tmp_path)
+    assert tools.open_in_setupsim(path) == {"opened": path, "in": "setupSim"}
+    command, how = no_window.calls[0]
+    assert command[-1] == path and how["cwd"] == str(tmp_path)
+    assert how["stdin"] == how["stdout"] == tools.subprocess.DEVNULL, "it is no part of the server's own protocol"
+    assert how.get("start_new_session") or how.get("creationflags"), "it stays open when the server ends"
+    no_window.code = 1
+    with pytest.raises(ToolProblem, match="ended at once"):
+        tools.open_in_setupsim(path)
+
+
+def test_what_setupsim_can_not_open(tmp_path, no_window, monkeypatch):
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.open_in_setupsim(str(tmp_path / "none.simcfg"))
+    (tmp_path / "line.gds").write_bytes(b"")
+    with pytest.raises(ToolProblem, match="neither a settings file"):
+        tools.open_in_setupsim(str(tmp_path / "line.gds"))
+    path = settings_file_model(tmp_path)
+    monkeypatch.setattr(tools, "_has_a_screen", lambda: False)
+    with pytest.raises(ToolProblem, match="no screen"):
+        tools.open_in_setupsim(path)
+    monkeypatch.setattr(tools, "_setupsim_command", lambda path: None)
+    with pytest.raises(ToolProblem, match="setupSim is not installed"):
+        tools.open_in_setupsim(path)
+    assert no_window.calls == []
+
+
+def test_the_command_for_setupsim(tmp_path, monkeypatch):
+    import importlib.util
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
+    assert tools._setupsim_command("coil.tsimcfg")[1:] == ["-m", "setupsim", "coil.tsimcfg"]
+    assert tools._setupsim_command("coil.py")[1:] == ["-m", "setupsim", "-simcfg", "coil.py"], "a script"
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    assert tools._setupsim_command("coil.simcfg") is None
+
+
+def test_the_guide_for_assistants():
+    text = tools.agents_guide()
+    assert text.startswith("# AGENTS.md") and "create_palace" in text and "create_openems" in text
+
+
 def test_check_model_says_what_is_wrong(tmp_path):
     found = tools.check_model(script(tmp_path), settings={"conductor_model": "gold"})
     assert found["errors"] == 1 and found["model"] is None

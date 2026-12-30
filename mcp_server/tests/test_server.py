@@ -27,6 +27,8 @@ def test_the_server_offers_the_table_of_tools(tmp_path):
     async def calls(client):
         return {"tools": (await client.list_tools()).tools,
                 "simulators": await client.call_tool("list_simulators", {}),
+                "resources": (await client.list_resources()).resources,
+                "guide": await client.read_resource(tools.GUIDE),
                 "problem": await client.call_tool("estimate_model", {"model_folder": str(tmp_path / "none")})}
 
     start, found = session(calls)
@@ -38,5 +40,9 @@ def test_the_server_offers_the_table_of_tools(tmp_path):
     assert "model_script" in offered["check_model"].input_schema["required"]
     data = json.loads(found["simulators"].content[0].text)
     assert len(data["simulators"]) == 4
+    # the guide for assistants, which the instructions name
+    assert [str(resource.uri) for resource in found["resources"]] == [tools.GUIDE] and tools.GUIDE in start.instructions
+    assert found["guide"].contents[0].text.startswith("# AGENTS.md")
+    assert "open_in_setupsim" in start.instructions
     # what a tool can't do reaches the assistant as a message, not as a crash
     assert found["problem"].is_error and "is not a folder" in found["problem"].content[0].text

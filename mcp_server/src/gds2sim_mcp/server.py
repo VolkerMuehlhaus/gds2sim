@@ -45,6 +45,8 @@ check_target, submit_simulation, simulation_status and list_results work on the 
 by build_model, by setupSim or by running its script.
 
 How to work:
+- Before you write or change a model script, read the resource {tools.GUIDE}: the guide for assistants of
+  gds2sim, with the form of a script, the settings, ports and common mistakes.
 - The designer decides: frequency range, ports, stackup, simulator, accuracy against run time. Ask, don't assume.
 - Propose a simulator by what it supports and where it can run (list_simulators), never by a ranking of accuracy.
 - Mesh size: propose the values of suggest_mesh_size, never a larger one, unless the designer asks for it. Where it
@@ -52,6 +54,9 @@ How to work:
 - A value that the designer agreed to, such as the frequency range or the mesh size, goes into the settings file
   with change_settings, so that it is their model from then on. To only try a value, pass it as settings to
   check_model or build_model. For a model script, tell the designer the lines to change.
+- When a model is set up and checked, ask the designer how they want to go on: with you, or in setupSim, the
+  program with a window. Don't choose for them. open_in_setupsim opens the model there. The model is the same
+  file in both, so they can change over at any time, and setupSim is not needed to build or run it.
 - Building: check_model first, and fix what it reports. build_model returns at once: follow the build with
   build_status, and tell the designer when it takes long. Stop a build only when the designer says so.
 - Before a run: estimate_model and check_target. Tell the designer the target, the free memory and the estimate,
@@ -76,6 +81,13 @@ def _for_the_assistant (function):
         except tools.ToolProblem as problem:
             raise ToolError(str(problem)) from problem
     return call
+
+
+@server.resource(tools.GUIDE, name="gds2sim guide for assistants", mime_type="text/markdown",
+                 description="AGENTS.md of gds2sim: workflow, the form of a model script, settings, ports, common "
+                             "mistakes.")
+def agents_guide () -> str:
+    return tools.agents_guide()
 
 
 for _tool in tools.TOOLS:

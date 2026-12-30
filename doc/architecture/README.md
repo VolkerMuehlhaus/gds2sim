@@ -869,6 +869,8 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `check_model`, `suggest_mesh_size` | `scripting/read_script.py`: the script runs up to its first model, in a process of its own; then `read()`, `check()` and `suggest_mesh_size()` of the simulator |
 | the same three tools with a settings file | `scripting/settings_file.py`: writes the model script of the file first, then as above |
 | `change_settings` | `settings_file.change()` |
+| `open_in_setupsim` | starts setupSim with the settings file or the script, as a program of its own |
+| resource `gds2sim://agents-guide` | `AGENTS.md`, which ships with gds2sim |
 | `build_model`, `build_status`, `stop_build` | `scripting/build_script.py`: the first model of the script is read and built by its simulator, without a window, as a run of its own |
 | `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
 | `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
@@ -889,10 +891,12 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - `change_settings` writes values into the file (`settings_file.change()`), e.g. the frequency range or the mesh size that the designer agreed to, or another simulator. Each value is checked against the settings description, and nothing is written if one can't be used. A file whose script was changed by hand is refused: its change would not reach the model.
 - How the solver runs on this computer (the engine of openEMS, the number of threads) is not written into the script. setupSim writes it there; without it, the choice for the computer holds, which is the same.
 
+**With the assistant or in setupSim**: when a model is set up and checked, the assistant asks the designer how to go on, as the server's instructions say. `open_in_setupsim` opens the model there. It needs setupSim in the Python environment of the server and a screen; without them it says so, and the designer opens the file themselves.
+
 Not built yet, in the order in which the server needs it:
 
 1. **The other advice**: port proposals and the checks of a layout, and with the ports a new settings file from a layout.
-2. **Results**: the S-parameter tools of today's server, pictures of the model and the fields, the guide for assistants as a resource, and the tool that opens the model in setupSim.
+2. **Results**: the S-parameter tools of today's server, the temperature of each device, and pictures of the model and the fields.
 
 ### From one server to the other
 
