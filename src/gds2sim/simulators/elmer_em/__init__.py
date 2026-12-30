@@ -80,6 +80,12 @@ class ElmerEM (Simulator):
     def _after_mesh (self, model, msh_name, state):
         util_elmer.convert_mesh_to_elmer(msh_name, state)
 
+    def estimate (self, folder):
+        """The unknowns, from the Elmer mesh, and the peak memory for order 2 with the direct solver
+        (../elmer_estimate.py)"""
+        from ..elmer_estimate import estimate_em
+        return estimate_em(folder)
+
     def suggest_mesh_size (self, model, stackup_file=None):
         """The values of Palace: the mesh is made by the same code. No mesh study with Elmer confirms them, and the
         advice says so (mesh_size.py)"""

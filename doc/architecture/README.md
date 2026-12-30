@@ -292,9 +292,12 @@ Every number has its basis, as sentences in `basis`: the runs behind a fit, or w
 |---|---|---|---|
 | Palace | unknowns, from the tetrahedra of the mesh and the order | from the unknowns, fitted to 207 runs. Typical: Palace 0.20, upper bound: Palace 0.19 | none: it depends on how many frequencies the adaptive sweep solves |
 | openEMS | cells of the grid | from the cells, a straight line for each engine through measured runs. For the GPU engine also the memory of the graphics card | the excitation pulse of each port: a run takes at least that long |
-| Elmer EM, Elmer thermal | none yet | none yet | none yet |
+| Elmer EM | unknowns, from the tetrahedra of the Elmer mesh and the order | for order 2 with the direct solver (the default), a line through 4 measured runs. None for order 1 and the iterative solver: two runs each | none: every frequency is solved by itself, and the time for one depends on the computer. The estimate names the number of frequencies |
+| Elmer thermal | unknowns: the nodes of the Elmer mesh | for the iterative solver (the default), a line through 5 measured runs. None for the direct solver: two runs | none |
 
 **The memory of an openEMS model** grows with its cells, and each engine has its own line (`MEMORY_GB` in `openems/estimate.py`, with the measured values). The runs behind it, of 30 December 2026: a line and an inductor model at 0.6, 2, 7 and 20 million cells with each engine, and nine examples of setupSim with the GPU engine, all with openEMS 0.37 on one Windows computer with an NVIDIA graphics card. The upper value is 10 % and 0.1 GB above the line, which is above every one of these runs. What was not measured: models with PML boundaries, other graphics cards, Linux, and models above 20 million cells (the estimate says when it extrapolates).
+
+**The Elmer estimates** (`simulators/elmer_estimate.py`, with the measured values) come from runs of 30 December 2026 with Elmer 26.2, one process each, on one server. Elmer EM: a microstrip line and a 2 nH inductor at two mesh sizes each, 230,000 to 530,000 unknowns, which needed 4.3 to 9.7 GB. Elmer thermal: one heat source model from 22,000 to 670,000 nodes, 0.18 to 4.2 GB. The upper value is 10 % above the line, which is above every one of these runs. The direct solver of Elmer EM needs more memory per unknown as the model grows, so the estimate says when a model is larger than the measured ones. Not measured: runs with several processes, and other computers.
 
 **The run time of an openEMS model** is the number of time steps times the time for one step.
 
@@ -851,10 +854,10 @@ In the library since 30 December 2026: [Mesh size advice](#mesh-size-advice) say
 Today's server has these, and gds2sim has them not yet, or only in setupSim:
 
 - the check of a target before a run: free memory, number of cores. Done: `run.look_at()` and `run.check()` ([section 10](#10-running))
-- the estimate of the memory that a model needs: in setupSim and in today's server, not in the library. Done for Palace ([Estimates](#estimates))
+- the estimate of the memory that a model needs: in setupSim and in today's server, not in the library. Done ([Estimates](#estimates))
 - a server that refuses a second run while one is going on. Done: `run.start(if_busy="refuse")`
 - the advice tools of item 4 above, with a mesh size rule for each simulator. The mesh size is there ([Mesh size advice](#mesh-size-advice)). The proposals for ports and the checks of a layout are not
-- an estimate of memory and run time for every simulator, to compare what a model costs in each. Today there is one for Palace only. For openEMS it comes from the cells, the time step and the speed of the engine, see above. For that, the speeds that the engine test measures must be stored: today only the chosen engine is
+- an estimate of memory and run time for every simulator, to compare what a model costs in each. Memory: done for all four, each for its default solver settings ([Estimates](#estimates)). Run time: done for openEMS, as the least a run takes, from the cells, the time step and the speed of the engine; the engine test stores the speeds that it measures. Palace and Elmer have no run time estimate
 
 ### What is built
 

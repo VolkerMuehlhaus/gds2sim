@@ -52,6 +52,12 @@ class ElmerThermal (Simulator):
     def _after_mesh (self, model, msh_name, state):
         util_elmer.convert_mesh_to_elmer(msh_name, state)
 
+    def estimate (self, folder):
+        """The unknowns, which are the nodes of the Elmer mesh, and the peak memory with the iterative solver
+        (../elmer_estimate.py)"""
+        from ..elmer_estimate import estimate_thermal
+        return estimate_thermal(folder)
+
     def suggest_mesh_size (self, model, stackup_file=None):
         """From the heat sources: a value for those that the device data have a rule for (mesh_size.py)"""
         from .mesh_size import suggest
