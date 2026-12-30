@@ -29,6 +29,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 from gds2sim import __file__ as library_file
 from gds2sim import __version__ as library_version
@@ -49,6 +50,8 @@ LIBRARY_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(library_file)))
 LOG_LINES = 30          # of the end of a log, in simulation_status
 READ_TIMEOUT = 600      # seconds for a model script to read its layout
 SETUPSIM_START = 3      # seconds after which setupSim counts as started
+PICTURE_TIMEOUT = 600   # seconds for a picture of fields
+VIEWS = ("X+", "X-", "Y+", "Y-", "Z+", "Z-", "ISO")
 GUIDE = "gds2sim://agents-guide"       # the resource with the guide for assistants
 
 
@@ -285,19 +288,168 @@ def open_in_setupsim(model: str) -> dict:
     if not _has_a_screen():
         raise ToolProblem("This computer has no screen for a window (no DISPLAY). The designer can open "
                           f"{path} in setupSim on a computer that has one.")
-    try:
-        process = subprocess.Popen(command, cwd=os.path.dirname(path), stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_own_process())
-    except OSError as error:
-        raise ToolProblem(f"setupSim could not be started: {error}") from None
-    try:
-        code = process.wait(SETUPSIM_START)
-    except subprocess.TimeoutExpired:
-        code = None         # it runs
-    if code:
-        raise ToolProblem(f"setupSim ended at once (exit code {code}). Start it by hand to see why: "
-                          f"setupSim \"{path}\"")
+    _open_window(command, os.path.dirname(path), "setupSim", f"setupSim \"{path}\"")
     return {"opened": path, "in": "setupSim"}
+
+
+def _open_window(command, folder, name, by_hand=""):
+    """Start a program with a window as a process of its own, which stays open when this server ends. A program
+    that ends at once is a problem, with what it wrote about it."""
+    try:
+        with tempfile.TemporaryFile() as said:
+            process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       stderr=said, **_own_process())
+            try:
+                code = process.wait(SETUPSIM_START)
+            except subprocess.TimeoutExpired:
+                return          # it runs
+            said.seek(0)
+            lines = said.read().decode("utf-8", "replace").strip().splitlines()[-5:]
+    except OSError as error:
+        raise ToolProblem(f"{name} could not be started: {error}") from None
+    if code:
+        raise ToolProblem(f"{name} ended at once (exit code {code})"
+                          + (": " + " ".join(lines) if lines else
+                             f". Start it by hand to see why: {by_hand}" if by_hand else "."))
+
+
+def _viewer_command(module):
+    """The command of one of setupSim's viewers, with the Python of this server."""
+    import importlib.util
+    if importlib.util.find_spec("setupsim") is None:
+        raise ToolProblem("setupSim, which has the viewers, is not installed in the Python environment of this "
+                          f"server ({os.path.dirname(sys.executable)}).")
+    return [sys.executable, "-m", "setupsim." + module]
+
+
+def _needs_a_screen():
+    if not _has_a_screen():
+        raise ToolProblem("This computer has no screen for a window (no DISPLAY).")
+
+
+def show_fields(model_folder: str, file: str = "", field: str = "", frequency_number: int | None = None,
+                range_db: float | None = None, cut_axis: str = "", cut_position_um: float | None = None,
+                view: str = "", hide_below_range: bool = False, show_mesh: bool = False,
+                picture_file: str = "", zoom: float | None = None, center_um: list[float] | None = None) -> dict:
+    """Show the fields of a result in setupSim's 3D field viewer: fields, currents, temperatures. Use this
+    whenever the designer wants to see them; never write a plot script of your own.
+
+    Without picture_file, the viewer opens as a window on the screen of the computer where this server runs. The
+    designer chooses field, frequency, cut and range there, so the other arguments are only a start. You don't
+    see the window: ask the designer.
+    With picture_file (a .png path), no window opens: the viewer writes the picture there, and you can read
+    it. A picture that you read leaves this computer: for a design that is confidential, ask first.
+
+    model_folder: the folder of a model that was solved with field output (list_results: kind 'fields').
+    file: one of its field files; default: all of them in the window, the first one in a picture.
+    field: the name of the field as the file has it, e.g. E_real, B_real, U_e, S, J_s_real. A wrong name in a
+    picture is answered with the names that the file has. Default: what the viewer shows first for this simulator.
+    frequency_number: for a file with several frequencies, which one, counted from 1 (summarize_results lists
+    the frequencies).
+    range_db: logarithmic colors, from the largest value down to this many dB below it, e.g. 40.
+    cut_axis, cut_position_um: cut the model open at this position along X, Y or Z, e.g. Z at the height of a
+    metal layer. Without a position: where the field has its largest value.
+    view: the direction to look from: X+, X-, Y+, Y-, Z+ (from above), Z-, ISO.
+    hide_below_range: draw only where the field is above the lower end of the color range, e.g. to see the
+    conductors that carry current.
+    show_mesh: draw the edges of the mesh cells.
+    zoom, center_um: for a picture only. The picture shows the whole model with its box; zoom 3 shows it three
+    times as large, around the point center_um [x, y, z] (default: the middle of the model)."""
+    folder = _folder(model_folder)
+    simulator, _ = _simulator_of(folder)
+    files = [result.path for result in simulator.results(folder) if result.kind == "fields"]
+    if not files:
+        raise ToolProblem(f"{folder} has no fields: the field output must be set before the model is solved "
+                          "(describe_settings: the settings of the field output).")
+    if file:
+        wanted = os.path.normcase(os.path.abspath(os.path.expanduser(file)))
+        chosen = [path for path in files if os.path.normcase(os.path.abspath(path)) == wanted]
+        if not chosen:
+            raise ToolProblem(f"{file} is not a field file of this model. It has: {', '.join(files)}")
+        files = chosen
+    cut_axis, view = cut_axis.upper(), view.upper()
+    if cut_axis not in ("", "X", "Y", "Z"):
+        raise ToolProblem("cut_axis is X, Y or Z.")
+    if cut_position_um is not None and not cut_axis:
+        raise ToolProblem("cut_position_um needs cut_axis.")
+    if view not in ("",) + VIEWS:
+        raise ToolProblem(f"view is one of {', '.join(VIEWS)}.")
+    if frequency_number is not None and frequency_number < 1:
+        raise ToolProblem("frequency_number counts from 1.")
+    if range_db is not None and range_db <= 0:
+        raise ToolProblem("range_db is a positive number of dB.")
+    options = ["--simulator", simulator.name]
+    for name, value in (("--array", field), ("--cycle", frequency_number), ("--log-range-db", range_db),
+                        ("--clip-axis", cut_axis), ("--clip-position", cut_position_um), ("--view-axis", view)):
+        if value not in ("", None):
+            options += [name, str(value)]
+    if cut_axis and cut_position_um is None:
+        options.append("--clip-max")
+    options += ["--hide-below-range"] * bool(hide_below_range) + ["--overlay-mesh"] * bool(show_mesh)
+    if (zoom is not None or center_um) and not picture_file:
+        raise ToolProblem("zoom and center_um are for a picture. In the window, the designer zooms with the mouse.")
+    if zoom is not None:
+        if zoom <= 0:
+            raise ToolProblem("zoom is a positive factor.")
+        options += ["--zoom", str(zoom)]
+    if center_um:
+        if len(center_um) != 3:
+            raise ToolProblem("center_um is [x, y, z] in um.")
+        options += ["--focus"] + [str(float(value)) for value in center_um]
+    command = _viewer_command("field_viewer")
+    if not picture_file:
+        _needs_a_screen()
+        _open_window(command + files + options, folder, "The field viewer")
+        return {"opened": files, "in": "the field viewer of setupSim, on the screen of this computer"}
+    picture = os.path.abspath(os.path.expanduser(picture_file))
+    if not picture.lower().endswith(".png"):
+        raise ToolProblem("picture_file is a .png file.")
+    if not os.path.isdir(os.path.dirname(picture)):
+        raise ToolProblem(f"{os.path.dirname(picture)} is not a folder.")
+    before = os.stat(picture).st_mtime_ns if os.path.isfile(picture) else None
+    try:
+        done = subprocess.run(command + files[:1] + options + ["--screenshot", picture], cwd=folder,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=PICTURE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise ToolProblem(f"The picture was not ready after {PICTURE_TIMEOUT} s.") from None
+    except OSError as error:
+        raise ToolProblem(f"The field viewer could not be started: {error}") from None
+    said = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    if done.returncode or not os.path.isfile(picture) or os.stat(picture).st_mtime_ns == before:
+        raise ToolProblem("The field viewer wrote no picture"
+                          + (": " + " ".join(said[-5:]) if said else f" (exit code {done.returncode})."))
+    return {"picture": picture, "of": files[0]}
+
+
+def show_sparameters(model_folder: str) -> dict:
+    """Show the S-parameter files of a model as plots in setupSim's result viewer, a window on the screen of the
+    computer where this server runs: magnitude, phase, Smith chart, and values such as L, C and Q. Use it when
+    the designer wants to see curves. You don't see the window; for numbers, use sparameter_summary and
+    passive_values.
+
+    model_folder: the folder of a model, or any folder with Touchstone files below it."""
+    folder = _folder(model_folder)
+    command = _viewer_command("result_viewer")
+    _needs_a_screen()
+    _open_window(command + [folder], folder, "The result viewer")
+    return {"opened": folder, "in": "the result viewer of setupSim, on the screen of this computer"}
+
+
+def show_model(model_folder: str) -> dict:
+    """Show a model that was built in the viewer of its simulator, a window on the screen of the computer where
+    this server runs: the mesh in gmsh (Palace, Elmer), the model with its grid in AppCSXCAD (openEMS). Use it when
+    the designer wants to see the model or its mesh. You don't see the window: ask the designer.
+
+    model_folder: the folder of a model that build_model, setupSim or its script built."""
+    folder = _folder(model_folder)
+    simulator, _ = _simulator_of(folder)
+    try:
+        command = simulator.viewer_command(folder)
+    except ModelError as error:
+        raise ToolProblem(str(error)) from None
+    _needs_a_screen()
+    _open_window(command, folder, simulator.viewer)
+    return {"opened": command[-1], "in": f"{simulator.viewer}, on the screen of this computer"}
 
 
 def agents_guide() -> str:
@@ -689,4 +841,4 @@ def list_runs() -> dict:
 TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, change_settings, open_in_setupsim,
          build_model, build_status, stop_build, estimate_model, list_targets, check_target, submit_simulation,
          simulation_status, stop_simulation, list_runs, list_results, summarize_results, sparameter_summary,
-         passive_values, fit_equivalent_circuit)
+         passive_values, fit_equivalent_circuit, show_fields, show_sparameters, show_model)

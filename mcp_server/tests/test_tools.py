@@ -208,6 +208,7 @@ def no_window(monkeypatch):
     monkeypatch.setattr(tools.subprocess, "Popen", Started)
     monkeypatch.setattr(tools, "_has_a_screen", lambda: True)
     monkeypatch.setattr(tools, "_setupsim_command", lambda path: ["python", "-m", "setupsim", path])
+    monkeypatch.setattr(tools, "_viewer_command", lambda module: ["python", "-m", "setupsim." + module])
     monkeypatch.setattr(tools, "SETUPSIM_START", 0)
     return Started
 
@@ -247,6 +248,118 @@ def test_the_command_for_setupsim(tmp_path, monkeypatch):
     assert tools._setupsim_command("coil.py")[1:] == ["-m", "setupsim", "-simcfg", "coil.py"], "a script"
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
     assert tools._setupsim_command("coil.simcfg") is None
+
+
+def solved_with_fields(tmp_path):
+    """the folder of a Palace model with the field files of two ports, both empty"""
+    folder = model_folder(tmp_path)
+    files = []
+    for port in (1, 2):
+        path = os.path.join(folder, "output", "model", "paraview", "driven", f"excitation_{port}")
+        os.makedirs(path)
+        files.append(os.path.join(path, f"excitation_{port}.pvd"))
+        open(files[-1], "w").close()
+    return folder, files
+
+
+def test_fields_open_in_the_field_viewer(tmp_path, no_window, monkeypatch):
+    folder, files = solved_with_fields(tmp_path)
+    assert tools.show_fields(folder)["opened"] == files
+    command, how = no_window.calls[0]
+    assert command == ["python", "-m", "setupsim.field_viewer", *files, "--simulator", "palace"]
+    assert how["cwd"] == folder and how["stdout"] == tools.subprocess.DEVNULL
+    assert how.get("start_new_session") or how.get("creationflags"), "it stays open when the server ends"
+    tools.show_fields(folder, file=files[1], field="E_real", frequency_number=2, range_db=40, cut_axis="z",
+                      cut_position_um=12.5, view="z+", hide_below_range=True, show_mesh=True)
+    assert no_window.calls[1][0][3:] == [
+        files[1], "--simulator", "palace", "--array", "E_real", "--cycle", "2", "--log-range-db", "40",
+        "--clip-axis", "Z", "--clip-position", "12.5", "--view-axis", "Z+", "--hide-below-range", "--overlay-mesh"]
+    tools.show_fields(folder, cut_axis="X")
+    assert no_window.calls[2][0][-2:] == ["X", "--clip-max"], "without a position: where the field is largest"
+    for wrong, said in ((dict(file="other.pvd"), "not a field file"), (dict(cut_axis="W"), "X, Y or Z"),
+                        (dict(cut_position_um=1.0), "needs cut_axis"), (dict(view="top"), "view is one of"),
+                        (dict(frequency_number=0), "counts from 1"), (dict(range_db=-40), "positive"),
+                        (dict(zoom=2), "for a picture"), (dict(center_um=[0, 0, 0]), "for a picture")):
+        with pytest.raises(ToolProblem, match=said):
+            tools.show_fields(folder, **wrong)
+    monkeypatch.setattr(tools, "_has_a_screen", lambda: False)
+    with pytest.raises(ToolProblem, match="no screen"):
+        tools.show_fields(folder)
+    with pytest.raises(ToolProblem, match="has no fields"):
+        tools.show_fields(model_folder(tmp_path, name="without"))
+    assert len(no_window.calls) == 3
+
+
+class Painted:
+    """in place of subprocess.run: writes the picture that the command asks for, or says why not"""
+    def __init__(self, error=""):
+        self.error, self.commands = error, []
+
+    def __call__(self, command, **how):
+        self.commands.append(command)
+        if not self.error:
+            with open(command[command.index("--screenshot") + 1], "wb") as file:
+                file.write(b"png")
+        return tools.subprocess.CompletedProcess(command, 1 if self.error else 0, b"", self.error.encode())
+
+
+def test_a_picture_of_fields(tmp_path, no_window, monkeypatch):
+    folder, files = solved_with_fields(tmp_path)
+    picture = str(tmp_path / "fields.png")
+    painted = Painted()
+    monkeypatch.setattr(tools.subprocess, "run", painted)
+    monkeypatch.setattr(tools, "_has_a_screen", lambda: False)      # a picture needs none
+    assert tools.show_fields(folder, picture_file=picture, zoom=3, center_um=[1, 2, 3]) == {
+        "picture": picture, "of": files[0]}
+    assert painted.commands[0][3:] == [files[0], "--simulator", "palace", "--zoom", "3", "--focus", "1.0", "2.0",
+                                       "3.0", "--screenshot", picture]
+    assert no_window.calls == []
+    with pytest.raises(ToolProblem, match=".png file"):
+        tools.show_fields(folder, picture_file=str(tmp_path / "fields.jpg"))
+    with pytest.raises(ToolProblem, match="is not a folder"):
+        tools.show_fields(folder, picture_file=str(tmp_path / "none" / "fields.png"))
+    # what the viewer says reaches the assistant: the names of the fields
+    monkeypatch.setattr(tools.subprocess, "run", Painted("Error: --array 'J' not found. Available arrays: E_real"))
+    with pytest.raises(ToolProblem, match="wrote no picture: Error.*Available arrays: E_real"):
+        tools.show_fields(folder, field="J", picture_file=picture)
+
+
+def test_sparameters_open_in_the_result_viewer(tmp_path, no_window, monkeypatch):
+    folder = model_folder(tmp_path)
+    assert tools.show_sparameters(folder)["opened"] == folder
+    assert no_window.calls[0][0] == ["python", "-m", "setupsim.result_viewer", folder]
+    no_window.code = 1
+    with pytest.raises(ToolProblem, match="The result viewer ended at once"):
+        tools.show_sparameters(folder)
+    monkeypatch.setattr(tools, "_has_a_screen", lambda: False)
+    with pytest.raises(ToolProblem, match="no screen"):
+        tools.show_sparameters(folder)
+    with pytest.raises(ToolProblem, match="is not a folder"):
+        tools.show_sparameters(str(tmp_path / "none"))
+
+
+def test_a_model_opens_in_the_viewer_of_its_simulator(tmp_path, no_window):
+    folder = model_folder(tmp_path)
+    with pytest.raises(ToolProblem, match="no mesh file"):
+        tools.show_model(folder)
+    mesh = os.path.join(folder, "model.msh")
+    open(mesh, "w").close()
+    assert tools.show_model(folder) == {"opened": mesh, "in": "gmsh, on the screen of this computer"}
+    command, how = no_window.calls[0]
+    assert command[1] == "-c" and "gmsh" in command[2] and command[3] == mesh and how["cwd"] == folder
+    # openEMS: the model of the first port in its own viewer
+    grid = model_folder(tmp_path, simulator="openems", name="grid")
+    with pytest.raises(ToolProblem, match="no model file of openEMS"):
+        tools.show_model(grid)
+
+
+def test_the_viewers_need_setupsim(monkeypatch):
+    import importlib.util
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    with pytest.raises(ToolProblem, match="setupSim, which has the viewers, is not installed"):
+        tools._viewer_command("field_viewer")
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
+    assert tools._viewer_command("field_viewer")[1:] == ["-m", "setupsim.field_viewer"]
 
 
 def test_the_guide_for_assistants():

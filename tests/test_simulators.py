@@ -113,6 +113,32 @@ def test_what_is_missing_on_this_computer(monkeypatch):
     assert simulators.get("palace").installed() == []
 
 
+def test_the_command_that_shows_a_model(tmp_path):
+    """for a program that starts the viewer as a process of its own, such as the MCP server"""
+    palace = simulators.get("palace")
+    with pytest.raises(ModelError, match="no mesh file"):
+        palace.viewer_command(str(tmp_path))
+    (tmp_path / "line.msh").write_text("")
+    command = palace.viewer_command(str(tmp_path))
+    assert command[0] == sys.executable and command[-1] == str(tmp_path / "line.msh")
+    assert "gmsh.initialize" in command[2] and "run=True" in command[2], "the window of gmsh, as its command opens it"
+    # openEMS: the model of the first port; the calibration lines of port walls are not it
+    (tmp_path / "cal_left_L" / "sub-1").mkdir(parents=True)
+    (tmp_path / "cal_left_L" / "sub-1" / "line.xml").write_text("")
+    with pytest.raises(ModelError, match="no model file of openEMS"):
+        simulators.get("openems").viewer_command(str(tmp_path))
+    for port in (2, 1):
+        (tmp_path / f"sub-{port}").mkdir()
+        (tmp_path / f"sub-{port}" / "line.xml").write_text("")
+    try:
+        import CSXCAD   # noqa: F401
+    except ImportError:
+        with pytest.raises(ModelError, match="CSXCAD"):
+            simulators.get("openems").viewer_command(str(tmp_path))
+    else:
+        assert simulators.get("openems").viewer_command(str(tmp_path))[-1] == str(tmp_path / "sub-1" / "line.xml")
+
+
 # ----------------------------------------------------------------------------------------- one model, each simulator
 
 @pytest.mark.parametrize("name, input_files", [("palace", {"config": "config.json", "port_information": "port_information.json"}),

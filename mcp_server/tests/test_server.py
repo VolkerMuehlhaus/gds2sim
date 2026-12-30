@@ -44,5 +44,6 @@ def test_the_server_offers_the_table_of_tools(tmp_path):
     assert [str(resource.uri) for resource in found["resources"]] == [tools.GUIDE] and tools.GUIDE in start.instructions
     assert found["guide"].contents[0].text.startswith("# AGENTS.md")
     assert "open_in_setupsim" in start.instructions
+    assert "show_fields" in start.instructions and "never with a script of your" in start.instructions
     # what a tool can't do reaches the assistant as a message, not as a crash
     assert found["problem"].is_error and "is not a folder" in found["problem"].content[0].text

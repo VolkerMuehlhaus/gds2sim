@@ -31,6 +31,9 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `sparameter_summary` | numbers from S-parameter files: range, passivity, dB and phase at frequencies |
 | `passive_values` | L or C, R, Q and self-resonance of an inductor or capacitor |
 | `fit_equivalent_circuit` | a SPICE netlist of an S-parameter file, with [snp2le](https://github.com/iic-jku/snp2le): inductor, MIM capacitor, line and other structures, or a universal passive model |
+| `show_model` | opens a model that was built in the viewer of its simulator: the mesh in gmsh, an openEMS model in AppCSXCAD |
+| `show_fields` | opens fields, currents and temperatures in the field viewer of setupSim, or writes a picture of them that the assistant can read |
+| `show_sparameters` | opens the S-parameter files of a model as plots in the result viewer of setupSim |
 
 The guide for assistants of gds2sim (`AGENTS.md`) is the resource `gds2sim://agents-guide`.
 

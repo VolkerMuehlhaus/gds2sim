@@ -40,6 +40,7 @@ import glob
 import importlib.util
 import os
 import shutil
+import sys
 
 from ..core import messages
 from ..core import settings as util_settings
@@ -48,6 +49,10 @@ from ..run.job import RUN_LINE, step_of_line
 from ..results import Result    # a part of the interface: results() returns them
 from ..run.plan import Step, write_plan     # Step is a part of the interface: run_plan() returns steps
 from .mesh_size import MeshSizeAdvice       # a part of the interface: suggest_mesh_size() returns it
+
+
+# the window of gmsh on a file, as the command gmsh of the Python package does it, with the Python of this process
+GMSH_WINDOW = "import sys, gmsh; gmsh.initialize(['gmsh'] + sys.argv[1:], run=True); gmsh.finalize()"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -287,6 +292,20 @@ class Simulator:
             list of Message. With an error in it, build() refuses the model.
         """
         return []
+
+    def viewer_command (self, folder):
+        """The command that shows the model of a folder in the viewer of this simulator, for a program that starts
+        it as a process of its own: the mesh in gmsh.
+
+        Returns:
+            list: the program and its arguments
+
+        Raises ModelError if the folder has nothing to show.
+        """
+        meshes = sorted(glob.glob(os.path.join(glob.escape(folder), '*.msh')))
+        if not meshes:
+            raise ModelError(f"{folder} has no mesh file (.msh): build the model first.")
+        return [sys.executable, "-c", GMSH_WINDOW, meshes[0]]
 
     def preview (self, model, excite_ports=None):
         """Show the geometry in the gmsh window, with the mesh sizes set, without meshing. The input files of the
