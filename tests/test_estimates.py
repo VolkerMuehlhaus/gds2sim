@@ -11,12 +11,13 @@ import pytest
 
 from gds2sim import simulators
 from gds2sim.core.messages import ModelError
-from gds2sim.simulators import base
+from gds2sim.simulators import base, elmer_estimate
 from gds2sim.simulators.openems import engines, estimate as openems_estimate
 from gds2sim.simulators.palace import estimate as palace_estimate
 from small_model import inputs, openems_inputs
 
 palace, openems = simulators.get("palace"), simulators.get("openems")
+elmer_em, elmer_thermal = simulators.get("elmer"), simulators.get("elmer_thermal")
 
 
 # ---------------------------------------------------------------------------------------------------- the Estimate
@@ -240,6 +241,111 @@ def test_the_speeds_of_another_openems_do_not_count(this_computer, monkeypatch):
 def test_openems_without_a_model(tmp_path):
     with pytest.raises(ModelError, match="has no openEMS model: build it first"):
         openems.estimate(str(tmp_path))
+
+
+# ----------------------------------------------------------------------------------------------------------- Elmer
+
+EM_CASE = """Solver 1
+    Procedure = File "VectorHelmholtz" "VectorHelmholtzSolver"
+    ! - quadratic approximation true
+    {order}
+    include "{include}"
+End
+"""
+THERMAL_CASE = """Solver 1
+Equation = Heat Equation
+Procedure = "HeatSolve" "HeatSolver"
+{solver}
+End
+"""
+
+
+def elmer_folder(tmp_path, case, nodes, tetrahedra, frequencies=0, processes=1):
+    """A folder with the files of an Elmer model that the estimate reads, without a mesh"""
+    (tmp_path / "mesh").mkdir(parents=True)
+    (tmp_path / "mesh" / "mesh.header").write_text(f"{nodes}  {tetrahedra} 6644 \n2\n303 6644\n504 {tetrahedra}\n")
+    (tmp_path / "case.sif").write_text(case)
+    if frequencies:
+        (tmp_path / "frequencies.dat").write_text("".join(f"{n}  {n}.000e+09\n" for n in range(1, frequencies + 1)))
+    if processes > 1:
+        from gds2sim.run import plan
+        plan.write_plan(str(tmp_path), [plan.Step("Elmer", "ElmerSolver", ("case.sif",), str(tmp_path),
+                                                    processes=processes)], "elmer")
+    return str(tmp_path)
+
+
+def em_case(order=2, iterative=False):
+    if order == 1:
+        return EM_CASE.format(order="", include="first-order.sif")
+    return EM_CASE.format(order="quadratic approximation = true",
+                          include="quadratic-iterative.sif" if iterative else "quadratic-direct.sif")
+
+
+# The runs behind the memory lines of elmer_estimate.py (2026-12-30): (tetrahedra or nodes, peak memory in GB)
+MEASURED_ELMER_EM = [(33583, 4.30), (36407, 5.18), (61833, 8.99), (77081, 9.68)]
+MEASURED_ELMER_THERMAL = [(22364, 0.18), (43699, 0.33), (86513, 0.58), (289264, 1.85), (665430, 4.19)]
+
+
+def test_elmer_em_unknowns_and_memory(tmp_path):
+    found = elmer_em.estimate(elmer_folder(tmp_path, em_case(), 7224, 33583, frequencies=21))
+    # 33583 tetrahedra x 6.83 = 229,372 unknowns; 0.6 + 18.0 x 0.229 = 4.7 GB
+    assert (found.size, found.counted, found.memory_gb, found.seconds) == (229000, "unknowns", (4.7, 5.2), None)
+    assert found.numbers == {"tetrahedra": 33583, "order": 2, "solver": "direct", "frequencies": 21}
+    assert found.text() == "229,000 unknowns, about 4.7 GB of memory (up to 5.2 GB)"
+    assert "x 6.83 for order 2" in found.basis[0] and found.basis[1] == elmer_estimate.EM_BASIS_MEMORY
+    assert found.notes == [elmer_estimate.EM_TIME.format(count=21)]
+
+
+def test_elmer_em_memory_line_and_its_runs(tmp_path):
+    for number, (tetrahedra, measured) in enumerate(MEASURED_ELMER_EM):
+        typical, upper = elmer_em.estimate(elmer_folder(tmp_path / str(number), em_case(), 7000, tetrahedra)).memory_gb
+        assert measured <= upper, "the upper value lies above every measured run"
+        assert 0.9 < measured / typical < 1.1
+
+
+def test_elmer_em_says_what_was_not_measured(tmp_path):
+    found = elmer_em.estimate(elmer_folder(tmp_path / "order1", em_case(order=1), 7224, 33582))
+    assert (found.size, found.memory_gb, found.numbers["order"]) == (44000, None, 1)
+    assert found.notes == [elmer_estimate.EM_NO_MEMORY.format(what="order 1")]
+    found = elmer_em.estimate(elmer_folder(tmp_path / "iterative", em_case(iterative=True), 7224, 33581))
+    assert found.memory_gb is None and found.numbers["solver"] == "iterative"
+    assert found.notes == [elmer_estimate.EM_NO_MEMORY.format(what="the iterative solver")]
+    # a model above the measured ones, and one that runs with several processes
+    found = elmer_em.estimate(elmer_folder(tmp_path / "large", em_case(), 40000, 200000, processes=4))
+    assert found.size == 1_366_000 and found.memory_gb == (25.2, 27.7)
+    assert found.notes == [elmer_estimate.EM_LARGER.format(largest="532,000"),
+                           elmer_estimate.SEVERAL_PROCESSES.format(count=4)]
+
+
+def test_elmer_thermal_unknowns_and_memory(tmp_path):
+    case = THERMAL_CASE.format(solver="Linear System Solver = Iterative\nLinear System Iterative Method = BiCGStabl")
+    found = elmer_thermal.estimate(elmer_folder(tmp_path, case, 289264, 1700122))
+    assert (found.size, found.counted, found.memory_gb) == (289264, "unknowns", (1.85, 2.04))
+    assert found.text() == "289,000 unknowns, about 1.9 GB of memory (up to 2 GB)"
+    assert found.basis == [elmer_estimate.THERMAL_BASIS_UNKNOWNS, elmer_estimate.THERMAL_BASIS_MEMORY]
+    assert found.notes == [elmer_estimate.THERMAL_TIME]
+    for number, (nodes, measured) in enumerate(MEASURED_ELMER_THERMAL):
+        typical, upper = elmer_thermal.estimate(elmer_folder(tmp_path / str(number), case, nodes, 6 * nodes)).memory_gb
+        assert measured <= upper and abs(measured - typical) < 0.03
+    large = elmer_thermal.estimate(elmer_folder(tmp_path / "large", case, 2_000_000, 12_000_000))
+    assert large.notes == [elmer_estimate.THERMAL_LARGER.format(largest="665,000"), elmer_estimate.THERMAL_TIME]
+    direct = THERMAL_CASE.format(solver="Linear System Solver = Direct\nLinear System Direct Method = umfpack")
+    found = elmer_thermal.estimate(elmer_folder(tmp_path / "direct", direct, 86513, 502992))
+    assert found.memory_gb is None and found.numbers["solver"] == "direct"
+    assert found.notes == [elmer_estimate.THERMAL_NO_MEMORY, elmer_estimate.THERMAL_TIME]
+
+
+def test_elmer_without_a_model(tmp_path):
+    with pytest.raises(ModelError, match=r"has no Elmer model \(case.sif\): build the model first"):
+        elmer_em.estimate(str(tmp_path))
+    folder = elmer_folder(tmp_path / "thermal", THERMAL_CASE.format(solver=""), 100, 600)
+    with pytest.raises(ModelError, match="has no Elmer EM model"):
+        elmer_em.estimate(folder)
+    with pytest.raises(ModelError, match="has no Elmer thermal model"):
+        elmer_thermal.estimate(elmer_folder(tmp_path / "em", em_case(), 100, 600))
+    os.remove(os.path.join(folder, "mesh", "mesh.header"))
+    with pytest.raises(ModelError, match="has no Elmer mesh"):
+        elmer_thermal.estimate(folder)
 
 
 def test_openems_says_cells_and_time_step_of_a_real_model(tmp_path):
