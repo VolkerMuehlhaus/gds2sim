@@ -177,11 +177,14 @@ _OPENEMS_UNITS = {"E": "V/m", "H": "A/m", "J": "A/m²", "rotH": "A/m²"}
 # The names that the Field list and the legend show, in the words of the check boxes of setupSim (choice_labels of
 # fdump_fields in gds2sim's core/settings.py, a test compares them). The arrays keep their names: --array, Probe.
 _FIELD_LABELS = {"E": "E field", "B": "B field", "H": "H field", "J": "Current density J",
-                 "rotH": "Total current (curl H)"}
+                 "rotH": "Total current (curl H)", "J_s": "Surface current density"}
 _PART_LABELS = {"real": "real part", "imag": "imaginary part", "magnitude": "magnitude"}
 _ELMER_EM_FIELDS = {"electric field": "E", "magnetic flux density": "B", "magnetic field strength": "H"}
 _ELMER_EM_PARTS = {"re": "real", "im": "imag"}
 _PALACE_NAMES = {"S": "Poynting vector S", "U_e": "Electric energy density", "U_m": "Magnetic energy density"}
+# Palace: J is made here from E and the conductivity of each body (_attach_current_density()), for metal that is solved
+# inside; J_s is what Palace writes on the surfaces of metal that is not
+_PALACE_UNITS = {"J": "A/m²", "J_s": "A/m"}
 
 # Multiplier to convert a mesh's native point coordinates to um, for DISPLAY only
 # (the clip plane's own math stays in native coordinates - only the position
@@ -224,7 +227,7 @@ _FIELD_REAL_KEY = {
     "b": {_PALACE: "B_real", _ELMER_EM: "magnetic flux density re"},
     "s": {_PALACE: "S"},
     "h": {_OPENEMS: "H_real"},
-    "j": {_OPENEMS: "J_real"},
+    "j": {_OPENEMS: "J_real", _PALACE: "J_real"},
 }
 
 # Arrays where a dB range means 20*log10(ratio) (field/amplitude convention)
@@ -238,6 +241,7 @@ _FIELD_AMPLITUDE_ARRAYS = {
     "magnetic flux density re", "magnetic flux density im",
     "magnetic field strength re", "magnetic field strength im",
     *(f"{name}_{part}" for name in _OPENEMS_FIELDS for part in ("real", "imag", "magnitude")),
+    "J_s_real", "J_s_imag", "J_s_magnitude",
 }
 
 # Vector-arrow (glyph) overlay auto-sizing: the largest arrow is scaled to span
@@ -557,14 +561,57 @@ def _attach_complex_e_magnitude(mesh, source):
 
 
 def _attach_complex_magnitudes(mesh, source):
-    """The magnitude of the other complex fields of an openEMS result (H_magnitude, J_magnitude, rotH_magnitude), as
-    _attach_complex_e_magnitude() makes E_magnitude. No-op for the other sources."""
-    if source != _OPENEMS:
+    """The magnitude of the other complex fields, as _attach_complex_e_magnitude() makes E_magnitude: H_magnitude,
+    J_magnitude and rotH_magnitude of an openEMS result, J_s_magnitude (surface current density) of a Palace result.
+    No-op for the other sources."""
+    if source == _PALACE:
+        names = ("J_s",)
+    elif source == _OPENEMS:
+        names = _OPENEMS_FIELDS[1:]
+    else:
         return
-    for name in _OPENEMS_FIELDS[1:]:
+    for name in names:
         real_key, imag_key = name + "_real", name + "_imag"
         if real_key in mesh.point_data and imag_key in mesh.point_data:
             mesh[name + "_magnitude"] = np.linalg.norm(np.sqrt(mesh[real_key] ** 2 + mesh[imag_key] ** 2), axis=1)
+
+
+def _points_per_cell(mesh):
+    offsets = mesh.cell_offsets if hasattr(mesh, "cell_offsets") else mesh.offset      # the name before pyvista 0.47
+    return np.diff(np.asarray(offsets))
+
+
+def _attach_current_density(mesh, source, result_file):
+    """The current density in metal that is solved inside (Palace, conductor models 'solve_inside' and
+    'solve_inside_skin'), as point_data J_real, J_imag and J_magnitude in A/m²: J = conductivity x E, with the
+    conductivity of the body that each cell belongs to, from the model files. Zero in bodies that don't conduct; the
+    silicon has its (much smaller) current too.
+
+    Nothing is added when no metal is solved inside (conductor model 'surface': Palace writes the surface current
+    density J_s on the metal surfaces then), on a file of the surfaces, when the model files are not there, or when
+    cells share points: a point between metal and oxide would need two values. Palace gives each cell its own points.
+    """
+    if source != _PALACE or "J_real" in mesh.point_data or not isinstance(mesh, pv.UnstructuredGrid):
+        return
+    if "attribute" not in mesh.cell_data or not all(key in mesh.point_data for key in ("E_real", "E_imag")):
+        return
+    if mesh.n_cells == 0 or not np.isin(np.asarray(mesh.celltypes), _VOLUME_CELL_TYPES + (_LAGRANGE_TETRA,)).all():
+        return
+    values = em_layers.conductivities(source, result_file)
+    if not any(np.max(value) >= em_layers.CONDUCTOR for value in values.values()):
+        return
+    points_of_cells = np.asarray(mesh.cell_connectivity)
+    if len(points_of_cells) != mesh.n_points or len(np.unique(points_of_cells)) != mesh.n_points:
+        return
+    bodies = np.asarray(mesh.cell_data["attribute"])
+    of_cell = np.zeros((mesh.n_cells, 3))
+    for body, value in values.items():
+        of_cell[bodies == body] = value
+    of_point = np.zeros((mesh.n_points, 3))
+    of_point[points_of_cells] = np.repeat(of_cell, _points_per_cell(mesh), axis=0)
+    mesh["J_real"] = of_point * mesh["E_real"]
+    mesh["J_imag"] = of_point * mesh["E_imag"]
+    mesh["J_magnitude"] = np.linalg.norm(np.sqrt(mesh["J_real"] ** 2 + mesh["J_imag"] ** 2), axis=1)
 
 
 def _exact_clip_by_axis(mesh, axis, position, sign, slice_only=False):
@@ -595,13 +642,42 @@ def _exact_clip_by_axis(mesh, axis, position, sign, slice_only=False):
     is meaningless for a slice (there's no "side" to keep), so it's ignored
     in this branch - accepted anyway so callers can pass the same cache
     key/thread signature regardless of which mode is active.
+
+    clip() joins the points of neighbouring cells. In a Palace result, where each cell has its own points, a point on
+    the surface of a metal then has one value for both sides: the current density showed in the oxide next to the
+    metal, and E of the oxide on the metal. So such a result (cell data "attribute": the body of each cell) is
+    clipped body by body, and the pieces are put together without joining points.
     """
     base_normal = _AXIS_NORMAL[axis]
     origin = tuple(position if i == list(base_normal).index(1.0) else 0.0 for i in range(3))
     if slice_only:
         return mesh.slice(normal=base_normal, origin=origin)
     normal = tuple(n * sign for n in base_normal)
-    return mesh.clip(normal=normal, origin=origin)
+    bodies = _bodies_with_own_points(mesh)
+    if bodies is None:
+        return mesh.clip(normal=normal, origin=origin)
+    pieces = []
+    for body in np.unique(bodies):
+        piece = mesh.extract_cells(np.flatnonzero(bodies == body)).clip(normal=normal, origin=origin)
+        if piece.n_cells:
+            for added in ("vtkOriginalPointIds", "vtkOriginalCellIds"):
+                piece.point_data.pop(added, None)
+                piece.cell_data.pop(added, None)
+            pieces.append(piece)
+    if not pieces:
+        return mesh.clip(normal=normal, origin=origin)
+    return pieces[0] if len(pieces) == 1 else pv.merge(pieces, merge_points=False)
+
+
+def _bodies_with_own_points(mesh):
+    """The body number of each cell, for a mesh of several bodies whose cells don't share points (the volume file of
+    a Palace result); None for any other mesh."""
+    if not isinstance(mesh, pv.UnstructuredGrid) or "attribute" not in mesh.cell_data or mesh.n_cells == 0:
+        return None
+    if len(mesh.cell_connectivity) != mesh.n_points:
+        return None
+    bodies = np.asarray(mesh.cell_data["attribute"])
+    return bodies if len(np.unique(bodies)) > 1 else None
 
 
 def _outer_surface(mesh):
@@ -809,6 +885,8 @@ def _array_unit(array_name, source):
     gds2sim converted, in SI units."""
     if source == _OPENEMS and array_name:
         return _OPENEMS_UNITS.get(array_name.rsplit("_", 1)[0], "")
+    if source == _PALACE and array_name:
+        return _PALACE_UNITS.get(array_name.rsplit("_", 1)[0], "")
     if source != _ELMER_THERMAL or not array_name:
         return ""
     if is_temperature_array(array_name):
@@ -849,6 +927,7 @@ def _with_unit(array_name, source, temperature_unit="K"):
 # Volume cells of a result mesh: linear and quadratic tetrahedra (the mesh also holds boundary triangles, whose
 # GeometryIds are boundary numbers, not body numbers)
 _VOLUME_CELL_TYPES = (pv.CellType.TETRA, pv.CellType.QUADRATIC_TETRA)
+_LAGRANGE_TETRA = pv.CellType.LAGRANGE_TETRAHEDRON      # what Palace writes
 
 # "Bottom" / "Top" of a layer put the clip plane this fraction of the layer thickness inside it: exactly at the
 # boundary, the plane lies on mesh faces, and it is not clear which side's values are shown (with heat flux output,
@@ -2290,6 +2369,7 @@ class FieldViewerWindow(QDialog):
 
         _attach_complex_e_magnitude(self._full_mesh, self.source)
         _attach_complex_magnitudes(self._full_mesh, self.source)
+        _attach_current_density(self._full_mesh, self.source, self.file_path)
         self._refresh_layers()
 
         available = list(self._full_mesh.point_data.keys())

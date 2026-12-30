@@ -61,10 +61,30 @@ def conductor_ranges(source, result_file):
     return []
 
 
+def conductivities(source, result_file):
+    """{body number: conductivity in S/m} of the model that this field file is from: one value, or three for x, y, z
+    (a via array). Bodies that don't conduct are left out. {} if the model files are not there, or for a simulator
+    whose field files don't have the body number of each cell (only Palace has it)."""
+    if source != PALACE or not result_file:
+        return {}
+    folder = os.path.dirname(os.path.abspath(result_file))
+    for _ in range(_LEVELS_UP + 1):
+        found = _palace_config(folder, os.path.abspath(result_file))
+        if found is not None:
+            values = {}
+            for material in found[0].get("Domains", {}).get("Materials", []):
+                value = material.get("Conductivity", 0.0)
+                if np.max(value) > 0:
+                    values.update({int(body): value for body in material.get("Attributes", [])})
+            return values
+        folder = os.path.dirname(folder)
+    return {}
+
+
 # ------------------------------------------------------------------------------------------------------ Palace, Elmer EM
 
-def _palace(folder, result_file):
-    """None if this is not the folder of the model."""
+def _palace_config(folder, result_file):
+    """(config, mesh file) of the model in this folder that the result file is from, None if there is none."""
     for path in sorted(glob.glob(os.path.join(folder, "config*.json"))):
         try:
             with open(path, encoding="utf-8") as f:
@@ -75,19 +95,26 @@ def _palace(folder, result_file):
             continue
         if not os.path.isfile(mesh) or not result_file.startswith(output + os.sep):
             continue        # the mesh of another model, or of a calibration line
-        volumes, surfaces = set(), set()
-        for material in config.get("Domains", {}).get("Materials", []):
-            if np.max(material.get("Conductivity", 0.0)) >= CONDUCTOR:
-                volumes.update(material["Attributes"])
-        boundaries = config.get("Boundaries", {})
-        for kind in ("Conductivity", "RationalImpedance", "Impedance"):     # RationalImpedance: conductor model 'hybrid'
-            for entry in boundaries.get(kind, []):
-                surfaces.update(entry.get("Attributes", []))
-        surfaces.update(boundaries.get("PEC", {}).get("Attributes", []))
-        return _from_mesh(mesh, lambda dim, tag, name: tag in (volumes if dim == 3 else surfaces))
+        return config, mesh
     return None
 
 
+def _palace(folder, result_file):
+    """None if this is not the folder of the model."""
+    found = _palace_config(folder, result_file)
+    if found is None:
+        return None
+    config, mesh = found
+    volumes, surfaces = set(), set()
+    for material in config.get("Domains", {}).get("Materials", []):
+        if np.max(material.get("Conductivity", 0.0)) >= CONDUCTOR:
+            volumes.update(material["Attributes"])
+    boundaries = config.get("Boundaries", {})
+    for kind in ("Conductivity", "RationalImpedance", "Impedance"):     # RationalImpedance: conductor model 'hybrid'
+        for entry in boundaries.get(kind, []):
+            surfaces.update(entry.get("Attributes", []))
+    surfaces.update(boundaries.get("PEC", {}).get("Attributes", []))
+    return _from_mesh(mesh, lambda dim, tag, name: tag in (volumes if dim == 3 else surfaces))
 def _elmer(folder, result_file):
     path = os.path.join(folder, "physics.sif")
     if not os.path.isfile(path):
