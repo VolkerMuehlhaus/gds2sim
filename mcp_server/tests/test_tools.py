@@ -151,6 +151,30 @@ def settings_file_model(tmp_path, name="line.simcfg", **values):
     return str(path)
 
 
+def test_a_model_from_a_layout(tmp_path):
+    settings_file_model(tmp_path)       # for its layout, line.gds
+    from gds2sim.core import utilities
+    layout, stackup = str(tmp_path / "line.gds"), utilities.stackup_path("SG13G2_FEM_FDTD_300um.xml")
+    seen = tools.inspect_layout(layout, stackup)
+    assert [shape["layer"] for shape in seen["port_shapes"]] == [201, 202]
+    path = str(tmp_path / "new.simcfg")
+    new = tools.new_settings_file(path, layout, stackup, "palace")
+    assert new["simulator"] == "palace" and new["ports"] == [] and "fstop" in new["start_values"]
+    with pytest.raises(ToolProblem, match="exists already"):
+        tools.new_settings_file(path, layout, stackup)
+    ports = [{"portnumber": number, "source_layernum": 200 + number, "from_layername": "Metal1",
+              "to_layername": "TopMetal2", "direction": "Z"} for number in (1, 2)]
+    assert len(tools.set_ports(path, ports)["ports"]) == 2
+    with pytest.raises(ToolProblem, match="the stackup has no layer 'Gold'"):
+        tools.set_ports(path, [{**ports[0], "to_layername": "Gold"}])
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.set_ports(str(tmp_path / "none.simcfg"), ports)
+    found = tools.check_model(path)
+    assert found["errors"] == 0 and found["model"]["ports"] == 2
+    with pytest.raises(ToolProblem, match="is not a file"):
+        tools.inspect_layout(str(tmp_path / "none.gds"))
+
+
 def test_a_settings_file_in_place_of_a_script(tmp_path):
     path = settings_file_model(tmp_path, fstart=0.0, fstop=40.0, refined_cellsize=5.0)
     found = tools.check_model(path)

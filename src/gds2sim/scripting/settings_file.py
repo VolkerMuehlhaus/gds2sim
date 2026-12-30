@@ -469,6 +469,116 @@ def change (path, values=None, simulator=None):
     return Changed(found.path, chosen, changes)
 
 
+PORT_KEYS = ("portnumber", "source_layernum", "target_layername", "from_layername", "to_layername", "direction",
+             "port_Z0", "voltage")
+
+
+def new (path, layout, stackup, simulator=None, cellname=""):
+    """Write a new settings file for a layout: the model that setupSim has after New, with layout and stackup
+    chosen, without ports. Every other setting gets its start value when the file is read.
+
+    Args:
+        path: the file to write, .simcfg for an EM model or .tsimcfg for a thermal one. An existing file is refused.
+        layout, stackup: the GDSII file and the stackup file
+        simulator (str): default: the first one that is offered for the kind of model
+        cellname: the cell of the layout; default: its design cell
+
+    Returns:
+        SettingsFile, as read() returns it
+
+    Raises ModelError.
+    """
+    path = os.path.abspath(path)
+    physics = SUFFIXES.get(os.path.splitext(path)[1].lower())
+    if physics is None:
+        raise ModelError(f"{os.path.basename(path)}: the name of a settings file ends with .simcfg (EM model) or "
+                         ".tsimcfg (thermal model).")
+    if os.path.exists(path):
+        raise ModelError(f"{path} exists already. A model has one settings file: choose another name, or change "
+                         "this file.")
+    for file, kind in ((layout, "layout"), (stackup, "stackup")):
+        if not os.path.isfile(file):
+            raise ModelError(f"The {kind} file {file} is not a file.")
+    offered = simulator_offer.OFFERED[physics]
+    if simulator and simulator not in offered:
+        kind = "a thermal model" if physics == "thermal" else "an EM model"
+        raise ModelError(f"{os.path.basename(path)} is {kind}: its simulator can be {' or '.join(offered)}, not "
+                         f"{simulator!r}.")
+    chosen = simulator_offer.get(simulator or offered[0])
+    data = {"application": "setupEM" if physics == "em" else "setupThermal", "data_format": "1.0",
+            **(simulator_offer.config_entry(chosen) if physics == "em" else {}),
+            "saved_values": {"GdsFile": os.path.abspath(layout).replace("\\", "/"),
+                             "SubstrateFile": os.path.abspath(stackup).replace("\\", "/"), "cellname": cellname}}
+    if physics == "em":
+        data["ports"] = []
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4)
+    except OSError as error:
+        raise ModelError(f"The settings file {path} can't be written: {error}") from None
+    return read(path)
+
+
+def set_ports (path, ports):
+    """Write the ports of an EM model into its settings file, in place of those it has.
+
+    Args:
+        path: the .simcfg file
+        ports (list of dict): one per port, as the Ports tab of setupSim saves them: portnumber, source_layernum
+            (the GDS layer with the shape of the port), direction ('X', 'Y', '-X', '-Y' with target_layername for
+            a port in the plane of a metal layer; 'Z' or '-Z' with from_layername and to_layername for a port
+            between two layers), port_Z0 (default 50) and voltage (default 1; 0: the port is not excited).
+            Several entries with one portnumber: a port of several shapes.
+
+    Returns:
+        SettingsFile, as read() returns it, with the ports written
+
+    Raises ModelError for a port that can't be used, a layer name that the stackup doesn't have, and a file whose
+    script was changed by hand.
+    """
+    found = read(path)
+    if found.physics != "em":
+        raise ModelError(f"{os.path.basename(found.path)} is a thermal model: it has heat sources, no ports.")
+    note = _changed_script_note(found)
+    if note:
+        raise ModelError(f"{note} A change of {os.path.basename(found.path)} would not reach the model: change the "
+                         "script.")
+    if not isinstance(ports, list) or not all(isinstance(port, dict) for port in ports):
+        raise ModelError("ports is a list with one entry per port.")
+    written = []
+    for port in ports:
+        unknown = sorted(set(port) - set(PORT_KEYS))
+        if unknown:
+            raise ModelError(f"A port has no entry {', '.join(unknown)}. Its entries: {', '.join(PORT_KEYS)}.")
+        if "portnumber" not in port:
+            raise ModelError("A port needs its portnumber.")
+        entry = {key: port.get(key) for key in PORT_KEYS}
+        entry["port_Z0"] = 50.0 if entry["port_Z0"] is None else entry["port_Z0"]
+        entry["voltage"] = 1.0 if entry["voltage"] is None else entry["voltage"]
+        written.append(entry)
+    try:
+        script_writer.ports_from_struct(written)
+    except (ValueError, TypeError) as error:
+        raise ModelError(str(error)) from None
+    stackup = found.values.get("SubstrateFile") or ""
+    if os.path.isfile(stackup):
+        from ..core import stackup_summary
+        names = [layer["name"] for layer in stackup_summary.describe(stackup)["layers_bottom_to_top"]]
+        for entry in written:
+            for key in ("target_layername", "from_layername", "to_layername"):
+                if entry[key] and entry[key] not in names:
+                    raise ModelError(f"Port {entry['portnumber']}: the stackup has no layer {entry[key]!r}. Its "
+                                     f"layers: {', '.join(names)}.")
+    data = dict(found.data)
+    data["ports"] = written
+    try:
+        with open(found.path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4)
+    except OSError as error:
+        raise ModelError(f"The settings file {found.path} can't be written: {error}") from None
+    return read(found.path)
+
+
 def report (path):
     """write_script() as plain data, for another program."""
     written = write_script(path)
