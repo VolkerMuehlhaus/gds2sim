@@ -26,6 +26,9 @@ start() writes the record of the run into the folder of the model (gds2sim_run/s
 process of its own that goes through the steps (worker.py). The run goes on when the program that started it ends, and
 every program finds it again by the folder of the model: find(folder). The log of all steps is one file there,
 gds2sim_run/log.txt, also when a step runs on a server.
+
+going() lists the runs of this user that have not ended, for a program that doesn't know their folders: each start
+leaves a small file with the folder of its model in ~/.gds2sim/runs (or in the folder that GDS2SIM_RUNS names).
 """
 
 import contextlib
@@ -51,6 +54,10 @@ STOP = os.path.join(RUN_FOLDER, "stop")        # there while a stop is asked for
 LOCK = os.path.join(RUN_FOLDER, "start.lock")  # only one program at a time starts a run, see only_one()
 GOING = ("waiting", "running")      # the other states of a run: finished, failed, stopped, and interrupted (below)
 RUN_LINE = "[gds2sim]"      # in front of the lines of the log that are not from a program of the plan
+RUNS_ENV = "GDS2SIM_RUNS"
+DEFAULT_RUNS_FOLDER = os.path.join("~", ".gds2sim", "runs")
+NOT_ENDED = GOING + ("interrupted",)
+IF_BUSY = ("start", "refuse")
 STEP_LINE_RE = re.compile(r"^\[gds2sim\] Step (\d+) of (\d+): (.*?)\s*$")
 STEP_FIELDS = ("label", "program", "arguments", "folder", "makes", "processes", "key", "result_of", "needs", "results", "large",
                "also_after_failure")
@@ -311,6 +318,7 @@ class Job:
             if os.path.exists(os.path.join(self.folder, STOP)):     # asked for when the worker was gone already
                 os.remove(os.path.join(self.folder, STOP))
             write_record(record)
+        _remember(record)       # also a run that an earlier version started
         _start_worker(self.folder)
         return self
 
@@ -318,6 +326,50 @@ class Job:
 def find (folder):
     """The run of a folder, or None"""
     return Job(folder) if os.path.isfile(os.path.join(folder, JOB_FILE)) else None
+
+
+# ------------------------------------------------------------------------------------- the runs that have not ended
+
+def runs_folder ():
+    return os.path.expanduser(os.environ.get(RUNS_ENV) or DEFAULT_RUNS_FOLDER)
+
+
+def _remember (record):
+    """Leave the folder of a run where going() finds it. A run starts without it too."""
+    try:
+        os.makedirs(runs_folder(), exist_ok=True)
+        with open(os.path.join(runs_folder(), record["id"] + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"id": record["id"], "folder": record["folder"]}, f)
+    except OSError:
+        pass
+
+
+def going ():
+    """The runs of this user that have not ended, as a list of Job, the oldest first: those that wait or run, and
+    those that are interrupted, which stop() or resume() end. A run is listed on the computer that started it."""
+    try:
+        names = sorted(name for name in os.listdir(runs_folder()) if name.endswith(".json"))
+    except OSError:
+        return []
+    found = []
+    for name in names:
+        path = os.path.join(runs_folder(), name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                entry = json.load(f)
+            job = find(entry["folder"])
+            record = job.status() if job else None
+        except (OSError, ValueError, KeyError, TypeError):
+            continue        # half written, or its drive is not there now: it stays
+        if record is None or record.get("id") != entry.get("id") or record["state"] not in NOT_ENDED:
+            # the run has ended, its folder is gone, or the folder has a newer run, with an entry of its own
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            continue
+        found.append((record.get("submitted", ""), job))
+    return [job for _, job in sorted(found, key=lambda pair: pair[0])]
 
 
 def missing_programs (steps, target=None):
@@ -364,7 +416,8 @@ def _refuse_second_run (folder):
         raise RunError(f"A run in {folder} is still going on. Stop it first, or wait.")
 
 
-def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_interval=10, detached=True):
+def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_interval=10, detached=True,
+           if_busy="start"):
     """Start a run plan on a target.
 
     Args:
@@ -374,10 +427,14 @@ def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_int
         memory_limit_gb: the running step is stopped when its processes use more
         memory_interval: seconds between two measurements of the memory
         detached: False ends the run with the program that started it (for tests)
+        if_busy: "refuse": no second run on a target. While a solver runs there, or a run of this user is going on
+            there, the start is refused with a RunError that says what runs (target_state.py). "start": start in any case
 
     Returns:
         Job
     """
+    if if_busy not in IF_BUSY:
+        raise ValueError(f"if_busy must be one of {IF_BUSY}, not {if_busy!r}.")
     steps = list(steps)
     if not steps:
         raise RunError("The run plan is empty.")
@@ -406,6 +463,11 @@ def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_int
                                "_ . - + = / * only).")
     if target.type == "wsl":
         shell.wsl_path(folder)
+    if if_busy == "refuse":
+        from . import target_state
+        state = target_state.look_at(target)
+        if not state.reachable or state.busy:
+            raise RunError(state.problem or state.busy_text())
     record = {"id": uuid.uuid4().hex[:8], "folder": folder, "target": target.as_dict(), "submitted": now(),
               "state": "waiting", "step": 0, "fields": bool(fields), "memory_limit_gb": memory_limit_gb,
               "memory_interval": memory_interval,
@@ -421,5 +483,6 @@ def start (steps, target=None, *, fields=False, memory_limit_gb=None, memory_int
             if os.path.exists(os.path.join(folder, name)):
                 os.remove(os.path.join(folder, name))
         write_record(record)
+    _remember(record)
     _start_worker(folder, detached)
     return Job(folder)

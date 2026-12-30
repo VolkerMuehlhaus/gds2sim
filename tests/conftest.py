@@ -2,4 +2,6 @@
 import os
 import tempfile
 
-os.environ["GDS2SIM_OPENEMS"] = os.path.join(tempfile.mkdtemp(prefix="gds2sim_tests_"), "openems.json")
+_folder = tempfile.mkdtemp(prefix="gds2sim_tests_")
+os.environ["GDS2SIM_OPENEMS"] = os.path.join(_folder, "openems.json")
+os.environ["GDS2SIM_RUNS"] = os.path.join(_folder, "runs")      # nor the list of the runs that are going on
