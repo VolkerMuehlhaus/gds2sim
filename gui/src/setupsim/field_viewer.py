@@ -3325,6 +3325,9 @@ def main():
     parser.add_argument("--screenshot",
                          help="render off-screen and save a PNG here instead of opening an "
                               "interactive window, then exit - works with no display")
+    parser.add_argument("--ready-file",
+                        help="write this (empty) file when the window is shown: for a program that started the "
+                             "viewer and wants to know that it did not end with an error")
     parser.add_argument("--focus", type=float, nargs=3, metavar=("X", "Y", "Z"),
                          help="with --screenshot: the point in the middle of the picture, in um "
                               "(default: the middle of the model)")
@@ -3425,6 +3428,23 @@ def main():
 
     if window._full_mesh is None:
         die(window._load_error or "failed to load the field-result file")
+
+    if args.array and args.array not in window._full_mesh.point_data and window.file_combo is not None:
+        # several files: the one that has the field, e.g. the boundary file of Palace for the surface current
+        arrays = {window.file_path: list(window._full_mesh.point_data.keys())}
+        for index, path in enumerate(window._visible_paths):
+            if path in arrays:
+                continue
+            window.file_combo.setCurrentIndex(index)
+            if window._full_mesh is None:
+                continue
+            arrays[path] = list(window._full_mesh.point_data.keys())
+            if args.array in arrays[path]:
+                break
+        else:
+            die(f"--array {args.array!r} is in none of the files. Available arrays: "
+                + "; ".join(f"{os.path.relpath(path, os.path.commonpath(list(arrays)))}: {', '.join(names)}"
+                            for path, names in arrays.items()))
 
     if args.cycle is not None:
         if args.cycle > window._num_cycles:
@@ -3539,10 +3559,13 @@ def main():
             scale = _POSITION_SCALE_TO_UM.get(window.source, 1.0)
             aim_camera(window.plotter, None if not args.focus else np.array(args.focus) / scale, args.zoom)
         window.plotter.screenshot(args.screenshot)
+        print(f"Result file: {window.file_path}")
         print(f"Saved screenshot to {args.screenshot}")
         close_and_exit(0)
 
     window.show()
+    if args.ready_file:
+        open(args.ready_file, "w").close()
     sys.exit(app.exec())
 
 
