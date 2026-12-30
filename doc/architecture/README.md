@@ -780,7 +780,7 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 
 ## 15. MCP server
 
-**State:** decided on 29 December 2026, not built yet.
+**State:** decided on 29 December 2026. A first version is in `mcp_server/` since 30 December 2026: the package `gds2sim_mcp` with the tools that only call what the library has. See [What is built](#what-is-built).
 
 An MCP server lets an AI assistant work with the tools: look at a layout, set up and check a model, run it and read the results. Today's server is `gds2palace_mcp`. It works with gds2palace, and Palace is the only solver it runs.
 
@@ -850,11 +850,30 @@ In the library since 30 December 2026: [Mesh size advice](#mesh-size-advice) say
 
 Today's server has these, and gds2sim has them not yet, or only in setupSim:
 
-- the check of a target before a run: free memory, number of cores ([Not there yet](#not-there-yet))
-- the estimate of the memory that a model needs: in setupSim and in today's server, not in the library
-- a server that refuses a second run while one is going on
+- the check of a target before a run: free memory, number of cores. Done: `run.look_at()` and `run.check()` ([section 10](#10-running))
+- the estimate of the memory that a model needs: in setupSim and in today's server, not in the library. Done for Palace ([Estimates](#estimates))
+- a server that refuses a second run while one is going on. Done: `run.start(if_busy="refuse")`
 - the advice tools of item 4 above, with a mesh size rule for each simulator. The mesh size is there ([Mesh size advice](#mesh-size-advice)). The proposals for ports and the checks of a layout are not
 - an estimate of memory and run time for every simulator, to compare what a model costs in each. Today there is one for Palace only. For openEMS it comes from the cells, the time step and the speed of the engine, see above. For that, the speeds that the engine test measures must be stored: today only the chosen engine is
+
+### What is built
+
+`mcp_server/` is the third package of this repository, with `tools.py` (one function per tool), `server.py` (offers the functions of the table `TOOLS`) and its tests. It is not released and not added to an assistant.
+
+| Tool | Calls |
+|---|---|
+| `list_simulators`, `describe_settings` | `simulators.as_data()`, `installed()`, the settings description |
+| `check_model`, `suggest_mesh_size` | `scripting/read_script.py`: the script runs up to its first model, in a process of its own; then `read()`, `check()` and `suggest_mesh_size()` of the simulator |
+| `estimate_model`, `list_results` | `estimate()` and `results()` of the simulator that the run plan of the folder names |
+| `list_targets`, `check_target` | `run.load_targets()`, `run.look_at()`, `run.check()` with the memory of the estimate |
+| `submit_simulation`, `simulation_status`, `stop_simulation`, `list_runs` | `run.start(if_busy="refuse")`, the record and the log of the run, `progress()` of the simulator, `run.going()` |
+
+Not built yet, in the order in which the server needs it:
+
+1. **Building a model.** The tools work with a model that setupSim or the script itself has built. Building must become a step of a run, so that it goes on when the server ends ([What gets better](#what-gets-better), item 5).
+2. **The settings file as the model.** The tools take a model script. For a settings file, the function that writes the script from it (`setupsim/script_writer.py`, with the part of `simulator_choice.py` that it uses) must move into the library.
+3. **The other advice**: port proposals and the checks of a layout.
+4. **Results**: the S-parameter tools of today's server, pictures of the model and the fields, the guide for assistants as a resource, and the tool that opens the model in setupSim.
 
 ### From one server to the other
 

@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gds2sim_mcp"
+dynamic = ["version"]
+description = "MCP server for gds2sim: an AI assistant checks, estimates and runs EM and thermal models (in development)."
+license = "GPL-3.0-or-later"
+readme = "README.md"
+authors = [
+    { name = "Volker Muehlhaus", email = "volker@muehlhaus.com" }
+]
+dependencies = [
+    "gds2sim>=0.1.0b11",
+    "mcp>=2.3,<3",
+]
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/VolkerMuehlhaus/gds2sim"
+Repository = "https://github.com/VolkerMuehlhaus/gds2sim"
+Changelog = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/CHANGES.md"
+
+[project.scripts]
+gds2sim_mcp = "gds2sim_mcp.server:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "gds2sim_mcp.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gds2sim_mcp*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
