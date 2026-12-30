@@ -37,8 +37,10 @@ Tools for EM and thermal simulation models of chip layouts with gds2sim: Palace,
 openEMS, from a GDSII layout and an XML stackup file. One set of tools for all simulators: the simulator is an
 argument, or the model says it.
 
-This is a first version. It works with model scripts that exist: check_model and suggest_mesh_size read a model
-script without building it, build_model builds its model, and build_status follows that. estimate_model,
+This is a first version. It works with models that exist, as a model script or as a settings file of setupSim
+(.simcfg, .tsimcfg): check_model and suggest_mesh_size read a model without building it, build_model builds it,
+and build_status follows that. For a settings file, the tools write its model script first, as Create Model of
+setupSim does; setupSim opens the same file. estimate_model,
 check_target, submit_simulation, simulation_status and list_results work on the folder of a model that was built,
 by build_model, by setupSim or by running its script.
 

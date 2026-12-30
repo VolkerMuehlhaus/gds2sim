@@ -293,9 +293,9 @@ OLD_NAMES = re.compile(r"\b(PalaceMode|ElmerMode|palace_mode|elmer_mode|setPalac
 KEPT_IN_THE_WINDOW = ["PalaceMode = property(", "ElmerMode = property(", "optionPalace = property(",
                       "optionElmer = property(", "def setPalaceMode(self):", "def setElmerMode(self):"]
 # Where the old names are still used, and until when.
-STILL_THERE = {
-    "simulator_choice.py": "the flag of a settings file of format 1.0",
-}
+# (none here any more: the flag of a settings file of format 1.0 is read in the library,
+# gds2sim.scripting.simulator_offer.from_config)
+STILL_THERE = {}
 
 
 def old_names(file_name):

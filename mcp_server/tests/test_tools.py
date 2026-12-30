@@ -129,6 +129,44 @@ def test_check_model_reads_a_script_without_building_it(tmp_path):
     assert not os.path.exists(os.path.join(found["model"]["folder"], "line.msh")), "nothing is meshed"
 
 
+def settings_file_model(tmp_path, name="line.simcfg", **values):
+    """A settings file as a layout tool writes it, with its layout: the line of SCRIPT. values: more settings."""
+    import gdstk
+    cell = gdstk.Cell("line")
+    for (x1, y1, x2, y2), layer in (((0, -10, 200, 10), 134), ((-20, -40, 220, 40), 8), ((0, -10, 2, 10), 201),
+                                    ((198, -10, 200, 10), 202)):
+        cell.add(gdstk.rectangle((x1, y1), (x2, y2), layer=layer))
+    library = gdstk.Library()
+    library.add(cell)
+    library.write_gds(str(tmp_path / "line.gds"))
+    ports = [{"portnumber": number, "source_layernum": 200 + number, "target_layername": None,
+              "from_layername": "Metal1", "to_layername": "TopMetal2", "direction": "Z", "port_Z0": 50.0,
+              "voltage": 1.0} for number in (1, 2)]
+    saved = {"unit": 1e-06, "purpose": [0], "GdsFile": "line.gds", "SubstrateFile": "SG13G2_FEM_FDTD_300um.xml",
+             "cellname": "", **values}
+    path = tmp_path / name
+    path.write_text(json.dumps({"application": "setupEM", "data_format": "1.0", "saved_values": saved,
+                                "ports": ports, "elmer_mode": False}), encoding="utf-8")
+    return str(path)
+
+
+def test_a_settings_file_in_place_of_a_script(tmp_path):
+    path = settings_file_model(tmp_path, fstart=0.0, fstop=40.0, refined_cellsize=5.0)
+    found = tools.check_model(path)
+    assert found["simulator"] == "palace" and found["errors"] == 0 and found["model"]["ports"] == 2
+    assert found["script"] == str(tmp_path / "line.py") and os.path.isfile(found["script"])
+    assert found["settings_file"]["state"] == "written"
+    filled = found["settings_file"]["start_values"]
+    assert "margin" in filled and "fstop" not in filled and "refined_cellsize" not in filled
+    assert tools.check_model(path)["settings_file"]["state"] == "unchanged"
+    assert tools.suggest_mesh_size(path)["refined_cellsize_now"] == 5.0
+    # what a layout tool wrote: the assistant learns which settings are start values
+    assert "fstop" in tools.check_model(settings_file_model(tmp_path, "bare.simcfg"))["settings_file"]["start_values"]
+    (tmp_path / "wrong.simcfg").write_text("{}", encoding="utf-8")
+    with pytest.raises(ToolProblem, match="no saved_values"):
+        tools.check_model(str(tmp_path / "wrong.simcfg"))
+
+
 def test_check_model_says_what_is_wrong(tmp_path):
     found = tools.check_model(script(tmp_path), settings={"conductor_model": "gold"})
     assert found["errors"] == 1 and found["model"] is None

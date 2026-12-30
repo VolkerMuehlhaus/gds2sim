@@ -37,7 +37,7 @@ from gds2sim.core import messages as library_messages
 from gds2sim.core import settings as settings_description
 from gds2sim.core.messages import ModelError
 from gds2sim.run import RunError
-from gds2sim.scripting import build_script
+from gds2sim.scripting import build_script, settings_file
 
 from . import __version__
 
@@ -116,11 +116,25 @@ def describe_settings(simulator: str) -> dict:
 
 # ---------------------------------------------------------------------------------------------- a model script
 
+def _script_of(path):
+    """The model script of a settings file, written as Create Model of setupSim writes it: what
+    gds2sim.scripting.settings_file did. A settings file is data, so this needs no process of its own."""
+    try:
+        return settings_file.report(path)
+    except ModelError as error:
+        raise ToolProblem(error.message.text) from None
+
+
 def _read_script(model_script, settings):
-    """The report of gds2sim.scripting.read_script, from a process of its own: a script is code."""
+    """The report of gds2sim.scripting.read_script, from a process of its own: a script is code. With
+    "settings_file" if model_script is a settings file."""
     script = os.path.abspath(os.path.expanduser(model_script))
     if not os.path.isfile(script):
         raise ToolProblem(f"{script} is not a file.")
+    from_file = None
+    if settings_file.is_settings_file(script):
+        from_file = _script_of(script)
+        script = from_file["script"]
     command = [sys.executable, "-m", "gds2sim.scripting.read_script", script, "--json"]
     for key, value in (settings or {}).items():
         command += ["--set", f"{key}={value!r}"]
@@ -143,22 +157,31 @@ def _read_script(model_script, settings):
         raise ToolProblem(f"{os.path.basename(script)} could not be read:\n{(done.stderr or done.stdout)[-2000:]}")
     if "error" in data:
         raise ToolProblem(data["error"] + ("\n" + data["output"][-1500:] if data.get("output") else ""))
+    data["settings_file"] = from_file
     return data
 
 
 def check_model(model_script: str, settings: dict | None = None) -> dict:
-    """Read the model of a model script and say what is wrong with it, without building it: errors, warnings and
-    notes, each with the setting or layer it belongs to. With an error, the model can't be built.
+    """Read a model and say what is wrong with it, without building it: errors, warnings and notes, each with the
+    setting or layer it belongs to. With an error, the model can't be built.
 
-    The script runs up to the place where it would build its first model (create_palace(), create_elmer(),
+    model_script: a model script, or a settings file of setupSim (.simcfg, .tsimcfg). The same holds for
+    suggest_mesh_size and build_model.
+    A script runs up to the place where it would build its first model (create_palace(), create_elmer(),
     create_elmer_thermal(), create_openems()). Nothing is meshed or solved.
+    For a settings file, its model script is written first, where Create Model of setupSim writes it, and
+    settings_file in the result says what was done. state 'kept': the script was changed after it was written from
+    the settings file, so the script is the model and was not replaced; tell the designer. start_values: settings
+    that the file doesn't have and that got the start values of setupSim; name them to the designer, and ask for
+    the frequency range if fstart or fstop is among them.
     settings: other values for some settings, to try them without changing the script."""
     data = _read_script(model_script, settings)
-    return {key: data.get(key) for key in ("script", "simulator", "simulator_label", "model", "messages", "errors")}
+    return {key: data.get(key) for key in ("script", "simulator", "simulator_label", "model", "messages", "errors",
+                                           "settings_file")}
 
 
 def suggest_mesh_size(model_script: str, settings: dict | None = None) -> dict:
-    """A value for refined_cellsize of the model of a model script, with its reasons: what was measured in the
+    """A value for refined_cellsize of the model of a model script or settings file, with its reasons: what was measured in the
     layout, and the study that the values come from. The rule is the one of the simulator of the script: the same
     mesh size doesn't give the same accuracy in every simulator.
 
@@ -167,11 +190,12 @@ def suggest_mesh_size(model_script: str, settings: dict | None = None) -> dict:
     for this simulator or model: say so, pass on basis and notes, and don't make up a number."""
     data = _read_script(model_script, settings)
     return {"script": data["script"], "simulator": data["simulator"], "simulator_label": data["simulator_label"],
-            "refined_cellsize_now": (data.get("model") or {}).get("refined_cellsize"), **(data["mesh_size"] or {})}
+            "refined_cellsize_now": (data.get("model") or {}).get("refined_cellsize"), **(data["mesh_size"] or {}),
+            "settings_file": data["settings_file"]}
 
 
 def build_model(model_script: str, settings: dict | None = None) -> dict:
-    """Build the model of a model script: the mesh, the input files of the solver and the run plan. Nothing is
+    """Build the model of a model script or settings file: the mesh, the input files of the solver and the run plan. Nothing is
     solved, and no window opens. The script is checked first, as check_model does: with an error, nothing is built.
 
     Building can take minutes. It starts as a process of its own that goes on when this server ends, and this tool
@@ -191,7 +215,7 @@ def build_model(model_script: str, settings: dict | None = None) -> dict:
     except RunError as error:
         raise ToolProblem(str(error)) from None
     return {"model_folder": folder, "script": data["script"], "simulator": data["simulator"],
-            "state": job.status()["state"],
+            "state": job.status()["state"], "settings_file": data["settings_file"],
             "messages": [message for message in data["messages"] if message["level"] != library_messages.NOTE]}
 
 

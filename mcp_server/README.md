@@ -12,9 +12,9 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 |---|---|
 | `list_simulators` | the simulators, what each one supports, and what is missing on this computer |
 | `describe_settings` | all settings of a model for one simulator, with defaults, units and limits |
-| `check_model` | reads a model script without building it: errors, warnings and notes |
-| `suggest_mesh_size` | a mesh size for the model of a script, with what was measured and the study behind the values |
-| `build_model` | builds the model of a script: mesh, input files of the solver, run plan. Returns at once |
+| `check_model` | reads a model without building it: errors, warnings and notes |
+| `suggest_mesh_size` | a mesh size for a model, with what was measured and the study behind the values |
+| `build_model` | builds a model: mesh, input files of the solver, run plan. Returns at once |
 | `build_status` | state and the end of the log of a build, and what the model will need when it is built |
 | `stop_build` | ends a build |
 | `estimate_model` | size, peak memory and what can be said about the run time of a model that was built |
@@ -26,11 +26,13 @@ One set of tools for Palace, Elmer EM, Elmer thermal and openEMS. No tool has a 
 | `list_runs` | the runs that have not ended, also those that setupSim started |
 | `list_results` | the result files of a model |
 
+A model is a model script, or a settings file of setupSim (`.simcfg`, `.tsimcfg`). For a settings file, the tools write its model script first, as Create Model of setupSim does. A script that was changed by hand since then is kept, and is the model.
+
 Runs and targets are those of setupSim: a run that the assistant started shows up there, and the other way round. A run goes on when the server ends, and so does a build.
 
 ## What it doesn't do yet
 
-- Work with a settings file (`.simcfg`) in place of a script, and open the model in setupSim.
+- Change a setting in a settings file, and open the model in setupSim.
 - Propose ports, check a layout, simplify it.
 - Plots and numbers from S-parameters, pictures of the model and the fields.
 
