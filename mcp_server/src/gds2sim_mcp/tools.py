@@ -38,6 +38,7 @@ from gds2sim import run, simulators
 from gds2sim.core import messages as library_messages
 from gds2sim.core import settings as settings_description
 from gds2sim.core import stackup_summary
+from gds2sim.core.layout import inspect as layout_inspect
 from gds2sim.core.messages import ModelError
 from gds2sim import results as library_results
 from gds2sim.results import circuit as result_circuit
@@ -295,6 +296,75 @@ def show_stackup(stackup_file: str) -> dict:
     _needs_a_screen()
     _open_window(command + [path], os.path.dirname(path), "The Stackup Editor")
     return {"opened": path, "in": "the Stackup Editor of setupSim, on the screen of this computer"}
+
+
+# ------------------------------------------------------------------------------------- a model from a layout
+
+def inspect_layout(layout_file: str, stackup_file: str = "", cellname: str = "") -> dict:
+    """What a GDSII layout holds: the cell, the extent, and per layer the number of shapes, the extent, the
+    smallest side and gap. With stackup_file, each layer says what the stackup reads it as (stackup_role), and
+    which layers of the stackup have no shapes.
+
+    port_shapes: the shapes on layers 201 to 299 that the stackup doesn't use, one by one with their extent
+    (bbox: xmin, ymin, xmax, ymax). Ports and heat sources are made from such shapes: a line or a rectangle
+    where the port is. A layout without them has no ports yet: the designer draws them in their layout
+    tool, or exports the model from KLayout with the plug-in klayout_em_export.
+    Coordinates are in the unit of the file (unit_m; 1e-06: um)."""
+    try:
+        return layout_inspect.describe(os.path.abspath(os.path.expanduser(layout_file)),
+                                       os.path.abspath(os.path.expanduser(stackup_file)) if stackup_file else "",
+                                       cellname)
+    except ModelError as error:
+        raise ToolProblem(error.message.text) from None
+
+
+def _settings_file_result(found):
+    return {"settings_file": found.path, "simulator": found.simulator.name, "simulator_label": found.simulator.label,
+            "layout": found.values.get("GdsFile"), "stackup": found.values.get("SubstrateFile"),
+            "ports": found.data.get("ports", []), "notes": found.notes}
+
+
+def new_settings_file(settings_file: str, layout_file: str, stackup_file: str, simulator: str = "",
+                      cellname: str = "") -> dict:
+    """Start a model from a layout: write a new settings file of setupSim with the layout and the stackup, as
+    New in setupSim does. Only when the designer has no settings file for the model yet, and after they said
+    which stackup and simulator.
+
+    settings_file: the file to write, next to the layout; .simcfg for an EM model, .tsimcfg for a thermal one. A
+    file that exists is refused.
+    simulator: palace, elmer or openems for an EM model (list_simulators). Empty: palace, elmer_thermal.
+    The model has no ports and the start values of all settings then. Go on with set_ports (inspect_layout shows
+    the port shapes), change_settings for the frequency range and the mesh size (suggest_mesh_size), check_model."""
+    try:
+        found = library_settings_file.new(os.path.abspath(os.path.expanduser(settings_file)),
+                                          os.path.abspath(os.path.expanduser(layout_file)),
+                                          os.path.abspath(os.path.expanduser(stackup_file)), simulator or None, cellname)
+    except ModelError as error:
+        raise ToolProblem(error.message.text) from None
+    return {**_settings_file_result(found), "start_values": found.filled}
+
+
+def set_ports(settings_file: str, ports: list[dict]) -> dict:
+    """Write the ports of an EM model into its settings file, in place of those it has. Only ports that the
+    designer agreed to: ask where the ports are and what they refer to, don't assume.
+
+    ports: one entry per port, with
+      portnumber: 1, 2, ...
+      source_layernum: the GDS layer with the shape of this port (inspect_layout: port_shapes), one layer per port
+      direction and layers: "Z" with from_layername and to_layername for a port between two layers of the stackup
+      at the place of the shape, e.g. from a ground layer up to the signal layer; or "X" / "Y" (the direction of
+      the current, "-X" / "-Y" for the other polarity) with target_layername for a port in the plane of a metal
+      layer, where the shape fills a gap in that metal
+      port_Z0: ohm, default 50. voltage: default 1; 0 for a port that is not excited
+    Layer names are those of the stackup (describe_stackup). Run check_model afterwards: it reads the model with
+    these ports and says what doesn't fit. A model whose script was changed by hand is refused."""
+    path = os.path.abspath(os.path.expanduser(settings_file))
+    if not os.path.isfile(path):
+        raise ToolProblem(f"{path} is not a file.")
+    try:
+        return _settings_file_result(library_settings_file.set_ports(path, ports))
+    except ModelError as error:
+        raise ToolProblem(error.message.text) from None
 
 
 # ---------------------------------------------------------------------------------------------- setupSim
@@ -945,4 +1015,4 @@ TOOLS = (list_simulators, describe_settings, check_model, suggest_mesh_size, cha
          build_model, build_status, stop_build, estimate_model, list_targets, check_target, submit_simulation,
          simulation_status, stop_simulation, list_runs, list_results, summarize_results, sparameter_summary,
          passive_values, fit_equivalent_circuit, show_fields, show_sparameters, show_model, list_stackups,
-         describe_stackup, show_stackup)
+         describe_stackup, show_stackup, inspect_layout, new_settings_file, set_ports)

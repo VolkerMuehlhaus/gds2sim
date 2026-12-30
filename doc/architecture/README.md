@@ -874,6 +874,8 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 | `summarize_results` | `read()` of each result of the folder: the run summary, temperatures, device temperatures, heat flow, and what each S-parameter file holds |
 | `sparameter_summary`, `passive_values` | `results/numbers.py`: range, passivity, dB and phase; L or C, R, Q and self-resonance of an inductor or capacitor |
 | `fit_equivalent_circuit` | `results/circuit.py`: starts snp2le in its batch mode and returns the netlist, the element values and what snp2le says about the fit |
+| `inspect_layout` | `core/layout/inspect.py`: the layers of a layout against the stackup, and the shapes on port layers |
+| `new_settings_file`, `set_ports` | `settings_file.new()`, `settings_file.set_ports()`: the file that New of setupSim leaves, and the ports as its Ports tab saves them |
 | `list_stackups`, `describe_stackup`, `show_stackup` | `core/stackup_summary.py`: the stackups that ship, and a stackup file as plain data, with the heights that simstackup resolves. The Stackup Editor of setupSim as a program of its own |
 | `show_model` | `viewer_command()` of the simulator: gmsh on the mesh file, AppCSXCAD on the model of the first port, started as a program of its own |
 | `show_fields`, `show_sparameters` | start the field viewer and the result viewer of setupSim as programs of their own (`python -m setupsim.field_viewer`, `setupsim.result_viewer`). With `picture_file`, the field viewer writes a picture without a window and ends |
@@ -901,7 +903,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 
 Not built yet, in the order in which the server needs it:
 
-1. **The other advice**: port proposals and the checks of a layout, and with the ports a new settings file from a layout.
+1. **The other advice**: port proposals for a layout without port shapes (with the shapes written into the layout), the check of ports against the metal, and the checks of a layout (complexity, repeated patterns). A new settings file from a layout that has port shapes is built.
 2. **More of the results**: plots of S-parameters and a picture of the model as pictures for the assistant (the fields have one, the plots and the model open only as windows), and the other S-parameter tools of today's server (mixed mode, figures of merit).
 
 ### From one server to the other
