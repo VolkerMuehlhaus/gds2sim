@@ -104,10 +104,12 @@ The result is `<model>.sNp` in the folder `mom25d_model/<model>_data`, with all 
 
 | Setting | Meaning |
 |---|---|
-| `refined_cellsize` | Width of the narrow cells along the conductor edges, where the current crowds. |
-| `inner_cellsize` | Size of the cells across a conductor, between the narrow cells at its edges. Default: three times `refined_cellsize`. |
-| `thick_metal_sheets` | A metal of 1 µm or more is solved as this many sheets of current above each other. More sheets follow the current in a thick metal better and take longer. Default 4. |
+| `refined_cellsize` | Largest width of the narrow cells along the conductor edges, where the current crowds. The solver makes them narrower where another conductor is close. |
+| `inner_cellsize` | Size of the cells across a conductor, between the narrow cells at its edges. Default: three times `refined_cellsize`, at most 6 µm. Wide metal needs two or more of these cells, see below. |
+| `thick_metal_sheets` | A metal of 1 µm or more is solved as this many sheets of current above each other. Default 4, which the documentation of mom25d recommends for metals of 1 to 4 µm. More sheets are not more accurate: they can make the loss worse at high frequencies. |
 | `ground_plane_layers` | Names of metal layers that hold wide planes. Such a layer gets fine cells only below the other conductors. |
 | `sweep_accuracy` | The solver adds frequencies until its estimate of the error of the S-parameters is below this. It says nothing about the mesh. |
+
+**Cells across a conductor.** The field of the other turns drives currents in wide metal, and one cell between the edge cells can't follow them: the loss comes out too high. So the cells inside are at most 6 µm wide by default. A conductor has two or more of them only if it is wider than two edge cells plus `inner_cellsize`: with coarse edge cells, a conductor of medium width still has one. The [mesh preview](#mesh-preview) shows what each conductor gets.
 
 The self-resonance of an inductor still moves with the mesh where inductance and Q have settled. Solve a second time with a smaller `refined_cellsize` before you trust it: a run takes seconds.
