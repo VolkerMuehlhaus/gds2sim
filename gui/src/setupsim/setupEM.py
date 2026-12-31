@@ -38,6 +38,7 @@ from gds2sim import run as solver_run       # the run plan that a build leaves i
 from gds2sim.core.messages import ModelError
 from gds2sim.core import ports as core_ports
 from gds2sim.core import settings as settings_description
+from gds2sim.core import temperature as model_temperature
 
 # shared building blocks used by both setupEM.py and setupThermal.py
 # __package__ is None/"" when this file is run directly (e.g. `python setupEM.py`)
@@ -2169,6 +2170,18 @@ class MeshTab(QWidget):
         self.show_advanced_check.setVisible(self.form.has_advanced())
         self.form.set_advanced(self.show_advanced_check.isChecked())
         self._fit_labels()
+        self.fit_to_stackup()
+
+    NO_COEFFICIENTS = "The stackup has no temperature coefficients"
+
+    def fit_to_stackup(self):
+        """The model temperature needs temperature coefficients in the stackup: without them the field is greyed,
+        and the model gets no temperature. Called when the stackup was read, and for a new form."""
+        field = self.form.fields.get("temperature") if self.form is not None else None
+        if field is None:
+            return
+        materials = getattr(self.MainWindow, "materials_list", None)
+        field.set_available(materials is None or model_temperature.has_coefficients(materials), self.NO_COEFFICIENTS)
 
     def _fit_labels(self):
         # widen every row label to fit the longest one's own rendered text.

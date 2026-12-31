@@ -335,7 +335,34 @@ class Field:
                 widget.setToolTip("\n".join(textwrap.wrap(setting.help, 80)))
         self.layout.addWidget(self.widget)
         self.layout.addStretch()
+        self._kept = None       # not None: the field can't be used now (set_available()), and this is what it had
+        self._reason = None
         self.reset()
+
+    def set_available(self, available, reason=""):
+        """A text field that can't be used with what the window has now (a model temperature with a stackup
+        without temperature coefficients): greyed and empty, with the reason behind it, and without a value. What it
+        had comes back when it can be used again."""
+        if not isinstance(self.widget, QLineEdit) or available == (self._kept is None):
+            return
+        if available:
+            text, self._kept = self._kept, None
+            self.widget.setText(text)
+        else:
+            self._kept = self.widget.text()
+            self.widget.clear()
+            if self._reason is None:
+                self._reason = QLabel()
+                self._reason.setEnabled(False)      # the grey of the field
+                self.add(self._reason)
+            self._reason.setText(reason)
+        self.widget.setEnabled(available)
+        # the style of the fields fixes their background, which hides Qt's look of a field that is off
+        style = EDIT_STYLE_REQUIRED if self.setting.required else EDIT_STYLE_OPTIONAL
+        self.widget.setStyleSheet(style if available else style + self.OFF_STYLE)
+        self._reason.setVisible(not available)
+
+    OFF_STYLE = "QLineEdit { background-color: #E6E6E6; color: #7A7A7A; }"
 
     def add(self, widget):
         """Put a widget behind the field: a button for a window, a unit, a note."""
@@ -354,6 +381,8 @@ class Field:
         """What is in the field now, checked or not: for set_raw()."""
         if isinstance(self.widget, (SideChoices, CheckChoices)):
             return self.widget.values()
+        if self._kept is not None:
+            return self._kept
         return self.widget.currentData() if isinstance(self.widget, QComboBox) else self.widget.text()
 
     def set_raw(self, raw):
@@ -365,6 +394,8 @@ class Field:
             if index < 0:
                 return False
             self.widget.setCurrentIndex(index)
+        elif self._kept is not None:
+            self._kept = raw if isinstance(raw, str) else to_text(self.setting, raw)
         else:
             self.widget.setText(raw if isinstance(raw, str) else to_text(self.setting, raw))
         return True
@@ -381,6 +412,8 @@ class Field:
             return self.widget.values()
         if isinstance(self.widget, QComboBox):
             return self.widget.currentData()
+        if self._kept is not None:
+            return None         # the field can't be used now
         try:
             value = from_text(self.setting, self.widget.text())
         except ValueError:
@@ -399,7 +432,7 @@ class Field:
             if not self.set_raw(value):
                 self.set_raw(start_value(self.setting, self.preference))
         else:
-            self.widget.setText(to_text(self.setting, value))
+            self.set_raw(to_text(self.setting, value))
 
     def reset(self):
         """Show the start value: the stored preference, else the one of the description."""

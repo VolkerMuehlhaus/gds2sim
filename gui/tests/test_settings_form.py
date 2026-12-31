@@ -568,3 +568,23 @@ def test_the_thermal_tab_writes_out_no_row_of_its_own():
     tab = text[text.index("class MeshTab(QWidget):"):text.index("class CreateModelTab(")]
     assert tab.count("QLineEdit(") == 1 and "QCheckBox(" not in tab and "QComboBox(" not in tab
     assert "SettingsForm(" in tab
+
+
+# ------------------------------------------------- a field that can't be used with what the window has now
+
+def test_a_field_that_cant_be_used_is_empty_and_gives_no_value(app):
+    from setupsim.settings_form import Field
+    field = Field(simulators.get("palace").settings["temperature"], 200, 100)
+    field.set_value(85)
+    assert field.value() == 85
+
+    field.set_available(False, "no coefficients")
+    assert not field.widget.isEnabled() and field.widget.text() == ""
+    assert not field._reason.isHidden() and field._reason.text() == "no coefficients"
+    assert field.value() is None, "the model gets no temperature"
+    assert field.raw() == "85", "what it had goes to the form of another simulator"
+
+    field.set_value(60)             # a file is loaded meanwhile
+    assert field.widget.text() == ""
+    field.set_available(True)
+    assert field.widget.isEnabled() and field.value() == 60 and field._reason.isHidden()
