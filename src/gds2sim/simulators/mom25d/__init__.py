@@ -160,11 +160,14 @@ class Mom25d (Simulator):
         """Show the mesh that the solver makes of the conductors in the gmsh window, and wait until it is closed.
         The model file is written, as for a run, but nothing is solved. Needs mom25d on this computer."""
         built = self.build(model, excite_ports, mesh=False)
-        meshed_before = _run_module().current_mesh(built.folder) is not None
+        meshed_before = _run_module().current_mesh(built.folder)
         command = self.viewer_command(built.folder)
         built.files["mesh"] = command[-1]
         if meshed_before:       # else the solver has just said it
             print(f"Mesh: {self.preview_numbers(built.folder)}, as in the last preview of this model.", flush=True)
+            for text in meshed_before[1].get("warnings") or []:
+                # the runner keeps its own lines whole, and of a warning of mom25d the text
+                print(text if text.startswith(("WARNING: ", "Note: ")) else f"WARNING: mom25d: {text}", flush=True)
         if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
             print("No display found: the mesh file is written, without the gmsh window.", flush=True)
             return built

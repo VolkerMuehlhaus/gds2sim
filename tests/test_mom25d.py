@@ -469,6 +469,92 @@ def test_the_runner_tells_the_solver_all_sizes_of_the_mesh(capsys):
     assert structure.calls[-1][:3] == ("mesh", 2e-6, 5e-6)
 
 
+# ----------------------------------------------------------------------- gaps that the solver can't keep as drawn
+
+def box(x0, y0, x1, y1, *holes):
+    return {"outer": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "holes": [box(*hole)["outer"] for hole in holes]}
+
+
+def test_the_narrowest_gap_of_a_layer():
+    gap = runner.narrowest_gap
+    # two conductors: the width of the gap and its middle
+    assert gap([box(0, 0, 10, 2), box(0, 2.2, 10, 4)], 1) == pytest.approx((0.2, 0, 2.1), abs=1e-9)
+    assert gap([box(0, 0, 10, 2), box(0, 2.2, 10, 4)], 0.1) is None, "wider than the limit"
+    # the narrowest of several, also when the shapes come in pieces that touch
+    three = [box(0, 0, 5, 2), box(5, 0, 10, 2), box(0, 2.5, 10, 4), box(0, 4.3, 10, 6)]
+    assert gap(three, 1)[0] == pytest.approx(0.3)
+    # a narrow conductor is no gap, and neither are two edges that meet at a corner
+    assert gap([box(0, 0, 10, 0.2)], 1) is None
+    assert gap([{"outer": [[0, 0], [10, 0], [10, 0.5], [0.5, 0.5], [0.5, 10], [0, 10]], "holes": []}], 1) is None
+    # within one conductor: a slot, and a hole
+    slot = {"outer": [[0, 0], [10, 0], [10, 2], [2, 2], [2, 2.4], [10, 2.4], [10, 4], [0, 4]], "holes": []}
+    assert gap([slot], 1)[0] == pytest.approx(0.4)
+    assert gap([box(0, 0, 10, 10, (2, 2, 8, 2.3))], 1)[0] == pytest.approx(0.3)
+    # the gap that a port within the layer bridges is meant: the next one counts
+    ports = [([[4, 2], [6, 2]], [[4, 2.2], [6, 2.2]])]
+    assert gap([box(4, 0, 6, 2), box(4, 2.2, 6, 4)], 1, ports) is None
+    assert gap([box(4, 0, 6, 2), box(4, 2.2, 6, 4), box(6.5, 0, 8, 4)], 1, ports)[0] == pytest.approx(0.5)
+    assert gap([], 1) is None
+
+
+def a_structure(widening=None, joined=None):
+    """What the check reads of mom25d: how far the sheets of a metal reach beyond it (m), and the limit below which
+    mom25d closes a gap (um), which is a value of its module."""
+    module = types.ModuleType("structure_of_this_test")
+    if joined is not None:
+        module.SMALLEST_GAP = joined
+    monkey = type("Structure", (), {"__module__": module.__name__})
+    sys.modules[module.__name__] = module
+    structure = monkey()
+    metal = types.SimpleNamespace(widening=widening) if widening is not None else types.SimpleNamespace()
+    structure.metals = {"Top": metal}
+    return structure
+
+
+def test_the_runner_says_which_gaps_the_solver_cant_keep(capsys):
+    um = 1e-6
+
+    def model(gap, thickness=0.5, ports=()):
+        strips = [box(0, 0, 10 * um, 2 * um), box(0, (2 + gap) * um, 10 * um, (4 + gap) * um)]
+        return {"metals": [{"name": "Top", "thickness": thickness * um, "polygons": strips},
+                           {"name": "Empty", "thickness": 1 * um, "polygons": []}], "ports": list(ports)}
+
+    wide = [0.108 * um, 0.108 * um]
+    try:
+        # sheets that reach 0.108 um beyond the metal overlap across a gap of 0.21 um
+        (text,) = runner.gap_notes(a_structure(wide, 0.1), model(0.21))
+        assert text.startswith("WARNING: Top: a gap of 0.21 um at (0.00, 2.10) um is too narrow for this solver.")
+        assert "here by 0.108 um on each side, so the two sides overlap. They are not connected" in text
+        # mom25d closes a gap below its limit: that is a connection
+        (text,) = runner.gap_notes(a_structure(wide, 0.1), model(0.05))
+        assert text.startswith("WARNING: Top: a gap of 0.05 um at (0.00, 2.02) um is closed by the solver")
+        assert "closer than 0.1 um: the two sides are connected in the model." in text
+        # wider than that, but narrower than the metal is thick: the limit that the documentation of mom25d names
+        (text,) = runner.gap_notes(a_structure(wide, 0.1), model(0.3))
+        assert text.startswith("Note: Top: a gap of 0.3 um at (0.00, 2.15) um is narrower than the metal is thick "
+                               "(0.5 um).")
+        assert runner.gap_notes(a_structure(wide, 0.1), model(0.5)) == [], "as wide as the metal is thick"
+        assert runner.gap_notes(a_structure(wide, 0.1), model(2)) == []
+        # a mom25d that doesn't say these two: the thickness is still known
+        (text,) = runner.gap_notes(a_structure(), model(0.21))
+        assert text.startswith("Note: Top: a gap of 0.21 um")
+        # the gap of a port within the layer
+        port = {"plus": "Top", "minus": "Top", "line": [[4 * um, 2 * um], [6 * um, 2 * um]],
+                "minus_line": [[4 * um, 2.21 * um], [6 * um, 2.21 * um]]}
+        assert len(runner.gap_notes(a_structure(wide, 0.1), model(0.21, ports=[port]))) == 1, "beside the port"
+        whole = {**port, "line": [[0, 2 * um], [10 * um, 2 * um]], "minus_line": [[0, 2.21 * um], [10 * um, 2.21 * um]]}
+        assert runner.gap_notes(a_structure(wide, 0.1), model(0.21, ports=[whole])) == []
+
+        # the lines are printed and kept with the warnings of mom25d; a check that fails stops nothing
+        caught = []
+        runner.tell_gaps(a_structure(wide, 0.1), model(0.21), caught)
+        assert len(caught) == 1 and capsys.readouterr().out.strip() == caught[0]
+        runner.tell_gaps(a_structure(wide, 0.1), {"metals": [{"name": "Top"}]}, caught)
+        assert caught[1].startswith("Note: the check for narrow gaps did not work (KeyError")
+    finally:
+        sys.modules.pop("structure_of_this_test", None)
+
+
 def test_the_runner_refuses_a_file_of_another_format(tmp_path, capsys):
     path = tmp_path / "mom25d_model.json"
     path.write_text(json.dumps({"format": 99, "solve": {}}))

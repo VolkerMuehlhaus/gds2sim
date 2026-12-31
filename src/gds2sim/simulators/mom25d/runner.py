@@ -72,6 +72,11 @@ MESH = ("nodes", "tris", "tri_layer", "layer_names", "cell", "vias", "n_unknowns
 MESH_BARREL = ("xy", "drill", "top", "bottom")      # of each entry of vias
 MESH_SHEETS = ("levels", "heights")                 # of each metal of the structure: its sheets as the mesh names them
 
+# What the check of narrow gaps reads of mom25d, again promised to nobody. Without them that part of the check is
+# left out.
+SHEET_WIDENING = "widening"     # of each metal of the structure: how far each sheet reaches beyond the metal, in m
+JOINED_GAP = "SMALLEST_GAP"     # of the module of the structure: narrower gaps within one metal are closed, in um
+
 REFUSED, OTHER_INTERFACE = 2, 3
 
 
@@ -275,6 +280,7 @@ def solve_model (path):
             record.update(mesh_numbers(mesh))
             say(f"Mesh: {record['cells']} cells, {record['unknowns']} unknowns, {meshed - started:.1f} s")
             _tell(raised, caught)
+            tell_gaps(structure, data, caught)
             say(f"Solving {frequencies.size} frequencies from {frequencies[0] / 1e9:g} to {frequencies[-1] / 1e9:g} GHz")
             result = structure.sweep(freqs=frequencies, accuracy=solve["accuracy"], mesh=mesh, **options)
             done = time.perf_counter()
@@ -332,6 +338,7 @@ def mesh_model (path, target):
                              f"({type(error).__name__}: {error}). The model can be solved all the same.") from error
     numbers = mesh_numbers(mesh)
     say(f"Mesh: {numbers['cells']} cells, {numbers['unknowns']} unknowns, {seconds:.1f} s")
+    tell_gaps(structure, data, caught)
     record = {"format": MESH_FORMAT, "name": data["name"], "mom25d": version, **numbers, "seconds": round(seconds, 2),
               "edge_cell": data["solve"]["edge_cell"], "cell": data["solve"]["cell"], "warnings": caught, **record}
     with open(target + ".new", "w", encoding="utf-8") as f:
@@ -393,6 +400,123 @@ def mesh_data (structure, mesh):
     except (AttributeError, LookupError, TypeError, ValueError):
         ports = {}
     return {"points": points.tolist(), "sheets": sheets, "barrels": barrels, "ports": ports}
+
+
+# ------------------------------------------------------------------------------ gaps that the solver can't keep
+
+def narrowest_gap (polygons, limit, port_gaps=()):
+    """The narrowest gap of a metal layer between two edges that face each other, if it is not wider than `limit`:
+    (width, x, y of its middle), in the unit of the polygons, else None. Between two conductors and within one (the
+    turns of a coil, a slot). Edges that meet at a corner are no gap.
+
+    polygons: [{"outer": [[x, y], ...], "holes": [[[x, y], ...], ...]}, ...], as a metal has them in the model file.
+    port_gaps: [(line, minus_line), ...] of the ports within this layer. The gap that such a port bridges is meant.
+    """
+    import numpy as np
+    import shapely
+    from shapely.geometry import Polygon
+    from shapely.geometry.polygon import orient
+    from shapely.ops import unary_union
+
+    shape = unary_union([Polygon(polygon["outer"], polygon["holes"]).buffer(0) for polygon in polygons])
+    starts, ring, place, size = [], [], [], []
+    for part in getattr(shape, "geoms", [shape]):
+        if part.geom_type != "Polygon" or part.is_empty:
+            continue
+        part = orient(part, 1.0)        # the metal is on the left of every ring
+        for line in (part.exterior, *part.interiors):
+            xy = np.asarray(line.coords)[:-1, :2]
+            starts.append(xy)
+            ring.append(np.full(len(xy), len(size)))
+            place.append(np.arange(len(xy)))
+            size.append(len(xy))
+    if not size:
+        return None
+    ends = np.concatenate([np.roll(xy, -1, axis=0) for xy in starts])
+    starts, ring, place, size = np.concatenate(starts), np.concatenate(ring), np.concatenate(place), np.asarray(size)
+    along = ends - starts
+    with np.errstate(invalid="ignore", divide="ignore"):
+        outward = np.c_[along[:, 1], -along[:, 0]] / np.hypot(along[:, 0], along[:, 1])[:, None]
+    edges = shapely.linestrings(np.stack([starts, ends], axis=1))
+    first, second = shapely.STRtree(edges).query(edges, predicate="dwithin", distance=limit)
+    apart = np.abs(place[first] - place[second])
+    meet = (ring[first] == ring[second]) & ((apart <= 1) | (apart == size[ring[first]] - 1))
+    with np.errstate(invalid="ignore"):
+        facing = np.einsum("ij,ij->i", outward[first], outward[second]) < -0.5
+    pick = (first < second) & ~meet & facing
+    first, second = first[pick], second[pick]
+    if not first.size:
+        return None
+    across = shapely.get_coordinates(shapely.shortest_line(edges[first], edges[second])).reshape(-1, 2, 2)
+    step = across[:, 1] - across[:, 0]
+    width = np.hypot(step[:, 0], step[:, 1])
+    # across a gap each edge looks at the other one; across a narrow conductor they look away
+    is_gap = (width > 0) & (np.einsum("ij,ij->i", outward[first], step) > 0) \
+        & (np.einsum("ij,ij->i", outward[second], step) < 0)
+    middle = across.mean(axis=1)
+    for line, minus_line in port_gaps:
+        bridged = shapely.MultiPoint([*line, *minus_line]).convex_hull.buffer(1e-6 * limit)
+        is_gap &= ~shapely.contains_xy(bridged, middle[:, 0], middle[:, 1])
+    if not is_gap.any():
+        return None
+    found = np.flatnonzero(is_gap)[np.argmin(width[is_gap])]
+    return float(width[found]), float(middle[found, 0]), float(middle[found, 1])
+
+
+def gap_notes (structure, data):
+    """Lines for the log about the narrowest gap of each metal, if the solver can't keep it as it is drawn:
+
+    - mom25d closes gaps below a limit: the two sides are one conductor then
+    - it makes the sheets of a metal wider than the metal (for the field at its side walls). With a gap of less
+      than twice that, the sheets of the two sides overlap: still two conductors, but with no gap between them
+    - for a gap that is narrower than the metal is thick, its documentation names a lower accuracy
+    """
+    module = sys.modules.get(type(structure).__module__)
+    try:
+        joined = float(getattr(module, JOINED_GAP))
+    except (AttributeError, TypeError, ValueError):
+        joined = 0.0
+    notes = []
+    for metal in data["metals"]:
+        name, thick = metal["name"], metal["thickness"] * 1e6
+        try:
+            reach = max(float(value) for value in getattr(structure.metals[name], SHEET_WIDENING)) * 1e6
+        except (AttributeError, LookupError, TypeError, ValueError):
+            reach = 0.0
+        limit = max(thick, 2 * reach, joined)
+        if not metal["polygons"] or limit <= 0:
+            continue
+        ports = [[[(x * 1e6, y * 1e6) for x, y in line] for line in (port["line"], port["minus_line"])]
+                 for port in data["ports"] if port["minus_line"] is not None and port["plus"] == name]
+        found = narrowest_gap([{"outer": [[x * 1e6, y * 1e6] for x, y in polygon["outer"]],
+                                "holes": [[[x * 1e6, y * 1e6] for x, y in hole] for hole in polygon["holes"]]}
+                               for polygon in metal["polygons"]], limit, ports)
+        if found is None:
+            continue
+        gap, x, y = found
+        where = f"{name}: a gap of {gap:.3g} um at ({x:.2f}, {y:.2f}) um"
+        if gap < joined * (1 - 1e-6):
+            notes.append(f"WARNING: {where} is closed by the solver, which joins metal that is closer than "
+                         f"{joined:g} um: the two sides are connected in the model.")
+        elif gap <= 2 * reach:
+            notes.append(f"WARNING: {where} is too narrow for this solver. It makes the sheets of a metal wider than "
+                         f"the metal, here by {reach:.3g} um on each side, so the two sides overlap. They are not "
+                         "connected, but the coupling across the gap is not reliable.")
+        elif gap < thick * (1 - 1e-6):
+            notes.append(f"Note: {where} is narrower than the metal is thick ({thick:.3g} um). The documentation "
+                         "of the solver says that the coupling across such a gap is less accurate.")
+    return notes
+
+
+def tell_gaps (structure, data, caught):
+    """Print gap_notes() and keep them with the warnings of mom25d. This check never stops a model."""
+    try:
+        notes = gap_notes(structure, data)
+    except Exception as error:      # noqa: BLE001  a check that fails must not cost the designer the result
+        notes = [f"Note: the check for narrow gaps did not work ({type(error).__name__}: {error})."]
+    for note in notes:
+        caught.append(note)
+        say(note)
 
 
 def _tell (raised, caught):
