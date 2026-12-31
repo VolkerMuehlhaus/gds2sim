@@ -218,6 +218,17 @@ def test_a_drawn_dielectric_and_a_sheet_resistor_are_refused(tmp_path):
     assert any("shapes on RHIGH, a layer with a sheet resistance" in text for text in errors(settings))
 
 
+def test_a_thin_film_between_two_metals_is_refused(tmp_path):
+    """A MIM capacitor of two plates in plain oxide, as in the stackups before MIM_DK: its capacitance came out too
+    small."""
+    settings = line(tmp_path, stackup="legacy/SG13G2_FEM_200um.xml", plane="Metal5")
+    assert errors(settings) == []
+    settings["allpolygons"].add_rectangle(50, -5, 60, 5, number(settings, "MIM"))
+    (found,) = errors(settings)
+    assert found.startswith("The layers Metal5 and MIM are only 0.0243 um apart in height")
+    assert "a thin film between two metals, as in a MIM capacitor" in found and "below 0.2 um" in found
+
+
 def test_a_stackup_with_a_passivation_that_follows_the_metal_is_refused(tmp_path):
     settings = line(tmp_path, stackup="SG13G2_FEM_FDTD_300um_passi3D.xml")
     assert number(settings, "SiO2_above_TM2") == 900

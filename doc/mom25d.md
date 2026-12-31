@@ -24,6 +24,7 @@ A model with one of these stops with a message. Nothing is approximated silently
 | port walls (calibrated ports at the box side) | there is no box |
 | a port of several shapes | the solver needs one shape for a port |
 | two metal layers that touch in height | the solver needs a distance between two metals |
+| two metal layers less than 0.2 µm apart: a MIM capacitor drawn as two plates in plain oxide, as in `legacy/SG13G2_FEM_200um.xml` | the solver gives too little capacitance for such a thin film, and a finer mesh does not cure it |
 
 There is no field output and no preview.
 

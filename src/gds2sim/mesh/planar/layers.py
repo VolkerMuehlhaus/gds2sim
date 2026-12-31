@@ -54,6 +54,10 @@ GROUND = "GROUND"           # the name of the ideal ground plane at the bottom, 
 SHEET_THICKNESS = 0.02
 AIR_ABOVE = 1.0             # air above the highest metal, if it stands out of the dielectrics of the stackup
 SAME_HEIGHT = 1e-6          # in drawing units
+# Two metals closer than this, in m, are a thin film (a MIM capacitor drawn as two plates in plain oxide). Tried with
+# the RF MIM capacitor of SG13G2: the capacitance is right for 0.2 um and more, and too small below, the more the
+# thinner the film (0.024 um: 11 to 35 % by the mesh, and a finer mesh does not cure it)
+THIN_FILM = 0.2e-6
 
 
 @dataclasses.dataclass
@@ -205,6 +209,13 @@ def _conductors (model, polygons, found):
             found.append(messages.error(f"The layers {lower['name']} and {upper['name']} touch or overlap in height, "
                                         "and both have shapes in the layout. This simulator needs a distance "
                                         "between two metals.", layer=upper["name"]))
+        elif (upper["bottom"] - lower["top"]) * model.unit < THIN_FILM:
+            found.append(messages.error(f"The layers {lower['name']} and {upper['name']} are only "
+                                        f"{(upper['bottom'] - lower['top']) * model.unit * 1e6:.3g} um apart in "
+                                        "height, and both have shapes in the layout: a thin film between two metals, "
+                                        "as in a MIM capacitor. This simulator gives too little capacitance for a "
+                                        f"film below {THIN_FILM * 1e6:g} um, so it doesn't take the model.",
+                                        layer=upper["name"]))
     vias = []
     for layer, sigma, shapes in via_layers:
         ends = {}
