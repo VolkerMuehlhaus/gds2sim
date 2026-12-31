@@ -131,6 +131,26 @@ def test_a_port_in_the_plane_is_between_the_two_edges_of_its_shape(tmp_path, dir
     assert [rounded(point) for point in port["minus_line"]] == [[minus, -10], [minus, 10]]
 
 
+def test_the_reader_can_leave_out_its_advice_to_merge_via_arrays(tmp_path, capsys):
+    """mom25d joins via arrays itself, and the simulator has no merge_polygon_size: the advice would be wrong."""
+    import gdstk
+    from gds2sim.core.layout import gds_reader
+    materials, dielectrics, metals = stackup_reader.read_substrate(utilities.get_stackup_path(STACKUP))
+    via_layer = metals.getbylayername("TopVia2").layernum
+    cell = gdstk.Cell("vias")
+    for n in range(250):
+        cell.add(gdstk.rectangle((2 * n, 0), (2 * n + 0.9, 0.9), layer=via_layer))
+    library = gdstk.Library()
+    library.add(cell)
+    path = str(tmp_path / "vias.gds")
+    library.write_gds(path)
+
+    gds_reader.read_layout(path, [via_layer], metals_list=metals)
+    assert "Consider via array merging" in capsys.readouterr().out
+    gds_reader.read_layout(path, [via_layer], metals_list=metals, suggest_merging=False)
+    assert "via array merging" not in capsys.readouterr().out
+
+
 def test_vias_are_between_the_metals_that_they_touch(tmp_path):
     settings = line(tmp_path)
     polygons = settings["allpolygons"]

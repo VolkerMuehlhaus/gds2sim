@@ -579,7 +579,7 @@ def _store_layer_polygons (all_polygons, layerpolygons, target_layer):
 
   # Issue warning when very many polygons on layer
   numpoly = len(layerpolygons)
-  if numpoly > 200:
+  if numpoly > 200 and getattr(all_polygons, 'suggest_merging', True):
     print(f'Layer {layer_text(target_layer)} has {numpoly} polygons')
     print(' ==> Consider via array merging by setting merge_polygon_size > 0')
 
@@ -1187,7 +1187,7 @@ def _repair_malformed_polygons (all_polygons, solid_layers=None):
 # ----------- read GDSII file, return openEMS polygon list object -----------
 
 def read_layout(filename, layerlist, purposelist=None, metals_list=None, preprocess=False, merge_polygon_size=0, mirror=False, offset_x=0, offset_y=0, gds_boundary_layers=[], layernumber_offset=0, cellname="", derived_layers=None,
-                repair_for_gmsh=True):
+                repair_for_gmsh=True, suggest_merging=True):
   """
   Read GDSII file and return polygon list object.
 
@@ -1211,6 +1211,9 @@ def read_layout(filename, layerlist, purposelist=None, metals_list=None, preproc
       repair_for_gmsh (bool, optional): Cut polygons that touch or cross themselves (holes drawn as a "keyhole")
           into valid pieces, which gmsh needs. Defaults to True. A model of openEMS takes the polygons as drawn:
           the cuts would add edges, and with them mesh lines.
+
+      suggest_merging (bool, optional): Suggest via array merging for a layer with very many polygons. False for a
+          simulator that takes the vias as drawn (it joins via arrays itself). Defaults to True.
 
   Returns:
       all_polygons_list: All polygon information data.
@@ -1238,6 +1241,7 @@ def read_layout(filename, layerlist, purposelist=None, metals_list=None, preproc
     
     all_polygons = all_polygons_list()
     all_polygons.merge_polygon_size = merge_polygon_size
+    all_polygons.suggest_merging = suggest_merging
 
     # the file, cell and transform the polygons come from: a thermal model finds the thermal map next to the GDS
     # file, and its coordinates hold only without mirror, offset or layer number offset

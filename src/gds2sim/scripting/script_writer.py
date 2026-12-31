@@ -229,6 +229,8 @@ def _read_geometry(lines, layers_from, em, merge=True):
             "\n\tmetals_list=metals_list, \n\tpreprocess=settings['preprocess_gds'], ")
     if merge:
         text += "\n\tmerge_polygon_size=settings['merge_polygon_size'],"
+    else:
+        text += "\n\tsuggest_merging=False,"
     if em:
         text += ("\n\tgds_boundary_layers=dielectrics_list.get_boundary_layers(),"
                  "\n\tmirror=False, "
