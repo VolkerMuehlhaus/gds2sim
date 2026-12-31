@@ -140,6 +140,7 @@ def test_the_script_calls_create_mom25d_and_reads_the_vias_as_drawn(program, tmp
     text = script_text(window)
     assert "simulation_setup.create_mom25d (excite_ports, settings)" in text
     assert "merge_polygon_size" not in text, "MoM 2.5D has no such setting: the script must not ask for it"
+    assert "suggest_merging=False" in text, "and the reader must not suggest it: the solver joins via arrays itself"
     for line in ("settings['refined_cellsize'] = 2.0", "settings['fstart'] = 1.0e9", "settings['numfreq'] = 401"):
         assert line in text, line
     assert "settings['boundary']" not in text and "Boundaries" not in text
@@ -147,6 +148,7 @@ def test_the_script_calls_create_mom25d_and_reads_the_vias_as_drawn(program, tmp
 
     window.choose_simulator("palace")
     assert "merge_polygon_size=settings['merge_polygon_size']" in script_text(window)
+    assert "suggest_merging" not in script_text(window)
 
 
 def test_a_settings_file_names_it(program, tmp_path):  # noqa: F811
