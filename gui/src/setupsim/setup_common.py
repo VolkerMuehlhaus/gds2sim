@@ -51,7 +51,7 @@ from PySide6.QtGui import (
     QPainter, QPen, QBrush, QPolygonF, QTextDocument, QShortcut, QKeySequence,
     QPixmap, QIcon,
     )
-from PySide6.QtCore import QEvent, Qt, QPoint, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, QUrl, Signal
+from PySide6.QtCore import QEvent, QEventLoop, Qt, QPoint, QProcess, QRect, QRectF, QPointF, QTimer, QSettings, QUrl, Signal
 
 import gds2sim
 from gds2sim.palace import *
@@ -4560,6 +4560,22 @@ class CreateModelTabBase(QWidget):
             return
         if self._process_purpose == "create_mesh" and self.refuse_while_busy():
             return      # the files of the model are being written
+        if self._starting:
+            return
+        # the checks before a run take a second or two (programs are looked for, on Windows inside WSL): the step
+        # says "Starting ..." before them, not after
+        self._starting = True
+        try:
+            self.refresh_steps()
+            QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+            self._start_simulation_now()
+        finally:
+            self._starting = False
+            self.refresh_steps(reread=True)
+
+    _starting = False       # Start Simulation was pressed, and its checks go on
+
+    def _start_simulation_now(self):
         if not self.MainWindow.python_modules_ready("Start Simulation") \
                 or not self.MainWindow.solver_ready("Start Simulation"):
             return
@@ -5133,7 +5149,7 @@ class CreateModelTabBase(QWidget):
 
     def _running_step(self):
         """The step that is going on: 'preview', 'mesh', 'simulation', or None"""
-        if self.runner.going() or self._run_queue or self._start_after_creating:
+        if self.runner.going() or self._run_queue or self._start_after_creating or self._starting:
             return "simulation"
         if self._piece_runner is not None:
             return "simulation" if self._piece_runner.get("simulate") else "mesh"
