@@ -413,3 +413,23 @@ def test_field_files_are_those_that_the_simulator_finds(window):
     with_fields = {name for names in simulator_choice.OFFERED.values() for name in names
                    if simulator_choice.get(name).capabilities.field_output not in ("", "defined in the script")}
     assert set(simulator_choice.FIELD_VIEWER_SOURCE) == with_fields
+
+
+def test_the_step_says_starting_before_the_checks_of_a_run(window, monkeypatch):
+    """The checks before a run take a second or two (programs are looked for inside WSL): the window must not look
+    as if the click did nothing."""
+    tab = window.create_model_tab
+    model(window, lambda folder: [python(folder, "solve", "print('done')")])
+    tab.refresh_steps(reread=True)
+    assert "Starting" not in tab.simulation_step.status_label.text()
+    seen = []
+
+    def checks(target, plan):
+        seen.append(tab.simulation_step.status_label.text())
+        tab.start_simulation()          # a second click meanwhile starts nothing
+        return False                    # as when a program is missing
+    monkeypatch.setattr(tab, "_check_target_ready", checks)
+    tab.start_simulation()
+    assert seen == ["Starting ..."]
+    assert not tab.runner.going()
+    assert "Starting" not in tab.simulation_step.status_label.text()      # nothing was started: the step is as before
