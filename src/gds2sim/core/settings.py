@@ -396,19 +396,20 @@ _group = dict(group="Script control", scope="control")
 _add(EVERY, "preview_only", "bool", default=False, label="Preview only", **_group,
      help="Shows the geometry without mesh, then stops.",
      differs={"openems": dict(help="Shows the model in the viewer AppCSXCAD, then stops without simulating."),
-              "mom25d": dict(help="Checks the model and writes its file, then stops without simulating. There is "
-                                  "no preview yet.")})
+              "mom25d": dict(help="Shows the mesh that the solver makes of the conductors in gmsh, then stops "
+                                  "without simulating.")})
 _add(EVERY, "no_preview", "bool", default=False, label="No preview", **_group,
      help="Doesn't show the geometry before meshing.",
      differs={"openems": dict(help="Not used: a model that is built opens no viewer. Programs can set it for every "
                                    "simulator."),
-              "mom25d": dict(help="Not used: there is no preview yet. Programs can set it for every simulator.")})
+              "mom25d": dict(help="Not used: a model that is built opens no viewer. Programs can set it for every "
+                                  "simulator.")})
 _add(EVERY, "no_gui", "bool", default=False, label="No gmsh window", **_group,
      help="No gmsh window at all, for runs without a user.",
      differs={"openems": dict(label="No viewer window", help="No viewer window, for runs without a user. The "
                               "simulation starts right away, also with preview_only."),
-              "mom25d": dict(label="No viewer window", help="Not used: a model opens no window. Programs can set it "
-                                                            "for every simulator.")})
+              "mom25d": dict(label="No viewer window", help="No viewer window, for runs without a user: with "
+                                                            "preview_only, only the model file is written.")})
 _add(GMSH, "save_gmsh_unrolled", "bool", default=False, level="expert", label="Save the geometry", **_group,
      help="Also saves the geometry without mesh.")
 _add(OPENEMS, "postprocess_only", "bool", default=False, label="Results only", **_group,

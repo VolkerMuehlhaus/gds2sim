@@ -244,6 +244,8 @@ class Simulator:
     # for the designer: the program that shows a preview, and what it shows
     viewer = "gmsh"
     preview_shows = "model geometry"
+    # True: the preview shows what the solver makes of the model, so it needs the solver on this computer
+    preview_needs_solver = False
     # Making the mesh is a step of its own that can take long. False: it takes no time, so that a program can write the
     # files of the model each time before it runs them
     mesh_is_a_step = True
@@ -382,6 +384,11 @@ class Simulator:
         if not meshes:
             raise ModelError(f"{folder} has no mesh file (.msh): build the model first.")
         return [sys.executable, "-c", GMSH_WINDOW, meshes[0]]
+
+    def preview_numbers (self, folder):
+        """What the last preview of the model in a folder found, as a few words for the designer ("1744 cells,
+        5129 unknowns"). "" for a simulator whose preview counts nothing, and for a folder without a preview."""
+        return ""
 
     def preview (self, model, excite_ports=None):
         """Show the geometry in the gmsh window, with the mesh sizes set, without meshing. The input files of the

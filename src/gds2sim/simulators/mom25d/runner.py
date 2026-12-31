@@ -18,6 +18,7 @@
 """Solves a model file with mom25d. The only file of gds2sim that calls mom25d.
 
     <python of the mom25d environment> runner.py <model file>
+    <python of the mom25d environment> runner.py <model file> --mesh <mesh file>    mesh only, for the preview
     <python of the mom25d environment> runner.py --installed      one line of JSON: what is installed there
 
 It runs as a file in the Python environment of mom25d, which is not the one of gds2sim: nothing of gds2sim is
@@ -29,8 +30,11 @@ mesh/planar/layers.py and, under "solve", the mesh sizes and the frequencies. Th
     <name>.result.npz     freqs (F), S (F, P, P), z0 (P): S refers to z0 of each port; solved (F): not interpolated
     <name>.result.json    mesh numbers, the estimated error, the warnings of mom25d, versions
 
+With --mesh the model is meshed as for a run, but not solved: the mesh file has the cells of the conductors as plain
+data (mesh_data() below), for mesh_file.py of gds2sim, which makes the file for the viewer from it.
+
 Exit code 0: solved. 2: mom25d refuses the model, the last line says why. 3: the mom25d of this environment doesn't
-have the interface that this file was written for (see CALLS).
+have the interface that this file was written for (see CALLS, and MESH for the preview).
 
 mom25d changes fast. What this file uses of it is listed in CALLS and checked before the model is built, so that a
 change there gives one clear message and no wrong result. A new mom25d is taken only after the reference models
@@ -61,11 +65,22 @@ CALLS = {
 RESULT = ("freqs", "S", "z0", "solved", "error", "reason")      # attributes of the result of a sweep
 GROUND = "GROUND"   # the ideal ground at the bottom in the model file; mom25d calls it "gnd"
 
+# What the preview reads of a mesh of mom25d: attributes, which mom25d promises to nobody. A mom25d that has them
+# differently gives no preview, with a message, and solves the model all the same.
+MESH_FORMAT = 1     # of the mesh file that --mesh writes
+MESH = ("nodes", "tris", "tri_layer", "layer_names", "cell", "vias", "n_unknowns")
+MESH_BARREL = ("xy", "drill", "top", "bottom")      # of each entry of vias
+MESH_SHEETS = ("levels", "heights")                 # of each metal of the structure: its sheets as the mesh names them
+
 REFUSED, OTHER_INTERFACE = 2, 3
 
 
 class Refused (Exception):
     """The model can't be solved, with the text for the designer."""
+
+
+class OtherInterface (Exception):
+    """This mom25d is not the one that this file was written for, with the text for the designer."""
 
 
 def say (text):
@@ -190,30 +205,58 @@ def build (skeleton, data, solve):
     return structure
 
 
-def solve_model (path):
-    """Mesh and solve the model of a model file, and write the two result files."""
-    import numpy as np
+def start (path):
+    """Read a model file and load mom25d's solver for chips, with the check of its interface.
 
+    Returns:
+        the data of the model file, the module mom25d.skeleton, and what installed() says
+
+    Raises Refused, OtherInterface.
+    """
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     if data.get("format") != FORMAT or "solve" not in data:
         raise Refused(f"{path} is not a model file that this version can read (format {data.get('format')!r}, "
                       f"this runner reads {FORMAT}). Build the model again.")
-    solve = data["solve"]
     try:
         from mom25d import skeleton
     except ImportError as error:
-        say(f"ERROR: mom25d's solver for chips could not be loaded in this Python environment ({error}).")
-        return OTHER_INTERFACE
+        raise OtherInterface("mom25d's solver for chips could not be loaded in this Python environment "
+                             f"({error}).") from error
     version = installed()
     say(f"mom25d {version['version']}" + (f", commit {version['commit'][:10]}" if version["commit"] else ""))
     missing = check_interface(skeleton)
     if missing:
-        say("ERROR: this mom25d does not have the interface that gds2sim was written for:")
-        for line in missing:
-            say("  " + line)
-        return OTHER_INTERFACE
+        raise OtherInterface("\n  ".join(["this mom25d does not have the interface that gds2sim was written for:"]
+                                         + missing))
+    return data, skeleton, version
 
+
+def make_mesh (skeleton, data):
+    """The Structure of a model and its mesh, as a run solves it."""
+    solve = data["solve"]
+    structure = build(skeleton, data, solve)
+    say("Meshing the conductors")
+    return structure, structure.mesh(edge=solve["edge_cell"], cell=solve["cell"])
+
+
+def mesh_numbers (mesh):
+    """Cells and unknowns of a mesh, None for one that this mom25d names differently: numbers for the designer only."""
+    found = {}
+    for name, value in (("cells", lambda: int(mesh.cell.max()) + 1), ("unknowns", lambda: int(mesh.n_unknowns))):
+        try:
+            found[name] = value()
+        except Exception:
+            found[name] = None
+    return found
+
+
+def solve_model (path):
+    """Mesh and solve the model of a model file, and write the two result files."""
+    import numpy as np
+
+    data, skeleton, version = start(path)
+    solve = data["solve"]
     frequencies = np.asarray(solve["frequencies"], float)
     options = {"verbose": True}
     if solve.get("threads"):
@@ -225,15 +268,9 @@ def solve_model (path):
         with warnings.catch_warnings(record=True) as raised:
             warnings.simplefilter("always")
             started = time.perf_counter()
-            structure = build(skeleton, data, solve)
-            say("Meshing the conductors")
-            mesh = structure.mesh(edge=solve["edge_cell"], cell=solve["cell"])
+            structure, mesh = make_mesh(skeleton, data)
             meshed = time.perf_counter()
-            for name, value in (("cells", lambda: int(mesh.cell.max()) + 1), ("unknowns", lambda: int(mesh.n_unknowns))):
-                try:
-                    record[name] = value()
-                except Exception:       # numbers for the designer only: mom25d may name them differently one day
-                    record[name] = None
+            record.update(mesh_numbers(mesh))
             say(f"Mesh: {record['cells']} cells, {record['unknowns']} unknowns, {meshed - started:.1f} s")
             _tell(raised, caught)
             say(f"Solving {frequencies.size} frequencies from {frequencies[0] / 1e9:g} to {frequencies[-1] / 1e9:g} GHz")
@@ -245,9 +282,8 @@ def solve_model (path):
         raise Refused(f"mom25d can't solve this model: {error}") from error
     absent = [name for name in RESULT if not hasattr(result, name)]
     if absent:
-        say(f"ERROR: the result of this mom25d has no {', '.join(absent)}: not the interface that gds2sim was "
-            "written for.")
-        return OTHER_INTERFACE
+        raise OtherInterface(f"the result of this mom25d has no {', '.join(absent)}: not the interface that gds2sim "
+                             "was written for.")
 
     S = np.asarray(result.S)
     z0 = np.asarray(result.z0, float)
@@ -272,6 +308,91 @@ def solve_model (path):
     return 0
 
 
+# ------------------------------------------------------------------------------------------- the mesh, for the preview
+
+def mesh_model (path, target):
+    """Mesh the model of a model file as a run does, without solving it, and write the mesh file `target`."""
+    data, skeleton, version = start(path)
+    caught = []
+    try:
+        with warnings.catch_warnings(record=True) as raised:
+            warnings.simplefilter("always")
+            started = time.perf_counter()
+            structure, mesh = make_mesh(skeleton, data)
+            seconds = time.perf_counter() - started
+            _tell(raised, caught)
+    except (ValueError, NotImplementedError) as error:
+        raise Refused(f"mom25d can't mesh this model: {error}") from error
+    try:
+        record = mesh_data(structure, mesh)
+    except (AttributeError, LookupError, TypeError, ValueError) as error:
+        raise OtherInterface("the mesh of this mom25d can't be read for the preview "
+                             f"({type(error).__name__}: {error}). The model can be solved all the same.") from error
+    numbers = mesh_numbers(mesh)
+    say(f"Mesh: {numbers['cells']} cells, {numbers['unknowns']} unknowns, {seconds:.1f} s")
+    record = {"format": MESH_FORMAT, "name": data["name"], "mom25d": version, **numbers, "seconds": round(seconds, 2),
+              "edge_cell": data["solve"]["edge_cell"], "cell": data["solve"]["cell"], "warnings": caught, **record}
+    with open(target + ".new", "w", encoding="utf-8") as f:
+        json.dump(record, f)
+    os.replace(target + ".new", target)
+    return 0
+
+
+def mesh_data (structure, mesh):
+    """The cells of a mesh of mom25d as plain data, in m:
+
+        points      [[x, y], ...]. A point belongs to one sheet
+        sheets      [{"name", "metal", "sheet", "of", "z", "triangles", "cells"}, ...] from bottom to top. sheet: 1 is
+                    the lowest of the `of` sheets of its metal. triangles: three numbers of points each. cells: for
+                    each triangle the number of its cell: mom25d solves quadrilaterals, each made of two triangles
+        barrels     [{"x", "y", "drill", "upper", "z_upper", "lower", "z_lower"}, ...]: the vertical currents, of
+                    vias, of ports between two metals, and those that join the sheets of one metal (upper and lower
+                    are the same metal then). lower is GROUND, at height 0, for the ideal ground
+        ports       {"P1": [numbers of barrels], ...} for the ports between two metals
+
+    Raises AttributeError, LookupError, TypeError or ValueError for a mesh that is not as MESH says.
+    """
+    import numpy as np
+    points = np.asarray(mesh.nodes, float)
+    triangles, sheet_of, cell_of = (np.asarray(values, int) for values in (mesh.tris, mesh.tri_layer, mesh.cell))
+    if points.ndim != 2 or points.shape[1] != 2 or triangles.ndim != 2 or triangles.shape[1] != 3 \
+            or sheet_of.shape != triangles.shape[:1] or cell_of.shape != triangles.shape[:1] \
+            or (triangles.size and not 0 <= triangles.min() <= triangles.max() < len(points)):
+        raise ValueError("points and triangles of another form")
+    where = {}      # name of a sheet in the mesh: its metal, its place in it, and its height
+    for name, metal in structure.metals.items():
+        names, heights = list(metal.levels), [float(z) for z in metal.heights]
+        if len(names) != len(heights):
+            raise ValueError(f"metal {name}: {len(names)} sheets, {len(heights)} heights")
+        for number, (sheet, z) in enumerate(zip(names, heights)):
+            where[sheet] = (name, number + 1, len(names), z)
+    sheets = []
+    for number, name in enumerate(mesh.layer_names):
+        metal, place, count, z = where[name]
+        own = sheet_of == number
+        sheets.append({"name": str(name), "metal": metal, "sheet": place, "of": count, "z": z,
+                       "triangles": triangles[own].tolist(), "cells": cell_of[own].tolist()})
+    sheets.sort(key=lambda sheet: sheet["z"])
+
+    def end (name):
+        return (GROUND, 0.0) if name == "gnd" else (where[name][0], where[name][3])
+
+    barrels = []
+    for via in mesh.vias:
+        (upper, z_upper), (lower, z_lower) = end(via.top), end(via.bottom)
+        barrels.append({"x": float(via.xy[0]), "y": float(via.xy[1]), "drill": float(via.drill),
+                        "upper": upper, "z_upper": z_upper, "lower": lower, "z_lower": z_lower})
+    ports = {}
+    try:        # which barrels are a port: nothing depends on it but the name of their group in the picture
+        for source in mesh.sources:
+            own = sorted({int(mesh.via_segments[segment]["via"]) for segment in source.segments})
+            if own and all(0 <= number < len(barrels) for number in own):
+                ports[str(source.name)] = own
+    except (AttributeError, LookupError, TypeError, ValueError):
+        ports = {}
+    return {"points": points.tolist(), "sheets": sheets, "barrels": barrels, "ports": ports}
+
+
 def _tell (raised, caught):
     """Print the warnings of mom25d that are new, in the form that gds2sim reads from a log."""
     for warning in raised[len(caught):]:
@@ -283,16 +404,20 @@ def _tell (raised, caught):
 
 
 def main (arguments):
-    if len(arguments) != 1:
+    mesh_only = len(arguments) == 3 and arguments[1] == "--mesh"
+    if len(arguments) != 1 and not mesh_only:
         print(__doc__)
         return 1
     if arguments[0] == "--installed":
         return report_installed()
     try:
-        return solve_model(arguments[0])
+        return mesh_model(arguments[0], arguments[2]) if mesh_only else solve_model(arguments[0])
     except Refused as refusal:
         say(f"ERROR: {refusal}")
         return REFUSED
+    except OtherInterface as other:
+        say(f"ERROR: {other}")
+        return OTHER_INTERFACE
 
 
 if __name__ == "__main__":

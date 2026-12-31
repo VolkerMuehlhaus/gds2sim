@@ -451,6 +451,39 @@ def test_a_model_opens_in_the_viewer_of_its_simulator(tmp_path, no_window):
         tools.show_model(grid)
 
 
+def test_a_model_without_a_gmsh_mesh_shows_the_mesh_of_its_solver(tmp_path, no_window, monkeypatch):
+    """MoM 2.5D: the solver meshes the conductors, and the tool lets it do that before the window opens. So a
+    model that it refuses is a problem for the assistant, and not a window that never comes."""
+    from gds2sim.simulators.mom25d import run as mom25d_run, this_computer
+    folder = model_folder(tmp_path, simulator="mom25d", name="planar")
+    with pytest.raises(ToolProblem, match="has no model of this simulator"):
+        tools.show_model(folder)
+    with open(os.path.join(folder, mom25d_run.MODEL_FILE), "w") as f:
+        json.dump({"vias": [], "ports": []}, f)
+    with pytest.raises(ToolProblem, match="the Python environment of mom25d is not known on this computer"):
+        tools.show_model(folder)
+
+    this_computer.store(python=sys.executable)
+    monkeypatch.setattr(mom25d_run, "_start_runner", lambda python, folder, *more: 2)
+    with pytest.raises(ToolProblem, match="the solver made no mesh of this model"):
+        tools.show_model(folder)
+    assert no_window.calls == []
+
+    def meshed(python, folder, *more):
+        with open(os.path.join(folder, more[1]), "w") as f:
+            json.dump({"format": 1, "name": "planar", "cells": 1, "unknowns": 3, "points": [[0, 0], [1e-6, 0], [0, 1e-6]],
+                       "sheets": [{"name": "Top.0", "metal": "Top", "sheet": 1, "of": 1, "z": 1e-6,
+                                   "triangles": [[0, 1, 2]], "cells": [0]}], "barrels": [], "ports": {}}, f)
+        return 0
+
+    monkeypatch.setattr(mom25d_run, "_start_runner", meshed)
+    mesh = os.path.join(folder, "planar.msh")
+    assert tools.show_model(folder) == {"opened": mesh, "in": "gmsh, on the screen of this computer"}
+    command, how = no_window.calls[0]
+    assert command[1] == "-c" and "gmsh" in command[2] and command[-1] == mesh and os.path.isfile(mesh)
+    os.remove(this_computer.choice_path())
+
+
 def test_the_sections_on_choosing_settings_are_short_and_say_what_a_choice_costs():
     """An assistant that works with a settings file never reads the whole guide (try of 2026-12-30: it took the
     most accurate conductor model unasked, three times the unknowns). These sections it is told to read."""
