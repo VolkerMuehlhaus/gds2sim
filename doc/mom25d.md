@@ -67,10 +67,13 @@ The picture is the mesh of three conductors with edge cells of 2 µm and inner c
 | Inner cells | Mesh size between metal edges | `inner_cellsize` | Largest width of the cells between the two rows. Left empty: three times the edge cells, at most 6 µm. |
 
 - "Inner" means between the two edges, seen from above. It does not mean into the depth of the metal: that is what the sheets are for, see below.
-- A conductor that is narrower than two edge cells has a single cell across.
+- A conductor that is narrower than two edge cells has a single cell across: the current is spread evenly over its width in the model. The log names such conductors (`Note: conductors with a single cell across: ...`), with their layer, their width, a place, and the mesh size at the edges that gives them edge cells.
+- Below 1.3 µm a conductor has a single cell with every mesh size. The log says nothing about those.
 - Both sizes are widths across the conductor. Along a straight conductor the cells are much longer than wide: the solver chooses their length itself.
 
 **When the inner cells matter.** The field of the other turns drives currents in wide metal, and one cell between the edge cells can't follow them: the loss comes out too high. So the inner cells are at most 6 µm wide by default. A conductor has two or more of them only if it is wider than two edge cells plus the inner size: with coarse edge cells, a conductor of medium width still has one. The [mesh preview](#mesh-preview) shows what each conductor gets.
+
+**Which size for the edge cells.** setupSim starts with 1 µm. For four examples of setupSim (the microstrip line, two inductors and the transformer), the S-parameters with 1 µm were as close to a Palace model as with 2 µm or closer, for up to twice the unknowns and a few seconds more. Much smaller cells cost more than they give: with 0.3 µm the runs took minutes, and the line did not fit into the memory of a notebook.
 
 ### Sheets for thick metal
 
@@ -93,6 +96,12 @@ The log names the narrowest gap of each layer that is affected, with its place:
 | narrower than the metal is thick | `Note: ... is narrower than the metal is thick` | The documentation of mom25d names a lower accuracy for the coupling across such a gap. This is the case for the turns of many inductors. |
 
 The gap that a port within a layer bridges does not count. The model is solved in every case.
+
+### Wide ground planes
+
+A plane is meshed like every other conductor, with cells all over it. Named in `ground_plane_layers` (in setupSim: "Layers with ground planes", an advanced setting of the Mesh tab), a layer gets fine cells only below the other conductors. In the D-band balun example of setupSim that halves the number of unknowns.
+
+The log does not point to this setting by itself, except in one case: where the solver warns that a layer of very wide metal has too few points, a note after its warning names the layer for the setting.
 
 ### Vertical currents are wires
 
@@ -150,7 +159,7 @@ The script is a Palace script with other settings and `create_mom25d()` at the e
 settings['fstart'] = 0.1e9            # must be above 0
 settings['fstop'] = 50e9
 settings['numfreq'] = 401
-settings['refined_cellsize'] = 2      # the narrow cells along the conductor edges
+settings['refined_cellsize'] = 1      # the narrow cells along the conductor edges
 
 ...                                   # ports, stackup and layout as in any script
 
