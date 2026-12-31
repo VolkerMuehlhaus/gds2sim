@@ -261,9 +261,11 @@ _add(PLANAR, "ground_plane_layers", "list", default=[], default_text="none", lev
      help="Names of metal layers that hold wide planes, e.g. ['Metal1']. Such a layer gets fine cells only below the "
           "other conductors. A layer of ideal metal without a thickness is always taken as a plane.")
 _add(PLANAR, "inner_cellsize", "float", default_text="three times refined_cellsize, at most 6 um", minimum=0,
-     exclusive=True, label="Mesh size inside conductors", **LENGTH, **_group,
-     help="Size of the cells across a conductor, between the narrow cells at its edges. Wide metal needs two or "
-          "more of them, for the currents that the field of other conductors drives in it.")
+     exclusive=True, label="Mesh size between metal edges (optional)", **LENGTH, **_group,
+     help="This solver meshes only the metal: one row of narrow cells along each conductor edge, and wider cells "
+          "between the two rows. This is the largest width of the cells between them, seen from above. Empty: three "
+          "times the size at the edges, at most 6 um. Wide metal needs two or more of these cells, for the currents "
+          "that the field of other conductors drives in it.")
 _add(PLANAR, "thick_metal_sheets", "int", default=4, minimum=1, maximum=8, on_invalid="stop", level="advanced",
      label="Sheets of a thick metal", **_group,
      help="This solver replaces a metal by several sheets of current above each other. The documentation of the solver "
@@ -275,9 +277,11 @@ _add(EVERY, "refined_cellsize", "float", required=True, gui_default=5, minimum=0
                                     "source. Away from the sources the mesh grows slowly to the maximum size. Choose "
                                     "it from the smallest heat source, e.g. the emitter fingers of a transistor."),
               "openems": dict(gui_default=1),
-              "mom25d": dict(gui_default=2, help="Largest width of the narrow cells along the conductor edges. "
-                                                 "The solver makes them narrower where another conductor is "
-                                                 "close.")})
+              "mom25d": dict(gui_default=2, help="This solver meshes only the metal: one row of narrow cells "
+                                                 "along each conductor edge, where the current crowds, and wider "
+                                                 "cells between the two rows. This is the width of the cells at "
+                                                 "the edges. The solver makes them narrower where another "
+                                                 "conductor is close.")})
 _add(GMSH, "refined_cellsize_override", "list", default=[], default_text="none", level="advanced",
      label="Mesh refinement of single layers", **LENGTH, **_group,
      help="Another mesh size for single layers, e.g. [['Metal3', 10], ['Metal2', 2]].",

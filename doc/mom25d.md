@@ -37,21 +37,62 @@ A ground plane without a thickness at the very bottom of the stackup (`BACKSIDEG
 Choose **Simulator > MoM 2.5D (experimental)**. Layout, stackup and ports stay, the tabs show the settings of this solver.
 
 - **Frequencies**: start, stop and the number of points. The first frequency must be above 0: a model that had 0 gets 0.1 GHz, and the log says so.
-- **Mesh**: the cell sizes and the number of sheets, see [Settings](#settings). There is no simulation box, so the boundaries are gone.
+- **Mesh**: the cell sizes and the number of sheets, see [The mesh of this solver](#the-mesh-of-this-solver). There is no simulation box, so the boundaries are gone.
 - **Input Files**: no merging of via arrays. The solver joins them itself.
 - **Create Model**: **Open** in the step Preview shows the mesh of the conductors, see [Mesh preview](#mesh-preview). **Start** writes the model file and solves it.
 
 **File > Examples** has two models: an inductor with a ground frame and a microstrip line.
 
+## The mesh of this solver
+
+The mesh is not like the one of Palace, Elmer or openEMS, and its two sizes mean something else.
+
+### Only the metal is meshed
+
+The other solvers fill a box with cells: metal, oxide, silicon and air. This solver calculates the currents on the conductors and nothing else, so its cells lie on the metal only. There is no box, and no mesh that grows away from the metal.
+
+### Edge cells and inner cells
+
+The current crowds at the edges of a conductor. So the solver puts one row of narrow cells along each edge, and wider cells between the two rows:
+
+<img src="./png/mom25d_cells_across.png" alt="Three conductors seen from above: the wide one has an edge cell at each side and five inner cells, the medium one a single inner cell, the narrow one a single cell" width="640">
+
+The picture is the mesh of three conductors with edge cells of 2 µm and inner cells of at most 6 µm.
+
+| | In setupSim | In a script | Means |
+|---|---|---|---|
+| Edge cells | Mesh refinement at metal edges | `refined_cellsize` | Width of the row of cells along each edge. The solver makes it narrower where another conductor is close, and in a narrow conductor. |
+| Inner cells | Mesh size between metal edges | `inner_cellsize` | Largest width of the cells between the two rows. Left empty: three times the edge cells, at most 6 µm. |
+
+- "Inner" means between the two edges, seen from above. It does not mean into the depth of the metal: that is what the sheets are for, see below.
+- A conductor that is narrower than two edge cells has a single cell across.
+- Both sizes are widths across the conductor. Along a straight conductor the cells are much longer than wide: the solver chooses their length itself.
+
+**When the inner cells matter.** The field of the other turns drives currents in wide metal, and one cell between the edge cells can't follow them: the loss comes out too high. So the inner cells are at most 6 µm wide by default. A conductor has two or more of them only if it is wider than two edge cells plus the inner size: with coarse edge cells, a conductor of medium width still has one. The [mesh preview](#mesh-preview) shows what each conductor gets.
+
+### Sheets for thick metal
+
+A cell has no thickness. A thick metal is therefore solved as several sheets of cells above each other, the outer ones on its top and bottom face (`thick_metal_sheets`, an advanced setting). All sheets of a metal have the same cells. They are a little wider than the drawn metal: this stands for the field that gets in between them at the side walls.
+
+### Vertical currents are wires
+
+Everything vertical is a thin wire, not a sheet or a volume: a via, a port between two layers, and the short joints that connect the sheets of one metal every few µm. A wire has a diameter and a resistance. An array of vias becomes one wire, or a few for a wide array, with the resistance of all its vias.
+
+### Quadrilaterals, not triangles
+
+A cell is a quadrilateral wherever the shape allows it, and a triangle in the remaining places, mostly at corners and crossings. mom25d stores a quadrilateral as two triangles, and its own plot (`mesh.plot()`) draws both. The line between the two is not part of the solution, so the preview of gds2sim leaves it out.
+
 ## Mesh preview
 
-The solver meshes the conductors itself. The preview lets it do that without solving, and shows the result in gmsh. This takes a second or two and needs mom25d on the computer.
+The solver meshes the conductors itself. The preview lets it do that without solving, and shows the result in gmsh. This takes a second or two and needs mom25d on the computer. It is the mesh that a run solves.
 
 <img src="./png/mom25d_mesh_preview.png" alt="The mesh of the inductor example in gmsh: four sheets for each thick metal" width="600">
 
-- A thick metal is shown as its sheets above each other (`thick_metal_sheets`).
-- The cells are narrow along the conductor edges (`refined_cellsize`) and wider between them (`inner_cellsize`).
-- The short vertical lines are the currents between the sheets: vias, ports between two layers, and the joints that connect the sheets of one metal.
+- A thick metal is shown as its sheets above each other.
+- The cells are narrow along the conductor edges and wider between them.
+- The vertical lines are the wires: vias, ports between two layers, and the joints that connect the sheets of one metal. A line is drawn on the axis of its wire, without the diameter.
+- A port within one layer is shown as the two lines it was drawn with.
+- The colours only tell the groups apart. The dielectric layers are not shown.
 - **Tools > Visibility** in gmsh lists every sheet, via layer and port by name, to show or hide it.
 
 After the preview, the step shows the number of cells and unknowns of the model.
@@ -104,12 +145,10 @@ The result is `<model>.sNp` in the folder `mom25d_model/<model>_data`, with all 
 
 | Setting | Meaning |
 |---|---|
-| `refined_cellsize` | Largest width of the narrow cells along the conductor edges, where the current crowds. The solver makes them narrower where another conductor is close. |
-| `inner_cellsize` | Size of the cells across a conductor, between the narrow cells at its edges. Default: three times `refined_cellsize`, at most 6 µm. Wide metal needs two or more of these cells, see below. |
+| `refined_cellsize` | Width of the row of narrow cells along each conductor edge, see [Edge cells and inner cells](#edge-cells-and-inner-cells). |
+| `inner_cellsize` | Largest width of the cells between the two rows of edge cells. Default: three times `refined_cellsize`, at most 6 µm. |
 | `thick_metal_sheets` | A metal of 1 µm or more is solved as this many sheets of current above each other. Default 4, which the documentation of mom25d recommends for metals of 1 to 4 µm. More sheets are not more accurate: they can make the loss worse at high frequencies. |
 | `ground_plane_layers` | Names of metal layers that hold wide planes. Such a layer gets fine cells only below the other conductors. |
 | `sweep_accuracy` | The solver adds frequencies until its estimate of the error of the S-parameters is below this. It says nothing about the mesh. |
-
-**Cells across a conductor.** The field of the other turns drives currents in wide metal, and one cell between the edge cells can't follow them: the loss comes out too high. So the cells inside are at most 6 µm wide by default. A conductor has two or more of them only if it is wider than two edge cells plus `inner_cellsize`: with coarse edge cells, a conductor of medium width still has one. The [mesh preview](#mesh-preview) shows what each conductor gets.
 
 The self-resonance of an inductor still moves with the mesh where inductance and Q have settled. Solve a second time with a smaller `refined_cellsize` before you trust it: a run takes seconds.

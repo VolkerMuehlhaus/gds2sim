@@ -106,8 +106,15 @@ def from_text(setting, text):
 
 
 def label_text(setting):
-    """The label of a row: the name of the setting, with the unit of the value."""
-    return f"{setting.label or setting.key} ({setting.gui_unit})" if setting.gui_unit else (setting.label or setting.key)
+    """The label of a row: the name of the setting, with the unit of the value. A name that ends with a note in
+    brackets, as in "... (optional)", gets the unit into the same brackets: "... (µm, optional)"."""
+    name = setting.label or setting.key
+    if not setting.gui_unit:
+        return name
+    if name.endswith(")") and " (" in name:
+        name, note = name[:-1].rsplit(" (", 1)
+        return f"{name} ({setting.gui_unit}, {note})"
+    return f"{name} ({setting.gui_unit})"
 
 
 def error_text(setting):
