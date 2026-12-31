@@ -76,6 +76,12 @@ MESH_SHEETS = ("levels", "heights")                 # of each metal of the struc
 # left out.
 SHEET_WIDENING = "widening"     # of each metal of the structure: how far each sheet reaches beyond the metal, in m
 JOINED_GAP = "SMALLEST_GAP"     # of the module of the structure: narrower gaps within one metal are closed, in um
+GRID = 0.01                     # um: a gap this little below the metal thickness is as wide as the metal is thick.
+                                # The corners of oblique edges lie on the layout grid: a gap drawn as 3 um is 2.998
+PLANE_SETTING = "Layers with ground planes"     # what setupSim calls settings['ground_plane_layers']; a test compares
+EDGE_CELLS_FROM = 1.3           # um: mom25d gives a narrower conductor no edge cells, whatever the mesh size. The one
+                                # number of mom25d that is copied here (it has no name there); a test with the solver
+                                # checks it
 
 REFUSED, OTHER_INTERFACE = 2, 3
 
@@ -279,12 +285,12 @@ def solve_model (path):
             meshed = time.perf_counter()
             record.update(mesh_numbers(mesh))
             say(f"Mesh: {record['cells']} cells, {record['unknowns']} unknowns, {meshed - started:.1f} s")
-            _tell(raised, caught)
-            tell_gaps(structure, data, caught)
+            told = _tell(raised, caught)
+            tell_notes(structure, mesh, data, caught)
             say(f"Solving {frequencies.size} frequencies from {frequencies[0] / 1e9:g} to {frequencies[-1] / 1e9:g} GHz")
             result = structure.sweep(freqs=frequencies, accuracy=solve["accuracy"], mesh=mesh, **options)
             done = time.perf_counter()
-            _tell(raised, caught)
+            _tell(raised, caught, told)
     except (ValueError, NotImplementedError) as error:
         # mom25d says with these what it can't do with a model
         raise Refused(f"mom25d can't solve this model: {error}") from error
@@ -338,7 +344,7 @@ def mesh_model (path, target):
                              f"({type(error).__name__}: {error}). The model can be solved all the same.") from error
     numbers = mesh_numbers(mesh)
     say(f"Mesh: {numbers['cells']} cells, {numbers['unknowns']} unknowns, {seconds:.1f} s")
-    tell_gaps(structure, data, caught)
+    tell_notes(structure, mesh, data, caught)
     record = {"format": MESH_FORMAT, "name": data["name"], "mom25d": version, **numbers, "seconds": round(seconds, 2),
               "edge_cell": data["solve"]["edge_cell"], "cell": data["solve"]["cell"], "warnings": caught, **record}
     with open(target + ".new", "w", encoding="utf-8") as f:
@@ -502,31 +508,139 @@ def gap_notes (structure, data):
             notes.append(f"WARNING: {where} is too narrow for this solver. It makes the sheets of a metal wider than "
                          f"the metal, here by {reach:.3g} um on each side, so the two sides overlap. They are not "
                          "connected, but the coupling across the gap is not reliable.")
-        elif gap < thick * (1 - 1e-6):
+        elif gap < thick - GRID:
             notes.append(f"Note: {where} is narrower than the metal is thick ({thick:.3g} um). The documentation "
                          "of the solver says that the coupling across such a gap is less accurate.")
     return notes
 
 
-def tell_gaps (structure, data, caught):
-    """Print gap_notes() and keep them with the warnings of mom25d. This check never stops a model."""
-    try:
-        notes = gap_notes(structure, data)
-    except Exception as error:      # noqa: BLE001  a check that fails must not cost the designer the result
-        notes = [f"Note: the check for narrow gaps did not work ({type(error).__name__}: {error})."]
-    for note in notes:
-        caught.append(note)
-        say(note)
+# ------------------------------------------------------------------------- conductors with a single cell across
+
+def single_cells (points, triangles, cells):
+    """The cells of one sheet that reach from one side of their conductor to the other: (widths, centres), in the
+    unit of the points. Such a cell is a quadrilateral with two opposite sides on the outline of the metal.
+
+    points: (n, 2). triangles: (m, 3) numbers of points, of this sheet only. cells: (m,) the number of the cell of
+    each triangle: the two triangles of a quadrilateral have the same.
+    """
+    import numpy as np
+    points, triangles, cells = np.asarray(points, float), np.asarray(triangles, int), np.asarray(cells, int)
+    none = (np.zeros(0), np.zeros((0, 2)))
+    if len(triangles) < 2:
+        return none
+    count = int(points.shape[0]) + 1
+
+    def key (first, second):
+        return np.minimum(first, second) * count + np.maximum(first, second)
+
+    sides = key(triangles, np.roll(triangles, -1, axis=1))          # of each triangle: 0-1, 1-2, 2-0
+    values, times = np.unique(sides, return_counts=True)
+    outline = values[times == 1]        # a side that only one triangle of the sheet has
+    order = np.argsort(cells, kind="stable")
+    same = np.flatnonzero(cells[order][1:] == cells[order][:-1])
+    first, second = triangles[order[same]], triangles[order[same + 1]]
+    # the two triangles of a cell share its diagonal: each has one corner that is not on it
+    own_first = (first[:, :, None] != second[:, None, :]).all(axis=2)
+    own_second = (second[:, :, None] != first[:, None, :]).all(axis=2)
+    whole = (own_first.sum(axis=1) == 1) & (own_second.sum(axis=1) == 1)
+    first, second, own_first, own_second = first[whole], second[whole], own_first[whole], own_second[whole]
+    if not len(first):
+        return none
+    tip_first, tip_second = first[own_first], second[own_second]
+    ends = first[~own_first].reshape(-1, 2)         # of the diagonal
+    widths = np.full(len(first), np.inf)
+    for a, b in ((0, 1), (1, 0)):
+        # opposite sides: one from each tip, to the two ends of the diagonal
+        one, other = (tip_first, ends[:, a]), (tip_second, ends[:, b])
+        both = np.isin(key(*one), outline) & np.isin(key(*other), outline)
+        start, along = points[one[0]], points[one[1]] - points[one[0]]
+        middle = (points[other[0]] + points[other[1]]) / 2 - start
+        with np.errstate(invalid="ignore", divide="ignore"):
+            across = np.abs(along[:, 0] * middle[:, 1] - along[:, 1] * middle[:, 0]) / np.hypot(along[:, 0], along[:, 1])
+        widths = np.where(both & (across < widths), across, widths)
+    found = np.isfinite(widths)
+    centres = (points[tip_first] + points[tip_second] + points[ends[:, 0]] + points[ends[:, 1]]) / 4
+    return widths[found], centres[found]
 
 
-def _tell (raised, caught):
-    """Print the warnings of mom25d that are new, in the form that gds2sim reads from a log."""
-    for warning in raised[len(caught):]:
+def single_cell_notes (structure, mesh, data):
+    """A line for the log that names the metals with conductors that have a single cell across because the mesh
+    size at the edges is too large for them: mom25d gives edge cells to a conductor that is at least two of them wide.
+
+    Read from the mesh, not calculated from the layout: mom25d makes the edge cells smaller at narrow gaps by itself.
+    Not told: conductors below EDGE_CELLS_FROM, which a smaller mesh size doesn't change, wide planes, and the cells
+    that mom25d adds beside the metal for a port at its edge.
+    """
+    import numpy as np
+    import shapely
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    points = np.asarray(mesh.nodes, float)
+    triangles, sheet_of, cell_of = (np.asarray(values, int) for values in (mesh.tris, mesh.tri_layer, mesh.cell))
+    names = [str(name) for name in mesh.layer_names]
+    edge = data["solve"]["edge_cell"] * 1e6
+    found, narrowest = [], None
+    for metal in data["metals"]:
+        name = metal["name"]
+        if metal.get("plane") or not metal["polygons"]:
+            continue
+        sheets = [str(sheet) for sheet in getattr(structure.metals[name], MESH_SHEETS[0])]
+        try:        # the sheets are wider than the metal, each by its own amount
+            reach = [float(value) for value in getattr(structure.metals[name], SHEET_WIDENING)]
+        except (AttributeError, TypeError, ValueError):
+            reach = []
+        if not sheets or sheets[0] not in names:
+            continue
+        own = sheet_of == names.index(sheets[0])        # all sheets of a metal have the same cells
+        widths, centres = single_cells(points, triangles[own], cell_of[own])
+        reach = reach[0] if reach else 0.0
+        widths = (widths - 2 * reach) * 1e6
+        drawn = unary_union([Polygon(polygon["outer"], polygon["holes"]).buffer(0) for polygon in metal["polygons"]])
+        told = (widths >= EDGE_CELLS_FROM * (1 - 1e-6)) & (widths < 2 * edge * (1 - 1e-6)) \
+            & shapely.contains_xy(drawn.buffer(reach), centres[:, 0], centres[:, 1])
+        if not told.any():
+            continue
+        widths, centres = widths[told], centres[told] * 1e6
+        x, y = centres[np.argmax(widths)]
+        low, high = f"{widths.min():.3g}", f"{widths.max():.3g}"
+        found.append(f"{name} {low if low == high else low + ' to ' + high} um wide, e.g. at ({x:.2f}, {y:.2f}) um")
+        narrowest = min(widths.min(), narrowest or widths.min())
+    if not found:
+        return []
+    return [f"Note: conductors with a single cell across: {'; '.join(found)}. The current is spread evenly over "
+            "their width in the model. The solver gives edge cells to a conductor that is at least two of them wide: "
+            f"here with a mesh size at the edges of {narrowest / 2:.3g} um or less (it is {edge:g} um)."]
+
+
+CHECKS = (("narrow gaps", lambda structure, mesh, data: gap_notes(structure, data)),
+          ("conductors with a single cell across", single_cell_notes))
+
+
+def tell_notes (structure, mesh, data, caught):
+    """Print what the checks of the mesh say and keep it with the warnings of mom25d. They never stop a model."""
+    for name, check in CHECKS:
+        try:
+            notes = check(structure, mesh, data)
+        except Exception as error:      # noqa: BLE001  a check that fails must not cost the designer the result
+            notes = [f"Note: the check for {name} did not work ({type(error).__name__}: {error})."]
+        for note in notes:
+            caught.append(note)
+            say(note)
+
+
+def _tell (raised, caught, told=0):
+    """Print the warnings of mom25d that are new, in the form that gds2sim reads from a log, and return how many
+    are told now. `told`: how many were before; `caught` also has the lines of tell_notes()."""
+    for warning in raised[told:]:
         text = " ".join(str(warning.message).split())
         caught.append(text)
         say(f"WARNING: mom25d: {text}")
         if "ground=True" in text:
-            say("Note: in a model of gds2sim, such a layer is named in settings['ground_plane_layers'].")
+            layer = re.search(r"metal '([^']+)'", text)
+            say("Note: in a model of gds2sim, such a layer is named in settings['ground_plane_layers']"
+                + (f", here '{layer.group(1)}'" if layer else "")
+                + f" (setupSim: \"{PLANE_SETTING}\", an advanced setting of the Mesh tab).")
+    return len(raised)
 
 
 def main (arguments):
@@ -544,6 +658,11 @@ def main (arguments):
     except OtherInterface as other:
         say(f"ERROR: {other}")
         return OTHER_INTERFACE
+    except MemoryError:
+        # seen with 70 000 unknowns on a notebook: one line for the designer in place of a traceback of mom25d
+        say("ERROR: the solver ran out of memory with this model. Larger cells make it smaller: the mesh size at the "
+            "metal edges, or the one between them.")
+        return REFUSED
 
 
 if __name__ == "__main__":

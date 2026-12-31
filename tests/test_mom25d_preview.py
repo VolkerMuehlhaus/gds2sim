@@ -400,3 +400,44 @@ def test_the_solver_meshes_a_model_for_the_preview(tmp_path, monkeypatch, capfd)
     assert run.solve(built.folder) == 0
     assert f"Mesh: {record['cells']} cells, {record['unknowns']} unknowns" in capfd.readouterr().out
     assert os.path.isfile(path), "the mesh of the preview stays"
+
+
+def test_the_solver_gives_narrow_conductors_a_single_cell(tmp_path, monkeypatch, capfd):
+    """What the note about single cells says of mom25d: a conductor gets edge cells if it is at least two of them
+    wide, and never below runner.EDGE_CELLS_FROM. Three strips beside the line, 3, 1.29 and 1.31 um wide, and far
+    from each other: at a narrow gap mom25d makes the edge cells smaller."""
+    python = os.environ.get("GDS2SIM_TEST_MOM25D_PYTHON")
+    if not python:
+        pytest.skip("GDS2SIM_TEST_MOM25D_PYTHON doesn't name the python of a mom25d environment")
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=python)
+    simulator = simulators.get("mom25d")
+    assert runner.EDGE_CELLS_FROM == 1.3
+    strips = {3: 50, 1.29: 90, 1.31: 130}       # width: y of its lower edge
+
+    def single(edge):
+        """The log of the mesh, and for each strip the number of its cells that reach across it"""
+        settings = line(tmp_path / f"{edge:g}", fstart=1e9, fstop=5e9, numfreq=2, refined_cellsize=edge)
+        for width, y in strips.items():
+            settings["allpolygons"].add_rectangle(0, y, 200, y + width, number(settings, "TopMetal2"))
+        built = simulator.build(simulator.read(settings))
+        run.mesh_for_preview(built.folder)
+        record = mesh_file.read(os.path.join(built.folder, run.MESH_RECORD))
+        sheet = next(sheet for sheet in record["sheets"] if sheet["metal"] == "TopMetal2" and sheet["sheet"] == 1)
+        _, centres = runner.single_cells(record["points"], sheet["triangles"], sheet["cells"])
+        found = {width: int(np.sum((centres[:, 1] > y * UM) & (centres[:, 1] < (y + width) * UM)))
+                 for width, y in strips.items()}
+        return capfd.readouterr().out, found, record
+
+    log, found, record = single(1.6)
+    assert found[3] > 0 and found[1.29] > 0 and found[1.31] > 0
+    (note,) = [text for text in log.splitlines() if "single cell" in text]
+    assert note.startswith("Note: conductors with a single cell across: TopMetal2 1.31 to 3 um wide, e.g. at (")
+    assert note.endswith("with a mesh size at the edges of 0.655 um or less (it is 1.6 um).")
+    assert record["warnings"] == [note]
+    log, found, _ = single(1.5)
+    assert found[3] == 0 and found[1.31] > 0, "3 um is two edge cells of 1.5 um"
+    assert "TopMetal2 1.31 um wide" in log
+    log, found, _ = single(0.65)
+    assert found == {3: 0, 1.29: found[1.29], 1.31: 0} and found[1.29] > 0
+    assert "single cell" not in log, "below 1.3 um a smaller mesh size changes nothing"

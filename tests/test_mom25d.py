@@ -14,6 +14,7 @@ import pytest
 from gds2sim import simulators
 from gds2sim import util_stackup_reader as stackup_reader
 from gds2sim.core import messages, utilities
+from gds2sim.core import settings as core_settings
 from gds2sim.core import ports as core_ports
 from gds2sim.core.layout.gds_reader import all_polygons_list
 from gds2sim.core.messages import ModelError
@@ -534,6 +535,8 @@ def test_the_runner_says_which_gaps_the_solver_cant_keep(capsys):
         assert text.startswith("Note: Top: a gap of 0.3 um at (0.00, 2.15) um is narrower than the metal is thick "
                                "(0.5 um).")
         assert runner.gap_notes(a_structure(wide, 0.1), model(0.5)) == [], "as wide as the metal is thick"
+        assert runner.gap_notes(a_structure(wide, 0.1), model(0.498)) == [], "oblique edges on the layout grid"
+        assert len(runner.gap_notes(a_structure(wide, 0.1), model(0.48))) == 1
         assert runner.gap_notes(a_structure(wide, 0.1), model(2)) == []
         # a mom25d that doesn't say these two: the thickness is still known
         (text,) = runner.gap_notes(a_structure(), model(0.21))
@@ -545,14 +548,144 @@ def test_the_runner_says_which_gaps_the_solver_cant_keep(capsys):
         whole = {**port, "line": [[0, 2 * um], [10 * um, 2 * um]], "minus_line": [[0, 2.21 * um], [10 * um, 2.21 * um]]}
         assert runner.gap_notes(a_structure(wide, 0.1), model(0.21, ports=[whole])) == []
 
-        # the lines are printed and kept with the warnings of mom25d; a check that fails stops nothing
-        caught = []
-        runner.tell_gaps(a_structure(wide, 0.1), model(0.21), caught)
-        assert len(caught) == 1 and capsys.readouterr().out.strip() == caught[0]
-        runner.tell_gaps(a_structure(wide, 0.1), {"metals": [{"name": "Top"}]}, caught)
-        assert caught[1].startswith("Note: the check for narrow gaps did not work (KeyError")
     finally:
         sys.modules.pop("structure_of_this_test", None)
+
+
+# ------------------------------------------------------------------------- conductors with a single cell across
+
+def cells_of(xs, ys, first=0):
+    """A sheet of rectangular cells between the lines xs and ys, as mom25d has them: points, the two triangles of
+    each cell, and the number of the cell of each triangle."""
+    points = [[x, y] for y in ys for x in xs]
+    triangles, cells = [], []
+    for row in range(len(ys) - 1):
+        for column in range(len(xs) - 1):
+            a = row * len(xs) + column
+            b, c, d = a + 1, a + len(xs) + 1, a + len(xs)
+            triangles += [[a, b, c], [a, c, d]]
+            cells += [first + len(cells) // 2] * 2
+    return np.array(points, float), np.array(triangles), np.array(cells)
+
+
+def test_the_cells_that_reach_across_their_conductor():
+    # a strip of three cells, one cell across: all three, with the width of the strip
+    widths, centres = runner.single_cells(*cells_of([0, 10, 20, 30], [0, 3]))
+    assert widths == pytest.approx([3, 3, 3]) and sorted(centres[:, 0]) == pytest.approx([5, 15, 25])
+    assert centres[:, 1] == pytest.approx([1.5] * 3)
+    # edge cells and a cell between them: none. Two cells across: none either
+    assert len(runner.single_cells(*cells_of([0, 10, 20], [0, 1, 5, 6]))[0]) == 0
+    assert len(runner.single_cells(*cells_of([0, 10, 20], [0, 2, 4]))[0]) == 0
+    # a bend of single cells: the cell in the corner has two sides on the outline, but they meet
+    points, triangles, cells = cells_of([0, 2, 12], [0, 2, 12])
+    bend = cells != 3                               # without the cell from (2, 2) to (12, 12)
+    widths, centres = runner.single_cells(points, triangles[bend], cells[bend])
+    assert widths == pytest.approx([2, 2]) and sorted(map(tuple, centres)) == [(1, 7), (7, 1)]
+    # a cell of one triangle is none, and neither is one cell alone that is not a quadrilateral
+    assert len(runner.single_cells([[0, 0], [1, 0], [0, 1]], [[0, 1, 2]], [0])[0]) == 0
+    assert len(runner.single_cells([[0, 0], [1, 0], [0, 1], [5, 5], [6, 5], [5, 6]], [[0, 1, 2], [3, 4, 5]], [0, 0])[0]) == 0
+    assert len(runner.single_cells(np.zeros((0, 2)), np.zeros((0, 3), int), [])[0]) == 0
+
+
+def a_meshed_strip(width, reach=0.1, edge=2.0, plane=False, more=()):
+    """What the check reads of mom25d and of the model file: a strip from x = 0 to 30 um, one cell across, on the two
+    sheets of "Top", which mom25d makes `reach` wider than the metal on each side; with a cell that mom25d adds
+    beside the metal for a port at x = 0. more: widths of more strips, each 100 um further up."""
+    um = 1e-6
+    parts, polygons = [], []
+    for k, w in enumerate([width, *more]):
+        y = 100 * k
+        parts.append(cells_of([-reach, 10, 20, 30 + reach], [y - reach, y + w + reach], first=10 * k))
+        polygons.append(box(0, y * um, 30 * um, (y + w) * um))
+    parts.append(cells_of([-1.2, -reach], [-reach, width + reach], first=90))      # beside the metal
+    points, triangles, cells, start = [], [], [], 0
+    for own_points, own_triangles, own_cells in parts:
+        points.append(own_points)
+        triangles.append(own_triangles + start)
+        cells.append(own_cells)
+        start += len(own_points)
+    points, triangles, cells = np.concatenate(points) * um, np.concatenate(triangles), np.concatenate(cells)
+    mesh = types.SimpleNamespace(nodes=np.concatenate([points, points]), cell=np.concatenate([cells, cells + 100]),
+                                 tris=np.concatenate([triangles, triangles + len(points)]),
+                                 tri_layer=np.array([0] * len(triangles) + [1] * len(triangles)),
+                                 layer_names=["Top.0", "Top.1"])
+    structure = types.SimpleNamespace(metals={"Top": types.SimpleNamespace(
+        levels=["Top.0", "Top.1"], widening=[reach * um, 2 * reach * um])})
+    data = {"solve": {"edge_cell": edge * um}, "ports": [],
+            "metals": [{"name": "Top", "thickness": 3 * um, "plane": plane, "polygons": polygons},
+                       {"name": "Empty", "thickness": 1 * um, "plane": False, "polygons": []}]}
+    return structure, mesh, data
+
+
+def test_the_runner_says_which_conductors_have_a_single_cell_across(capsys):
+    # 3 um wide with edge cells of 2 um: the width as drawn, a place, and the mesh size that gives edge cells
+    (text,) = runner.single_cell_notes(*a_meshed_strip(3))
+    assert text.startswith("Note: conductors with a single cell across: Top 3 um wide, e.g. at (")
+    assert "The current is spread evenly over their width in the model." in text
+    assert "with a mesh size at the edges of 1.5 um or less (it is 2 um)." in text
+    x, y = (float(value) for value in text.split("e.g. at (")[1].split(")")[0].split(", "))
+    assert 0 < x < 30 and y == pytest.approx(1.5), "on the metal: not the cell that the solver added for the port"
+    # several widths: the range, the place of the widest, and the size for the narrowest
+    (text,) = runner.single_cell_notes(*a_meshed_strip(3, more=(2.5, 3.5)))
+    assert "Top 2.5 to 3.5 um wide" in text and ", 201.75) um" in text and "of 1.25 um or less" in text
+    # not told: what a smaller mesh size doesn't change, a single cell that the mesh size is not the reason of,
+    # and a plane
+    assert runner.single_cell_notes(*a_meshed_strip(1.2)) == [], "mom25d gives so narrow a conductor no edge cells"
+    assert runner.single_cell_notes(*a_meshed_strip(3, edge=1.5)) == []
+    assert runner.single_cell_notes(*a_meshed_strip(3, plane=True)) == []
+    (text,) = runner.single_cell_notes(*a_meshed_strip(1.2, more=(1.3,)))
+    assert "Top 1.3 um wide" in text and "of 0.65 um or less" in text
+    # one line for all metals, with the size for the narrowest conductor of all
+    structure, mesh, data = a_meshed_strip(3)
+    structure.metals["Low"] = structure.metals["Top"]
+    data["metals"].append({**data["metals"][0], "name": "Low", "polygons": [box(0, 0, 30e-6, 2.8e-6)]})
+    (text,) = runner.single_cell_notes(structure, mesh, data)
+    assert ": Top 3 um wide, e.g. at (4.95, 1.50) um; Low 3 um wide, e.g. at (4.95, 1.50) um. The" in text
+    # a mom25d that doesn't say how much wider its sheets are: the width in the mesh
+    structure, mesh, data = a_meshed_strip(3)
+    del structure.metals["Top"].widening
+    assert "Top 3.2 um wide" in runner.single_cell_notes(structure, mesh, data)[0]
+
+
+def test_the_notes_about_a_mesh_are_printed_and_kept(capsys):
+    """With the warnings of mom25d, for the record of the run. A check that fails stops nothing, also not the other
+    check."""
+    structure, mesh, data = a_meshed_strip(3, more=(3,))
+    data["metals"][0]["polygons"][1] = box(0, 3.2e-6, 30e-6, 6.2e-6)      # 0.2 um from the first strip
+    caught = ["a warning of mom25d"]
+    runner.tell_notes(structure, mesh, data, caught)
+    assert len(caught) == 3 and caught[1].startswith("WARNING: Top: a gap of 0.2 um at (0.00, 3.10) um is too narrow")
+    assert caught[2].startswith("Note: conductors with a single cell across: Top 3 um wide")
+    assert capsys.readouterr().out.splitlines() == caught[1:]
+    del data["metals"][0]["thickness"]
+    del mesh.cell
+    caught = []
+    runner.tell_notes(structure, mesh, data, caught)
+    assert caught[0].startswith("Note: the check for narrow gaps did not work (KeyError")
+    assert caught[1].startswith("Note: the check for conductors with a single cell across did not work (AttributeError")
+
+
+def test_the_warnings_of_the_solver_are_told_once_each(capsys):
+    """Those of the mesh, then the notes of gds2sim, then those of the sweep: the notes must not count as warnings
+    that were told already. The one about a wide plane gets the setting of gds2sim and the layer."""
+    def warning(text):
+        return types.SimpleNamespace(message=text)
+
+    raised, caught = [warning("metal 'Metal3' has cells up to 790 um long: mesh it with ground=True")], []
+    told = runner._tell(raised, caught)
+    out = capsys.readouterr().out.splitlines()
+    assert told == 1 and out[0].startswith("WARNING: mom25d: metal 'Metal3' has cells up to 790 um long")
+    setting = core_settings.describe("mom25d")["ground_plane_layers"]
+    assert setting.level == "advanced"
+    assert out[1] == ("Note: in a model of gds2sim, such a layer is named in settings['ground_plane_layers'], "
+                      f"here 'Metal3' (setupSim: \"{setting.label}\", an advanced setting of the Mesh tab).")
+    caught += ["Note: a gap", "Note: a single cell"]
+    raised += [warning("the  estimated error\n is 2e-2"), warning("another one")]
+    assert runner._tell(raised, caught, told) == 3
+    assert capsys.readouterr().out.splitlines() == ["WARNING: mom25d: the estimated error is 2e-2",
+                                                    "WARNING: mom25d: another one"]
+    assert caught[-2:] == ["the estimated error is 2e-2", "another one"] and len(caught) == 5
+    assert runner._tell(raised, caught, 3) == 3 and capsys.readouterr().out == ""
 
 
 def test_the_runner_refuses_a_file_of_another_format(tmp_path, capsys):
@@ -560,6 +693,17 @@ def test_the_runner_refuses_a_file_of_another_format(tmp_path, capsys):
     path.write_text(json.dumps({"format": 99, "solve": {}}))
     assert runner.main([str(path)]) == runner.REFUSED
     assert "is not a model file that this version can read" in capsys.readouterr().out
+
+
+def test_a_model_that_is_too_large_for_the_memory_ends_with_one_line(monkeypatch, capsys):
+    """mom25d ends with a MemoryError then (seen with 70 000 unknowns on a notebook)"""
+    def solve_model(path):
+        raise MemoryError("Allocation failed (probably too large).")
+
+    monkeypatch.setattr(runner, "solve_model", solve_model)
+    assert runner.main(["mom25d_model.json"]) == runner.REFUSED
+    out = capsys.readouterr().out.strip()
+    assert out.startswith("ERROR: the solver ran out of memory with this model.") and "\n" not in out
 
 
 # ---------------------------------------------------------------------------------------------------- the run command
