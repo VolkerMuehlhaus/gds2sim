@@ -20,7 +20,7 @@ A model with one of these stops with a message. Nothing is approximated silently
 | In the model | Why |
 |---|---|
 | a dielectric with an outline: `MIM_DK`, `LBE`, the passivation of the `passi3D` stackup | the solver has dielectric layers without an end only. So no MIM capacitors |
-| a layer with a sheet resistance: resistors, the top plate of a MIM capacitor | not tested with this solver |
+| a layer with a sheet resistance: resistors, the top plate of a MIM capacitor | the solver has one conductivity for all shapes at one height. A poly resistor has a body and contact ends of different sheet resistance at the same height, joined to each other |
 | port walls (calibrated ports at the box side) | there is no box |
 | a port of several shapes | the solver needs one shape for a port |
 | two metal layers that touch in height | the solver needs a distance between two metals |
