@@ -51,7 +51,15 @@ from . import this_computer
 RUN_MODULE = __name__ + ".run"
 THICK_METAL = 1.0       # in um: from this thickness on, a metal has settings['thick_metal_sheets'] sheets
 THIN_METAL_SHEETS = 2   # the sheets of a thinner metal. Said here, so that another default of the solver changes nothing
-CELL_RATIO = 3          # inner_cellsize, where it is not set, in multiples of refined_cellsize
+CELL_RATIO = 3          # inner_cellsize, where it is not set, in multiples of refined_cellsize ...
+# ... but not above this, in um. A conductor that is wider than this size gets two or more cells between its edge
+# cells, which wide metal in the field of other conductors needs: mom25d's documentation (docs/skeleton.md, "Mesh")
+# reports too much loss for a coil with a single one, and names 6 um for coils below some 50 GHz
+LARGEST_INNER_CELL = 6.0
+# The other sizes of mom25d's mesh, as the tested mom25d has them by default. Said here, so that another default of
+# the solver changes nothing: the largest cell in um, and the largest cell length in widths of its conductor
+LARGEST_CELL = 20.0
+LARGEST_ASPECT = 30.0
 
 # what a model needs besides its settings
 _INPUTS = ("materials_list", "dielectrics_list", "metals_list", "allpolygons", "simulation_ports", "sim_path",
@@ -219,7 +227,8 @@ class Mom25d (Simulator):
         import numpy as np
         settings, unit = model.settings, model.unit
         edge = settings['refined_cellsize']
-        cell = settings.get('inner_cellsize') or CELL_RATIO * edge
+        # the default never below the edge cell: the cells at the conductor edges are the narrow ones
+        cell = settings.get('inner_cellsize') or max(edge, min(CELL_RATIO * edge, LARGEST_INNER_CELL * 1e-6 / unit))
         sheets = {}
         for metal in data["metals"]:
             if metal["plane"]:
@@ -228,7 +237,8 @@ class Mom25d (Simulator):
                 sheets[metal["name"]] = int(settings['thick_metal_sheets'])
             else:
                 sheets[metal["name"]] = THIN_METAL_SHEETS
-        return {"edge_cell": edge * unit, "cell": cell * unit, "sheets": sheets,
+        return {"edge_cell": edge * unit, "cell": cell * unit, "largest": LARGEST_CELL * 1e-6,
+                "aspect": LARGEST_ASPECT, "sheets": sheets,
                 "accuracy": settings['sweep_accuracy'], "threads": int(settings['numThreads'] or 0),
                 "frequencies": [float(f) for f in np.linspace(settings['fstart'], settings['fstop'],
                                                               int(settings['numfreq']))]}

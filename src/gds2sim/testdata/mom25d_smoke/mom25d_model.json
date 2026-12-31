@@ -134,6 +134,8 @@
  "solve": {
   "edge_cell": 2.4999999999999998e-06,
   "cell": 9.999999999999999e-06,
+  "largest": 1.9999999999999998e-05,
+  "aspect": 30.0,
   "sheets": {
    "Metal1": 2,
    "TopMetal2": 4

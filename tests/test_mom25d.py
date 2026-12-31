@@ -321,6 +321,7 @@ def test_the_model_file_has_the_layers_and_what_the_solver_is_told(tmp_path):
     solve = data["solve"]
     assert solve["edge_cell"] == pytest.approx(2e-6) and solve["cell"] == pytest.approx(6e-6), \
         "the cells inside are three times as wide, unless inner_cellsize says it"
+    assert solve["largest"] == pytest.approx(20e-6) and solve["aspect"] == 30, "said, not left to the solver"
     assert solve["sheets"] == {"Metal1": 2, "TopMetal2": 4}, "a thick metal has more sheets than a thin one"
     assert solve["accuracy"] == 1e-3 and solve["threads"] == 3
     assert solve["frequencies"] == pytest.approx(np.linspace(0.1e9, 20e9, 5))
@@ -383,8 +384,9 @@ class Structure:
     def add_port(self, name, plus, minus, line, minus_line=None, z_ref=50.0):
         self.calls.append(("port", name, plus, minus, minus_line is None, z_ref))
 
-    def mesh(self, edge, cell, more=None):
-        pass
+    def mesh(self, edge, cell, largest=20e-6, aspect=30.0, more=None):
+        self.calls.append(("mesh", edge, cell, largest, aspect))
+        return "the mesh"
 
     def sweep(self, freqs, accuracy=1e-3, mesh=None, **options):
         pass
@@ -432,6 +434,39 @@ def test_the_runner_builds_the_structure_from_the_model_file(tmp_path):
     assert [call for call in calls if call[0] == "port"] == [
         ("port", "P1", "gnd", "TopMetal2", True, 50.0), ("port", "P2", "TopMetal2", "TopMetal2", False, 50.0)]
     assert sum(call[0] == "polygon" for call in calls) == 5
+
+
+@pytest.mark.parametrize("refined, inner, cell", [
+    (1, None, 3), (2, None, 6), (3, None, 6), (5, None, 6), (8, None, 8), (5, 15, 15), (2, 2, 2)])
+def test_the_cells_inside_are_at_most_6_um_wide_unless_the_setting_says_it(tmp_path, refined, inner, cell):
+    """Wide metal needs two or more cells between its edge cells. Three times the edge cell gave 15 um for an edge
+    cell of 5 um, and then a conductor of 20 um has one. The default is never below the edge cell."""
+    simulator = simulators.get("mom25d")
+    more = {} if inner is None else {"inner_cellsize": inner}
+    built = simulator.build(simulator.read(line(tmp_path, refined_cellsize=refined, **more)))
+    with open(built.files["model"], encoding="utf-8") as f:
+        solve = json.load(f)["solve"]
+    assert solve["edge_cell"] == pytest.approx(refined * UM) and solve["cell"] == pytest.approx(cell * UM)
+
+
+def test_the_cell_limit_is_in_um_whatever_the_unit_of_the_layout_is(tmp_path):
+    settings = line(tmp_path, refined_cellsize=5000, unit=1e-9)     # a layout in nm
+    simulator = simulators.get("mom25d")
+    solve = simulator._solve_settings(simulator.read(settings), {"metals": []})
+    assert solve["edge_cell"] == pytest.approx(5 * UM) and solve["cell"] == pytest.approx(6 * UM)
+
+
+def test_the_runner_tells_the_solver_all_sizes_of_the_mesh(capsys):
+    """Also the two that gds2sim has no setting for: another default of mom25d must not change a model"""
+    data = {"slabs": [], "bottom": "open", "metals": [], "vias": [], "ports": [],
+            "solve": {"edge_cell": 2e-6, "cell": 6e-6, "largest": 20e-6, "aspect": 30.0}}
+    structure, mesh = runner.make_mesh(skeleton(), data)
+    assert mesh == "the mesh" and structure.calls[-1] == ("mesh", 2e-6, 6e-6, 20e-6, 30.0)
+    # a model file of an earlier version
+    del data["solve"]["largest"], data["solve"]["aspect"]
+    data["solve"]["cell"] = 5e-6
+    structure, _ = runner.make_mesh(skeleton(), data)
+    assert structure.calls[-1][:3] == ("mesh", 2e-6, 5e-6)
 
 
 def test_the_runner_refuses_a_file_of_another_format(tmp_path, capsys):

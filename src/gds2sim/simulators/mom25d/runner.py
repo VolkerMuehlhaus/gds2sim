@@ -58,7 +58,7 @@ CALLS = {
     "Structure.add_via_layer": ("name", "lower", "upper", "sigma"),
     "Structure.add_polygon": ("layer", "polygon"),
     "Structure.add_port": ("name", "plus", "minus", "line", "minus_line", "z_ref"),
-    "Structure.mesh": ("edge", "cell"),
+    "Structure.mesh": ("edge", "cell", "largest", "aspect"),
     "Structure.sweep": ("freqs", "accuracy", "mesh"),
     "SkeletonSolver": ("threads", "verbose"),       # options of sweep() go to it
 }
@@ -237,7 +237,9 @@ def make_mesh (skeleton, data):
     solve = data["solve"]
     structure = build(skeleton, data, solve)
     say("Meshing the conductors")
-    return structure, structure.mesh(edge=solve["edge_cell"], cell=solve["cell"])
+    # a model file of an earlier version doesn't say these two: the defaults of mom25d then
+    more = {name: solve[name] for name in ("largest", "aspect") if name in solve}
+    return structure, structure.mesh(edge=solve["edge_cell"], cell=solve["cell"], **more)
 
 
 def mesh_numbers (mesh):
