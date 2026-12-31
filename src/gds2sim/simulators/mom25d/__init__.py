@@ -156,6 +156,14 @@ class Mom25d (Simulator):
         """What can't be a model of flat layers, and the port check of all simulators."""
         return layers.describe(model).messages + self.check_ports(model)
 
+    def port_elements (self, model):
+        """A port between two layers is a sheet at the low edge of its shape here, also where the shape has an area
+        (layers.describe()): a gmsh model has a tube there, and the port check would look at four walls that this
+        model doesn't have."""
+        from ...core import port_shapes
+        return port_shapes.of_model(model.allpolygons.polygons, model.metals_list, model.simulation_ports,
+                                    port_shapes.SHEETS, tubes=False)
+
     def preview (self, model, excite_ports=None):
         """Show the mesh that the solver makes of the conductors in the gmsh window, and wait until it is closed.
         The model file is written, as for a run, but nothing is solved. Needs mom25d on this computer."""

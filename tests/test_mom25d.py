@@ -124,6 +124,26 @@ def test_a_port_between_two_layers_has_the_lower_metal_as_plus(tmp_path):
     assert (second["plus"], second["minus"]) == ("TopMetal2", "Metal1")
 
 
+def test_the_port_check_looks_at_the_sheet_that_the_model_has(tmp_path):
+    """A port shape with an area is a tube in a gmsh model: four side walls. Here it is a sheet at its low edge. So
+    a shape that is a little wider than its line gets no warning, where a wall of the tube would touch no metal."""
+    settings = line(tmp_path)
+    polygons = settings["allpolygons"]
+    polygons.polygons = [polygon for polygon in polygons.polygons if polygon.layernum != 202]
+    polygons.add_rectangle(196, -10.02, 200, 10, 202)
+    simulator = simulators.get("mom25d")
+    model = simulator.read(settings)
+    as_a_tube = simulators.Simulator.port_elements(simulator, model)
+    assert [element.shape for element in as_a_tube if element.portnumber == 2] == ["tube wall"] * 4
+    assert [element.shape for element in simulator.port_elements(model)] == ["sheet", "sheet"]
+    assert simulator.check_ports(model) == [] and simulator.check(model) == []
+    assert [rounded(point) for point in described(settings).data["ports"][1]["line"]] == [[196, -10.02], [196, 10]]
+    # the check of all simulators would warn about the tube
+    from gds2sim.core import port_check
+    told = port_check.check(as_a_tube, model.allpolygons.polygons, model.metals_list)
+    assert len(told) == 1 and told[0].text.startswith("Port 2 (drawn with an area: a tube port")
+
+
 @pytest.mark.parametrize("direction, plus, minus", [("x", 150, 160), ("-x", 160, 150)])
 def test_a_port_in_the_plane_is_between_the_two_edges_of_its_shape(tmp_path, direction, plus, minus):
     port = described(with_a_gap(line(tmp_path), direction)).data["ports"][1]
