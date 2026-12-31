@@ -42,6 +42,7 @@ Made by tools/update_stand_in.py: do not change it by hand."""
 # settings['meshsize_max']
 # settings['metals_list']
 # settings['model_basename']
+# settings['mom25d']
 # settings['no_gui']
 # settings['no_preview']
 # settings['order']

@@ -15,7 +15,7 @@
 # limitations under the License.
 #
 ########################################################################
-"""Reads Touchstone files (.sNp, version 1) with numpy only."""
+"""Reads and writes Touchstone files (.sNp) with numpy only."""
 
 import os
 import re
@@ -102,3 +102,49 @@ def read_touchstone (path):
             raise ResultError(f"{path}: [Reference] has {len(reference)} values for {n} ports")
         z0 = reference[0] if len(set(reference)) == 1 else tuple(reference)
     return SParameters(os.path.abspath(path), table[:, 0] * _FACTOR[unit], s, z0)
+
+
+def write_touchstone (path, frequencies, s, z0=50.0, comments=()):
+    """Write S-parameters as a Touchstone file, real and imaginary parts over Hz.
+
+    Args:
+        path: its ending must fit the number of ports (.s2p)
+        frequencies: in Hz
+        s: complex array [frequency, port, port], s[k, i-1, j-1] is S_ij
+        z0: reference impedance in ohm: one value, or one per port. Ports with different values give a file of
+            version 2 ([Reference]), which read_touchstone() reads; equal ones a file of version 1
+        comments: lines for the top of the file
+    """
+    import numpy as np
+    s = np.asarray(s)
+    frequencies = np.asarray(frequencies, float)
+    count = s.shape[1]
+    match = _PORTS_RE.search(path)
+    if s.ndim != 3 or s.shape != (frequencies.size, count, count) or not match or int(match.group(1)) != count:
+        raise ResultError(f"{os.path.basename(path)}: the S-parameters, the frequencies and the ending of the file "
+                          "name don't fit each other.")
+    z0 = np.broadcast_to(np.asarray(z0, float), (count,))
+    one_value = bool(np.all(z0 == z0[0]))
+    lines = [f"! {comment}" for comment in comments]
+    if one_value:
+        lines.append(f"# HZ S RI R {z0[0]:g}")
+    else:
+        lines += ["[Version] 2.0", "# HZ S RI R 50", f"[Number of Ports] {count}"]
+        if count == 2:
+            lines.append("[Two-Port Data Order] 21_12")
+        lines += [f"[Number of Frequencies] {frequencies.size}", "[Reference] " + " ".join(f"{value:g}" for value in z0),
+                  "[Network Data]"]
+    for frequency, matrix in zip(frequencies, s):
+        # a two-port file has S11 S21 S12 S22, files with more ports one row of the matrix after the other
+        rows = []
+        for row in ([matrix.T.ravel()] if count <= 2 else matrix):
+            pairs = [f"{value.real:.9e} {value.imag:.9e}" for value in row]
+            # at most four values on a line, and each row of the matrix starts a new one
+            rows += [" ".join(pairs[start:start + 4]) for start in range(0, len(pairs), 4)]
+        lines.append(f"{frequency:.9e} {rows[0]}")
+        lines += [" " * 16 + row for row in rows[1:]]
+    if not one_value:
+        lines.append("[End]")
+    with open(path + ".new", "w", encoding="ascii", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(path + ".new", path)

@@ -88,6 +88,14 @@ references:
     repository-code: "https://github.com/ElmerCSC/elmerfem"
     url: "http://www.elmerfem.org"
     doi: 10.5281/zenodo.7892181
+  # mom25d (MoM 2.5D, experimental): author and license from its LICENSE file
+  - type: software
+    title: "mom25d: 2.5-D mixed-potential method of moments for planar RF circuits"
+    authors:
+      - family-names: "Darnel"
+        given-names: "Eric"
+    license: BSD-3-Clause
+    repository-code: "https://github.com/erdarnel/mom25d"
   # openEMS: both entries as requested in "Citing openEMS",
   # https://github.com/thliebig/openEMS-Project/blob/master/doc-src/publications.rst
   - type: software

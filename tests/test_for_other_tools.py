@@ -32,7 +32,8 @@ def asked(*command):
 def test_the_simulators():
     data = asked("gds2sim.simulators", "--json")
     assert {key: data[key] for key in HEAD} == HEAD and data == json.loads(json.dumps(simulators.as_data()))
-    assert [entry["name"] for entry in data["simulators"]] == simulators.names()
+    assert [entry["name"] for entry in data["simulators"]] == ["palace", "elmer", "elmer_thermal", "openems"], \
+        "without the experimental ones"
     by_name = {entry["name"]: entry for entry in data["simulators"]}
     assert by_name["palace"]["capabilities"]["port_walls"] is True
     assert by_name["openems"]["capabilities"]["open_boundaries"] == ["MUR", "PML_8"]

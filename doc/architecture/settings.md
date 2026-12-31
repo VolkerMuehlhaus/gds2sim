@@ -134,6 +134,8 @@ Columns: **P** Palace, **E** Elmer EM, **T** Elmer thermal, **O** openEMS. An **
 
 A star (*) after the name: an expert setting. setupSim has no field for it. To use it, write it into the script: "Edit this script in place" on the Code tab.
 
+The experimental simulator MoM 2.5D is not in these tables: `python -m gds2sim.core.settings mom25d` lists its settings, and [MoM 2.5D](../mom25d.md) explains them.
+
 ### Layout and stackup
 
 These are used when the files are read, before a simulator is involved.

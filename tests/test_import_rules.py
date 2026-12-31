@@ -14,7 +14,7 @@ LAYERS = ["scripting", "simulators", "mesh", "run", "results", "core"]
 # the stackup reader only forwards to simstackup, the lowest part of all
 # palace.py and openems.py are what model scripts import: they only name modules of other parts
 LOWEST = {"util_stackup_reader": "core", "": "core", "palace": "scripting", "openems": "scripting"}
-SIMULATORS = ["palace", "elmer_em", "elmer_thermal", "openems"]
+SIMULATORS = ["palace", "elmer_em", "elmer_thermal", "openems", "mom25d"]
 NOT_IN_CORE = {"gmsh", "PySide6", "PyQt5", "PyQt6", "openEMS", "CSXCAD", "skrf"}
 QT = {"PySide6", "PySide2", "PyQt5", "PyQt6"}
 
@@ -128,6 +128,7 @@ NOT_REQUIRED = {
     "PySide6": "only convert2settings_gui.py, and check_system_libs.py tries it",
     "matplotlib": "only for the picture of palace_summary.py",
     "palace_solver": "the solver itself, where it is installed with pip",
+    "mom25d": "the solver itself: only runner.py, which runs in the Python environment of mom25d",
 }
 
 

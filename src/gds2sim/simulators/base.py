@@ -230,6 +230,9 @@ class Simulator:
     capabilities = Capabilities()
     mesh_request = None     # what it needs from the gmsh model, see model.MeshRequest
     programs = ()           # the programs that solve a model
+    # True: for model scripts only so far. The programs that offer simulators leave it out: setupSim, the server, and
+    # other tools, because as_data() doesn't list it
+    experimental = False
     # what model scripts do by convention, for programs that write or read such scripts
     model_folder = ""       # the folder of its models, next to the script: 'palace_model'
     script_function = ""    # the function that a script calls to build a model: 'create_palace'

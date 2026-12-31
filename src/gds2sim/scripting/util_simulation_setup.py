@@ -121,6 +121,21 @@ def create_palace (excite_ports, settings):
     
 
 
+def create_mom25d (excite_ports, settings):
+    """Create the model file for MoM 2.5D (the solver mom25d), and the run plan that solves it.
+
+    Args:
+        excite_ports: not used, the solver always solves all ports together. It is there so that the call is the
+            same as for the other simulators.
+        settings (dict): simulation settings
+
+    Returns:
+        model_name (string), data_dir (string): the model file, and the folder of the model
+    """
+    settings['mom25d'] = True
+    return create_model(excite_ports, settings)
+
+
 def _create_standard (excite_ports, settings):
     # by its name in this module: setupEM and the MCP server replace create_model() to change the settings of each model
     create_model(excite_ports, settings)
@@ -139,6 +154,9 @@ def create_model (excite_ports, settings):
     simulator = simulators.get(util_settings.simulator_of(settings))
     try:
         model = simulator.read(settings, in_place=True)     # a script sees its layout changed at port walls, as before
+        if simulator.mesh_request is None:      # no gmsh model: the simulator writes its model file itself
+            built = simulator.build(model, excite_ports, mesh=not model.settings['preview_only'])
+            return built.files['model'], built.folder
         simulator.build(model, excite_ports, viewer=gmsh_window, standard_builder=_create_standard)
     except ThermalModelError:
         raise       # as before: a ValueError with its banner

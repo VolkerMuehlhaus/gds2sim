@@ -13,6 +13,7 @@ from gds2sim.simulators.openems import engines, python_modules
 _folder = tempfile.mkdtemp(prefix="setupsim_tests_")
 os.environ[engines.CHOICE_ENV] = os.path.join(_folder, "openems.json")
 os.environ["GDS2SIM_RUNS"] = os.path.join(_folder, "runs")      # nor the list of the runs that are going on
+os.environ["GDS2SIM_MOM25D"] = os.path.join(_folder, "mom25d.json")      # nor where mom25d is
 with open(engines.choice_path(), "w") as f:
     json.dump({"seen": engines.installed_version()}, f)
 

@@ -85,6 +85,8 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 
 **For scripts and other programs**
 
+- **MoM 2.5D, a new solver for scripts (experimental)**: `create_mom25d()` solves inductors, transformers and lines with [mom25d](https://github.com/erdarnel/mom25d) in seconds. What it can't model is refused with a message. See [MoM 2.5D](mom25d.md).
+- **Who made the solvers**: [credits](CREDITS.md) for Palace, Elmer, openEMS, mom25d and Gmsh, with their references in `CITATION.cff`.
 - **One interface for all simulators**: `gds2sim.simulators` checks the settings, builds a model, and lists its run commands and results. Errors, warnings and notes come as data. See [Simulators](architecture/README.md#7-simulators).
 - **Simulators and settings as data**: `python -m gds2sim.simulators --json` and `python -m gds2sim.core.settings palace --json`. See [gds2sim for other tools](FOR_OTHER_TOOLS.md) and [Settings](architecture/settings.md).
 - **Running a model from the library**: `gds2sim.run` starts a model on this computer, in WSL or on a server over ssh, with log, memory and Stop. See [Running](architecture/README.md#10-running).

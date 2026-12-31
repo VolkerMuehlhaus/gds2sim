@@ -20,8 +20,9 @@ KEY = re.compile(r"""get_optional_setting\s*\(\s*settings\s*,\s*['"](\w+)['"]"""
                  r"""|settings\s*\[\s*['"](\w+)['"]\s*\]"""
                  r"""|settings\.get\s*\(\s*['"](\w+)['"]""")
 EXAMPLES = {"key", "name"}      # settings['key'] in comments
-# not from gds2palace: the settings of these folders belong to gds2openEMS
-OTHER = (os.path.join("simulators", "openems"), os.path.join("mesh", "grid"))
+# not from gds2palace: the settings of these folders belong to gds2openEMS, and to MoM 2.5D
+OTHER = (os.path.join("simulators", "openems"), os.path.join("mesh", "grid"),
+         os.path.join("simulators", "mom25d"), os.path.join("mesh", "planar"))
 
 
 def names():
