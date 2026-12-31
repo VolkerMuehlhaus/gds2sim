@@ -1,5 +1,6 @@
 # MoM 2.5D in the window of setupSim: it is in the list of simulators as experimental, the tabs show what it has, the
-# preview is off, the script calls create_mom25d(), Start Simulation needs mom25d, and the check window installs it.
+# preview is the mesh of the conductors in gmsh, the script calls create_mom25d(), Start Simulation and the preview
+# need mom25d, and the check window installs it.
 # The last test solves a model through the window: it runs only where GDS2SIM_TEST_MOM25D_PYTHON names the python of
 # a mom25d environment.
 #
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from gds2sim.results.touchstone import read_touchstone  # noqa: E402
 from gds2sim.simulators.mom25d import environment, this_computer  # noqa: E402
+from gds2sim.simulators.mom25d import run as mom25d_run  # noqa: E402
 from setupsim import cli_common, example_files, one_window, setupEM, simulator_choice, step_rail  # noqa: E402
 from test_one_window import STACKUP, layout, program  # noqa: E402,F401
 from test_openems_window import FDTD_STACKUP, script_text, settings_file, shown  # noqa: E402
@@ -87,18 +89,45 @@ def test_the_tabs_show_what_it_has(program):  # noqa: F811
     assert not shown(mesh.mesh_group) and not shown(files.viamerge_edit)
 
 
-def test_the_preview_is_off(program):  # noqa: F811
+def test_the_preview_is_the_conductor_mesh_in_gmsh(program):  # noqa: F811
     window = program("--simulator", "mom25d")
     tab = window.create_model_tab
-    assert not simulator_choice.has_preview(MOM)
-    assert not tab.preview_model_btn.isEnabled()
-    assert tab.preview_model_btn.toolTip() == "MoM 2.5D models have no preview yet"
-    assert tab.preview_step.status_label.text() == "Not for MoM 2.5D models yet"
-    assert tab.preview_step.mark.state == step_rail.WAITING
+    assert simulator_choice.has_preview(MOM)
+    assert tab.preview_model_btn.isEnabled()
+    assert tab.preview_model_btn.toolTip() == "Preview conductor mesh in gmsh"
+    assert tab.preview_step.status_label.text() == "Conductor mesh in gmsh"
+    assert tab.preview_step.mark.state == step_rail.IDLE
     assert tab.create_model_btn.toolTip() == "Create MoM 2.5D model files"
 
     window.choose_simulator("palace")
     assert tab.preview_model_btn.isEnabled() and tab.preview_model_btn.toolTip() == "Preview model geometry in gmsh"
+    assert tab.preview_step.status_label.text() == "Model geometry in gmsh"
+
+
+def test_the_step_says_what_the_last_preview_found(program, tmp_path):  # noqa: F811
+    """The solver makes the mesh of the preview, so the preview knows the cells and unknowns of the model"""
+    path = settings_file(tmp_path, layout(tmp_path), simulator="mom25d", stackup=STACKUP, fstart=1.0, fstop=30.0)
+    window = program(path)
+    tab = window.create_model_tab
+    assert tab.preview_step.status_label.text() == "Conductor mesh in gmsh"
+    folder = tab.model_folder()
+    os.makedirs(folder)
+    for name, text in ((mom25d_run.MODEL_FILE, "{}"), ("model.msh", "")):
+        with open(os.path.join(folder, name), "w") as f:
+            f.write(text)
+    with open(os.path.join(folder, mom25d_run.MESH_RECORD), "w") as f:
+        json.dump({"format": 1, "name": "model", "cells": 1744, "unknowns": 5129,
+                   "model": mom25d_run.model_checksum(folder)}, f)
+    tab.refresh_steps(reread=True)
+    assert tab.preview_step.status_label.text() == "Conductor mesh in gmsh\nLast: 1744 cells, 5129 unknowns"
+    assert tab.preview_step.mark.state == step_rail.IDLE
+    # the model was built again with other settings: the numbers are not those of this model
+    with open(os.path.join(folder, mom25d_run.MODEL_FILE), "w") as f:
+        f.write('{"solve": {}}')
+    tab.refresh_steps(reread=True)
+    assert tab.preview_step.status_label.text() == "Conductor mesh in gmsh"
+    # the other simulators count nothing in a preview
+    window.choose_simulator("palace")
     assert tab.preview_step.status_label.text() == "Model geometry in gmsh"
 
 
@@ -174,6 +203,22 @@ def test_the_stackup_is_the_one_of_a_fem_model():
 
 
 # ---------------------------------------------------------------- the solver on this computer
+
+def test_the_preview_needs_mom25d(program, tmp_path):  # noqa: F811
+    """The solver makes the mesh that the preview shows"""
+    assert not environment.ready(), "the tests have no mom25d stored (conftest.py)"
+    path = settings_file(tmp_path, layout(tmp_path), simulator="mom25d", stackup=STACKUP, fstart=1.0, fstop=30.0)
+    window = program(path)
+    tab = window.create_model_tab
+    tab.preview_model()
+    assert '"Preview" was not started: mom25d, the solver of MoM 2.5D models, is not installed on this computer. ' \
+           'The window "Check MoM 2.5D Installation" installs it.' in log(window)
+    assert tab.process.state() == QProcess.NotRunning and not os.path.isdir(tmp_path / "mom25d_model")
+    dialog = window.solver_check_window
+    assert dialog.windowTitle() == "Check MoM 2.5D Installation"
+    wait_for_check(dialog)
+    dialog.close()
+
 
 def test_start_needs_mom25d_and_the_check_window_installs_it(program, tmp_path):  # noqa: F811
     assert not environment.ready(), "the tests have no mom25d stored (conftest.py)"

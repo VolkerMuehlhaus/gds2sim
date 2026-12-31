@@ -258,7 +258,7 @@ For Elmer EM, the group **Solver** has the choice between the direct and the ite
 
 ### MoM 2.5D models
 
-MoM 2.5D meshes only the conductors, so there is no simulation box and there are no boundaries. The tab has the cell sizes at the conductor edges and inside, and with **Show advanced settings** the sheets of thick metal and the layers with ground planes. See [MoM 2.5D](mom25d.md) for what this solver takes and what it refuses. It has no preview and no field output.
+MoM 2.5D meshes only the conductors, so there is no simulation box and there are no boundaries. The tab has the cell sizes at the conductor edges and inside, and with **Show advanced settings** the sheets of thick metal and the layers with ground planes. See [MoM 2.5D](mom25d.md) for what this solver takes and what it refuses. Its preview shows the mesh that the solver makes of the conductors. It has no field output.
 
 ## Create Model tab
 
@@ -268,7 +268,7 @@ The steps are on the left, from top to bottom, each with its button:
 
 | Step | Button | What it does |
 |---|---|---|
-| **Preview** | **Open** | shows the model geometry in gmsh. For openEMS: model and mesh in the viewer AppCSXCAD |
+| **Preview** | **Open** | shows the model geometry in gmsh. For openEMS: model and mesh in the viewer AppCSXCAD. For MoM 2.5D: the [mesh of the conductors](mom25d.md#mesh-preview) in gmsh |
 | **Mesh** | **Create** | creates the mesh and the files for the solver, and shows the mesh in gmsh. For openEMS the step is called **Model files** |
 | **Simulation** | **Start** | runs the solver. This document and the messages of setupSim call it **Start Simulation** |
 | **Results** | **S-parameters**, **Model fit**, **Fields**, **Log of the last run** | opens the results. A thermal model has **Fields**, **Temperatures** and **Log of the last run** |

@@ -346,8 +346,6 @@ def test_the_simulator_is_one_of_gds2sim(tmp_path):
     assert simulator.label == "MoM 2.5D" and simulator.physics == "em"
     assert simulator.capabilities.ports and not simulator.capabilities.port_walls
     assert simulator.mesh_request is None and not simulator.mesh_is_a_step
-    with pytest.raises(ModelError, match="no preview"):
-        simulator.preview(simulator.read(line(tmp_path)))
 
 
 # --------------------------------------------------------------------------------------------------------- the runner

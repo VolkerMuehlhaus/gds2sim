@@ -26,7 +26,7 @@ A model with one of these stops with a message. Nothing is approximated silently
 | two metal layers that touch in height | the solver needs a distance between two metals |
 | two metal layers less than 0.2 µm apart: a MIM capacitor drawn as two plates in plain oxide, as in `legacy/SG13G2_FEM_200um.xml` | the solver gives too little capacitance for such a thin film, and a finer mesh does not cure it |
 
-There is no field output and no preview.
+There is no field output.
 
 The solver gives warnings of its own, which the log and the Touchstone file pass on. Two were seen with the examples of setupSim: an estimated error above the accuracy that was asked for, with large models at 100 GHz and above, and vias that are long for the frequency.
 
@@ -39,9 +39,24 @@ Choose **Simulator > MoM 2.5D (experimental)**. Layout, stackup and ports stay, 
 - **Frequencies**: start, stop and the number of points. The first frequency must be above 0: a model that had 0 gets 0.1 GHz, and the log says so.
 - **Mesh**: the cell sizes and the number of sheets, see [Settings](#settings). There is no simulation box, so the boundaries are gone.
 - **Input Files**: no merging of via arrays. The solver joins them itself.
-- **Create Model**: there is no preview yet. **Start** writes the model file and solves it.
+- **Create Model**: **Open** in the step Preview shows the mesh of the conductors, see [Mesh preview](#mesh-preview). **Start** writes the model file and solves it.
 
 **File > Examples** has two models: an inductor with a ground frame and a microstrip line.
+
+## Mesh preview
+
+The solver meshes the conductors itself. The preview lets it do that without solving, and shows the result in gmsh. This takes a second or two and needs mom25d on the computer.
+
+<img src="./png/mom25d_mesh_preview.png" alt="The mesh of the inductor example in gmsh: four sheets for each thick metal" width="600">
+
+- A thick metal is shown as its sheets above each other (`thick_metal_sheets`).
+- The cells are narrow along the conductor edges (`refined_cellsize`) and wider between them (`inner_cellsize`).
+- The short vertical lines are the currents between the sheets: vias, ports between two layers, and the joints that connect the sheets of one metal.
+- **Tools > Visibility** in gmsh lists every sheet, via layer and port by name, to show or hide it.
+
+After the preview, the step shows the number of cells and unknowns of the model.
+
+In a script, `settings['preview_only'] = True` opens the same window. `python -m gds2sim.simulators.mom25d.run --mesh <model folder>` only writes the mesh file, `<model>.msh`.
 
 ## Installation
 

@@ -81,7 +81,8 @@ def test_what_the_model_scripts_of_a_simulator_do():
         assert bool(start.run_script) == bool(start.run_script_call)
     assert [s.script_start.run_script for s in simulators.SIMULATORS] == ["run_sim", "run_elmer", "run_elmer", "", ""]
     assert [s.mesh_kind for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "grid", "planar"]
-    assert [s.viewer for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "AppCSXCAD", ""]
+    assert [s.viewer for s in simulators.SIMULATORS] == ["gmsh", "gmsh", "gmsh", "AppCSXCAD", "gmsh"]
+    assert [s.preview_needs_solver for s in simulators.SIMULATORS] == [False, False, False, False, True]
     assert [s.mesh_is_a_step for s in simulators.SIMULATORS] == [True, True, True, False, False]
     assert [s.reuses_results for s in simulators.SIMULATORS] == [False, False, False, True, False]
     # a script that names no folder gets the one of Palace

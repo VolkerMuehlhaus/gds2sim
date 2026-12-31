@@ -29,11 +29,15 @@ checking a model need no mom25d.
 What the solver can't have is refused by check(), never approximated: a dielectric that is drawn in the layout
 (with it the MIM capacitor and a passivation that follows the metal), layers with a sheet resistance, port walls, ports of
 several shapes. It has no field output.
+
+The preview shows the mesh that the solver makes of the conductors, in gmsh: run.py lets the solver mesh the model
+without solving it, and mesh_file.py writes the file for gmsh. So a preview needs mom25d on this computer.
 """
 
 import json
 import numbers
 import os
+import sys
 
 from ...core import messages
 from ...core import temperature as model_temperature
@@ -41,7 +45,7 @@ from ...core import settings as util_settings
 from ...core.messages import ModelError
 from ...mesh.planar import layers
 from ...mesh.planar.model import Model
-from ..base import Simulator, Capabilities, Built, Estimate, ScriptStart, Step, touchstone_files
+from ..base import Simulator, Capabilities, Built, Estimate, ScriptStart, Step, touchstone_files, GMSH_WINDOW
 from . import this_computer
 
 RUN_MODULE = __name__ + ".run"
@@ -75,8 +79,9 @@ class Mom25d (Simulator):
     script_package = "gds2sim.palace"
     script_start = ScriptStart(made="MoM 2.5D model file")
     mesh_kind = "planar"
-    viewer = ""                         # no preview yet
-    preview_shows = ""
+    viewer = "gmsh"
+    preview_shows = "conductor mesh"    # the one that the solver makes, so it is there after a second or two
+    preview_needs_solver = True
     mesh_is_a_step = False              # the solver meshes the conductors itself, in seconds
     mesh_request = None                 # no gmsh model
     capabilities = Capabilities(ports=True, loss_tangent=True, adaptive_frequency_sweep=True)
@@ -144,7 +149,38 @@ class Mom25d (Simulator):
         return layers.describe(model).messages + self.check_ports(model)
 
     def preview (self, model, excite_ports=None):
-        raise ModelError("MoM 2.5D models have no preview yet.")
+        """Show the mesh that the solver makes of the conductors in the gmsh window, and wait until it is closed.
+        The model file is written, as for a run, but nothing is solved. Needs mom25d on this computer."""
+        built = self.build(model, excite_ports, mesh=False)
+        meshed_before = _run_module().current_mesh(built.folder) is not None
+        command = self.viewer_command(built.folder)
+        built.files["mesh"] = command[-1]
+        if meshed_before:       # else the solver has just said it
+            print(f"Mesh: {self.preview_numbers(built.folder)}, as in the last preview of this model.", flush=True)
+        if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            print("No display found: the mesh file is written, without the gmsh window.", flush=True)
+            return built
+        # flush: shown while the viewer starts, also in a program that reads this output
+        print("Close gmsh to end the preview.", flush=True)
+        # the window of this process, as the preview of the other simulators: a program that ends the preview
+        # (Stop in setupSim) closes it with the process
+        import gmsh
+        gmsh.initialize(["gmsh", *command[command.index(GMSH_WINDOW) + 1:]], run=True)
+        gmsh.finalize()
+        return built
+
+    def viewer_command (self, folder):
+        """The command that shows the mesh of the conductors in gmsh. The solver makes the mesh here, before the
+        command is returned (a second or two), unless the folder has the one of its model already: a model that
+        the solver refuses is a ModelError, and not a window that never comes."""
+        run = _run_module()
+        there = run.current_mesh(folder)
+        mesh = there[0] if there else run.mesh_for_preview(folder)
+        return [sys.executable, "-c", GMSH_WINDOW, *run.mesh_file.view_arguments(), mesh]
+
+    def preview_numbers (self, folder):
+        found = _run_module().mesh_numbers(folder)
+        return f"{found[0]} cells, {found[1]} unknowns" if found else ""
 
     def build (self, model, excite_ports=None, *, mesh=True, viewer=None, standard_builder=None):
         """Write the model file.

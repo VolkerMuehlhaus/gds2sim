@@ -5167,8 +5167,13 @@ class CreateModelTabBase(QWidget):
         cache = self._folder_state_cache
         if cache is None or cache["folder"] != folder:
             there = folder if folder and os.path.isdir(folder) else None
-            cache = {"folder": folder, "created": None, "record": None, "results": {}, "results_time": None}
+            cache = {"folder": folder, "created": None, "record": None, "results": {}, "results_time": None,
+                     "preview_numbers": ""}
             if there:
+                try:
+                    cache["preview_numbers"] = self.MainWindow.simulator.preview_numbers(there)
+                except Exception:      # noqa: BLE001 - a line of the step only
+                    pass
                 try:
                     cache["created"] = os.path.getmtime(os.path.join(there, solver_run.plan.PLAN_FILE))
                 except OSError:
@@ -5393,7 +5398,8 @@ class CreateModelTabBase(QWidget):
             preview = (WAITING, f"Not for {simulator.label} models yet", "")
         else:
             shows = f"{simulator.preview_shows} in {viewer}"
-            preview = (IDLE, shows[:1].upper() + shows[1:], "")
+            counted = folder["preview_numbers"]     # what the last preview found, for a simulator that counts
+            preview = (IDLE, shows[:1].upper() + shows[1:] + (f"\nLast: {counted}" if counted else ""), "")
         if running == "mesh":
             mesh = (RUNNING, "Creating ...", "running")
         elif changed and created:
@@ -5480,6 +5486,8 @@ class CreateModelTabBase(QWidget):
         if self.refuse_while_simulating("Preview") or self.refuse_while_busy():
             return
         if not self.MainWindow.python_modules_ready("Preview"):
+            return
+        if self.MainWindow.simulator.preview_needs_solver and not self.MainWindow.solver_ready("Preview"):
             return
         saved_values = self.MainWindow.saved_values
 
@@ -6594,9 +6602,10 @@ class MainWindowBase(QMainWindow):
         return window
 
     def solver_ready(self, what):
-        """Before a simulation is started: True if the solver is on this computer, as far as a quick look tells, or
-        if the simulator says nothing about it. Else nothing is started: the window that installs the solver opens,
-        and the log says it. `what`: the name of the button, for the log."""
+        """Before a simulation is started, or a preview that the solver makes: True if the solver is on this
+        computer, as far as a quick look tells, or if the simulator says nothing about it. Else nothing is started:
+        the window that installs the solver opens, and the log says it. `what`: the name of the button, for the
+        log."""
         environment = self.simulator.own_environment
         if environment is None or environment.ready():
             return True

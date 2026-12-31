@@ -155,7 +155,10 @@ def create_model (excite_ports, settings):
     try:
         model = simulator.read(settings, in_place=True)     # a script sees its layout changed at port walls, as before
         if simulator.mesh_request is None:      # no gmsh model: the simulator writes its model file itself
-            built = simulator.build(model, excite_ports, mesh=not model.settings['preview_only'])
+            if model.settings['preview_only'] and not model.settings['no_gui'] and simulator.viewer:
+                built = simulator.preview(model, excite_ports)
+            else:
+                built = simulator.build(model, excite_ports, mesh=not model.settings['preview_only'])
             return built.files['model'], built.folder
         simulator.build(model, excite_ports, viewer=gmsh_window, standard_builder=_create_standard)
     except ThermalModelError:
