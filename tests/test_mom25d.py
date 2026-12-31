@@ -261,15 +261,41 @@ def test_a_drawn_dielectric_and_a_sheet_resistor_are_refused(tmp_path):
     assert any("shapes on RHIGH, a layer with a sheet resistance" in text for text in errors(settings))
 
 
-def test_a_thin_film_between_two_metals_is_refused(tmp_path):
-    """A MIM capacitor of two plates in plain oxide, as in the stackups before MIM_DK: its capacitance came out too
-    small."""
-    settings = line(tmp_path, stackup="legacy/SG13G2_FEM_200um.xml", plane="Metal5")
+def capacitor(tmp_path, **more):
+    """A MIM capacitor of two plates in plain oxide, as in the stackups before MIM_DK: the plate on MIM is 30 x 15,
+    the one on Metal5 larger by 0.6 on every side, and the one port is between the two."""
+    settings = line(tmp_path, stackup="legacy/SG13G2_FEM_200um.xml", plane="Metal5", **more)
+    polygons, ports = settings["allpolygons"], settings["simulation_ports"]
+    polygons.polygons[:] = []
+    polygons.add_rectangle(-0.6, -0.6, 30.6, 15.6, number(settings, "Metal5"))
+    polygons.add_rectangle(0, 0, 30, 15, number(settings, "MIM"))
+    polygons.add_rectangle(0, 5, 0, 10, 201)
+    ports.ports[:] = [via(1, 201, lower="Metal5", upper="MIM")]
+    return settings
+
+
+def test_a_thin_film_between_two_metals_is_taken(tmp_path):
+    """The solver gives the two plates of a film the same cells, so the layers refuse nothing. A mom25d that does
+    not do that is refused by the runner, which is the one that knows the solver."""
+    settings = capacitor(tmp_path)
     assert errors(settings) == []
-    settings["allpolygons"].add_rectangle(50, -5, 60, 5, number(settings, "MIM"))
-    (found,) = errors(settings)
-    assert found.startswith("The layers Metal5 and MIM are only 0.0243 um apart in height")
-    assert "a thin film between two metals, as in a MIM capacitor" in found and "below 0.2 um" in found
+    ((lower, upper, distance),) = runner.thin_films(described(settings).data)
+    assert (lower, upper) == ("Metal5", "MIM") and distance == pytest.approx(0.0243, abs=1e-4)
+    assert runner.thin_films(described(line(tmp_path / "line")).data) == []
+
+
+def test_the_runner_refuses_a_thin_film_if_mom25d_gives_the_plates_cells_of_their_own(tmp_path, monkeypatch):
+    """A mom25d from before the tested commit, as an environment of an earlier gds2sim has it: the capacitance of a
+    film came out too small on every mesh."""
+    data = described(capacitor(tmp_path)).data
+    with pytest.raises(runner.Refused) as refusal:
+        runner.refuse_thin_films(skeleton(), data)
+    text = str(refusal.value)
+    assert text.startswith("The layers Metal5 and MIM are only 0.0243 um apart in height: a thin film")
+    assert "Check MoM 2.5D Installation" in text and "environment --install" in text
+    runner.refuse_thin_films(skeleton(), described(line(tmp_path / "line")).data)
+    monkeypatch.setattr(sys.modules[Structure.__module__], runner.SHARED_CELLS, 0.5, raising=False)
+    runner.refuse_thin_films(skeleton(), data)
 
 
 def test_a_stackup_with_a_passivation_that_follows_the_metal_is_refused(tmp_path):
@@ -896,6 +922,12 @@ def test_the_check_says_which_mom25d_is_there(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "mom25d 0.9, commit 0123456789, Python 3.13.1" in out
     assert "WARNING: this is not the mom25d that this version of gds2sim was tested with" in out
+    assert environment.OTHER_VERSION in out, "what setupSim offers the installation for"
+    found.update(commit="")
+    environment.main([])
+    out = capsys.readouterr().out
+    assert "it can't be told whether this is the mom25d" in out and environment.OTHER_VERSION not in out
+    found.update(commit="0123456789abcdef")
     found.update(commit=this_computer.TESTED, missing=["mom25d.skeleton.Slab is not there"])
     assert environment.main([]) == 1
     out = capsys.readouterr().out
@@ -928,21 +960,42 @@ def test_installing_makes_the_environment_and_stores_its_python(tmp_path, monkey
             python = environment.python_of(arguments[3])
             os.makedirs(os.path.dirname(python))
             open(python, "w").close()
-        return 0 if len(started) < 3 else 1
+        return 0 if len(started) < 5 else 1
 
+    there = {"commit": this_computer.TESTED}
     monkeypatch.setattr(environment, "_run", fake_run)
+    monkeypatch.setattr(environment, "installed", lambda python: there)
     monkeypatch.setattr(environment, "report", lambda: 0)
     folder = str(tmp_path / "env")
     assert environment.main(["--install", "--folder", folder]) == 0
     python = environment.python_of(folder)
-    assert started == [[sys.executable, "-m", "venv", folder],
-                       [python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
-                        environment.requirement()]]
+    pip = [python, "-I", "-m", "pip", "install", "--disable-pip-version-check"]
+    assert started == [[sys.executable, "-m", "venv", folder], pip + [environment.requirement()]]
     assert this_computer.python() == python
-    # again, into the environment that is there; pip fails this time
+    # again, into the environment that is there. pip leaves a mom25d of the same version number in place, as
+    # the one of an earlier gds2sim can be: then it is replaced
+    there["commit"] = "0123456789abcdef"
+    assert environment.main(["--install", "--folder", folder]) == 0
+    assert started[2:] == [pip + [environment.requirement()],
+                           pip + ["--force-reinstall", "--no-deps", environment.requirement()]]
+    assert "Another mom25d of this version number was there: it is replaced." in capsys.readouterr().out
+    # pip fails this time
     assert environment.main(["--install", "--folder", folder, "--source", str(tmp_path)]) == 2
-    assert started[2][-1] == str(tmp_path) + "[chip]" and len(started) == 3
+    assert started[4][-1] == str(tmp_path) + "[chip]" and len(started) == 5
     assert f"could not be installed. {environment.NOT_READY}." in capsys.readouterr().out
+
+
+def test_a_replacement_that_fails_is_an_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    folder = str(tmp_path / "env")
+    python = environment.python_of(folder)
+    os.makedirs(os.path.dirname(python))
+    open(python, "w").close()
+    monkeypatch.setattr(environment, "_run", lambda arguments: 1 if "--force-reinstall" in arguments else 0)
+    monkeypatch.setattr(environment, "installed", lambda python: {"commit": "0123456789abcdef"})
+    assert environment.main(["--install", "--folder", folder]) == 2
+    assert f"could not be installed. {environment.NOT_READY}." in capsys.readouterr().out
+    assert this_computer.python() is None
 
 
 # ----------------------------------------------------------------------------------------------------- with mom25d
@@ -996,3 +1049,37 @@ def test_a_model_is_solved_and_the_ports_have_the_sign_of_their_direction(tmp_pa
         s21[direction] = read.s[0, 1, 0]
     assert s21["x"].real == pytest.approx(-1, abs=0.02) and abs(s21["x"].imag) < 0.05
     assert s21["-x"] == pytest.approx(-s21["x"], abs=1e-4)
+
+
+def test_a_capacitor_with_a_thin_film_has_its_capacitance_on_every_mesh(tmp_path, monkeypatch, capfd):
+    """Two plates 24 nm apart in plain oxide. With cells of their own for each plate, as mom25d had them before the
+    tested commit, the capacitance was 11 to 35 % too small and changed with the mesh. With the same cells where
+    the plates lie on top of each other it is that of the plates, whatever the mesh size is."""
+    python = os.environ.get("GDS2SIM_TEST_MOM25D_PYTHON")
+    if not python:
+        pytest.skip("GDS2SIM_TEST_MOM25D_PYTHON doesn't name the python of a mom25d environment")
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=python)
+    simulator = simulators.get("mom25d")
+    found = {}
+    for size in (2, 1):
+        settings = capacitor(tmp_path / str(size), refined_cellsize=size, fstart=1e9, fstop=2e9, numfreq=2)
+        model = simulator.read(settings)
+        data = layers.describe(model).data
+        built = simulator.build(model)
+        assert run.solve(built.folder) == 0, capfd.readouterr().out
+        log = capfd.readouterr().out
+        assert "could not be given the same cells" not in log, log
+        (result,) = simulator.results(built.folder)
+        s = read_touchstone(result.path).s[0, 0, 0]
+        found[size] = ((1 - s) / (1 + s)).imag / 50 / (2 * np.pi * 1e9)
+    lower, upper = data["metals"]
+    film = upper["z"] - lower["z"] - lower["thickness"]
+    height = 0.0
+    for slab in data["slabs"]:
+        height += slab["thickness"]
+        if height > upper["z"] - film / 2:
+            break
+    plates = slab["eps_r"] * 8.8541878128e-12 * 30 * UM * 15 * UM / film
+    assert found[1] == pytest.approx(found[2], rel=0.01, abs=0), "the same on both meshes"
+    assert found[2] == pytest.approx(plates, rel=0.04, abs=0)

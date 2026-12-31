@@ -78,6 +78,12 @@ SHEET_WIDENING = "widening"     # of each metal of the structure: how far each s
 JOINED_GAP = "SMALLEST_GAP"     # of the module of the structure: narrower gaps within one metal are closed, in um
 GRID = 0.01                     # um: a gap this little below the metal thickness is as wide as the metal is thick.
                                 # The corners of oblique edges lie on the layout grid: a gap drawn as 3 um is 2.998
+# Thin films. From the commit that this version of gds2sim was tested with on, mom25d gives two metals with a thin
+# film between them the same cells where they lie on top of each other. A mom25d before that gave too little
+# capacitance for such a film, on every mesh (RF MIM capacitor of SG13G2, 0.024 um: 11 to 35 % by the mesh), so it
+# doesn't get such a model
+SHARED_CELLS = "FILM_GAP"       # of the module of the structure: metals closer than this, in um, share their cells
+THIN_FILM = 0.2                 # um: two metals closer than this are a thin film
 PLANE_SETTING = "Layers with ground planes"     # what setupSim calls settings['ground_plane_layers']; a test compares
 EDGE_CELLS_FROM = 1.3           # um: mom25d gives a narrower conductor no edge cells, whatever the mesh size. The one
                                 # number of mom25d that is copied here (it has no name there); a test with the solver
@@ -240,7 +246,32 @@ def start (path):
     if missing:
         raise OtherInterface("\n  ".join(["this mom25d does not have the interface that gds2sim was written for:"]
                                          + missing))
+    refuse_thin_films(skeleton, data)
     return data, skeleton, version
+
+
+def thin_films (data):
+    """The metals of a model file that are closer than THIN_FILM in height: (lower, upper, distance in um) each."""
+    metals = sorted((metal for metal in data["metals"] if metal["polygons"]), key=lambda metal: metal["z"])
+    found = []
+    for lower, upper in zip(metals, metals[1:]):
+        distance = (upper["z"] - lower["z"] - lower["thickness"]) * 1e6
+        if distance < THIN_FILM:
+            found.append((lower["name"], upper["name"], distance))
+    return found
+
+
+def refuse_thin_films (skeleton, data):
+    """Raises Refused for a model with a thin film, if this mom25d gives the two metals cells of their own."""
+    module = sys.modules.get(getattr(skeleton.Structure, "__module__", None))
+    if hasattr(module, SHARED_CELLS):
+        return
+    for lower, upper, distance in thin_films(data):
+        raise Refused(f"The layers {lower} and {upper} are only {distance:.3g} um apart in height: a thin film "
+                      "between two metals, as in a MIM capacitor. The mom25d of this computer gives too little "
+                      "capacitance for such a film. The one that this version of gds2sim was tested with does not: "
+                      "setupSim installs it (Simulator > Check MoM 2.5D Installation), or "
+                      "`python -m gds2sim.simulators.mom25d.environment --install`.")
 
 
 def make_mesh (skeleton, data):

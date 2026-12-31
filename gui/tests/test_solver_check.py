@@ -136,6 +136,33 @@ def test_stop_ends_a_running_command(app):
         dialog.close()
 
 
+def test_a_solver_of_another_version_is_ready_and_can_be_replaced(app):
+    """MoM 2.5D: the solver of an earlier version of the program is still on the computer"""
+    def install():
+        return sys.executable, ["-c", "print('This is the tested one.'); print('solver is ready.')"]
+    other = ["-c", "print('WARNING: this is not the tested one. Results can differ.'); print('solver is ready.')"]
+    dialog = dialog_for(other, solver="solver", install=install, install_text="Install solver",
+                        other_mark="this is not the tested one", other_text="Not the tested version.")
+    try:
+        wait(dialog)
+        assert dialog.exit_code == 0 and dialog.status.text() == "Not the tested version."
+        assert dialog.install_button.isVisibleTo(dialog)
+        dialog.install_button.click()
+        wait(dialog)
+        assert dialog.status.text() == "solver is ready." and not dialog.install_button.isVisibleTo(dialog)
+    finally:
+        dialog.close()
+    # without the mark in the output, and for a solver that has no installation: ready
+    for arguments, more in ((["-c", "print('solver is ready.')"], dict(install=install)), (other, {})):
+        dialog = dialog_for(arguments, solver="solver", other_mark="this is not the tested one",
+                            other_text="Not the tested version.", **more)
+        try:
+            wait(dialog)
+            assert dialog.status.text() == "solver is ready." and not dialog.install_button.isVisibleTo(dialog)
+        finally:
+            dialog.close()
+
+
 NO_PALACE = ["-c", "print('ERROR: no run_palace on PATH. Palace is started through this wrapper script'); "
                    "raise SystemExit(2)"]
 NO_ELMER = ["-c", "print('ERROR: Elmer not found: ElmerSolver and ElmerGrid is missing.'); raise SystemExit(2)"]

@@ -6595,7 +6595,9 @@ class MainWindowBase(QMainWindow):
             self._check_title(), solver_check.OWN_ENVIRONMENT_INTRO.format(**names), program, arguments,
             solver=environment.SOLVER, missing_mark=environment.NOT_READY,
             missing_text=solver_check.OWN_ENVIRONMENT_MISSING.format(**names),
-            install=lambda: environment.command("--install"), install_text=f"Install {environment.SOLVER}")
+            install=lambda: environment.command("--install"), install_text=f"Install {environment.SOLVER}",
+            other_mark=getattr(environment, "OTHER_VERSION", ""),
+            other_text=solver_check.OWN_ENVIRONMENT_OTHER.format(**names))
         window.destroyed.connect(lambda _=None, w=window: self._forget_solver_check_window(w))
         self.solver_check_window = window
         window.show()
