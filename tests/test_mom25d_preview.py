@@ -90,7 +90,7 @@ def test_the_runner_says_that_a_mesh_cant_be_shown(tmp_path, monkeypatch, capsys
     """The mesh mode with a mom25d whose mesh has no cells: exit code for another interface, and the message"""
     structure, mesh = a_mesh()
     del mesh.tri_layer
-    data = {"name": "strip", "solve": {"edge_cell": 2 * UM, "cell": 6 * UM}}
+    data = {"name": "strip", "metals": [], "ports": [], "solve": {"edge_cell": 2 * UM, "cell": 6 * UM}}
     monkeypatch.setattr(runner, "start", lambda path: (data, None, {"version": "0"}))
     monkeypatch.setattr(runner, "make_mesh", lambda skeleton, data: (structure, mesh))
     target = str(tmp_path / "mesh.json")
@@ -124,7 +124,7 @@ def test_the_picture_has_a_group_for_each_sheet_via_layer_and_port():
                        {"number": 2, "plus": "Top", "minus": "Top", "line": [[18 * UM, 0], [18 * UM, 4 * UM]],
                         "minus_line": [[20 * UM, 0], [20 * UM, 4 * UM]]}]}
     points, groups = mesh_file.describe(a_record(), model)
-    assert [(name, kind, len(elements)) for name, kind, elements in groups] == [
+    assert [(name, kind, len(elements)) for name, kind, elements, _ in groups] == [
         ("Low", mesh_file.TRIANGLE, 1), ("Top, sheet 1 of 2", mesh_file.QUADRILATERAL, 2),
         ("Top, sheet 2 of 2", mesh_file.QUADRILATERAL, 2), ("Via1", mesh_file.LINE, 1),
         ("Top, joints of its sheets", mesh_file.LINE, 1), ("Port 1", mesh_file.LINE, 1),
@@ -140,8 +140,65 @@ def test_the_picture_has_a_group_for_each_sheet_via_layer_and_port():
     assert [points[p] for p in port_2[1]] == [(20.0, 0.0, 12.0), (20.0, 4.0, 12.0)]
 
     # without the model file: vias by their metals, no port within a layer
-    names = [name for name, _, _ in mesh_file.describe(a_record())[1]]
+    names = [group[0] for group in mesh_file.describe(a_record())[1]]
     assert "Vertical current, Low to Top" in names and "Port 1" in names and "Port 2" not in names
+
+
+def two_strips():
+    """A record with one sheet of two strips that touch: the solver makes its sheets wider than the metal, so two
+    conductors with a narrow gap between them can lie against each other, or overlap."""
+    points = [[0, 0], [10, 0], [10, 2], [0, 2], [0, 2], [10, 2], [10, 4], [0, 4], [4, 6]]
+    triangles = [[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7], [6, 7, 8]]
+    return {"format": mesh_file.FORMAT, "name": "strips", "points": [[x * UM, y * UM] for x, y in points],
+            "barrels": [], "sheets": [{"name": "Top", "metal": "Top", "sheet": 1, "of": 1, "z": 3 * UM,
+                                       "triangles": triangles, "cells": [0, 0, 1, 1, 2]}]}
+
+
+def test_each_conductor_of_a_metal_has_its_own_colour(tmp_path):
+    """Conductors are what the cells connect, not what lies side by side. gmsh colours by entity, so each conductor
+    of a sheet is an entity, and the sheet stays one group in the list of gmsh. A conductor has one colour on all
+    sheets of its metal: gmsh takes the colour from the number of the entity modulo 20."""
+    record = two_strips()
+    assert mesh_file.conductors(record["sheets"][0]) == {0: 1, 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2}
+    points, groups = mesh_file.describe(record)
+    assert [(name, kind, len(elements), conductor) for name, kind, elements, conductor in groups] == [
+        ("Top", mesh_file.QUADRILATERAL, 1, ("Top", 1)), ("Top", mesh_file.QUADRILATERAL, 1, ("Top", 2)),
+        ("Top", mesh_file.TRIANGLE, 1, ("Top", 2))]
+    assert mesh_file.VIEW["Mesh.ColorCarousel"] == 1 and mesh_file.COLOURS == 20, "by entity"
+
+    def groups_and_entities(path):
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        elements = [line.split() for line in lines[lines.index("$Elements") + 2:lines.index("$EndElements")]]
+        return [(int(line[3]), int(line[4])) for line in elements]
+
+    path = str(tmp_path / "strips.msh")
+    assert mesh_file.write(record, path) == ["Top"]
+    assert groups_and_entities(path) == [(1, 1), (1, 2), (1, 2)]
+
+    # two sheets of one metal and a sheet of another: the strips keep their colours on the second sheet
+    def sheet(name, metal, number, of, first):
+        return {"name": name, "metal": metal, "sheet": number, "of": of, "z": number * UM, "cells": [0, 0, 1, 1, 2],
+                "triangles": [[point + first for point in triangle] for triangle in record["sheets"][0]["triangles"]]}
+
+    stacked = {**record, "points": record["points"] * 3,
+               "sheets": [sheet("Low", "Low", 1, 1, 0), sheet("Top.0", "Top", 1, 2, 9), sheet("Top.1", "Top", 2, 2, 18)]}
+    path = str(tmp_path / "stacked.msh")
+    assert mesh_file.write(stacked, path) == ["Low", "Top, sheet 1 of 2", "Top, sheet 2 of 2"]
+    found = groups_and_entities(path)
+    assert found == [(1, 1), (1, 2), (1, 2), (2, 3), (2, 4), (2, 4), (3, 23), (3, 24), (3, 24)]
+    assert len({entity for _, entity in found}) == 6, "an entity for each conductor of each sheet"
+
+    gmsh = pytest.importorskip("gmsh")
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.open(path)
+        surfaces = gmsh.model.getEntities(2)
+        groups = [gmsh.model.getPhysicalName(*group) for group in gmsh.model.getPhysicalGroups()]
+    finally:
+        gmsh.finalize()
+    assert len(surfaces) == 6 and groups == ["Low", "Top, sheet 1 of 2", "Top, sheet 2 of 2"]
 
 
 def test_gmsh_reads_the_file(tmp_path):
@@ -279,6 +336,24 @@ def test_the_preview_ends_without_a_window_where_there_is_no_screen(tmp_path, mo
     assert "Mesh: 5 cells, 11 unknowns, as in the last preview of this model." in capsys.readouterr().out
 
 
+def test_a_preview_with_the_mesh_of_the_last_one_repeats_its_warnings(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=sys.executable)
+    told = ["WARNING: Top: a gap of 0.2 um at (1.00, 2.00) um is too narrow for this solver.",
+            "Note: Top: a gap of 1 um is narrower than the metal is thick.", "cells up to 300 um long"]
+    monkeypatch.setattr(run, "_start_runner", runner_that_writes({**a_record(), "warnings": told}))
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    simulator = simulators.get("mom25d")
+    simulator.preview(simulator.read(line(tmp_path)))
+    capsys.readouterr()         # the runner itself says them the first time
+    simulator.preview(simulator.read(line(tmp_path)))
+    out = capsys.readouterr().out.splitlines()
+    start = out.index("Mesh: 5 cells, 11 unknowns, as in the last preview of this model.")
+    assert out[start + 1:start + 4] == [told[0], told[1], "WARNING: mom25d: cells up to 300 um long"]
+
+
 # ----------------------------------------------------------------------------------------------------- with mom25d
 
 def test_the_solver_meshes_a_model_for_the_preview(tmp_path, monkeypatch, capfd):
@@ -311,10 +386,10 @@ def test_the_solver_meshes_a_model_for_the_preview(tmp_path, monkeypatch, capfd)
     with open(os.path.join(built.folder, run.MODEL_FILE), encoding="utf-8") as f:
         model = json.load(f)
     points, groups = mesh_file.describe(record, model)
-    names = {name for name, _, _ in groups}
+    names = {group[0] for group in groups}
     assert {"TopMetal2, sheet 4 of 4", "TopMetal1, sheet 1 of 4", "TopVia2", "TopMetal2, joints of its sheets",
             "Port 1", "Port 2"} <= names
-    assert sum(len(elements) for _, kind, elements in groups if kind != mesh_file.LINE) == record["cells"]
+    assert sum(len(elements) for _, kind, elements, _ in groups if kind != mesh_file.LINE) == record["cells"]
     # the mesh covers the layout: the line and the plane, in um
     xs, ys = [point[0] for point in points], [point[1] for point in points]
     assert min(xs) == pytest.approx(-20, abs=0.5) and max(xs) == pytest.approx(220, abs=0.5)

@@ -42,9 +42,12 @@ UM = 1e6
 LINE, TRIANGLE, QUADRILATERAL = 1, 2, 3     # element types of the MSH format
 GROUND = "GROUND"
 
-# how gmsh shows the file: filled cells with their edges, one colour for each group, lines that can be seen
-VIEW = {"Mesh.SurfaceFaces": 1, "Mesh.SurfaceEdges": 1, "Mesh.ColorCarousel": 2, "Mesh.Lines": 1, "Mesh.LineWidth": 2,
+# how gmsh shows the file: filled cells with their edges, lines that can be seen, and one colour for each conductor
+# of a metal, the same on all its sheets (ColorCarousel 1: by entity). The solver makes the sheets wider than the
+# metal, so two conductors with a narrow gap can touch in the picture: in one colour they would look like one
+VIEW = {"Mesh.SurfaceFaces": 1, "Mesh.SurfaceEdges": 1, "Mesh.ColorCarousel": 1, "Mesh.Lines": 1, "Mesh.LineWidth": 2,
         "General.Axes": 0}
+COLOURS = 20        # of gmsh: an entity has the colour of its number modulo this
 
 
 def read (path):
@@ -88,6 +91,25 @@ def _joined (first, second):
     return [first[start], first[(start + 1) % 3], other[0], first[(start + 2) % 3]]
 
 
+def conductors (sheet):
+    """For each point that a triangle of the sheet uses: the number of its conductor in the sheet, from 1, in the
+    order of the triangles. A conductor is what is connected through the cells; cells that only lie on top of each
+    other are not. The sheets of a metal are copies of one mesh, so a conductor has the same number on all of them."""
+    root = {}
+
+    def find (point):
+        while root.setdefault(point, point) != point:
+            root[point] = root[root[point]]
+            point = root[point]
+        return point
+
+    for triangle in sheet["triangles"]:
+        for point in triangle[1:]:
+            root[find(point)] = find(triangle[0])
+    numbers = {}
+    return {point: numbers.setdefault(find(point), len(numbers) + 1) for point in list(root)}
+
+
 def sheet_name (sheet):
     return sheet["metal"] if sheet["of"] == 1 else f"{sheet['metal']}, sheet {sheet['sheet']} of {sheet['of']}"
 
@@ -101,8 +123,9 @@ def describe (record, model=None):
             layer. Without it, vias have the names of their two metals, and those ports are not shown.
 
     Returns:
-        points [(x, y, z), ...] in um, and groups [(name, element type, [point numbers of each element])], the
-        sheets from bottom to top first
+        points [(x, y, z), ...] in um, and groups [(name, element type, [point numbers of each element], conductor)],
+        the sheets from bottom to top first. A sheet has a group for each of its conductors and kind of element, all
+        with the name of the sheet. conductor is (metal, number of the conductor in it, from 1), and None for lines
     """
     model = model or {}
     points, groups = [], []
@@ -110,16 +133,16 @@ def describe (record, model=None):
         number = {}     # of a point of the record here. A point that no cell uses is left out
         for sheet in record["sheets"]:
             z = sheet["z"] * UM
-            triangles, quadrilaterals = [], []
+            conductor_of, found = conductors(sheet), {}
             for cell in cells(sheet):
                 for point in cell:
                     if point not in number:
                         number[point] = len(points)
                         points.append((record["points"][point][0] * UM, record["points"][point][1] * UM, z))
-                (quadrilaterals if len(cell) == 4 else triangles).append([number[point] for point in cell])
-            for kind, elements in ((QUADRILATERAL, quadrilaterals), (TRIANGLE, triangles)):
-                if elements:
-                    groups.append((sheet_name(sheet), kind, elements))
+                kind = QUADRILATERAL if len(cell) == 4 else TRIANGLE
+                found.setdefault((conductor_of[cell[0]], -kind), []).append([number[point] for point in cell])
+            for (conductor, kind), elements in sorted(found.items()):       # quadrilaterals first
+                groups.append((sheet_name(sheet), -kind, elements, (sheet["metal"], conductor)))
 
         lines = {}      # name of a group: its lines
 
@@ -152,7 +175,7 @@ def describe (record, model=None):
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise ModelError("The mesh of the MoM 2.5D model is not what this version reads "
                          f"({type(error).__name__}: {error}).") from error
-    groups.extend((name, LINE, elements) for name, elements in lines.items())
+    groups.extend((name, LINE, elements, None) for name, elements in lines.items())
     return points, groups
 
 
@@ -169,19 +192,30 @@ def write (record, path, model=None):
     """
     points, groups = describe(record, model)
     tags = {}       # one group for each name, also when it has triangles and quadrilaterals
-    for name, kind, _ in groups:
+    entities = {}   # (name, conductor): the number of its entity, which gmsh colours by
+    colours = {}    # conductor of a metal: its colour, the same on all sheets of the metal
+    used = {}       # colour: how many entities have it
+    for name, kind, _, conductor in groups:
         tags.setdefault(name, (1 if kind == LINE else 2, len(tags) + 1))
+        if (name, conductor) in entities:
+            continue
+        if kind == LINE:
+            entities[name, conductor] = tags[name][1]
+        else:
+            colour = colours.setdefault(conductor, len(colours) % COLOURS + 1)
+            entities[name, conductor] = colour + COLOURS * used.get(colour, 0)
+            used[colour] = used.get(colour, 0) + 1
     out = ["$MeshFormat", "2.2 0 8", "$EndMeshFormat", "$PhysicalNames", str(len(tags))]
     out += [f'{dimension} {tag} "{name}"' for name, (dimension, tag) in tags.items()]
     out += ["$EndPhysicalNames", "$Nodes", str(len(points))]
     out += [f"{count} {x:.9g} {y:.9g} {z:.9g}" for count, (x, y, z) in enumerate(points, 1)]
-    out += ["$EndNodes", "$Elements", str(sum(len(elements) for _, _, elements in groups))]
+    out += ["$EndNodes", "$Elements", str(sum(len(group[2]) for group in groups))]
     count = 0
-    for name, kind, elements in groups:
-        tag = tags[name][1]
+    for name, kind, elements, conductor in groups:
+        tag, entity = tags[name][1], entities[name, conductor]
         for element in elements:
             count += 1
-            out.append(f"{count} {kind} 2 {tag} {tag} " + " ".join(str(point + 1) for point in element))
+            out.append(f"{count} {kind} 2 {tag} {entity} " + " ".join(str(point + 1) for point in element))
     out.append("$EndElements")
     with open(path + ".new", "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")

@@ -80,6 +80,8 @@ Test versions: 0.1.0b1 to 0.1.0b12. An entry that came with a later test version
 - **A start script installs setupSim** on Windows and Linux, with Palace if you want it. Run it again to update. Or `pip install setupsim`. See [Installation](installation.md). (0.1.0b2)
 - **`setupSim` works in every terminal on Windows**, without activating the environment. See [The commands](installation.md#the-commands). (0.1.0b3)
 - **MoM 2.5D, a new fast solver (experimental)**: Simulator > MoM 2.5D solves inductors, transformers and lines in seconds, with [mom25d](https://github.com/erdarnel/mom25d). setupSim installs the solver. What it can't model is refused with a message. See [MoM 2.5D](mom25d.md). (0.1.0b12)
+- **MoM 2.5D: warning for narrow gaps**: the log says where two conductors of a layer are too close for this solver, as the fingers of a MOM capacitor or lines at minimum spacing on thin metal. See [Narrow gaps](mom25d.md#narrow-gaps). (0.1.0b13)
+- **MoM 2.5D: one colour for each conductor in the mesh preview**, so that conductors that lie against each other don't look like one. (0.1.0b13)
 - **MoM 2.5D: mesh preview**: Preview shows the mesh that the solver makes of the conductors in gmsh, and the step then has the number of cells and unknowns. See [Mesh preview](mom25d.md#mesh-preview). (0.1.0b13)
 - **setupSim installs Palace** (on Windows in WSL) **and the Python modules of openEMS**: Simulator > Check Palace Installation, Check openEMS Installation. See [Palace](installation.md#palace) and [openEMS](installation.md#openems).
 - **Palace starts on computers with hyper-threading**: the set-up takes the real cores. If Palace stops with "not enough slots available", run the start script again. (0.1.0b4)

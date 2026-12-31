@@ -26,6 +26,8 @@ A model with one of these stops with a message. Nothing is approximated silently
 | two metal layers that touch in height | the solver needs a distance between two metals |
 | two metal layers less than 0.2 µm apart: a MIM capacitor drawn as two plates in plain oxide, as in `legacy/SG13G2_FEM_200um.xml` | the solver gives too little capacitance for such a thin film, and a finer mesh does not cure it |
 
+Not refused, but with a warning in the log: conductors of one layer that are too close for this solver, as the fingers of a MOM capacitor. See [Narrow gaps](#narrow-gaps).
+
 There is no field output.
 
 The solver gives warnings of its own, which the log and the Touchstone file pass on. Two were seen with the examples of setupSim: an estimated error above the accuracy that was asked for, with large models at 100 GHz and above, and vias that are long for the frequency.
@@ -74,6 +76,24 @@ The picture is the mesh of three conductors with edge cells of 2 µm and inner c
 
 A cell has no thickness. A thick metal is therefore solved as several sheets of cells above each other, the outer ones on its top and bottom face (`thick_metal_sheets`, an advanced setting). All sheets of a metal have the same cells. They are a little wider than the drawn metal: this stands for the field that gets in between them at the side walls.
 
+### Narrow gaps
+
+The sheets reach beyond the drawn metal. For a thin metal with two sheets that is about a fifth of its thickness on each side. Where two conductors of one layer are closer than twice that, their sheets touch or overlap: the gap that was drawn is not in the model any more.
+
+<img src="./png/mom25d_narrow_gaps.png" alt="A finger capacitor in the mesh preview, seen from above: the fingers of the two combs, in two colours, lie against each other without a gap" width="450">
+
+The picture is a finger capacitor with gaps of 0.21 µm in metal of 0.49 µm. The two combs are still two conductors, and no current passes from one to the other. But the coupling across such a gap is not reliable, so the capacitance of this capacitor is not either.
+
+The log names the narrowest gap of each layer that is affected, with its place:
+
+| Gap | Line in the log | What it means |
+|---|---|---|
+| below 0.1 µm | `WARNING: ... is closed by the solver` | The solver joins metal that is this close: the two sides are connected in the model. |
+| up to twice the reach of the sheets | `WARNING: ... is too narrow for this solver` | The sheets of the two sides overlap. They are not connected, but the coupling across the gap is not reliable. |
+| narrower than the metal is thick | `Note: ... is narrower than the metal is thick` | The documentation of mom25d names a lower accuracy for the coupling across such a gap. This is the case for the turns of many inductors. |
+
+The gap that a port within a layer bridges does not count. The model is solved in every case.
+
 ### Vertical currents are wires
 
 Everything vertical is a thin wire, not a sheet or a volume: a via, a port between two layers, and the short joints that connect the sheets of one metal every few µm. A wire has a diameter and a resistance. An array of vias becomes one wire, or a few for a wide array, with the resistance of all its vias.
@@ -92,7 +112,8 @@ The solver meshes the conductors itself. The preview lets it do that without sol
 - The cells are narrow along the conductor edges and wider between them.
 - The vertical lines are the wires: vias, ports between two layers, and the joints that connect the sheets of one metal. A line is drawn on the axis of its wire, without the diameter.
 - A port within one layer is shown as the two lines it was drawn with.
-- The colours only tell the groups apart. The dielectric layers are not shown.
+- Each conductor of a metal has its own colour, the same on all sheets of the metal. Two conductors of different colour are separate, also where they lie against each other in the picture, see [Narrow gaps](#narrow-gaps).
+- The dielectric layers are not shown.
 - **Tools > Visibility** in gmsh lists every sheet, via layer and port by name, to show or hide it.
 
 After the preview, the step shows the number of cells and unknowns of the model.
