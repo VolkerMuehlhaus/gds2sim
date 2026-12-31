@@ -9287,6 +9287,9 @@ class MainWindowBase(QMainWindow):
             self.file_tab.update_variable_overrides_grid(filename)
             self.file_tab.update_purpose_hint(metals_list)
             self.file_tab.update_simulator_note(metals_list, self.stackup_simulator())
+            fit = getattr(getattr(self, "mesh_tab", None), "fit_to_stackup", None)
+            if fit is not None:
+                fit()       # a setting that needs something of the stackup (the model temperature)
             # keep an open Stackup Preview popup in sync - it otherwise reads
             # this data only once at construction and would silently go stale
             # if the stackup is reloaded (e.g. a different model/settings file

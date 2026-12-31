@@ -29,6 +29,7 @@ import contextlib
 import functools
 
 from ...core import messages
+from ...core import temperature as model_temperature
 from ...core import settings as util_settings
 from ...core.messages import ModelError
 from . import util_utilities as utilities
@@ -1325,7 +1326,7 @@ def setupSimulation (excite_portnumbers=None,
     if temperature is not None and materials_list is not None:
         if not isinstance(temperature, (int, float)) or isinstance(temperature, bool):
             raise ModelError(f"settings['temperature'] = {temperature!r} must be a number (degC)", setting='temperature')
-        for line in materials_list.temperature_lines(temperature):
+        for line in model_temperature.lines(materials_list, temperature):
             _print_once(line)
         materials_list = materials_list.at_temperature(temperature)
 

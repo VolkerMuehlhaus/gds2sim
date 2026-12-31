@@ -36,6 +36,7 @@ import numbers
 import os
 
 from ...core import messages
+from ...core import temperature as model_temperature
 from ...core import settings as util_settings
 from ...core.messages import ModelError
 from ...mesh.planar import layers
@@ -126,7 +127,7 @@ class Mom25d (Simulator):
                 if not isinstance(temperature, numbers.Real) or isinstance(temperature, bool):
                     raise ModelError(f"settings['temperature'] = {temperature!r} must be a number (degC)",
                                      setting='temperature')
-                for line in materials.temperature_lines(temperature):
+                for line in model_temperature.lines(materials, temperature):
                     messages.tell(line)
                 values['materials_list'] = materials.at_temperature(temperature)
             inner = values.get('inner_cellsize')

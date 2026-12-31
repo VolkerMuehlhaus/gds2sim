@@ -246,7 +246,7 @@ The **Boundary settings** group sets the boundary condition on the outside of th
 
 For Elmer EM, the group **Solver** has the choice between the direct and the iterative solver, and the number of processes.
 
-**Model temperature** (Palace, Elmer EM, openEMS) sets the temperature of the whole model in °C. Metals and resistors that have temperature coefficients in the stackup get their conductivity at this temperature, and the log names them. Empty: the values of the stackup.
+**Model temperature** (Palace, Elmer EM, openEMS) sets the temperature of the whole model in °C. Metals and resistors that have temperature coefficients in the stackup get their conductivity at this temperature, and the log names them. Empty: the values of the stackup. With a stackup that has no temperature coefficients, the field is grey: a temperature would change nothing there.
 
 ### openEMS models
 

@@ -71,6 +71,7 @@ from . import repair as util_mesh_repair
 from . import surface_impedance as util_surface_impedance
 from ...core import settings as util_settings
 from ...core import messages
+from ...core import temperature as model_temperature
 from ...core import port_walls as util_calibration
 from ...core.messages import ModelError
 from ...core.ports import VIA_PORT_TUBE_RATIO, via_port_is_tube
@@ -1715,7 +1716,7 @@ def read_model (settings, simulator, in_place=False):
                 raise ModelError(f"settings['temperature'] = {temperature!r} must be a number (degC)",
                                  setting='temperature')
             if hasattr(materials_list, "at_temperature"):
-                for line in materials_list.temperature_lines(temperature):
+                for line in model_temperature.lines(materials_list, temperature):
                     messages.tell(line)
                 materials_list = materials_list.at_temperature(temperature)
                 if materials_list is not settings['materials_list']:
