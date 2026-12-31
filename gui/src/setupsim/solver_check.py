@@ -69,6 +69,12 @@ OPENEMS_MISSING_WINDOWS = ("setupSim can't use openEMS yet: its Python modules a
 OPENEMS_MISSING_LINUX = ("setupSim can't use openEMS yet: its Python modules are missing here or don't load. The button "
                          "below builds them from the source of openEMS. If openEMS itself is not installed, build it "
                          f"first: {INSTALLATION}#openems")
+# a solver with a Python environment of its own (gds2sim: Simulator.own_environment, a module)
+OWN_ENVIRONMENT_INTRO = ("Looks for {solver}, the solver of {label} models, on this computer, and solves a small test "
+                         "model with it.")
+OWN_ENVIRONMENT_MISSING = ("{solver}, the solver of {label} models, is not installed on this computer. The button below "
+                           "installs it from GitHub into a Python environment of its own ({folder}). This takes a "
+                           "few minutes.")
 ELMER_MISSING = ("No Elmer found. Install Elmer FEM from https://www.elmerfem.org/ (on Windows with its installer, "
                  "then set ELMER_HOME to its folder; on Linux with your distribution's Elmer package), and "
                  "restart this program.")

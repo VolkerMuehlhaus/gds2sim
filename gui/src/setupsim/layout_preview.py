@@ -53,10 +53,12 @@ if __package__ in (None, ""):
     import gds_hierarchy_scan
     import layout_3d
     import flat_buttons
+    import simulator_choice
 else:
     from . import gds_hierarchy_scan
     from . import layout_3d
     from . import flat_buttons
+    from . import simulator_choice
 
 DEFAULT_LAYER_COLOR = "#a0a0a0"   # stackup_material.color has no default (None) if XML omits Color=
 PEC_LAYER_COLOR = "#b4dcff"       # matches setup_common.PEC_MATERIAL_COLOR's soft blue
@@ -1679,7 +1681,9 @@ class LayoutPreviewWindow(QDialog):
                         purposelist=saved_values["purpose"],
                         metals_list=metals_list,
                         preprocess=saved_values["preprocess_gds"],
-                        merge_polygon_size=saved_values["merge_polygon_size"],
+                        # the vias as drawn for a simulator that doesn't merge them (MoM 2.5D)
+                        merge_polygon_size=saved_values["merge_polygon_size"] if simulator_choice.has_setting(
+                            self.MainWindow.simulator, "merge_polygon_size") else 0,
                         gds_boundary_layers=dielectrics_list.get_boundary_layers(),
                         mirror=False, offset_x=0, offset_y=0, layernumber_offset=0)
             except (Exception, SystemExit) as e:

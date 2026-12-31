@@ -87,8 +87,10 @@ def solve (folder):
     python = this_computer.python()
     if python is None:
         print("ERROR: the Python environment of mom25d is not known on this computer. It is the solver of MoM 2.5D "
-              f"models and has an environment of its own. Its python program belongs into {this_computer.choice_path()} "
-              "as {\"python\": \"<path>\"}.", flush=True)
+              "models and has an environment of its own. setupSim installs it (Simulator > Check MoM 2.5D "
+              f"Installation), or `python -m {__package__}.environment --install`. An environment that is there "
+              f"already: its python program belongs into {this_computer.choice_path()} as "
+              "{\"python\": \"<path>\"}.", flush=True)
         return 1
     for path in earlier_results(folder):
         os.remove(path)

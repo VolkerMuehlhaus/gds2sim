@@ -56,7 +56,7 @@ def get (name):
 
 def as_data ():
     """The simulators and what each one supports as plain dictionaries, for other programs (doc/FOR_OTHER_TOOLS.md).
-    Without the experimental ones, which are for model scripts only so far."""
+    Without the experimental ones, whose results were compared with another solver for a few models only."""
     return {"format": DATA_FORMAT, "gds2sim": __version__, "simulators": [
         {"name": simulator.name, "label": simulator.label, "physics": simulator.physics,
          "script_package": simulator.script_package, "script_function": simulator.script_function,

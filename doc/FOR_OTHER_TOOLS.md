@@ -36,7 +36,7 @@ Start them with the `python` of the environment that gds2sim is installed in. Bo
 
 In Python, the same data is `gds2sim.simulators.as_data()` and `gds2sim.core.settings.for_programs("palace")`.
 
-A simulator that is experimental is not in this list: it is for model scripts only, until it is released. Today that is `mom25d` ([MoM 2.5D](mom25d.md)), whose scripts call `create_mom25d()`.
+A simulator that is experimental is not in this list: its results were compared with another solver for a few models only. Today that is `mom25d` ([MoM 2.5D](mom25d.md)). Its scripts call `create_mom25d()`, and a settings file names it with `"simulator": "mom25d"`.
 
 ## Both outputs
 

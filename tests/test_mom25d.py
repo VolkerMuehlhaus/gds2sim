@@ -1,6 +1,7 @@
 """MoM 2.5D: a model as flat layers (mesh/planar/layers.py), what is refused, the model file, the runner's check of
-mom25d's interface and the run command. All of it without mom25d, except the last test: that one solves a small
-model, and runs only where GDS2SIM_TEST_MOM25D_PYTHON names the python of a mom25d environment."""
+mom25d's interface, the run command, and the check of mom25d's environment. All of it without mom25d, except the
+last tests: they solve small models, and run only where GDS2SIM_TEST_MOM25D_PYTHON names the python of a mom25d
+environment. UPDATE_GOLDEN=1 rewrites the test model of the check (testdata/mom25d_smoke)."""
 import ast
 import json
 import os
@@ -20,12 +21,13 @@ from gds2sim.mesh.planar import layers
 from gds2sim.results.touchstone import read_touchstone, write_touchstone
 from gds2sim.scripting import util_simulation_setup as simulation_setup
 from gds2sim.simulators.base import Progress
-from gds2sim.simulators.mom25d import run, runner, this_computer
+from gds2sim.simulators.mom25d import environment, run, runner, this_computer
 
 pytest.importorskip("shapely")
 
 STACKUP = "SG13G2_FEM_FDTD_300um.xml"
 UM = 1e-6
+UPDATE = os.environ.get("UPDATE_GOLDEN") == "1"
 
 
 def number(settings, name):
@@ -341,8 +343,8 @@ def test_the_runner_loads_nothing_of_gds2sim():
         elif isinstance(node, ast.ImportFrom):
             assert node.level == 0, "a relative import"
             loaded.add(node.module.split(".")[0])
-    assert loaded <= {"inspect", "json", "os", "sys", "time", "warnings", "importlib", "urllib", "numpy", "shapely",
-                      "mom25d"}
+    assert loaded <= {"inspect", "json", "os", "re", "sys", "time", "warnings", "importlib", "urllib", "numpy",
+                      "shapely", "mom25d"}
 
 
 class Structure:
@@ -515,7 +517,152 @@ def test_a_touchstone_file_is_not_written_with_the_wrong_ending(tmp_path):
     assert os.listdir(tmp_path) == []
 
 
+# ------------------------------------------------------------------------------------- the environment of mom25d
+
+def model_of_the_check(tmp_path):
+    """The model that the check of the environment solves: the line, with three frequencies"""
+    settings = line(tmp_path, fstart=1e9, fstop=20e9, numfreq=3, refined_cellsize=2.5, inner_cellsize=10)
+    settings["model_basename"] = "mom25d_smoke"
+    simulator = simulators.get("mom25d")
+    return simulator.build(simulator.read(settings))
+
+
+def same(one, other, path="model"):
+    """Two model files are the same, numbers up to rounding"""
+    if isinstance(one, dict):
+        assert isinstance(other, dict) and sorted(one) == sorted(other), path
+        for key in one:
+            same(one[key], other[key], f"{path}[{key!r}]")
+    elif isinstance(one, list):
+        assert isinstance(other, list) and len(one) == len(other), path
+        for index, (a, b) in enumerate(zip(one, other)):
+            same(a, b, f"{path}[{index}]")
+    elif isinstance(one, float) or isinstance(other, float):
+        assert one == pytest.approx(other, rel=1e-9, abs=1e-15), path
+    else:
+        assert one == other, path
+
+
+def test_the_test_model_of_the_check_is_what_is_written_today(tmp_path):
+    built = model_of_the_check(tmp_path)
+    with open(built.files["model"], encoding="utf-8") as f:
+        written = json.load(f)
+    stored = os.path.join(environment.TEST_MODEL, run.MODEL_FILE)
+    if UPDATE:
+        with open(stored, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(written, f, indent=1)
+            f.write("\n")
+    with open(stored, encoding="utf-8") as f:
+        same(json.load(f), written)
+    expected = read_touchstone(os.path.join(environment.TEST_MODEL, environment.EXPECTED))
+    assert expected.s.shape == (3, 2, 2) and list(expected.frequencies) == pytest.approx(written["solve"]["frequencies"])
+
+
+def test_what_pip_is_asked_to_install(tmp_path):
+    assert environment.requirement() == (f"mom25d[chip] @ https://github.com/VolkerMuehlhaus/mom25d/archive/"
+                                         f"{this_computer.TESTED}.zip#subdirectory=Engine")
+    assert environment.requirement("https://github.com/erdarnel/mom25d/").startswith(
+        "mom25d[chip] @ https://github.com/erdarnel/mom25d/archive/")
+    (tmp_path / "Engine").mkdir()
+    assert environment.requirement(str(tmp_path)) == str(tmp_path / "Engine") + "[chip]", "the source in a folder"
+    assert environment.command("--install") == (sys.executable, ["-u", "-m", "gds2sim.simulators.mom25d.environment",
+                                                                 "--install"])
+
+
+def test_the_check_says_that_mom25d_is_missing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    assert not environment.ready()
+    assert environment.main([]) == 2
+    assert capsys.readouterr().out.startswith(environment.NOT_READY + ": no Python environment of it is stored")
+    this_computer.store(python=str(tmp_path / "gone" / "python.exe"))
+    assert environment.main([]) == 2 and "is no longer there" in capsys.readouterr().out
+    # a python without mom25d: the one of these tests
+    this_computer.store(python=sys.executable)
+    assert environment.ready()
+    assert environment.main([]) == 2
+    assert f"{environment.NOT_READY}: it is not installed in this Python environment." in capsys.readouterr().out
+
+
+def test_the_check_says_which_mom25d_is_there(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=sys.executable)
+    found = {"version": "0.9", "commit": "0123456789abcdef", "python": "3.13.1", "problem": "", "missing": []}
+    monkeypatch.setattr(environment, "installed", lambda python: found)
+    monkeypatch.setattr(environment, "solve_test_model", lambda tested: 0 if tested is False else 1)
+    assert environment.main([]) == 0
+    out = capsys.readouterr().out
+    assert "mom25d 0.9, commit 0123456789, Python 3.13.1" in out
+    assert "WARNING: this is not the mom25d that this version of gds2sim was tested with" in out
+    found.update(commit=this_computer.TESTED, missing=["mom25d.skeleton.Slab is not there"])
+    assert environment.main([]) == 1
+    out = capsys.readouterr().out
+    assert "This is the mom25d that this version of gds2sim was tested with." in out
+    assert "does not have the interface" in out and "mom25d.skeleton.Slab is not there" in out
+    found.update(missing=[], problem="ImportError: no numba")
+    assert environment.main([]) == 2 and "doesn't load.\nImportError: no numba" in capsys.readouterr().out
+
+
+def test_the_runner_tells_the_commit_of_an_archive(monkeypatch):
+    class Distribution:
+        version = "0.2.0"
+
+        def read_text(self, name):
+            return json.dumps({"archive_info": {}, "subdirectory": "Engine",
+                               "url": f"https://github.com/someone/mom25d/archive/{this_computer.TESTED}.zip"})
+
+    from importlib import metadata
+    monkeypatch.setattr(metadata, "distribution", lambda name: Distribution())
+    assert runner.installed()["commit"] == this_computer.TESTED
+
+
+def test_installing_makes_the_environment_and_stores_its_python(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    started = []
+
+    def fake_run(arguments):
+        started.append(arguments)
+        if arguments[1:3] == ["-m", "venv"]:
+            python = environment.python_of(arguments[3])
+            os.makedirs(os.path.dirname(python))
+            open(python, "w").close()
+        return 0 if len(started) < 3 else 1
+
+    monkeypatch.setattr(environment, "_run", fake_run)
+    monkeypatch.setattr(environment, "report", lambda: 0)
+    folder = str(tmp_path / "env")
+    assert environment.main(["--install", "--folder", folder]) == 0
+    python = environment.python_of(folder)
+    assert started == [[sys.executable, "-m", "venv", folder],
+                       [python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
+                        environment.requirement()]]
+    assert this_computer.python() == python
+    # again, into the environment that is there; pip fails this time
+    assert environment.main(["--install", "--folder", folder, "--source", str(tmp_path)]) == 2
+    assert started[2][-1] == str(tmp_path) + "[chip]" and len(started) == 3
+    assert f"could not be installed. {environment.NOT_READY}." in capsys.readouterr().out
+
+
 # ----------------------------------------------------------------------------------------------------- with mom25d
+
+def test_the_check_solves_its_test_model(tmp_path, monkeypatch, capfd):
+    python = os.environ.get("GDS2SIM_TEST_MOM25D_PYTHON")
+    if not python:
+        pytest.skip("GDS2SIM_TEST_MOM25D_PYTHON doesn't name the python of a mom25d environment")
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=python)
+    if UPDATE:
+        built = model_of_the_check(tmp_path)
+        assert run.solve(built.folder) == 0, capfd.readouterr().out
+        (result,) = simulators.get("mom25d").results(built.folder)
+        with open(result.path, encoding="utf-8") as f:
+            text = f.read()
+        with open(os.path.join(environment.TEST_MODEL, environment.EXPECTED), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    assert environment.main([]) == 0, capfd.readouterr().out
+    out = capfd.readouterr().out
+    assert "The S-parameters are the stored ones" in out and out.rstrip().endswith("mom25d is ready.")
+
+
 
 def test_a_model_is_solved_and_the_ports_have_the_sign_of_their_direction(tmp_path, monkeypatch, capfd):
     """The line over a plane on TopMetal1, port 1 between the two at the left end (Z), port 2 in a gap of the line

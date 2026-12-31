@@ -1,0 +1,24 @@
+{
+    "title": "Inductor with ground frame, square",
+    "simulator": "mom25d",
+    "order": 1,
+    "ports": 2,
+    "frequency": "0.1-20 GHz",
+    "size": "small",
+    "run": "a few seconds, less than 1 GB of memory, 5,100 unknowns",
+    "text": "The square inductor inside a ground frame of the Palace examples, with the method of moments. The ports lie in the metal plane, between the coil and the frame.",
+    "keywords": [
+        "inductor",
+        "coil",
+        "square",
+        "spiral",
+        "ground frame",
+        "ground ring",
+        "in-plane port",
+        "Q factor",
+        "method of moments",
+        "SG13G2"
+    ],
+    "source": "gds2palace:workflow/palace_ind_frame.py",
+    "more": "gds2sim:doc/mom25d.md"
+}

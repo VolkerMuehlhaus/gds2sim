@@ -447,6 +447,11 @@ class SettingsForm(QWidget):
         self.set_advanced(False)
         self.update_active()
 
+    @property
+    def has_hosted_rows(self):
+        """Does the form have rows in a box of the caller?"""
+        return bool(self._hosted)
+
     def remove(self):
         """Take the form out of its window, also its rows in the boxes of the caller."""
         for field in self._hosted.values():

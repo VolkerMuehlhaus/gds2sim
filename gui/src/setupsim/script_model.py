@@ -184,7 +184,8 @@ THERMAL_ARGS = {"heatsource": ("power", "source_layernum", "target_layername"),
                 "constanttemp": ("temp", "source_layernum", "target_layername")}
 THERMAL_ADD_METHOD = {"heatsource": "add_heatsource", "constanttemp": "add_consttemp"}
 
-CREATE_CALLS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_openems", "create_model")
+CREATE_CALLS = ("create_palace", "create_elmer", "create_elmer_thermal", "create_openems", "create_mom25d",
+                "create_model")
 # the gds2openEMS functions that set up and run a simulation
 OPENEMS_RUN_CALLS = ("setupSimulation", "runSimulation", "runOpenEMS")
 
@@ -575,14 +576,14 @@ class ScriptModel:
 
     @property
     def tool(self):
-        """'palace', 'elmer', 'elmer_thermal', 'openems' or None."""
+        """'palace', 'elmer', 'elmer_thermal', 'openems', 'mom25d' or None."""
         if self.sets_up_openems_itself:
             return "openems"
         if self.create_call is None:
             return None
         name = self._call_name(self.create_call)
         return {"create_palace": "palace", "create_elmer": "elmer", "create_elmer_thermal": "elmer_thermal",
-                "create_openems": "openems"}.get(name)
+                "create_openems": "openems", "create_mom25d": "mom25d"}.get(name)
 
     @staticmethod
     def _call_name(call):

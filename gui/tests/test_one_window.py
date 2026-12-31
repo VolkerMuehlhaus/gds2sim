@@ -112,11 +112,11 @@ def test_menu_lists_the_simulators_of_both_kinds(program):
     for module, checked, solver in ((setupEM, "AWS Palace", "Palace"), (setupThermal, "Elmer thermal", "Elmer")):
         window = program(module=module)
         texts = [action.text() for action in window.simulator_menu.actions()]
-        assert texts == ["AWS Palace", "Elmer EM", "openEMS", "", "Elmer thermal", "",
+        assert texts == ["AWS Palace", "Elmer EM", "openEMS", "MoM 2.5D (experimental)", "", "Elmer thermal", "",
                          f"Check {solver} Installation..."]
         assert [action.text() for action in window.simulator_menu.actions() if action.isChecked()] == [checked]
         assert list(window.simulator_actions) == one_window.simulator_names() == ["palace", "elmer", "openems",
-                                                                                 "elmer_thermal"]
+                                                                                 "mom25d", "elmer_thermal"]
 
 
 def test_a_simulator_of_the_other_kind_opens_its_window_in_place_with_the_layout(program, tmp_path):

@@ -3,7 +3,7 @@
 setupSim, gds2sim and simstackup go into a Python environment of their own. The solvers are separate programs: install the ones that you want to use.
 
 - [setupSim with the start script](#setupsim-with-the-start-script), or [with pip](#setupsim-with-pip)
-- Solvers: [Palace](#palace), [Elmer](#elmer), [openEMS](#openems)
+- Solvers: [Palace](#palace), [Elmer](#elmer), [openEMS](#openems), [MoM 2.5D](#mom-25d-experimental)
 - [Update](#update), [Commands](#the-commands), [Remove](#remove), [Problems](#problems)
 
 Other questions: [FAQ](FAQ.md).
@@ -134,6 +134,21 @@ pip install setuptools setuptools_scm cython
 pip install --no-build-isolation ./CSXCAD/python
 pip install --no-build-isolation ./openEMS/python
 ```
+
+## MoM 2.5D (experimental)
+
+The solver is [mom25d](https://github.com/erdarnel/mom25d). setupSim installs it into a Python environment of its own:
+
+1. In setupSim, choose MoM 2.5D in the menu Simulator, then Simulator > Check MoM 2.5D Installation.
+2. Press **Install mom25d**. This needs the internet and takes a few minutes.
+
+Without setupSim, with its environment activated:
+
+```
+python -m gds2sim.simulators.mom25d.environment --install
+```
+
+See [MoM 2.5D](mom25d.md#installation) for what is installed, and for using a mom25d of your own.
 
 ## Update
 

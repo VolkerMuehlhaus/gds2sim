@@ -1,0 +1,252 @@
+# MoM 2.5D in the window of setupSim: it is in the list of simulators as experimental, the tabs show what it has, the
+# preview is off, the script calls create_mom25d(), Start Simulation needs mom25d, and the check window installs it.
+# The last test solves a model through the window: it runs only where GDS2SIM_TEST_MOM25D_PYTHON names the python of
+# a mom25d environment.
+#
+# Run from the folder gui:   python -m pytest tests
+
+import json
+import os
+import shutil
+import sys
+import time
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+
+from PySide6.QtCore import QProcess  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from gds2sim.results.touchstone import read_touchstone  # noqa: E402
+from gds2sim.simulators.mom25d import environment, this_computer  # noqa: E402
+from setupsim import cli_common, example_files, one_window, setupEM, simulator_choice, step_rail  # noqa: E402
+from test_one_window import STACKUP, layout, program  # noqa: E402,F401
+from test_openems_window import FDTD_STACKUP, script_text, settings_file, shown  # noqa: E402
+
+MOM = simulator_choice.get("mom25d")
+
+
+def log(window):
+    return window.create_model_tab.log_area.toPlainText()
+
+
+def wait_for_check(dialog, seconds=60):
+    end = time.time() + seconds
+    while dialog.process.state() != QProcess.NotRunning or dialog.exit_code is None:
+        QApplication.processEvents()
+        assert time.time() < end, "the check did not finish"
+        time.sleep(0.02)
+    QApplication.processEvents()
+
+
+# ---------------------------------------------------------------- the list of simulators
+
+def test_it_is_in_the_list_as_experimental(program):  # noqa: F811
+    window = program()
+    texts = [action.text() for action in window.simulator_menu.actions()]
+    assert texts[:4] == ["AWS Palace", "Elmer EM", "openEMS", "MoM 2.5D (experimental)"]
+    action = window.simulator_actions["mom25d"]
+    assert action.toolTip().startswith("MoM 2.5D is experimental: its results were compared with another solver")
+    assert window.simulator_actions["palace"].toolTip() in ("", "AWS Palace"), "nothing to say about the others"
+    assert simulator_choice.menu_label(simulator_choice.get("palace")) == "AWS Palace"
+    assert "mom25d" in one_window.simulator_names()
+    # the settings files of the window are for the simulators that it offers
+    assert cli_common.APP_SIMULATORS["setupEM"] == simulator_choice.OFFERED["em"]
+
+    action.trigger()
+    assert window.simulator is MOM and window.windowTitle() == "setupSim MoM 2.5D"
+    assert window.check_solver_action.text() == "Check MoM 2.5D Installation..."
+    assert action.toolTip().startswith("MoM 2.5D is experimental"), "also after the menu was set up again"
+
+
+# ---------------------------------------------------------------- the tabs
+
+def test_the_tabs_show_what_it_has(program):  # noqa: F811
+    window = program("--simulator", "mom25d")
+    assert window.simulator is MOM
+    frequencies, mesh, files = window.frequencies_tab, window.mesh_tab, window.file_tab
+    # a frequency range with a number of points, no step, no single frequencies, no field output
+    assert frequencies.sweep_group.title() == "Frequency range"
+    assert shown(frequencies.start_edit) and shown(frequencies.stop_edit)
+    assert not shown(frequencies.step_edit) and not shown(frequencies.discrete_group) and not shown(frequencies.dump_group)
+    assert set(frequencies.more_form.fields) == {"numfreq", "sweep_accuracy"}
+    assert frequencies.start_edit.text() == "0.1", "a new model starts above 0"
+    # the mesh: cells at the edges and inside, sheets of thick metal, ground planes; no box
+    assert set(mesh.form.fields) == {"refined_cellsize", "inner_cellsize", "thick_metal_sheets", "ground_plane_layers",
+                                     "temperature", "numThreads"}
+    assert not shown(mesh.mesh_group) and not shown(mesh.boundary_box), "no simulation box"
+    # the vias are taken as drawn
+    assert not shown(files.viamerge_edit) and not shown(files.viamerge_label1) and not shown(files.fill_factor_box)
+
+    window.choose_simulator("palace")
+    assert shown(mesh.mesh_group) and shown(mesh.boundary_box) and shown(files.viamerge_edit)
+    window.choose_simulator("mom25d")
+    assert not shown(mesh.mesh_group) and not shown(files.viamerge_edit)
+
+
+def test_the_preview_is_off(program):  # noqa: F811
+    window = program("--simulator", "mom25d")
+    tab = window.create_model_tab
+    assert not simulator_choice.has_preview(MOM)
+    assert not tab.preview_model_btn.isEnabled()
+    assert tab.preview_model_btn.toolTip() == "MoM 2.5D models have no preview yet"
+    assert tab.preview_step.status_label.text() == "Not for MoM 2.5D models yet"
+    assert tab.preview_step.mark.state == step_rail.WAITING
+    assert tab.create_model_btn.toolTip() == "Create MoM 2.5D model files"
+
+    window.choose_simulator("palace")
+    assert tab.preview_model_btn.isEnabled() and tab.preview_model_btn.toolTip() == "Preview model geometry in gmsh"
+    assert tab.preview_step.status_label.text() == "Model geometry in gmsh"
+
+
+def test_a_first_frequency_of_0_becomes_the_start_value(program, tmp_path):  # noqa: F811
+    path = settings_file(tmp_path, layout(tmp_path), simulator=None, stackup=STACKUP, fstart=0.0, fstop=30.0)
+    window = program(path)
+    frequencies = window.frequencies_tab
+    assert window.simulator.name == "palace" and frequencies.start_edit.text() == "0.0"
+    window.choose_simulator("mom25d")
+    assert frequencies.start_edit.text() == "0.1" and frequencies.stop_edit.text() == "30.0"
+    assert "fstart was 0.0 GHz. MoM 2.5D needs a first frequency above 0: it is 0.1 GHz now" in log(window)
+    assert frequencies.save_values() is not False and setupEM.saved_values["fstart"] == 0.1
+
+    # typed in: the tab says it and doesn't take it
+    frequencies.start_edit.setText("0")
+    assert frequencies.save_values() is False
+    assert program.boxes[-1] == ("Error", "fstart must be a number above 0 for MoM 2.5D.")
+    assert frequencies.start_edit.text() == "0.1" and setupEM.saved_values["fstart"] == 0.1
+
+    # Palace takes 0
+    window.choose_simulator("palace")
+    frequencies.start_edit.setText("0")
+    assert frequencies.save_values() is not False and setupEM.saved_values["fstart"] == 0
+
+
+def test_a_settings_file_with_0_opens_with_the_start_value(program, tmp_path):  # noqa: F811
+    path = settings_file(tmp_path, layout(tmp_path), simulator="mom25d", stackup=STACKUP, fstart=0.0, fstop=30.0)
+    window = program(path)
+    assert window.simulator is MOM and window.frequencies_tab.start_edit.text() == "0.1"
+    assert "MoM 2.5D needs a first frequency above 0" in log(window)
+
+
+# ---------------------------------------------------------------- script and settings file
+
+def test_the_script_calls_create_mom25d_and_reads_the_vias_as_drawn(program, tmp_path):  # noqa: F811
+    path = settings_file(tmp_path, layout(tmp_path), simulator="mom25d", stackup=STACKUP, fstart=1.0, fstop=30.0,
+                         merge_polygon_size=2.0, refined_cellsize=2.0)
+    window = program(path)
+    text = script_text(window)
+    assert "simulation_setup.create_mom25d (excite_ports, settings)" in text
+    assert "merge_polygon_size" not in text, "MoM 2.5D has no such setting: the script must not ask for it"
+    for line in ("settings['refined_cellsize'] = 2.0", "settings['fstart'] = 1.0e9", "settings['numfreq'] = 401"):
+        assert line in text, line
+    assert "settings['boundary']" not in text and "Boundaries" not in text
+    compile(text, "model.py", "exec")
+
+    window.choose_simulator("palace")
+    assert "merge_polygon_size=settings['merge_polygon_size']" in script_text(window)
+
+
+def test_a_settings_file_names_it(program, tmp_path):  # noqa: F811
+    path = settings_file(tmp_path, layout(tmp_path), simulator=None, stackup=STACKUP, fstart=1.0, fstop=30.0)
+    assert cli_common.named_other_simulator({"simulator": "mom25d"}, "setupEM") == ""
+    window = program(path)
+    window.choose_simulator("mom25d")
+    assert window.save_current_file()
+    with open(path) as f:
+        data = json.load(f)
+    assert data["simulator"] == "mom25d" and data["elmer_mode"] is False
+    assert data["saved_values"]["merge_polygon_size"] == 2.0, "kept for the other simulators"
+
+    again = program(path)
+    assert again.simulator is MOM and again.windowTitle().startswith("setupSim MoM 2.5D")
+
+
+def test_the_stackup_is_the_one_of_a_fem_model():
+    assert simulator_choice.stackup_note(MOM, STACKUP) == "", "SG13G2_FEM_300um.xml"
+    assert simulator_choice.stackup_note(MOM, "SG13G2_FEM_FDTD_300um.xml") == ""
+    note = simulator_choice.stackup_note(MOM, FDTD_STACKUP)
+    assert "is named for openEMS (FDTD), and this is a model for MoM 2.5D" in note
+
+
+# ---------------------------------------------------------------- the solver on this computer
+
+def test_start_needs_mom25d_and_the_check_window_installs_it(program, tmp_path):  # noqa: F811
+    assert not environment.ready(), "the tests have no mom25d stored (conftest.py)"
+    path = settings_file(tmp_path, layout(tmp_path), simulator="mom25d", stackup=STACKUP, fstart=1.0, fstop=30.0)
+    window = program(path)
+    tab = window.create_model_tab
+    tab.start_simulation()
+    assert '"Start Simulation" was not started: mom25d, the solver of MoM 2.5D models, is not installed on this ' \
+           'computer. The window "Check MoM 2.5D Installation" installs it.' in log(window)
+    assert not os.path.isdir(tmp_path / "mom25d_model"), "nothing was built"
+
+    dialog = window.solver_check_window
+    assert dialog.windowTitle() == "Check MoM 2.5D Installation"
+    wait_for_check(dialog)
+    assert dialog.exit_code == 2 and environment.NOT_READY in dialog.output.toPlainText()
+    assert dialog.status.text().startswith("mom25d, the solver of MoM 2.5D models, is not installed on this computer. "
+                                           "The button below installs it from GitHub into a Python environment of "
+                                           "its own (")
+    assert environment.default_folder() in dialog.status.text()
+    assert shown(dialog.install_button) and dialog.install_button.text() == "Install mom25d"
+    assert dialog._install() == (sys.executable, ["-u", "-m", "gds2sim.simulators.mom25d.environment", "--install"])
+
+    # the menu entry opens the same window
+    window.check_selected_solver()
+    assert window.solver_check_window is not dialog
+    assert window.solver_check_window.windowTitle() == "Check MoM 2.5D Installation"
+    wait_for_check(window.solver_check_window)
+    window.solver_check_window.close()
+
+
+def test_a_model_is_solved_through_the_window(program, tmp_path):  # noqa: F811
+    python = os.environ.get("GDS2SIM_TEST_MOM25D_PYTHON")
+    if not python:
+        pytest.skip("GDS2SIM_TEST_MOM25D_PYTHON doesn't name the python of a mom25d environment")
+    before = this_computer.read_choice()
+    this_computer.store(python=python)
+    try:
+        # the inductor with a ground frame of the examples, as a MoM 2.5D model
+        source = os.path.join(example_files.FOLDER, "palace_inductor_frame")
+        for name in os.listdir(source):
+            shutil.copy(os.path.join(source, name), tmp_path)
+        path = str(tmp_path / "palace_inductor_frame.simcfg")
+        with open(path) as f:
+            data = json.load(f)
+        data["simulator"] = "mom25d"
+        data["saved_values"].update(model_basename="frame", fstart=1.0, numfreq=21)
+        with open(path, "w") as f:
+            json.dump(data, f)
+
+        window = program(path)
+        tab = window.create_model_tab
+        tab.start_simulation()
+        end = time.time() + 300
+        QApplication.processEvents()
+        while (tab._running_step() or tab.process.state() != QProcess.NotRunning) and time.time() < end:
+            QApplication.processEvents()
+            time.sleep(0.05)
+        for _ in range(20):
+            QApplication.processEvents()
+            time.sleep(0.05)
+        text = log(window)
+        assert "Step 1 of 1: MoM 2.5D" in text and "--- Simulation finished ---" in text, text
+        assert "WARNING" not in text, text
+        result = read_touchstone(str(tmp_path / "mom25d_model" / "frame_data" / "frame.s2p"))
+        assert result.s.shape == (21, 2, 2)
+        assert tab.simulation_step.status_label.text().startswith("Finished")
+
+        # the S-parameter window finds the result
+        window.open_result_viewer()
+        QApplication.processEvents()
+        viewer = window.result_viewer_window
+        assert [os.path.basename(shown) for shown in viewer._master_files] == ["frame.s2p"]
+        assert viewer._last_n == 2
+        viewer.close()
+    finally:
+        os.remove(this_computer.choice_path())
+        if before:
+            this_computer.store(**before)

@@ -1,0 +1,22 @@
+{
+    "title": "Microstrip line",
+    "simulator": "mom25d",
+    "order": 2,
+    "ports": 2,
+    "frequency": "0.1-50 GHz",
+    "size": "small",
+    "run": "a few seconds, about 1.5 GB of memory, 11,800 unknowns",
+    "text": "The short TopMetal2 line over a Metal1 ground plane of the Palace examples, with the method of moments. The ports go from the ground plane up to the line.",
+    "keywords": [
+        "microstrip",
+        "line",
+        "transmission line",
+        "thru",
+        "via port",
+        "ground plane",
+        "method of moments",
+        "SG13G2"
+    ],
+    "source": "setupEM:src/examples/sg13_microstrip_fast/palace_demo_line.py",
+    "more": "gds2sim:doc/mom25d.md"
+}

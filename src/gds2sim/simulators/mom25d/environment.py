@@ -1,0 +1,226 @@
+########################################################################
+#
+# Copyright 2025 Volker Muehlhaus and IHP PDK Authors
+#
+# Licensed under the GNU General Public License, Version 3.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    https://www.gnu.org/licenses/gpl-3.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+########################################################################
+
+"""The Python environment of mom25d on this computer: look at it, or make it.
+
+    python -m gds2sim.simulators.mom25d.environment               what is there, and a small test model solved
+    python -m gds2sim.simulators.mom25d.environment --install     make the environment, install mom25d, then the same
+
+mom25d has a Python environment of its own (this_computer.py). --install makes it in ~/.gds2sim/mom25d_env, installs
+the mom25d that this gds2sim was tested with (this_computer.TESTED) there with pip, and stores its python. It needs
+the internet, and no git: pip takes the archive of that commit from SOURCE.
+
+    --folder <folder>     another place for the environment
+    --source <place>      another place of mom25d: the address of its repository on GitHub (the commit stays the
+                          tested one), or a folder with its source (installed as it is)
+
+Exit code 0: ready. 1: the test model failed. 2: no mom25d here (the line starts with NOT_READY), or it could not
+be installed.
+
+setupSim shows the lines of this program in its window "Check MoM 2.5D Installation".
+"""
+
+import argparse
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from ...results import touchstone
+from . import this_computer
+
+LABEL = "MoM 2.5D"          # the simulator, for the designer
+SOLVER = "mom25d"
+NOT_READY = "mom25d is not ready"       # what a program that shows the output looks for
+# The copy of https://github.com/erdarnel/mom25d (Eric Darnel) that keeps the commits that gds2sim was tested with
+SOURCE = "https://github.com/VolkerMuehlhaus/mom25d"
+DEFAULT_FOLDER = os.path.join("~", ".gds2sim", "mom25d_env")
+PACKAGE_FOLDER = "Engine"       # the folder of the Python package in the repository
+EXTRAS = "chip"                 # what its solver for chips needs: shapely, numba
+
+TEST_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "testdata",
+                          "mom25d_smoke")
+EXPECTED = "expected.s2p"
+TOLERANCE = 1e-3            # largest difference of an S-parameter to the stored result
+
+
+def say (text=""):
+    print(text, flush=True)
+
+
+def default_folder ():
+    return os.path.abspath(os.path.expanduser(DEFAULT_FOLDER))
+
+
+def python_of (folder):
+    """The python program of a Python environment in a folder."""
+    return os.path.join(folder, "Scripts", "python.exe") if os.name == "nt" else os.path.join(folder, "bin", "python")
+
+
+def ready ():
+    """Quick: is a Python environment of mom25d stored for this computer, and still there?"""
+    return this_computer.python() is not None
+
+
+def command (*arguments):
+    """(program, arguments) that run this module, for a program that shows its lines."""
+    return sys.executable, ["-u", "-m", __name__, *arguments]
+
+
+def requirement (source=None):
+    """What pip is asked to install: the tested commit from a repository on GitHub, or a folder as it is."""
+    source = source or SOURCE
+    if "://" not in source:
+        folder = os.path.abspath(os.path.expanduser(source))
+        package = os.path.join(folder, PACKAGE_FOLDER)
+        return f"{package if os.path.isdir(package) else folder}[{EXTRAS}]"
+    return (f"{SOLVER}[{EXTRAS}] @ {source.rstrip('/')}/archive/{this_computer.TESTED}.zip"
+            f"#subdirectory={PACKAGE_FOLDER}")
+
+
+def _run (arguments):
+    """Run a program and pass on its lines. Returns the exit code, 1 if it could not be started."""
+    try:
+        process = subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                   encoding="utf-8", errors="replace")
+    except OSError as error:
+        say(f"ERROR: {arguments[0]} could not be started: {error}")
+        return 1
+    for line in process.stdout:
+        say(line.rstrip("\r\n"))
+    return process.wait()
+
+
+# --------------------------------------------------------------------------------------------------------- install
+
+def install (folder=None, source=None):
+    """Make the environment, install mom25d in it, store its python, and report. Returns the exit code."""
+    folder = os.path.abspath(os.path.expanduser(folder)) if folder else default_folder()
+    python = python_of(folder)
+    if os.path.isfile(python):
+        say(f"The Python environment {folder} is there already: mom25d is installed into it.")
+    else:
+        say(f"Making the Python environment {folder}")
+        if _run([sys.executable, "-m", "venv", folder]) != 0 or not os.path.isfile(python):
+            say(f"ERROR: the Python environment could not be made. {NOT_READY}.")
+            return 2
+    wanted = requirement(source)
+    say(f"\nInstalling {wanted}\nwith what it needs (numpy, scipy, numba, shapely, matplotlib). This takes a few "
+        "minutes.\n")
+    # -I: nothing of this environment (PYTHONPATH) reaches the other one
+    if _run([python, "-I", "-m", "pip", "install", "--disable-pip-version-check", wanted]) != 0:
+        say(f"\nERROR: mom25d could not be installed. {NOT_READY}.")
+        return 2
+    this_computer.store(python=python)
+    say(f"\nStored in {this_computer.choice_path()}: {python}\n")
+    say("The first model in a new environment takes a minute or two longer: the solver is compiled then.\n")
+    return report()
+
+
+# ---------------------------------------------------------------------------------------------------------- report
+
+def installed (python):
+    """What the runner finds in the environment of this python (runner.report_installed). None: it didn't say."""
+    runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runner.py")
+    try:
+        done = subprocess.run([python, "-I", runner, "--installed"], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=300)
+        return json.loads(done.stdout.strip().splitlines()[-1])
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return None
+
+
+def report ():
+    """Say what is on this computer, and solve the test model. Returns the exit code."""
+    python = this_computer.python()
+    if python is None:
+        stored = this_computer.read_choice().get("python")
+        say(f"{NOT_READY}: " + (f"its Python environment is no longer there ({stored})." if stored else
+                                f"no Python environment of it is stored for this computer "
+                                f"({this_computer.choice_path()})."))
+        return 2
+    say(f"Python environment of mom25d: {python}")
+    found = installed(python)
+    if not found or not found.get("version"):
+        say(f"{NOT_READY}: it is not installed in this Python environment.")
+        return 2
+    if found.get("problem"):
+        say(f"{NOT_READY}: it is installed, but its solver for chips doesn't load.\n{found['problem']}")
+        return 2
+    commit = found.get("commit", "")
+    tested = this_computer.is_tested(commit)
+    say(f"mom25d {found['version']}" + (f", commit {commit[:10]}" if commit else "") + f", Python {found['python']}")
+    if tested:
+        say("This is the mom25d that this version of gds2sim was tested with.")
+    else:
+        say("WARNING: " + ("this is not" if commit else "it can't be told whether this is") + " the mom25d that this "
+            f"version of gds2sim was tested with (commit {this_computer.TESTED[:10]}). Results can differ.")
+    if found.get("missing"):
+        say("ERROR: this mom25d does not have the interface that gds2sim was written for:")
+        for line in found["missing"]:
+            say("  " + line)
+        return 1
+    return solve_test_model(tested)
+
+
+def solve_test_model (tested=True):
+    """Solve the stored test model and compare with its stored S-parameters. Returns the exit code."""
+    from . import run
+    say("\nSolving a small test model: a line over a ground plane")
+    folder = tempfile.mkdtemp(prefix="gds2sim_mom25d_")
+    try:
+        shutil.copy(os.path.join(TEST_MODEL, run.MODEL_FILE), folder)
+        code = run.solve(folder)
+        if code != 0:
+            say(f"\nERROR: the test model was not solved (exit code {code}).")
+            return 1
+        (result,) = glob.glob(os.path.join(glob.escape(folder), "*.s2p"))
+        solved, expected = touchstone.read_touchstone(result), touchstone.read_touchstone(
+            os.path.join(TEST_MODEL, EXPECTED))
+        difference = float(abs(solved.s - expected.s).max())
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    if difference <= TOLERANCE:
+        say(f"\nThe S-parameters are the stored ones (largest difference {difference:.1e}).\nmom25d is ready.")
+        return 0
+    text = f"the S-parameters differ from the stored ones by up to {difference:.1e} (allowed: {TOLERANCE:g})"
+    if tested:
+        say(f"\nERROR: {text}.")
+        return 1
+    say(f"\nWARNING: {text}, which can be the other mom25d.\nmom25d runs.")
+    return 0
+
+
+def main (argv=None):
+    parser = argparse.ArgumentParser(prog=f"python -m {__name__}", description="The Python environment of mom25d, "
+                                     "the solver of MoM 2.5D models: look at it, or make it.")
+    parser.add_argument("--install", action="store_true", help="make the environment and install mom25d in it")
+    parser.add_argument("--folder", help=f"with --install: the folder of the environment (default: {DEFAULT_FOLDER})")
+    parser.add_argument("--source", help="with --install: another place of mom25d, the address of its repository "
+                                         "on GitHub or a folder with its source")
+    arguments = parser.parse_args(argv)
+    if (arguments.folder or arguments.source) and not arguments.install:
+        parser.error("--folder and --source belong to --install")
+    return install(arguments.folder, arguments.source) if arguments.install else report()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -230,8 +230,8 @@ class Simulator:
     capabilities = Capabilities()
     mesh_request = None     # what it needs from the gmsh model, see model.MeshRequest
     programs = ()           # the programs that solve a model
-    # True: for model scripts only so far. The programs that offer simulators leave it out: setupSim, the server, and
-    # other tools, because as_data() doesn't list it
+    # True: its results were compared with a trusted solver for a few models only. setupSim says so in its list of
+    # simulators. The server and other tools don't offer it: as_data() doesn't list it
     experimental = False
     # what model scripts do by convention, for programs that write or read such scripts
     model_folder = ""       # the folder of its models, next to the script: 'palace_model'
@@ -256,6 +256,9 @@ class Simulator:
     # A module that checks and installs what the solver needs in this Python environment: simulators/openems/
     # python_modules.py. None: it needs nothing there
     python_modules = None
+    # A module that checks and installs a solver with a Python environment of its own: simulators/mom25d/
+    # environment.py. None: the solver has none
+    own_environment = None
 
     @property
     def settings (self):

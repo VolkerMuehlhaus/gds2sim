@@ -31,7 +31,7 @@ import re
 CONFIG_APPS = {"simcfg": "setupEM", "tsimcfg": "setupThermal"}
 # the simulators that the settings files of an application can be for (the ones of simulator_choice.OFFERED); a file
 # names its simulator ("simulator") only if setupEM has no flag for it
-APP_SIMULATORS = {"setupEM": ("palace", "elmer", "openems"), "setupThermal": ("elmer_thermal",)}
+APP_SIMULATORS = {"setupEM": ("palace", "elmer", "openems", "mom25d"), "setupThermal": ("elmer_thermal",)}
 
 
 def package_version():

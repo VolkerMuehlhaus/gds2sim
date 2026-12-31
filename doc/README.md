@@ -10,7 +10,7 @@
 | [setupSim reference](setupsim_reference.md) | every tab and window |
 | [Which file is which](files_and_models.md) | settings files, model scripts, several models of one layout, and what doesn't fit together with setupEM |
 | [FAQ](FAQ.md) | short answers |
-| [MoM 2.5D](mom25d.md) | an experimental fast solver for inductors and lines, from model scripts |
+| [MoM 2.5D](mom25d.md) | an experimental fast solver for inductors and lines |
 | [The solvers and who made them](CREDITS.md) | the authors and licenses of the solvers that gds2sim uses |
 | [List of settings](architecture/settings.md) | all settings of all simulators |
 | [Changes](CHANGES.md) | what is new, and what differs from gds2palace, gds2openEMS and setupEM |

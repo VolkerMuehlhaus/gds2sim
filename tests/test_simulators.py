@@ -48,13 +48,16 @@ def test_the_list_of_simulators():
         simulators.get("ansys")
 
 
-def test_an_experimental_simulator_is_for_scripts_only():
-    """Other programs get the list without it (as_data), and setupSim doesn't offer it."""
+def test_an_experimental_simulator_is_not_in_the_list_for_other_programs():
+    """Other programs get the list without it (as_data). setupSim offers it, and says that it is experimental."""
     from gds2sim.scripting import simulator_offer
     assert [s.name for s in simulators.SIMULATORS if s.experimental] == ["mom25d"]
     assert [entry["name"] for entry in simulators.as_data()["simulators"]] == NAMES + ["openems"]
-    offered = {name for names in simulator_offer.OFFERED.values() for name in names}
-    assert not any(simulators.get(name).experimental for name in offered)
+    assert simulator_offer.OFFERED == {"em": ("palace", "elmer", "openems", "mom25d"), "thermal": ("elmer_thermal",)}
+    assert simulator_offer.from_config({"simulator": "mom25d", "elmer_mode": False}).name == "mom25d"
+    assert simulator_offer.config_entry(simulators.get("mom25d")) == {"elmer_mode": False, "simulator": "mom25d"}
+    # only a simulator with a Python environment of its own has a module for it
+    assert [s.name for s in simulators.SIMULATORS if s.own_environment is not None] == ["mom25d"]
 
 
 def test_what_the_model_scripts_of_a_simulator_do():

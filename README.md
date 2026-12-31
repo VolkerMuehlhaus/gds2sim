@@ -102,7 +102,7 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2
 
 - [FAQ](doc/FAQ.md): short answers to common questions
 - [The solvers and who made them](doc/CREDITS.md): authors and licenses of Palace, Elmer, openEMS and mom25d
-- [MoM 2.5D](doc/mom25d.md): an experimental fast solver for inductors and lines, from model scripts
+- [MoM 2.5D](doc/mom25d.md): an experimental fast solver for inductors and lines
 - [Installation](doc/installation.md): setupSim, each solver, update, removal
 - [Running a simulation](doc/running.md): in setupSim and from the command line, with examples
 - [Which file is which](doc/files_and_models.md): settings files, model scripts, several models of one layout

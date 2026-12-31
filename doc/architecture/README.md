@@ -783,7 +783,7 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 
 ### MoM 2.5D: a solver that changes fast
 
-**State:** started on 30 December 2026, on the branch `mom25d`. A first version works from model scripts (`create_mom25d()`, [MoM 2.5D](../mom25d.md)). The simulator is marked `experimental`: setupSim doesn't offer it, and `as_data()` and the server don't list it.
+**State:** started on 30 December 2026. It works from model scripts (`create_mom25d()`, [MoM 2.5D](../mom25d.md)) and, since 31 December 2026, in setupSim. The simulator is marked `experimental`: setupSim shows it as "MoM 2.5D (experimental)", and `as_data()` and the server don't list it.
 
 [mom25d](https://github.com/erdarnel/mom25d) by Eric Darnel is a method-of-moments solver for flat layers. Its fast solver for chips solves an inductor in seconds where Palace takes minutes. It is the first simulator that was added through the steps above, and the first whose code changes almost daily, with results that change too. So the rule here is: **gds2sim must stay right when mom25d changes, and say so when it can't.**
 
@@ -803,7 +803,23 @@ The interface doesn't assume a 3D mesh. A solver for 2D cross-sections or a meth
 
 **Tests:** all but one need no mom25d. The last test of `tests/test_mom25d.py` solves a small model, where `GDS2SIM_TEST_MOM25D_PYTHON` names the python of a mom25d environment.
 
-**Still to do:** the reference set (transformer, balun, line, coil over a ground frame); the mirror and the installer of the environment; estimates; mesh size advice from a study; a preview; setupSim; the server.
+**The environment** (`simulators/mom25d/environment.py`, `Simulator.own_environment`): `python -m gds2sim.simulators.mom25d.environment` says which mom25d is on this computer and solves a stored test model (`testdata/mom25d_smoke`); with `--install` it makes the environment in `~/.gds2sim/mom25d_env` and installs the tested commit with pip, from the archive of that commit in the mirror (`SOURCE`). No git is needed. setupSim shows the lines of this program in its check window, and its button starts the installation.
+
+**What setupSim needed** (31 December 2026). It was one entry in the list of offered simulators, and these gaps, which are closed for every simulator:
+
+| Gap | Now |
+|---|---|
+| a simulator without a preview | `viewer = ""`: the step Preview is off and says so |
+| a solver with a Python environment of its own | `Simulator.own_environment`, a module with `command()`, `ready()`, `NOT_READY`. The check window and Start Simulation ask it |
+| a simulator without `merge_polygon_size` | the script doesn't pass it to `read_gds()`, and the row is hidden |
+| a simulator without a simulation box | the box "Boundary settings" is hidden when it has no rows |
+| a first frequency that the simulator doesn't take (0) | the Frequencies tab asks the settings description, and sets the start value of the simulator |
+| an experimental simulator | the menu says "(experimental)", with a tool tip |
+| the stackup of a model of flat layers | named as for FEM (`STACKUP_KIND` in `simulator_choice.py`) |
+
+The lists of script functions (`script_probe.CREATE_FUNCTIONS`, `script_model.CREATE_CALLS`) got one name each, as for every simulator.
+
+**Still to do:** the mirror itself (the repository that `SOURCE` names); estimates; mesh size advice from a study; a preview; the server.
 
 ## 15. MCP server
 
