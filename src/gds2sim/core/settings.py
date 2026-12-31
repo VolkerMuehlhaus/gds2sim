@@ -261,7 +261,7 @@ _add(PLANAR, "ground_plane_layers", "list", default=[], default_text="none", lev
      help="Names of metal layers that hold wide planes, e.g. ['Metal1']. Such a layer gets fine cells only below the "
           "other conductors. A layer of ideal metal without a thickness is always taken as a plane.")
 _add(PLANAR, "inner_cellsize", "float", default_text="three times refined_cellsize, at most 6 um", minimum=0,
-     exclusive=True, label="Mesh size inside conductors", **LENGTH, **_group,
+     exclusive=True, label="Mesh size between metal edges (optional)", **LENGTH, **_group,
      help="This solver meshes only the metal: one row of narrow cells along each conductor edge, and wider cells "
           "between the two rows. This is the largest width of the cells between them, seen from above. Empty: three "
           "times the size at the edges, at most 6 um. Wide metal needs two or more of these cells, for the currents "

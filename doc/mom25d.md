@@ -62,9 +62,9 @@ The picture is the mesh of three conductors with edge cells of 2 µm and inner c
 | | In setupSim | In a script | Means |
 |---|---|---|---|
 | Edge cells | Mesh refinement at metal edges | `refined_cellsize` | Width of the row of cells along each edge. The solver makes it narrower where another conductor is close, and in a narrow conductor. |
-| Inner cells | Mesh size inside conductors | `inner_cellsize` | Largest width of the cells between the two rows. Left empty: three times the edge cells, at most 6 µm. |
+| Inner cells | Mesh size between metal edges | `inner_cellsize` | Largest width of the cells between the two rows. Left empty: three times the edge cells, at most 6 µm. |
 
-- "Inside" means between the two edges, seen from above. It does not mean into the depth of the metal: that is what the sheets are for, see below.
+- "Inner" means between the two edges, seen from above. It does not mean into the depth of the metal: that is what the sheets are for, see below.
 - A conductor that is narrower than two edge cells has a single cell across.
 - Both sizes are widths across the conductor. Along a straight conductor the cells are much longer than wide: the solver chooses their length itself.
 

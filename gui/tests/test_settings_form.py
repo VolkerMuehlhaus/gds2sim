@@ -57,6 +57,17 @@ def test_text_that_is_no_value():
     assert settings_form.from_text(sides, "['PEC', 'PMC', 'PEC', 'PEC', 'PEC', 'PEC']")[1] == "PMC"
 
 
+def test_the_label_of_a_row_has_the_unit():
+    assert settings_form.label_text(a_setting("float", label="Margin", gui_unit="µm")) == "Margin (µm)"
+    assert settings_form.label_text(a_setting("float", label="Margin")) == "Margin"
+    assert settings_form.label_text(a_setting("float")) == "x"
+    # a note in brackets and the unit share one pair of brackets
+    assert settings_form.label_text(a_setting("float", label="Size (optional)", gui_unit="µm")) == "Size (µm, optional)"
+    assert settings_form.label_text(a_setting("float", label="AMR goal (relative)")) == "AMR goal (relative)"
+    inner = described.describe("mom25d")["inner_cellsize"]
+    assert settings_form.label_text(inner) == "Mesh size between metal edges (µm, optional)"
+
+
 def test_start_value_is_the_preference_then_the_description():
     setting = a_setting("float", default=70, gui_default=100, minimum=0, exclusive=True)
     assert settings_form.start_value(setting) == 100
@@ -122,7 +133,8 @@ def test_every_setting_gets_a_field(app, name):
     assert set(form.boxes) == set(shown)
     for key, field in form.fields.items():
         setting = simulator.settings[key]
-        assert field.label.text().startswith(setting.label)
+        assert field.label.text() == settings_form.label_text(setting)
+        assert field.label.text().startswith(setting.label.split(" (")[0])
         assert (setting.gui_unit in field.label.text()) if setting.gui_unit else True
         if setting.help:
             assert field.widget.toolTip().replace("\n", " ") == setting.help
