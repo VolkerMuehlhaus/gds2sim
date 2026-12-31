@@ -32,11 +32,12 @@ A field solver can't calculate the fields at every point. So the model is divide
 |---|---|---|
 | layout (GDSII), stackup (XML), ports, frequencies, mesh size | a model script and a folder with the mesh and the input of the solver | S-parameters, fields or temperatures |
 
-You choose between four simulators, in the menu **Simulator**:
+You choose between five simulators, in the menu **Simulator**:
 
 - **AWS Palace** for S-parameters. Start with this one.
 - **openEMS** for S-parameters with a very different method. Good for a second opinion.
 - **Elmer EM** for S-parameters with another finite element solver.
+- **MoM 2.5D (experimental)** for inductors, transformers and lines in seconds. See [MoM 2.5D](mom25d.md).
 - **Elmer thermal** for temperatures.
 
 ## Start setupSim
@@ -50,7 +51,7 @@ You choose between four simulators, in the menu **Simulator**:
 | openEMS runs | directly | directly |
 | Elmer runs | directly. Temperatures only: the Windows version of Elmer can't solve EM models | directly |
 
-**Check the solver once** before you start: choose the simulator in the menu **Simulator**, then **Check Palace Installation** (or Elmer, openEMS) in the same menu. It says "is ready", or what is missing.
+**Check the solver once** before you start: choose the simulator in the menu **Simulator**, then **Check Palace Installation** (or Elmer, openEMS, MoM 2.5D) in the same menu. It says "is ready", or what is missing.
 
 ## Your first simulation
 

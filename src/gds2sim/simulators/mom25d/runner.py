@@ -18,6 +18,7 @@
 """Solves a model file with mom25d. The only file of gds2sim that calls mom25d.
 
     <python of the mom25d environment> runner.py <model file>
+    <python of the mom25d environment> runner.py --installed      one line of JSON: what is installed there
 
 It runs as a file in the Python environment of mom25d, which is not the one of gds2sim: nothing of gds2sim is
 imported here, only the standard library, numpy, shapely and mom25d. run.py starts it.
@@ -39,6 +40,7 @@ were solved with it (see doc/architecture).
 import inspect
 import json
 import os
+import re
 import sys
 import time
 import warnings
@@ -89,7 +91,24 @@ def installed ():
     found["commit"] = (origin.get("vcs_info") or {}).get("commit_id", "")
     if not found["commit"] and found["source"].startswith("file:"):
         found["commit"] = _commit_of_folder(found["source"])
+    if not found["commit"]:
+        # installed from the archive of a commit, as environment.py does: .../archive/<commit>.zip
+        archive = re.search(r"/archive/([0-9a-f]{40})\.(?:zip|tar\.gz)$", found["source"])
+        found["commit"] = archive.group(1) if archive else ""
     return found
+
+
+def report_installed ():
+    """For environment.py: one line of JSON with what is installed here, and what is missing to solve a model."""
+    found = dict(installed(), python=sys.version.split()[0], problem="", missing=[])
+    try:
+        from mom25d import skeleton
+    except Exception as error:      # also what a package that mom25d needs raises when it doesn't load
+        found["problem"] = f"{type(error).__name__}: {error}"
+    else:
+        found["missing"] = check_interface(skeleton)
+    say(json.dumps(found))
+    return 0
 
 
 def _commit_of_folder (url):
@@ -267,6 +286,8 @@ def main (arguments):
     if len(arguments) != 1:
         print(__doc__)
         return 1
+    if arguments[0] == "--installed":
+        return report_installed()
     try:
         return solve_model(arguments[0])
     except Refused as refusal:

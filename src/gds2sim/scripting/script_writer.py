@@ -214,7 +214,8 @@ def _start_simulation(lines, parts):
     lines.append("    simulation_setup.run_simulation (settings, run_command)\n")
 
 
-def _read_geometry(lines, layers_from, em):
+def _read_geometry(lines, layers_from, em, merge=True):
+    """merge: False for a simulator without settings['merge_polygon_size'], whose model has the vias as drawn."""
     lines.append("\n# ================= read stackup and geometries =================")
     lines.append("materials_list, dielectrics_list, metals_list = stackup_reader.read_substrate "
                  "(settings['SubstrateFile'], variable_overrides=settings['variable_overrides'])")
@@ -225,8 +226,9 @@ def _read_geometry(lines, layers_from, em):
             "\n\tlayernumbers,"
             "\n\tcellname=settings['cellname'], "
             "\n\tpurposelist=settings['purpose'], "
-            "\n\tmetals_list=metals_list, \n\tpreprocess=settings['preprocess_gds'], "
-            "\n\tmerge_polygon_size=settings['merge_polygon_size'],")
+            "\n\tmetals_list=metals_list, \n\tpreprocess=settings['preprocess_gds'], ")
+    if merge:
+        text += "\n\tmerge_polygon_size=settings['merge_polygon_size'],"
     if em:
         text += ("\n\tgds_boundary_layers=dielectrics_list.get_boundary_layers(),"
                  "\n\tmirror=False, "
@@ -354,7 +356,8 @@ def em_script_text(saved_values, simulation_ports, simulator, app_name="setupEM"
                      f"portnumber={port.portnumber}, voltage={port.voltage}, port_Z0={port.port_Z0}, "
                      f"source_layernum={port.source_layernum}, {layers}direction='{port.direction}'))")
 
-    _read_geometry(lines, "simulation_ports.portlayers", em=True)
+    _read_geometry(lines, "simulation_ports.portlayers", em=True,
+                   merge=simulator_choice.has_setting(simulator, "merge_polygon_size"))
     for key in special_keylist:
         lines.append("settings['" + key + "'] = " + key)
     lines.append("settings['sim_path'] = sim_path")

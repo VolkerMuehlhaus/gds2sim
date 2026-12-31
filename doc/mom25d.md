@@ -4,7 +4,7 @@ MoM 2.5D solves a model with the method of moments on flat layers. The solver is
 
 Only the conductors are meshed. The dielectrics are layers without an end, so there is no box, no air around the model and no boundary. An inductor that takes minutes and many GB with a volume mesh is solved in seconds.
 
-**Experimental:** it works from model scripts only. setupSim and the MCP server don't offer it yet. The results have been compared with Palace for a few models only, so check a result against a solver that you trust before you use it.
+**Experimental:** the results have been compared with Palace for a few models only, so check a result that matters against a solver that you trust. setupSim has it in the menu Simulator as "MoM 2.5D (experimental)", and model scripts call `create_mom25d()`. The MCP server doesn't offer it yet.
 
 ## What it takes
 
@@ -32,23 +32,38 @@ The solver gives warnings of its own, which the log and the Touchstone file pass
 
 A ground plane without a thickness at the very bottom of the stackup (`BACKSIDEGND`) becomes a ground without an end, whatever its shape is. The log says so.
 
+## In setupSim
+
+Choose **Simulator > MoM 2.5D (experimental)**. Layout, stackup and ports stay, the tabs show the settings of this solver.
+
+- **Frequencies**: start, stop and the number of points. The first frequency must be above 0: a model that had 0 gets 0.1 GHz, and the log says so.
+- **Mesh**: the cell sizes and the number of sheets, see [Settings](#settings). There is no simulation box, so the boundaries are gone.
+- **Input Files**: no merging of via arrays. The solver joins them itself.
+- **Create Model**: there is no preview yet. **Start** writes the model file and solves it.
+
+**File > Examples** has two models: an inductor with a ground frame and a microstrip line.
+
 ## Installation
 
 mom25d gets a Python environment of its own. It is not installed into the environment of gds2sim: it needs other packages, and a new version of it can be tried without touching gds2sim.
 
+**With setupSim:** choose MoM 2.5D in the menu Simulator, then **Simulator > Check MoM 2.5D Installation**. If mom25d is missing, the button **Install mom25d** installs it. This needs the internet and takes a few minutes. The check ends with a small test model and "mom25d is ready".
+
+**Without setupSim**, with the environment of gds2sim activated:
+
 ```
-git clone https://github.com/erdarnel/mom25d
-python -m venv mom25d_env
-mom25d_env/Scripts/python -m pip install -e "mom25d/Engine[chip]"        (Linux: mom25d_env/bin/python)
+python -m gds2sim.simulators.mom25d.environment --install
 ```
 
-Then tell gds2sim where that Python is, in the file `~/.gds2sim/mom25d.json`:
+Both make the environment in `~/.gds2sim/mom25d_env`, install mom25d there with pip, and store where it is in `~/.gds2sim/mom25d.json`. Without `--install`, the command only checks.
+
+mom25d changes fast, and its results change too. gds2sim is tested with one commit of it, and this is the one that gets installed. The log of each run names the version that solved it, and warns when it is another one.
+
+**Your own mom25d:** to use an environment that you made yourself, write its Python into `~/.gds2sim/mom25d.json`. It needs mom25d with the extra `chip` (`pip install -e "mom25d/Engine[chip]"`):
 
 ```json
 {"python": "C:/path/to/mom25d_env/Scripts/python.exe"}
 ```
-
-mom25d changes fast, and its results change too. gds2sim is tested with one commit of it. The log of each run names the version that solved it, and warns when it is another one.
 
 ## A model script
 

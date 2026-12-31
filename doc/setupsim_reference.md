@@ -75,7 +75,7 @@ For more background on ports, mesh and accuracy of Palace and Elmer models than 
 
 ## Installation
 
-See [Installation](installation.md): setupSim, the solvers Palace, Elmer and openEMS, update, removal, and missing libraries on Linux.
+See [Installation](installation.md): setupSim, the solvers Palace, Elmer, openEMS and mom25d, update, removal, and missing libraries on Linux.
 
 ### Checking the solver installation
 
@@ -84,6 +84,7 @@ The Simulator menu has an entry that checks the solver selected there: **Check P
 - **Palace:** it solves a small test model with `run_palace`, in WSL on Windows. If it finds no Palace, a button installs it, on Windows in WSL. See [Installation](installation.md#palace).
 - **openEMS:** it loads the Python modules of openEMS. If they are missing or don't load, a button on Windows installs them from the folder of openEMS. If they are ready, a window compares the engines that work on this computer.
 - **Elmer FEM:** it solves a small thermal model and a small EM model. Elmer EM models need an Elmer build with the direct solver MUMPS; the check says so if yours has none. If no Elmer is found, it says how to install it.
+- **MoM 2.5D:** it looks for the solver mom25d and solves a small test model. If mom25d is missing, a button installs it. See [MoM 2.5D](mom25d.md#installation).
 
 With **Elmer thermal** chosen, the check solves only the thermal model.
 
@@ -103,7 +104,7 @@ The tabs lead you through the model, from the input files to the simulation. Beh
 
 Colors in the user interface: **yellow** input fields always require your attention; **white** fields can usually be left at their default values. To keep these colors readable, setupSim always uses a light look, also when your system uses a dark theme.
 
-The menu **Simulator** chooses the solver: AWS Palace, Elmer EM, openEMS or Elmer thermal. The tabs show the settings that this simulator has. For Elmer thermal, the tabs Frequencies and Ports give way to heat sources and fixed temperatures, see "[Thermal models](#thermal-models)".
+The menu **Simulator** chooses the solver: AWS Palace, Elmer EM, openEMS, MoM 2.5D (experimental) or Elmer thermal. The tabs show the settings that this simulator has. For Elmer thermal, the tabs Frequencies and Ports give way to heat sources and fixed temperatures, see "[Thermal models](#thermal-models)".
 
 When you change the simulator, layout, stackup and ports stay. Mesh and solver settings go along between Palace and Elmer EM. openEMS has its own, because a good cell size for Palace is a poor one for openEMS. When you change back, the earlier values are there again.
 
@@ -254,6 +255,10 @@ For Elmer EM, the group **Solver** has the choice between the direct and the ite
 - **openEMS engine** (advanced): normally the one chosen for this computer. When you choose openEMS for the first time, setupSim offers a faster engine if one works here, on the CPU or the graphics card. Change the choice with **Simulator > Check openEMS Installation**.
 - **Port walls** and **field output** work as with Palace.
 - An unstable simulation ends with an error. It can happen with **PML_8** next to silicon or metal: use **MUR** on these sides.
+
+### MoM 2.5D models
+
+MoM 2.5D meshes only the conductors, so there is no simulation box and there are no boundaries. The tab has the cell sizes at the conductor edges and inside, and with **Show advanced settings** the sheets of thick metal and the layers with ground planes. See [MoM 2.5D](mom25d.md) for what this solver takes and what it refuses. It has no preview and no field output.
 
 ## Create Model tab
 

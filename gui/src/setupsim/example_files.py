@@ -40,7 +40,7 @@ STAMP = ".example_version.json"
 
 # the groups of the table, by simulator
 GROUPS = {"palace": "FEM EM (AWS Palace)", "elmer": "FEM EM (Elmer)", "openems": "FDTD (openEMS)",
-          "elmer_thermal": "FEM thermal (Elmer)"}
+          "mom25d": "MoM 2.5D (experimental)", "elmer_thermal": "FEM thermal (Elmer)"}
 
 # how large a model is, by the time and the memory that the solver needs on a notebook with 4 cores. Time and memory both
 # count, the worse one decides
@@ -48,7 +48,8 @@ SIZES = {"small": "up to 5 minutes and 4 GB", "medium": "up to 30 minutes and 8 
 
 SOURCES = {"gds2palace": "https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/",
            "gds2openEMS": "https://github.com/VolkerMuehlhaus/gds2openEMS/blob/main/",
-           "setupEM": "https://github.com/VolkerMuehlhaus/setupEM/blob/main/"}
+           "setupEM": "https://github.com/VolkerMuehlhaus/setupEM/blob/main/",
+           "gds2sim": "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/"}
 
 
 @dataclass(frozen=True)

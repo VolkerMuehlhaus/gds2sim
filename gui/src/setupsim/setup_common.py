@@ -872,6 +872,8 @@ class FileInputTab(QWidget):
         self.viamerge_edit.setStyleSheet(EDIT_STYLE_OPTIONAL)
         self.viamerge_edit.setFixedWidth(70)
         self.viamerge_label2 = QLabel(" µm, 0 = off")
+        for widget in (self.viamerge_label1, self.viamerge_edit, self.viamerge_label2):
+            widget.setParent(self)      # as the fill factor row below: show_via_merge() can hide them at once
         self.viamerge_layout.addWidget(self.viamerge_label1)
         self.viamerge_layout.addWidget(self.viamerge_edit)
         self.viamerge_layout.addWidget(self.viamerge_label2)
@@ -905,6 +907,7 @@ class FileInputTab(QWidget):
         self.fill_factor_layout.addStretch()
         self.gds_layout.addLayout(self.fill_factor_layout)
         self.show_fill_factor_correction()
+        self.show_via_merge()
 
         self.preprocess_layout = QHBoxLayout()
         self.preprocess_gds_checkbox = QCheckBox()
@@ -1320,6 +1323,13 @@ class FileInputTab(QWidget):
         self.fill_factor_label1.setVisible(visible)
         self.fill_factor_box.setVisible(visible)
         self.fill_factor_label2.setVisible(visible)
+
+    def show_via_merge(self):
+        """Show the row for merging via arrays only for a simulator that has settings['merge_polygon_size']. The
+        value stays in the model for the other simulators."""
+        visible = simulator_choice.has_setting(self.MainWindow.simulator, "merge_polygon_size")
+        for widget in (self.viamerge_label1, self.viamerge_edit, self.viamerge_label2):
+            widget.setVisible(visible)
 
     def load_values(self):
         saved_values = self.MainWindow.saved_values
@@ -4550,7 +4560,8 @@ class CreateModelTabBase(QWidget):
             return
         if self._process_purpose == "create_mesh" and self.refuse_while_busy():
             return      # the files of the model are being written
-        if not self.MainWindow.python_modules_ready("Start Simulation"):
+        if not self.MainWindow.python_modules_ready("Start Simulation") \
+                or not self.MainWindow.solver_ready("Start Simulation"):
             return
         if getattr(self.MainWindow, "piece_set", None) is not None:
             self._start_pieces(simulate=True)
@@ -5055,7 +5066,10 @@ class CreateModelTabBase(QWidget):
     def update_action_buttons(self):
         """The steps say what they do with the window's simulator: what its preview shows, and in which viewer."""
         simulator = self.MainWindow.simulator
-        self.preview_model_btn.setToolTip(f"Preview {simulator.preview_shows} in {simulator.viewer}")
+        has_preview = simulator_choice.has_preview(simulator)
+        self.preview_model_btn.setEnabled(has_preview)
+        self.preview_model_btn.setToolTip(f"Preview {simulator.preview_shows} in {simulator.viewer}" if has_preview
+                                          else f"{simulator.label} models have no preview yet")
         self.create_model_btn.setToolTip(self.create_files_text())
         self.create_run_btn.setToolTip(
             "Start the simulation of the model" if simulator.mesh_is_a_step else
@@ -5359,6 +5373,8 @@ class CreateModelTabBase(QWidget):
         viewer = simulator.viewer
         if running == "preview":
             preview = (RUNNING, f"Building the model, then {viewer} opens", "running")
+        elif not simulator_choice.has_preview(simulator):
+            preview = (WAITING, f"Not for {simulator.label} models yet", "")
         else:
             shows = f"{simulator.preview_shows} in {viewer}"
             preview = (IDLE, shows[:1].upper() + shows[1:], "")
@@ -6231,6 +6247,10 @@ class MainWindowBase(QMainWindow):
                   ("FAQ", "doc/FAQ.md"),
                   ("Installation and solvers", "doc/installation.md"), ("Changes", "doc/CHANGES.md"))
 
+    def notes_after_loading(self):
+        """Hook: lines for the log about what the tabs changed when they showed the values of a file."""
+        return []
+
     def create_additional_menus(self, menu_bar):
         # Hook for app-specific menus inserted between File and Help menus.
         # No-op by default; setupEM overrides this to add the Simulator menu.
@@ -6245,7 +6265,8 @@ class MainWindowBase(QMainWindow):
             if self.simulator_actions:
                 self.simulator_menu.addSeparator()
             for simulator in simulator_choice.offered(physics):
-                action = QAction(simulator.label, self, checkable=True)
+                action = QAction(simulator_choice.menu_label(simulator), self, checkable=True)
+                action.setToolTip(simulator_choice.menu_tooltip(simulator))
                 action.triggered.connect(lambda checked=False, name=simulator.name:
                                          self.choose_simulator(name, ask=True))
                 simulator_group.addAction(action)
@@ -6270,6 +6291,8 @@ class MainWindowBase(QMainWindow):
         self.check_solver_action.setToolTip(
             "Solves small test models and compares with stored results. Without the solver, it says how to install it."
             if self.simulator.name in simulator_choice.SOLVER_CHECKS else
+            "Solves a small test model and compares with the stored result. Without the solver, it installs it."
+            if self.simulator.own_environment is not None else
             "Which engines (CPU, GPU) work on this computer, how fast they are, and which one is used. If something is "
             "missing, it says how to install it.")
 
@@ -6280,6 +6303,9 @@ class MainWindowBase(QMainWindow):
         solver = simulator_choice.SOLVER_CHECKS.get(self.simulator.name)
         if solver is not None:
             self.check_solver_installation(solver, thermal_only=self.PHYSICS == "thermal")
+            return
+        if self.simulator.own_environment is not None:
+            self.check_own_environment()
             return
         if self.simulator.python_modules is not None and not self.check_python_modules():
             return
@@ -6529,6 +6555,40 @@ class MainWindowBase(QMainWindow):
         if os.path.realpath(bin_dir) not in [os.path.realpath(p) for p in path.split(os.pathsep) if p]:
             os.environ["PATH"] = path + os.pathsep + bin_dir
         return solver_check.install_command(script)
+
+    # ---------- a solver with a Python environment of its own (MoM 2.5D): Simulator.own_environment of gds2sim ----------
+    def check_own_environment(self):
+        """The check window of a solver that has its own Python environment: what is there, and a test model. Without
+        the solver, its button installs it."""
+        environment = self.simulator.own_environment
+        window = getattr(self, "solver_check_window", None)
+        if window is not None:
+            window.close()
+        solver_check = self._solver_check_module()
+        names = dict(solver=environment.SOLVER, label=self.simulator.label, folder=environment.default_folder())
+        program, arguments = environment.command()
+        window = solver_check.SolverCheckDialog(
+            self._check_title(), solver_check.OWN_ENVIRONMENT_INTRO.format(**names), program, arguments,
+            solver=environment.SOLVER, missing_mark=environment.NOT_READY,
+            missing_text=solver_check.OWN_ENVIRONMENT_MISSING.format(**names),
+            install=lambda: environment.command("--install"), install_text=f"Install {environment.SOLVER}")
+        window.destroyed.connect(lambda _=None, w=window: self._forget_solver_check_window(w))
+        self.solver_check_window = window
+        window.show()
+        return window
+
+    def solver_ready(self, what):
+        """Before a simulation is started: True if the solver is on this computer, as far as a quick look tells, or
+        if the simulator says nothing about it. Else nothing is started: the window that installs the solver opens,
+        and the log says it. `what`: the name of the button, for the log."""
+        environment = self.simulator.own_environment
+        if environment is None or environment.ready():
+            return True
+        self.check_own_environment()
+        self.create_model_tab.log_area.appendPlainText(
+            f"⚠️ \"{what}\" was not started: {environment.SOLVER}, the solver of {self.simulator.label} models, is not "
+            f"installed on this computer. The window \"{self._check_title()}\" installs it.\n")
+        return False
 
     _modules_loaded = False     # the modules of openEMS were loaded once, for a quick check before each model
 
@@ -6913,7 +6973,7 @@ class MainWindowBase(QMainWindow):
                         for message in path_messages:
                             log_area.appendPlainText(message)
                         for note in (copy_note, self._unlinked_scripts_note(file_path, data),
-                                     simulator_choice.export_note(self.simulator, data)):
+                                     simulator_choice.export_note(self.simulator, data), *self.notes_after_loading()):
                             if note:
                                 log_area.appendPlainText(note)
                         log_area.appendPlainText("")
@@ -7980,11 +8040,12 @@ class MainWindowBase(QMainWindow):
             return ("it builds several models (e.g. thermal and EM), editing such a script "
                     "in place is not supported yet")
         if model.tool is None:
-            return "it doesn't call create_palace(), create_elmer(), create_elmer_thermal() or create_openems()"
+            return ("it doesn't call create_palace(), create_elmer(), create_elmer_thermal(), create_openems() or "
+                    "create_mom25d()")
         if model.tool not in self.PRESERVE_TOOLS:
             other = "setupThermal" if model.tool == "elmer_thermal" else "setupEM"
             label = {"palace": "a Palace", "elmer": "an Elmer", "elmer_thermal": "an Elmer thermal",
-                     "openems": "an openEMS"}[model.tool]
+                     "openems": "an openEMS", "mom25d": "a MoM 2.5D"}[model.tool]
             return f"it is {label} model, open it in {other}"
         return ""
 

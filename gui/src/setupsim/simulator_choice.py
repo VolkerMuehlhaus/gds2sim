@@ -44,7 +44,26 @@ else:
 
 # the name of the solver for "Check Solver Installation" (solver_check.py)
 SOLVER_CHECKS = {"palace": "Palace", "elmer": "Elmer", "elmer_thermal": "Elmer"}
-# openEMS has no entry: its check is Simulator.installed() of gds2sim, which the window asks before it builds a model
+# openEMS has no entry: its check is Simulator.installed() of gds2sim, which the window asks before it builds a model.
+# A solver with a Python environment of its own (MoM 2.5D) has none either: its check is Simulator.own_environment
+
+
+def menu_label(simulator):
+    """What the list of simulators calls a simulator: an experimental one says that it is."""
+    return simulator.label + (" (experimental)" if simulator.experimental else "")
+
+
+def menu_tooltip(simulator):
+    """What the list of simulators says about an experimental simulator, else ""."""
+    if not simulator.experimental:
+        return ""
+    return (f"{simulator.label} is experimental: its results were compared with another solver for a few models "
+            "only. Check a result that matters with a solver that you trust.")
+
+
+def has_preview(simulator):
+    """Can the simulator show a model before it is built?"""
+    return bool(simulator.viewer)
 
 
 # what the 3D field viewer calls the files of a simulator (field_viewer.py: array names, units, what to show first).
@@ -138,6 +157,8 @@ def stale_name_prefixes(simulator):
 # of the file is for the other kind of simulator. The word in the file name, by the kind of mesh of the simulator.
 BOX_SIDES = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
 STACKUP_NAME_WORDS = {"gmsh": ("FEM", "Palace and Elmer"), "grid": ("FDTD", "openEMS")}
+# a model of flat layers takes the conductors as they are drawn, as a FEM model does: the same stackup
+STACKUP_KIND = {"planar": "gmsh"}
 
 
 def stackup_note(simulator, path):
@@ -146,8 +167,9 @@ def stackup_note(simulator, path):
     name = os.path.basename(str(path or ""))
     if core_utilities.for_all_simulators(name):
         return ""
+    own = STACKUP_KIND.get(simulator.mesh_kind, simulator.mesh_kind)
     for kind, (word, users) in STACKUP_NAME_WORDS.items():
-        if kind != simulator.mesh_kind and re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", name, re.IGNORECASE):
+        if kind != own and re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", name, re.IGNORECASE):
             return (f"⚠️ The stackup {name} is named for {users} ({word}), and this is a model for "
                     f"{simulator.label}. The stackups of the two kinds of simulators describe some layers in "
                     "different ways, and the wrong one can give wrong results. If this is not what you want, "

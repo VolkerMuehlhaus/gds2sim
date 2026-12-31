@@ -15,7 +15,7 @@ def as_text():
     lines = []
     for simulator in SIMULATORS:
         lines.append(f"{simulator.name}: {simulator.label}"
-                     + (" (experimental: for model scripts only)" if simulator.experimental else ""))
+                     + (" (experimental)" if simulator.experimental else ""))
         for key, value in dataclasses.asdict(simulator.capabilities).items():
             if isinstance(value, bool):
                 value = "yes" if value else "no"

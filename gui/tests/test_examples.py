@@ -30,9 +30,10 @@ def by_name(name):
 # ---------------------------------------------------------------- the examples themselves
 
 def test_the_list():
-    assert len(EXAMPLES) == 28 and len(set(NAMES)) == 28
+    assert len(EXAMPLES) == 30 and len(set(NAMES)) == 30
     groups = [example.group for example in EXAMPLES]
-    assert sorted(set(groups), key=groups.index) == ["FEM EM (AWS Palace)", "FDTD (openEMS)", "FEM thermal (Elmer)"]
+    assert sorted(set(groups), key=groups.index) == ["FEM EM (AWS Palace)", "FDTD (openEMS)", "MoM 2.5D (experimental)",
+                                                     "FEM thermal (Elmer)"]
     assert groups == sorted(groups, key=list(example_files.GROUPS.values()).index), "a group is in one piece"
     for group in set(groups):
         titles = [example.title for example in EXAMPLES if example.group == group]
@@ -237,7 +238,7 @@ def test_the_window(browser):
 def test_search_in_the_window(browser):
     browser.search_edit.setText("antenna")
     assert shown(browser) == ["openems_dual_dipole"] and browser.example().name == "openems_dual_dipole"
-    assert [group.isHidden() for group in browser._groups()] == [True, False, True]
+    assert [group.isHidden() for group in browser._groups()] == [True, False, True, True]
     browser.search_edit.setText("antenna thermal")
     assert not shown(browser) and browser.example() is None and not browser.open_button.isEnabled()
     assert not browser.nothing_label.isHidden()

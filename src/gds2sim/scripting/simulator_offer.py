@@ -31,7 +31,7 @@ from .. import simulators
 from ..core import settings as settings_description
 
 # the simulators that setupSim offers, by what is simulated; the first one is the start value
-OFFERED = {"em": ("palace", "elmer", "openems"), "thermal": ("elmer_thermal",)}
+OFFERED = {"em": ("palace", "elmer", "openems", "mom25d"), "thermal": ("elmer_thermal",)}
 
 # settings that a simulator has, but that setupSim doesn't offer for it, with the reason
 _FOR_PIECES = "set by the program for the pieces of a split region, not by hand"

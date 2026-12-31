@@ -22,18 +22,20 @@ from setupsim import script_writer, simulator_choice  # noqa: E402
 # ---------------------------------------------------------------- simulator_choice.py, no Qt
 
 def test_what_setupsim_offers():
-    assert [s.name for s in simulator_choice.offered("em")] == ["palace", "elmer", "openems"]
+    assert [s.name for s in simulator_choice.offered("em")] == ["palace", "elmer", "openems", "mom25d"]
     assert [s.name for s in simulator_choice.offered("thermal")] == ["elmer_thermal"]
     # a simulator whose models come from the code of gds2palace has test models for the installation check, and a short name for
-    # the window title. Another one says what it misses (Simulator.installed()), and has its label as name
+    # the window title. Another one says what it misses (Simulator.installed()), and has its label as name. One with
+    # a Python environment of its own (MoM 2.5D) has the check of that environment
     for names in simulator_choice.OFFERED.values():
         for name in names:
-            palace_code = simulator_choice.get(name).script_package == "gds2sim.palace"
+            simulator = simulator_choice.get(name)
+            palace_code = simulator.script_package == "gds2sim.palace" and simulator.own_environment is None
             assert (name in simulator_choice.SOLVER_CHECKS) == palace_code, name
 
 
 def test_settings_of_a_simulator_and_what_is_not_offered():
-    palace, elmer, openems = simulator_choice.offered("em")
+    palace, elmer, openems, _mom25d = simulator_choice.offered("em")
     # the same thing can have another name in another simulator: the script writer leaves out the other one
     assert simulator_choice.has_setting(openems, "Boundaries") and not simulator_choice.has_setting(openems, "boundary")
     assert simulator_choice.of_another_simulator(openems, "boundary") and simulator_choice.of_another_simulator(
@@ -54,7 +56,10 @@ def test_settings_of_a_simulator_and_what_is_not_offered():
 
 
 def test_field_output_is_a_list_or_a_switch():
-    palace, elmer, openems = simulator_choice.offered("em")
+    palace, elmer, openems, mom25d = simulator_choice.offered("em")
+    # MoM 2.5D has no field output
+    assert not simulator_choice.fields_at_chosen_frequencies(mom25d)
+    assert not simulator_choice.fields_at_all_frequencies(mom25d)
     # openEMS: at the frequencies of a list too, over the whole box
     assert simulator_choice.fields_at_chosen_frequencies(openems)
     assert not simulator_choice.fields_at_all_frequencies(openems)
@@ -67,8 +72,8 @@ def test_field_output_is_a_list_or_a_switch():
 def test_model_name_loses_the_prefix_of_another_simulator_only():
     prefixes = {name: simulator_choice.stale_name_prefixes(simulator_choice.get(name))
                 for name in ("palace", "elmer", "elmer_thermal")}
-    assert prefixes == {"palace": ["elmer_", "openems_"], "elmer": ["openems_", "palace_"],
-                        "elmer_thermal": ["openems_", "palace_"]}
+    assert prefixes == {"palace": ["elmer_", "mom25d_", "openems_"], "elmer": ["mom25d_", "openems_", "palace_"],
+                        "elmer_thermal": ["mom25d_", "openems_", "palace_"]}
 
 
 def test_simulator_of_a_settings_file():
@@ -212,9 +217,9 @@ def em(monkeypatch):
 def test_menu_lists_the_offered_simulators_by_their_label(em):
     window = em()
     texts = [action.text() for action in window.simulator_menu.actions()]
-    assert texts[:3] == ["AWS Palace", "Elmer EM", "openEMS"]
+    assert texts[:4] == ["AWS Palace", "Elmer EM", "openEMS", "MoM 2.5D (experimental)"]
     # the simulators of both kinds of model; a thermal one opens the thermal window (test_one_window.py)
-    assert list(window.simulator_actions) == ["palace", "elmer", "openems", "elmer_thermal"]
+    assert list(window.simulator_actions) == ["palace", "elmer", "openems", "mom25d", "elmer_thermal"]
     assert window.simulator.name == "palace" and window.simulator_actions["palace"].isChecked()
     assert window.windowTitle() == "setupSim Palace"
 
@@ -248,7 +253,7 @@ def test_tabs_show_what_the_simulator_has(em):
 def test_file_tab_asks_the_window_for_its_simulator(em):
     window = em()
     assert window.file_tab._current_solver() == "palace"
-    assert window.file_tab._app_solvers() == ("palace", "elmer", "openems")
+    assert window.file_tab._app_solvers() == ("palace", "elmer", "openems", "mom25d")
     window.set_simulator("elmer")
     assert window.file_tab._current_solver() == "elmer"
 

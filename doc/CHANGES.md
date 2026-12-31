@@ -77,6 +77,7 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 
 - **A start script installs setupSim** on Windows and Linux, with Palace if you want it. Run it again to update. Or `pip install setupsim`. See [Installation](installation.md). (0.1.0b2)
 - **`setupSim` works in every terminal on Windows**, without activating the environment. See [The commands](installation.md#the-commands). (0.1.0b3)
+- **MoM 2.5D, a new fast solver (experimental)**: Simulator > MoM 2.5D solves inductors, transformers and lines in seconds, with [mom25d](https://github.com/erdarnel/mom25d). setupSim installs the solver. What it can't model is refused with a message. See [MoM 2.5D](mom25d.md).
 - **setupSim installs Palace** (on Windows in WSL) **and the Python modules of openEMS**: Simulator > Check Palace Installation, Check openEMS Installation. See [Palace](installation.md#palace) and [openEMS](installation.md#openems).
 - **Palace starts on computers with hyper-threading**: the set-up takes the real cores. If Palace stops with "not enough slots available", run the start script again. (0.1.0b4)
 - **RHEL 8, Rocky 8 and AlmaLinux 8**: the set-up installs gmsh 4 there. If setupSim doesn't start ("GLIBCXX_3.4.26 not found"), run the start script again. (0.1.0b10)
@@ -85,7 +86,7 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 
 **For scripts and other programs**
 
-- **MoM 2.5D, a new solver for scripts (experimental)**: `create_mom25d()` solves inductors, transformers and lines with [mom25d](https://github.com/erdarnel/mom25d) in seconds. What it can't model is refused with a message. See [MoM 2.5D](mom25d.md).
+- **MoM 2.5D in scripts**: `create_mom25d()`. See [MoM 2.5D](mom25d.md#a-model-script).
 - **Who made the solvers**: [credits](CREDITS.md) for Palace, Elmer, openEMS, mom25d and Gmsh, with their references in `CITATION.cff`.
 - **One interface for all simulators**: `gds2sim.simulators` checks the settings, builds a model, and lists its run commands and results. Errors, warnings and notes come as data. See [Simulators](architecture/README.md#7-simulators).
 - **Simulators and settings as data**: `python -m gds2sim.simulators --json` and `python -m gds2sim.core.settings palace --json`. See [gds2sim for other tools](FOR_OTHER_TOOLS.md) and [Settings](architecture/settings.md).

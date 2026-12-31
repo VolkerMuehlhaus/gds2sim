@@ -411,5 +411,5 @@ def test_field_files_are_those_that_the_simulator_finds(window):
     from setupsim import simulator_choice
     # every simulator with field output from the window has a name for the field viewer
     with_fields = {name for names in simulator_choice.OFFERED.values() for name in names
-                   if simulator_choice.get(name).capabilities.field_output != "defined in the script"}
+                   if simulator_choice.get(name).capabilities.field_output not in ("", "defined in the script")}
     assert set(simulator_choice.FIELD_VIEWER_SOURCE) == with_fields

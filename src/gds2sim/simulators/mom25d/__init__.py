@@ -23,7 +23,8 @@ model is one file, the flat layers of mesh/planar/layers.py with the mesh sizes 
 seconds to minutes.
 
 mom25d is not imported here, and not installed in the Python environment of gds2sim: run.py starts runner.py with
-the python of mom25d's own environment (this_computer.py). Building and checking a model need no mom25d.
+the python of mom25d's own environment (this_computer.py), which environment.py checks and makes. Building and
+checking a model need no mom25d.
 
 What the solver can't have is refused by check(), never approximated: a dielectric that is drawn in the layout
 (with it the MIM capacitor and a passivation that follows the metal), layers with a sheet resistance, port walls, ports of
@@ -67,7 +68,7 @@ class Mom25d (Simulator):
     name = "mom25d"
     label = "MoM 2.5D"
     physics = "em"
-    experimental = True                 # for model scripts only, until the reference models are compared
+    experimental = True                 # compared with Palace for a few models only
     model_folder = "mom25d_model"
     script_function = "create_mom25d"
     script_package = "gds2sim.palace"
@@ -79,11 +80,17 @@ class Mom25d (Simulator):
     mesh_request = None                 # no gmsh model
     capabilities = Capabilities(ports=True, loss_tangent=True, adaptive_frequency_sweep=True)
 
+    @property
+    def own_environment (self):
+        from . import environment       # not loaded with the package, see _run_module()
+        return environment
+
     def installed (self):
         """What is missing here. A note: models can be built and checked, but not solved on this computer."""
         if this_computer.python() is None:
             return [messages.note("mom25d, the solver of MoM 2.5D models, was not found on this computer: no "
-                                  f"Python environment of it is stored in {this_computer.choice_path()}.")]
+                                  f"Python environment of it is stored in {this_computer.choice_path()}. "
+                                  f"`python -m {__name__}.environment --install` installs it.")]
         return []
 
     def read (self, settings, *, in_place=False):

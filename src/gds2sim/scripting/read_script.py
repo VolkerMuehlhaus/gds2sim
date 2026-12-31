@@ -22,8 +22,8 @@
     python -m gds2sim.scripting.read_script model.py --json     the same for a program
 
 The script runs as itself, up to the place where it builds its first model: create_palace(), create_elmer(),
-create_elmer_thermal(), create_openems() or create_model(). There, the model is read and checked with the simulator
-(read() and check()), and the script ends. Nothing is meshed, written for the solver or solved.
+create_elmer_thermal(), create_openems(), create_mom25d() or create_model(). There, the model is read and checked
+with the simulator (read() and check()), and the script ends. Nothing is meshed, written for the solver or solved.
 
 A script is code and runs as code: a program that reads scripts for someone else starts this module as a process of
 its own, with the command above. A script of gds2openEMS that calls setupSimulation() itself builds no model through
@@ -129,7 +129,7 @@ def read_model (script, overrides=None):
         sys.argv[:], sys.path[:] = before[1], before[2]
     if found is None or found[1] is None:
         raise ModelError(f"{os.path.basename(script)} ended without building a model through create_palace(), "
-                         "create_elmer(), create_elmer_thermal() or create_openems().")
+                         "create_elmer(), create_elmer_thermal(), create_openems() or create_mom25d().")
 
     name, settings, excite_ports = found
     settings.update(overrides or {})

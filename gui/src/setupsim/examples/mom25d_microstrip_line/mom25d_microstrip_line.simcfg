@@ -1,0 +1,50 @@
+{
+    "application": "setupEM",
+    "data_format": "1.0",
+    "saved_values": {
+        "unit": 1e-06,
+        "purpose": [
+            0
+        ],
+        "GdsFile": "line_short_viaport.gds",
+        "SubstrateFile": "SG13G2_FEM_FDTD_300um.xml",
+        "fstart": 0.1,
+        "fstop": 50.0,
+        "preprocess_gds": false,
+        "refined_cellsize": 2.0,
+        "cellname": "",
+        "variable_overrides": {},
+        "model_basename": "mom25d_microstrip_line",
+        "numfreq": 401,
+        "merge_polygon_size": 0.0,
+        "fill_factor_correction": false,
+        "sweep_accuracy": 0.001,
+        "ground_plane_layers": [],
+        "thick_metal_sheets": 4,
+        "numThreads": 0
+    },
+    "ports": [
+        {
+            "portnumber": 1,
+            "source_layernum": 201,
+            "target_layername": null,
+            "from_layername": "Metal1",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        },
+        {
+            "portnumber": 2,
+            "source_layernum": 202,
+            "target_layername": null,
+            "from_layername": "Metal1",
+            "to_layername": "TopMetal2",
+            "direction": "Z",
+            "port_Z0": 50.0,
+            "voltage": 1.0
+        }
+    ],
+    "elmer_mode": false,
+    "simulator": "mom25d"
+}

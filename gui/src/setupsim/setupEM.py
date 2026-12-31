@@ -37,6 +37,7 @@ from gds2sim.palace import *
 from gds2sim import run as solver_run       # the run plan that a build leaves in the folder of a model
 from gds2sim.core.messages import ModelError
 from gds2sim.core import ports as core_ports
+from gds2sim.core import settings as settings_description
 
 # shared building blocks used by both setupEM.py and setupThermal.py
 # __package__ is None/"" when this file is run directly (e.g. `python setupEM.py`)
@@ -407,6 +408,41 @@ class FrequenciesTab(QWidget):
         self.fdump_label.setVisible(not at_all)
         self.fdump_edit.setVisible(not at_all)
         self.fdump_enabled_checkbox.setVisible(at_all)
+        note = self._fit_fstart()
+        tab = getattr(self.MainWindow, "create_model_tab", None)
+        if note and tab is not None:
+            tab.log_area.appendPlainText(note + "\n")
+
+    def _fstart_problem(self, text):
+        """What is wrong with a first frequency (the text of its field, in GHz) for the simulator of the window,
+        "" if nothing is. Some simulators need one above 0."""
+        setting = self.MainWindow.simulator.settings.get("fstart")
+        try:
+            value = float(text)
+        except ValueError:
+            return ""       # empty, or no number: save_values() says it
+        if setting is None or settings_description.is_allowed(setting, value * 1e9):
+            return ""
+        return (f"fstart must be {settings_description.allowed_text(setting)} for "
+                f"{self.MainWindow.simulator.label}.")
+
+    def _fstart_start_value(self):
+        """The first frequency of a new model of the window's simulator, as text in GHz."""
+        setting = self.MainWindow.simulator.settings["fstart"]
+        return f"{(setting.default if setting.gui_default is None else setting.gui_default) / 1e9:g}"
+
+    note_of_loading = ""    # what load_values() changed, for the log of the file that was opened
+
+    def _fit_fstart(self):
+        """The simulator of the window doesn't take the first frequency of the model (0 for MoM 2.5D), after
+        another simulator was chosen or a file was opened: the field gets the start value of this simulator.
+        Returns the line for the log, "" if the field stays as it is."""
+        before = self.start_edit.text()
+        if not self._fstart_problem(before):
+            return ""
+        self.start_edit.setText(self._fstart_start_value())
+        return (f"fstart was {before} GHz. {self.MainWindow.simulator.label} needs a first frequency above 0: it "
+                f"is {self.start_edit.text()} GHz now (Frequencies tab).")
 
     def setting_widgets(self, key):
         """The fields that show a setting which has a generated row, for the main window."""
@@ -446,6 +482,11 @@ class FrequenciesTab(QWidget):
             except Exception:
                 QMessageBox.warning(self, "Error", "Not a valid value for fstart")
                 self.start_edit.setText(str(get_preference(self.MainWindow.APP_NAME, "fstart", "0")))
+                return False
+            problem = self._fstart_problem(self.start_edit.text())
+            if problem:
+                QMessageBox.warning(self, "Error", problem)
+                self.start_edit.setText(self._fstart_start_value())
                 return False
             saved_values ["fstart"] = fstart
 
@@ -540,6 +581,8 @@ class FrequenciesTab(QWidget):
         fstart_default = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstart", "0"))
         fstop_default  = "" if discrete_freqs_given else str(get_preference(self.MainWindow.APP_NAME, "fstop", "50"))
         self.start_edit.setText(str(saved_values.get("fstart",fstart_default)))
+        note = self._fit_fstart()
+        self.note_of_loading = note if "fstart" in saved_values else ""     # a new model just starts with it
         self.stop_edit.setText(str(saved_values.get("fstop",fstop_default)))
         self.step_edit.setText(str(saved_values.get("fstep","")))
 
@@ -2108,6 +2151,8 @@ class MeshTab(QWidget):
         self.form_area.addWidget(self.form)
         for widget in self._box_side_widgets:
             widget.setVisible(self._has_box_sides)
+        # a simulator without a box (MoM 2.5D) has nothing in this box
+        self.mesh_group.setVisible(self._has_box_sides or self.form.has_hosted_rows)
 
         fields = self.form.fields
         if self._has_cellsize_override:
@@ -3517,9 +3562,9 @@ class MainWindow(MainWindowBase):
         super()._update_in_place_menu()
         if not hasattr(self, "simulator_actions"):
             return
-        for action in self.simulator_actions.values():
+        for name, action in self.simulator_actions.items():
             action.setEnabled(True)
-            action.setToolTip("")
+            action.setToolTip(simulator_choice.menu_tooltip(simulator_choice.get(name)))
         if getattr(self, "script_model", None) is not None:
             for name, other in self.simulator_actions.items():
                 # the simulators of the other kind of model stay: they open another window, as Open does
@@ -3535,6 +3580,10 @@ class MainWindow(MainWindowBase):
     def window_title(self):
         return PROGRAM_NAME + ' ' + self.simulator_short_label()
 
+    def notes_after_loading(self):
+        note, self.frequencies_tab.note_of_loading = self.frequencies_tab.note_of_loading, ""
+        return [note]
+
     def set_simulator(self, name):
         """Set the window up for a simulator of gds2sim ('palace', 'elmer'): the tabs show what it has."""
         self.simulator = simulator_choice.get(name)
@@ -3546,6 +3595,7 @@ class MainWindow(MainWindowBase):
         self.create_model_tab._update_viewer_button()
         self.create_model_tab.update_action_buttons()
         self.file_tab.show_fill_factor_correction()
+        self.file_tab.show_via_merge()
         self.create_model_tab.apply_preference_visibility()
         self.look_for_engines()
 
@@ -3641,7 +3691,7 @@ class MainWindow(MainWindowBase):
         return {"ports": simulation_ports_to_struct(simulation_ports), **simulator_choice.config_entry(self.simulator)}
 
     # ---------- Preserve mode hooks (see MainWindowBase) ----------
-    PRESERVE_TOOLS = ("palace", "elmer", "openems")
+    PRESERVE_TOOLS = ("palace", "elmer", "openems", "mom25d")
 
     # for a click on them in the Code tab: their values are in a table with a row for each port wall, which is only
     # there when the model has one
