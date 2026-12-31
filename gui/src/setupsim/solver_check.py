@@ -75,6 +75,9 @@ OWN_ENVIRONMENT_INTRO = ("Looks for {solver}, the solver of {label} models, on t
 OWN_ENVIRONMENT_MISSING = ("{solver}, the solver of {label} models, is not installed on this computer. The button below "
                            "installs it from GitHub into a Python environment of its own ({folder}). This takes a "
                            "few minutes.")
+OWN_ENVIRONMENT_OTHER = ("{solver} is ready, but it is not the version that this program was tested with: results can "
+                         "differ, and what is new in {label} models can be missing. The button below installs the "
+                         "tested version into a Python environment of its own ({folder}).")
 ELMER_MISSING = ("No Elmer found. Install Elmer FEM from https://www.elmerfem.org/ (on Windows with its installer, "
                  "then set ELMER_HOME to its folder; on Linux with your distribution's Elmer package), and "
                  "restart this program.")
@@ -208,11 +211,14 @@ class SolverCheckDialog(QDialog):
     When the output contains `missing_mark` and the check ends with exit code 2, there is no solver: the
     window shows `missing_text`, and with `install` also a button that runs an installation in the same
     window. `install()` asks the user and returns (program, arguments), or None, or a text to show when it
-    has started the installation somewhere else: then the button checks again."""
+    has started the installation somewhere else: then the button checks again.
+
+    When a check that ends well contains `other_mark`, the solver is there but is another version than the
+    tested one: the window shows `other_text` and the same button."""
 
     def __init__(self, title, intro, program, arguments, solver="Palace", missing_mark=NO_PALACE,
                  missing_text=PALACE_MISSING_WINDOWS, install=None, install_text="Install Palace...",
-                 missing_codes=(2,), parent=None):
+                 missing_codes=(2,), other_mark="", other_text="", parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle(title)
@@ -223,6 +229,8 @@ class SolverCheckDialog(QDialog):
         self._missing_text = missing_text
         self._install = install
         self._missing_codes = missing_codes
+        self._other_mark = other_mark
+        self._other_text = other_text
         self._check = (program, arguments)
         self._installing = False
 
@@ -295,6 +303,10 @@ class SolverCheckDialog(QDialog):
         self.exit_code = exit_code
         if exit_status == QProcess.CrashExit:
             self._set_status("Stopped.", "red")
+        elif (exit_code == 0 and self._other_mark and self._install is not None and not self._installing
+              and self._other_mark in self.output.toPlainText()):
+            self._set_status(self._other_text, "")
+            self.install_button.setVisible(True)
         elif exit_code == 0:
             self._set_status(f"{self._solver} is ready.", "green")
         elif exit_code in self._missing_codes and not self._installing and self._missing_mark in self.output.toPlainText():

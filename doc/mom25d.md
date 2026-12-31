@@ -11,6 +11,7 @@ Only the conductors are meshed. The dielectrics are layers without an end, so th
 - Inductors, transformers, baluns and lines on the metal layers, with their vias.
 - The stackups `SG13G2_FEM_FDTD_300um.xml` and `SG13G2_FEM_FDTD_300um_passicut.xml`, and others that are flat.
 - Ports between two layers (direction Z) and ports within a layer (X, Y), one shape each.
+- MIM capacitors that are two plates in plain oxide, as in `legacy/SG13G2_FEM_200um.xml`. See [Thin films](#thin-films).
 - Dielectric loss tangent and the conductivity of the substrate.
 
 ## What it refuses
@@ -19,12 +20,11 @@ A model with one of these stops with a message. Nothing is approximated silently
 
 | In the model | Why |
 |---|---|
-| a dielectric with an outline: `MIM_DK`, `LBE`, the passivation of the `passi3D` stackup | the solver has dielectric layers without an end only. So no MIM capacitors |
+| a dielectric with an outline: `MIM_DK`, `LBE`, the passivation of the `passi3D` stackup | the solver has dielectric layers without an end only. So no MIM capacitor of the unified stackups, where the film is drawn |
 | a layer with a sheet resistance: resistors, the top plate of a MIM capacitor | the solver has one conductivity for all shapes at one height. A poly resistor has a body and contact ends of different sheet resistance at the same height, joined to each other |
 | port walls (calibrated ports at the box side) | there is no box |
 | a port of several shapes | the solver needs one shape for a port |
 | two metal layers that touch in height | the solver needs a distance between two metals |
-| two metal layers less than 0.2 µm apart: a MIM capacitor drawn as two plates in plain oxide, as in `legacy/SG13G2_FEM_200um.xml` | the solver gives too little capacitance for such a thin film, and a finer mesh does not cure it |
 
 Not refused, but with a warning in the log: conductors of one layer that are too close for this solver, as the fingers of a MOM capacitor. See [Narrow gaps](#narrow-gaps).
 
@@ -97,6 +97,19 @@ The log names the narrowest gap of each layer that is affected, with its place:
 
 The gap that a port within a layer bridges does not count. The model is solved in every case.
 
+### Thin films
+
+Two metal layers with a thin film between them are the plates of a capacitor. Where they lie on top of each other, the solver gives both the same cells: the charge on one plate is the mirror image of the charge on the other, and cells that don't match can't hold it. The capacitance then comes out too small, and changes with the mesh size.
+
+The mesh preview shows it: under the upper plate, the two plates have the same cells.
+
+For the RF MIM capacitor of SG13G2 (30 × 15 µm, drawn with `legacy/SG13G2_FEM_200um.xml`), the capacitance is 682 fF with mesh sizes from 2 µm down to 0.3 µm. The PDK model has 682 fF.
+
+- **It needs the mom25d that this version installs.** An earlier one gives too little capacitance, so a model with a film below 0.2 µm stops there with a message. See [Installation](#installation) for the update.
+- **Only where the film is plain oxide between two metal layers.** In the unified stackups the upper plate has a sheet resistance and the film is drawn: both are refused, see the table above.
+- **One film per metal.** A metal with a film above and one below shares its cells with one of the two. The solver names the other one in a warning: its capacitance is too small.
+- The loss of the plates was not compared with another solver.
+
 ### Wide ground planes
 
 A plane is meshed like every other conductor, with cells all over it. Named in `ground_plane_layers` (in setupSim: "Layers with ground planes", an advanced setting of the Mesh tab), a layer gets fine cells only below the other conductors. In the D-band balun example of setupSim that halves the number of unknowns.
@@ -146,6 +159,8 @@ python -m gds2sim.simulators.mom25d.environment --install
 Both make the environment in `~/.gds2sim/mom25d_env`, install mom25d there with pip, and store where it is in `~/.gds2sim/mom25d.json`. Without `--install`, the command only checks.
 
 mom25d changes fast, and its results change too. gds2sim is tested with one commit of it, and this is the one that gets installed. The log of each run names the version that solved it, and warns when it is another one.
+
+**After an update of setupSim** the mom25d on the computer can be the one of the earlier version. The check window says so and shows the button **Install mom25d**, which replaces it. The command with `--install` does the same.
 
 **Your own mom25d:** to use an environment that you made yourself, write its Python into `~/.gds2sim/mom25d.json`. It needs mom25d with the extra `chip` (`pip install -e "mom25d/Engine[chip]"`):
 

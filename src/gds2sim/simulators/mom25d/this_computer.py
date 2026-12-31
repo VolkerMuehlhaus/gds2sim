@@ -33,7 +33,9 @@ import os
 CHOICE_ENV = "GDS2SIM_MOM25D"
 DEFAULT_FILE = os.path.join("~", ".gds2sim", "mom25d.json")
 
-TESTED = "5a7102e5bc65e39908758103c0d801feb7f1c35e"     # commit of https://github.com/erdarnel/mom25d, 2026-12-30
+# mom25d 0.3.0 with the same cells for the two plates of a thin film (pull request 16 of https://github.com/erdarnel/mom25d),
+# 2026-12-31. The commit is in the mirror that environment.SOURCE names
+TESTED = "36d820c0c65770ab2534469615027be0313c5501"
 
 
 def choice_path ():

@@ -50,6 +50,9 @@ from . import this_computer
 LABEL = "MoM 2.5D"          # the simulator, for the designer
 SOLVER = "mom25d"
 NOT_READY = "mom25d is not ready"       # what a program that shows the output looks for
+# The same for a mom25d that is there and solves the test model, but is another one than the tested one: a program
+# can then offer the installation, which replaces it
+OTHER_VERSION = "this is not the mom25d that this version of gds2sim was tested with"
 # The copy of https://github.com/erdarnel/mom25d (Eric Darnel) that keeps the commits that gds2sim was tested with
 SOURCE = "https://github.com/VolkerMuehlhaus/mom25d"
 DEFAULT_FOLDER = os.path.join("~", ".gds2sim", "mom25d_env")
@@ -126,9 +129,16 @@ def install (folder=None, source=None):
     say(f"\nInstalling {wanted}\nwith what it needs (numpy, scipy, numba, shapely, matplotlib). This takes a few "
         "minutes.\n")
     # -I: nothing of this environment (PYTHONPATH) reaches the other one
-    if _run([python, "-I", "-m", "pip", "install", "--disable-pip-version-check", wanted]) != 0:
+    pip = [python, "-I", "-m", "pip", "install", "--disable-pip-version-check"]
+    if _run(pip + [wanted]) != 0:
         say(f"\nERROR: mom25d could not be installed. {NOT_READY}.")
         return 2
+    if source is None and not this_computer.is_tested((installed(python) or {}).get("commit", "")):
+        # pip keeps a mom25d that is there if it has the version number of the one that was asked for
+        say("\nAnother mom25d of this version number was there: it is replaced.\n")
+        if _run(pip + ["--force-reinstall", "--no-deps", wanted]) != 0:
+            say(f"\nERROR: mom25d could not be installed. {NOT_READY}.")
+            return 2
     this_computer.store(python=python)
     say(f"\nStored in {this_computer.choice_path()}: {python}\n")
     say("The first model in a new environment takes a minute or two longer: the solver is compiled then.\n")
@@ -171,8 +181,9 @@ def report ():
     if tested:
         say("This is the mom25d that this version of gds2sim was tested with.")
     else:
-        say("WARNING: " + ("this is not" if commit else "it can't be told whether this is") + " the mom25d that this "
-            f"version of gds2sim was tested with (commit {this_computer.TESTED[:10]}). Results can differ.")
+        say("WARNING: " + (OTHER_VERSION if commit else "it can't be told whether this is the mom25d that this "
+                           "version of gds2sim was tested with")
+            + f" (commit {this_computer.TESTED[:10]}). Results can differ.")
     if found.get("missing"):
         say("ERROR: this mom25d does not have the interface that gds2sim was written for:")
         for line in found["missing"]:
