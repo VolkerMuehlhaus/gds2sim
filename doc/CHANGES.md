@@ -10,7 +10,7 @@ setupSim (`gui/`) includes setupEM up to: **0.28.0** (2026-12-26)
 
 ## 0.1.0 (in development)
 
-Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version names it at its end, for example (0.1.0b9).
+Test versions: 0.1.0b1 to 0.1.0b12. An entry that came with a later test version names it at its end, for example (0.1.0b9).
 
 ### Highlights
 
@@ -20,6 +20,7 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 - A start script installs everything, and one click updates it.
 - Layout Preview in 3D, and the Create Model tab as steps that keep the results of earlier runs.
 - The Code tab edits a script, with checks and suggestions.
+- MoM 2.5D: a fast solver for inductors, transformers and lines (experimental).
 
 ### New
 
@@ -36,8 +37,8 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 - **File > Examples**: 28 examples with picture, keywords and model size. "Copy and Open" makes your own copy. See [Examples](setupsim_reference.md#examples).
 - **Preferences: start values for each simulator.** A mesh size for Palace is no longer the start value of an openEMS model. See [Preferences](setupsim_reference.md#preferences).
 - **Field viewer**: the fields have names in words with their units. A right-click on the Z slider jumps to a layer, now also in EM results. (0.1.0b7)
-- **Field viewer: "Hide values below range"** draws only where the field reaches the color range, so that what lies behind becomes visible. The legend text has a thin edge and can be read on any model. See [3D Field Viewer](setupsim_reference.md#3d-field-viewer).
-- **Field viewer, Palace results**: the surface current density has its name, unit and magnitude, and a clip no longer mixes the values of two materials at their boundary.
+- **Field viewer: "Hide values below range"** draws only where the field reaches the color range, so that what lies behind becomes visible. The legend text has a thin edge and can be read on any model. See [3D Field Viewer](setupsim_reference.md#3d-field-viewer). (0.1.0b12)
+- **Field viewer, Palace results**: the surface current density has its name, unit and magnitude, and a clip no longer mixes the values of two materials at their boundary. (0.1.0b12)
 - **Update with one click**: Help > Version information shows the newest versions and installs them. See [Update](installation.md#update). (0.1.0b5)
 
 **Settings files and scripts**
@@ -77,7 +78,7 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 
 - **A start script installs setupSim** on Windows and Linux, with Palace if you want it. Run it again to update. Or `pip install setupsim`. See [Installation](installation.md). (0.1.0b2)
 - **`setupSim` works in every terminal on Windows**, without activating the environment. See [The commands](installation.md#the-commands). (0.1.0b3)
-- **MoM 2.5D, a new fast solver (experimental)**: Simulator > MoM 2.5D solves inductors, transformers and lines in seconds, with [mom25d](https://github.com/erdarnel/mom25d). setupSim installs the solver. What it can't model is refused with a message. See [MoM 2.5D](mom25d.md).
+- **MoM 2.5D, a new fast solver (experimental)**: Simulator > MoM 2.5D solves inductors, transformers and lines in seconds, with [mom25d](https://github.com/erdarnel/mom25d). setupSim installs the solver. What it can't model is refused with a message. See [MoM 2.5D](mom25d.md). (0.1.0b12)
 - **setupSim installs Palace** (on Windows in WSL) **and the Python modules of openEMS**: Simulator > Check Palace Installation, Check openEMS Installation. See [Palace](installation.md#palace) and [openEMS](installation.md#openems).
 - **Palace starts on computers with hyper-threading**: the set-up takes the real cores. If Palace stops with "not enough slots available", run the start script again. (0.1.0b4)
 - **RHEL 8, Rocky 8 and AlmaLinux 8**: the set-up installs gmsh 4 there. If setupSim doesn't start ("GLIBCXX_3.4.26 not found"), run the start script again. (0.1.0b10)
@@ -86,27 +87,27 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 
 **For scripts and other programs**
 
-- **MoM 2.5D in scripts**: `create_mom25d()`. See [MoM 2.5D](mom25d.md#a-model-script).
-- **Who made the solvers**: [credits](CREDITS.md) for Palace, Elmer, openEMS, mom25d and Gmsh, with their references in `CITATION.cff`.
+- **MoM 2.5D in scripts**: `create_mom25d()`. See [MoM 2.5D](mom25d.md#a-model-script). (0.1.0b12)
+- **Who made the solvers**: [credits](CREDITS.md) for Palace, Elmer, openEMS, mom25d and Gmsh, with their references in `CITATION.cff`. (0.1.0b12)
 - **One interface for all simulators**: `gds2sim.simulators` checks the settings, builds a model, and lists its run commands and results. Errors, warnings and notes come as data. See [Simulators](architecture/README.md#7-simulators).
 - **Simulators and settings as data**: `python -m gds2sim.simulators --json` and `python -m gds2sim.core.settings palace --json`. See [gds2sim for other tools](FOR_OTHER_TOOLS.md) and [Settings](architecture/settings.md).
 - **Running a model from the library**: `gds2sim.run` starts a model on this computer, in WSL or on a server over ssh, with log, memory and Stop. See [Running](architecture/README.md#10-running).
-- **A look at the target before a run**: free memory, cores, and whether a solver runs there already. A second run on a busy target can be refused.
-- **What a model will need, before the run**: `simulator.estimate(folder)` gives size, memory and what can be said about the run time, for all four simulators. See [Estimates](architecture/README.md#estimates).
-- **A mesh size with its reasons**: `simulator.suggest_mesh_size(model)`. See [Mesh size advice](architecture/README.md#mesh-size-advice).
-- **A server for AI assistants, first version** (`mcp_server/`): one set of tools for all simulators, from checking and building a model to running it. Not released; today's server is gds2palace_mcp. See [MCP server](architecture/README.md#15-mcp-server).
-- **Building the model of a script without a window**: `python -m gds2sim.scripting.build_script model.py`. Nothing is solved.
-- **A settings file as the model, without a window**: `python -m gds2sim.scripting.settings_file coil.simcfg` writes the model script that Create Model writes. The server for AI assistants takes a settings file this way, and writes values that the designer agreed to into it. It opens a model in setupSim when the designer asks for it. See [MCP server](architecture/README.md#what-is-built).
+- **A look at the target before a run**: free memory, cores, and whether a solver runs there already. A second run on a busy target can be refused. (0.1.0b12)
+- **What a model will need, before the run**: `simulator.estimate(folder)` gives size, memory and what can be said about the run time, for all four simulators. See [Estimates](architecture/README.md#estimates). (0.1.0b12)
+- **A mesh size with its reasons**: `simulator.suggest_mesh_size(model)`. See [Mesh size advice](architecture/README.md#mesh-size-advice). (0.1.0b12)
+- **A server for AI assistants, first version** (`mcp_server/`): one set of tools for all simulators, from checking and building a model to running it. Not released; today's server is gds2palace_mcp. See [MCP server](architecture/README.md#15-mcp-server). (0.1.0b12)
+- **Building the model of a script without a window**: `python -m gds2sim.scripting.build_script model.py`. Nothing is solved. (0.1.0b12)
+- **A settings file as the model, without a window**: `python -m gds2sim.scripting.settings_file coil.simcfg` writes the model script that Create Model writes. The server for AI assistants takes a settings file this way, and writes values that the designer agreed to into it. It opens a model in setupSim when the designer asks for it. See [MCP server](architecture/README.md#what-is-built). (0.1.0b12)
 - **Reading results from the library**: S-parameters, fields, the run summary and temperatures, in the same form for all simulators. See [Results](architecture/README.md#11-results).
-- **Mixed mode and figures of merit** (`gds2sim.results.networks`, `gds2sim.results.figures`): differential and common mode, other reference impedances, terminated ports, and the values of transformers, baluns, couplers, dividers and lines. Touchstone files of version 2 are read. See [the tools of the server](../mcp_server/README.md).
-- **Numbers from S-parameters** (`gds2sim.results.numbers`): range, passivity, values at frequencies, and L, C, Q and self-resonance. The server for AI assistants reports results with them.
-- **The server for AI assistants asks before it chooses accuracy**: conductor model, FEM order and mesh size are the designer's choice, with what each one costs. The help of the conductor model says that meshed conductors make a much larger model. See [its tools](../mcp_server/README.md).
-- **The server for AI assistants asks before a run replaces results**, as setupSim does, can wait for a build or a run, and reports the version of Palace. See [its tools](../mcp_server/README.md).
-- **The server for AI assistants starts a model from a layout**: it describes the layout, writes a new settings file and its ports, and can draw port shapes into a copy of the layout. See [its tools](../mcp_server/README.md).
-- **Ports are checked against the layout**: a warning for a port that touches no conductor at one end, or that a conductor shorts. For all simulators; it never stops a model. See the [FAQ](FAQ.md#how-do-i-check-where-a-port-is-in-the-model).
-- **The server for AI assistants knows the stackup**: layers, heights and materials of a stackup file as numbers, and the Stackup Editor as a window. Its pictures of fields can be cut at a layer by name. See [its tools](../mcp_server/README.md).
-- **The server for AI assistants shows results**: the model in gmsh or AppCSXCAD, fields in the field viewer (as a window, or as a picture for the assistant), S-parameters in the result viewer. See [its tools](../mcp_server/README.md).
-- **Equivalent circuits without a window** (`gds2sim.results.circuit`): fits a circuit to an S-parameter file with snp2le and returns netlist and element values. The server for AI assistants uses it.
+- **Mixed mode and figures of merit** (`gds2sim.results.networks`, `gds2sim.results.figures`): differential and common mode, other reference impedances, terminated ports, and the values of transformers, baluns, couplers, dividers and lines. Touchstone files of version 2 are read. See [the tools of the server](../mcp_server/README.md). (0.1.0b12)
+- **Numbers from S-parameters** (`gds2sim.results.numbers`): range, passivity, values at frequencies, and L, C, Q and self-resonance. The server for AI assistants reports results with them. (0.1.0b12)
+- **The server for AI assistants asks before it chooses accuracy**: conductor model, FEM order and mesh size are the designer's choice, with what each one costs. The help of the conductor model says that meshed conductors make a much larger model. See [its tools](../mcp_server/README.md). (0.1.0b12)
+- **The server for AI assistants asks before a run replaces results**, as setupSim does, can wait for a build or a run, and reports the version of Palace. See [its tools](../mcp_server/README.md). (0.1.0b12)
+- **The server for AI assistants starts a model from a layout**: it describes the layout, writes a new settings file and its ports, and can draw port shapes into a copy of the layout. See [its tools](../mcp_server/README.md). (0.1.0b12)
+- **Ports are checked against the layout**: a warning for a port that touches no conductor at one end, or that a conductor shorts. For all simulators; it never stops a model. See the [FAQ](FAQ.md#how-do-i-check-where-a-port-is-in-the-model). (0.1.0b12)
+- **The server for AI assistants knows the stackup**: layers, heights and materials of a stackup file as numbers, and the Stackup Editor as a window. Its pictures of fields can be cut at a layer by name. See [its tools](../mcp_server/README.md). (0.1.0b12)
+- **The server for AI assistants shows results**: the model in gmsh or AppCSXCAD, fields in the field viewer (as a window, or as a picture for the assistant), S-parameters in the result viewer. See [its tools](../mcp_server/README.md). (0.1.0b12)
+- **Equivalent circuits without a window** (`gds2sim.results.circuit`): fits a circuit to an S-parameter file with snp2le and returns netlist and element values. The server for AI assistants uses it. (0.1.0b12)
 - **The code of gds2openEMS is part of gds2sim**, with one GDSII reader and one stackup reader for all simulators. Scripts that import `gds2openEMS` work with the stand-in, and build the same models.
 
 ### Changed
@@ -136,7 +137,7 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 ### Fixes
 
 - **Port inductance of wide ports**: the `_deembedded` files (Palace and openEMS) were wrong for ports much wider than long. For ports up to 3 times wider than long, the value changes by 8 % or less. gds2palace has the same fix. (0.1.0b11)
-- An assembly split at the bumps (chiplet_xml_composer): layout and stackup of a piece are found. Before, **Show layout** and **Show Stackup** said that the files were missing.
+- An assembly split at the bumps (chiplet_xml_composer): layout and stackup of a piece are found. Before, **Show layout** and **Show Stackup** said that the files were missing. (0.1.0b12)
 - Conformal passivation (`_passi3D`): a layout with holes and slanted edges on TopMetal2, such as the Butler matrix, no longer stops with "touches another conductor layer". (0.1.0b6)
 - openEMS: a simulation that is not stable ends with an error, and writes no S-parameter file. It can happen with `PML_8` sides next to silicon or metal: use `MUR` there.
 - openEMS: the estimated port inductance had the wrong sign for a port with the direction `-x` or `-y`.
@@ -148,6 +149,7 @@ Test versions: 0.1.0b1 to 0.1.0b11. An entry that came with a later test version
 - Results of a run on a server are copied again when copying failed once.
 - Two programs that start a run in the same model folder at the same moment: only one run begins.
 - Reading a layout: no more warning "could not auto-repair" for a shape that only touches itself.
+- **Start** shows "Starting ..." at once. Before, the window showed nothing for a second or two. (0.1.0b12)
 - The error about the surrounding airbox has the message of gmsh.
 - If the folder of a model can't be created, the message says why.
 - setupSim: a port number 0 is no longer left out without a message.
