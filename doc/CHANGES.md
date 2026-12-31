@@ -142,6 +142,7 @@ Test versions: 0.1.0b1 to 0.1.0b12. An entry that came with a later test version
 
 ### Fixes
 
+- MoM 2.5D: no wrong warning "no conductor at its upper end" for a port between two layers that is drawn with an area. See [Vertical currents are wires](mom25d.md#vertical-currents-are-wires). (0.1.0b13)
 - **Port inductance of wide ports**: the `_deembedded` files (Palace and openEMS) were wrong for ports much wider than long. For ports up to 3 times wider than long, the value changes by 8 % or less. gds2palace has the same fix. (0.1.0b11)
 - An assembly split at the bumps (chiplet_xml_composer): layout and stackup of a piece are found. Before, **Show layout** and **Show Stackup** said that the files were missing. (0.1.0b12)
 - Conformal passivation (`_passi3D`): a layout with holes and slanted edges on TopMetal2, such as the Butler matrix, no longer stops with "touches another conductor layer". (0.1.0b6)

@@ -107,6 +107,8 @@ The log does not point to this setting by itself, except in one case: where the 
 
 Everything vertical is a thin wire, not a sheet or a volume: a via, a port between two layers, and the short joints that connect the sheets of one metal every few µm. A wire has a diameter and a resistance. An array of vias becomes one wire, or a few for a wide array, with the resistance of all its vias.
 
+A port between two layers that is drawn with an area sits at one edge of its shape: the lower edge if the shape is wider than high, else the left edge. A Palace model has a tube port there, the four side walls of the shape. The [mesh preview](#mesh-preview) shows where the port is.
+
 ### Quadrilaterals, not triangles
 
 A cell is a quadrilateral wherever the shape allows it, and a triangle in the remaining places, mostly at corners and crossings. mom25d stores a quadrilateral as two triangles, and its own plot (`mesh.plot()`) draws both. The line between the two is not part of the solution, so the preview of gds2sim leaves it out.
