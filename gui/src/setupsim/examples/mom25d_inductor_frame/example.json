@@ -5,7 +5,7 @@
     "ports": 2,
     "frequency": "0.1-20 GHz",
     "size": "small",
-    "run": "a few seconds, less than 1 GB of memory, 5,100 unknowns",
+    "run": "a few seconds, less than 1 GB of memory, 6,400 unknowns",
     "text": "The square inductor inside a ground frame of the Palace examples, with the method of moments. The ports lie in the metal plane, between the coil and the frame.",
     "keywords": [
         "inductor",

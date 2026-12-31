@@ -277,7 +277,7 @@ _add(EVERY, "refined_cellsize", "float", required=True, gui_default=5, minimum=0
                                     "source. Away from the sources the mesh grows slowly to the maximum size. Choose "
                                     "it from the smallest heat source, e.g. the emitter fingers of a transistor."),
               "openems": dict(gui_default=1),
-              "mom25d": dict(gui_default=2, help="This solver meshes only the metal: one row of narrow cells "
+              "mom25d": dict(gui_default=1, help="This solver meshes only the metal: one row of narrow cells "
                                                  "along each conductor edge, where the current crowds, and wider "
                                                  "cells between the two rows. This is the width of the cells at "
                                                  "the edges. The solver makes them narrower where another "

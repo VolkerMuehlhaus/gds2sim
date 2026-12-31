@@ -11,7 +11,7 @@
         "fstart": 0.1,
         "fstop": 50.0,
         "preprocess_gds": false,
-        "refined_cellsize": 2.0,
+        "refined_cellsize": 1.0,
         "cellname": "",
         "variable_overrides": {},
         "model_basename": "mom25d_microstrip_line",

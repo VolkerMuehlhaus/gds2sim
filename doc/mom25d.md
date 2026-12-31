@@ -73,6 +73,8 @@ The picture is the mesh of three conductors with edge cells of 2 µm and inner c
 
 **When the inner cells matter.** The field of the other turns drives currents in wide metal, and one cell between the edge cells can't follow them: the loss comes out too high. So the inner cells are at most 6 µm wide by default. A conductor has two or more of them only if it is wider than two edge cells plus the inner size: with coarse edge cells, a conductor of medium width still has one. The [mesh preview](#mesh-preview) shows what each conductor gets.
 
+**Which size for the edge cells.** setupSim starts with 1 µm. For four examples of setupSim (the microstrip line, two inductors and the transformer), the S-parameters with 1 µm were as close to a Palace model as with 2 µm or closer, for up to twice the unknowns and a few seconds more. Much smaller cells cost more than they give: with 0.3 µm the runs took minutes, and the line did not fit into the memory of a notebook.
+
 ### Sheets for thick metal
 
 A cell has no thickness. A thick metal is therefore solved as several sheets of cells above each other, the outer ones on its top and bottom face (`thick_metal_sheets`, an advanced setting). All sheets of a metal have the same cells. They are a little wider than the drawn metal: this stands for the field that gets in between them at the side walls.
@@ -157,7 +159,7 @@ The script is a Palace script with other settings and `create_mom25d()` at the e
 settings['fstart'] = 0.1e9            # must be above 0
 settings['fstop'] = 50e9
 settings['numfreq'] = 401
-settings['refined_cellsize'] = 2      # the narrow cells along the conductor edges
+settings['refined_cellsize'] = 1      # the narrow cells along the conductor edges
 
 ...                                   # ports, stackup and layout as in any script
 

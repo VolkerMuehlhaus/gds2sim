@@ -5,7 +5,7 @@
     "ports": 2,
     "frequency": "0.1-50 GHz",
     "size": "small",
-    "run": "a few seconds, about 1.5 GB of memory, 11,800 unknowns",
+    "run": "less than a minute, about 3 GB of memory, 22,000 unknowns",
     "text": "The short TopMetal2 line over a Metal1 ground plane of the Palace examples, with the method of moments. The ports go from the ground plane up to the line.",
     "keywords": [
         "microstrip",
