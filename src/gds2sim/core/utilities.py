@@ -176,13 +176,29 @@ def unified_replacement (filename):
     return f"{process}_FEM_FDTD_300um{variant}.xml"
 
 
+def mom_replacement (filename):
+    """The stackup for MoM 2.5D of the same process as a legacy IHP stackup, e.g. SG13G2_MoM_300um.xml for
+    SG13G2_FEM_200um.xml. None where there is none: SG13CMOS5L needs none, it has no MIM capacitor."""
+    unified = unified_replacement(filename)
+    process = unified.split("_")[0] if unified else ""
+    return f"{process}_MoM_300um.xml" if process in ("SG13G2", "IntM4TM2") else None
+
+
+def for_new_models (filename):
+    """The end of a message about a legacy stackup: what new models take, "" if nothing replaces it. Both files,
+    because a script asks for its stackup before it says which simulator it is for."""
+    unified, mom = unified_replacement(filename), mom_replacement(filename)
+    if not unified:
+        return ""
+    if not mom:
+        return f" For new models: {unified}, the stackup for all simulators."
+    return f" For new models: {unified} (Palace, Elmer, openEMS) or {mom} (MoM 2.5D)."
+
+
 def legacy_stackup_note (filename):
     """The note for a model that uses a legacy stackup of gds2sim."""
-    replacement = unified_replacement(filename)
-    text = f"Note: {os.path.basename(filename)} is a legacy stackup (XML_stackups/{LEGACY_FOLDER})."
-    if replacement:
-        text += f" For new models: {replacement}, the stackup for all simulators."
-    return text
+    return (f"Note: {os.path.basename(filename)} is a legacy stackup (XML_stackups/{LEGACY_FOLDER})."
+            + for_new_models(filename))
 
 
 def stackup_path (filename=None, fdtd=False, package='gds2sim'):
@@ -286,8 +302,8 @@ def get_agents_guide_path ():
 def get_stackup_path (filename=None):
     """Full path of a stackup file that ships with gds2sim, e.g.
     XML_filename = utilities.get_stackup_path('SG13G2_FEM_FDTD_300um.xml')
-    A legacy stackup (subfolder legacy) is found too, with a note that names the stackup for all simulators that
-    replaces it. Without a filename, prints the stackup folders and the available files.
+    A legacy stackup (subfolder legacy) is found too, with a note that names the stackups that
+    replace it. Without a filename, prints the stackup folders and the available files.
     Args:
         filename (string): stackup file name without path
     Returns:

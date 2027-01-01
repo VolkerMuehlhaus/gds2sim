@@ -154,12 +154,8 @@ def is_legacy_stackup (path, more_folders=()):
 
 def legacy_stackup_message (name, path):
     """The log line for a model that uses a legacy stackup: it keeps working, new models take the unified one."""
-    text = (f"Stackup {name} is a legacy stackup: using the copy in {shorten_path_for_display(path)}, "
-            "the model stays the same.")
-    replacement = core_utilities.unified_replacement(name)
-    if replacement:
-        text += f" For new models: {replacement}, the stackup for all simulators."
-    return text
+    return (f"Stackup {name} is a legacy stackup: using the copy in {shorten_path_for_display(path)}, "
+            "the model stays the same." + core_utilities.for_new_models(name))
 
 
 # ---------------------------------------------------------------------------------------------- start values
