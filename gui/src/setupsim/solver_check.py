@@ -57,11 +57,13 @@ NO_ELMER = "Elmer not found"
 NO_OPENEMS = "The Python modules of openEMS are not ready"
 
 INSTALLATION = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md"
+# for a designer who has the solver already: what the program looks for is in the output above
+INSTALLED_ALREADY = "If {solver} is installed already, the output above says how setupSim finds it."
 PALACE_MISSING_WINDOWS = ("No Palace found in WSL (Linux on Windows). The button below installs it there, in a window of "
-                          "its own.")
+                          "its own. " + INSTALLED_ALREADY.format(solver="Palace"))
 PALACE_MISSING_LINUX = ("No Palace found. The button below installs it without sudo. To install the Apptainer container "
                         "on a computer where you have sudo, run this in a terminal instead: "
-                        "python -m gds2sim.scripts.setup_palace")
+                        "python -m gds2sim.scripts.setup_palace. " + INSTALLED_ALREADY.format(solver="Palace"))
 PALACE_IN_OTHER_WINDOW = "Palace is installed in the other window. When it is finished there, press Check Again."
 OPENEMS_MISSING_WINDOWS = ("setupSim can't use openEMS yet: its Python modules are missing here or don't load. If openEMS is "
                            "not installed, get it from https://github.com/thliebig/openEMS-Project/releases first. Then "
@@ -72,9 +74,10 @@ OPENEMS_MISSING_LINUX = ("setupSim can't use openEMS yet: its Python modules are
 # a solver with a Python environment of its own (gds2sim: Simulator.own_environment, a module)
 OWN_ENVIRONMENT_INTRO = ("Looks for {solver}, the solver of {label} models, on this computer, and solves a small test "
                          "model with it.")
-OWN_ENVIRONMENT_MISSING = ("{solver}, the solver of {label} models, is not installed on this computer. The button below "
-                           "installs it from GitHub into a Python environment of its own ({folder}). This takes a "
-                           "few minutes.")
+OWN_ENVIRONMENT_MISSING = ("{solver}, the solver of {label} models, is not installed on this computer. \"Install "
+                           "{solver}\" installs it from GitHub into a Python environment of its own ({folder}). This "
+                           "takes a few minutes. If it is installed already, \"Use an Existing {solver}...\" asks for the "
+                           "python program of its environment.")
 OWN_ENVIRONMENT_OTHER = ("{solver} is ready, but it is the one of an earlier setupSim: results can differ, and what "
                          "is new in {label} models can be missing. The button below replaces it, in {folder}, with "
                          "the version that this setupSim was tested with. This takes a few minutes.")
@@ -82,7 +85,7 @@ OWN_ENVIRONMENT_KEPT = ("{solver} is ready, but it is not the version that this 
                         "differ. setupSim did not install it, so it stays as it is.")
 ELMER_MISSING = ("No Elmer found. Install Elmer FEM from https://www.elmerfem.org/ (on Windows with its installer, "
                  "then set ELMER_HOME to its folder; on Linux with your distribution's Elmer package), and "
-                 "restart this program.")
+                 "restart this program. " + INSTALLED_ALREADY.format(solver="Elmer"))
 
 
 def gds2sim_dir():
@@ -216,11 +219,16 @@ class SolverCheckDialog(QDialog):
     has started the installation somewhere else: then the button checks again.
 
     When a check that ends well contains `other_mark`, the solver is there but is another version than the
-    tested one: the window shows `other_text`, and with `other_install` the same button."""
+    tested one: the window shows `other_text`, and with `other_install` the same button.
+
+    `existing()`: for a solver that is on the computer but was not found. A second button, shown where the first
+    one is: it asks the user where the solver is and returns (program, arguments) that take it from there, or
+    None."""
 
     def __init__(self, title, intro, program, arguments, solver="Palace", missing_mark=NO_PALACE,
                  missing_text=PALACE_MISSING_WINDOWS, install=None, install_text="Install Palace...",
-                 missing_codes=(2,), other_mark="", other_text="", other_install=True, parent=None):
+                 missing_codes=(2,), other_mark="", other_text="", other_install=True, existing=None,
+                 existing_text="", parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle(title)
@@ -234,6 +242,8 @@ class SolverCheckDialog(QDialog):
         self._other_mark = other_mark
         self._other_text = other_text
         self._other_install = other_install
+        self._existing = existing
+        self._looking = False       # the command of `existing` runs
         self._check = (program, arguments)
         self._installing = False
 
@@ -259,6 +269,10 @@ class SolverCheckDialog(QDialog):
         self.install_button.setVisible(False)
         self.install_button.clicked.connect(self._start_install)
         buttons.addWidget(self.install_button)
+        self.existing_button = QPushButton(existing_text)
+        self.existing_button.setVisible(False)
+        self.existing_button.clicked.connect(self._use_existing)
+        buttons.addWidget(self.existing_button)
         self.again_button = QPushButton("Check Again")
         self.again_button.setVisible(False)
         self.again_button.clicked.connect(self._check_again)
@@ -306,15 +320,19 @@ class SolverCheckDialog(QDialog):
         self.exit_code = exit_code
         if exit_status == QProcess.CrashExit:
             self._set_status("Stopped.", "red")
-        elif (exit_code == 0 and self._other_mark and self._install is not None and not self._installing
-              and self._other_mark in self.output.toPlainText()):
+        elif (exit_code == 0 and self._other_mark and self._install is not None
+              and (not self._installing or self._looking) and self._other_mark in self.output.toPlainText()):
             self._set_status(self._other_text, "")
             self.install_button.setVisible(self._other_install)
         elif exit_code == 0:
             self._set_status(f"{self._solver} is ready.", "green")
+        elif self._looking and exit_code in self._missing_codes:
+            self._set_status(f"{self._solver} was not found there: see the output above.", "red")
+            self.again_button.setVisible(True)      # shows both buttons again
         elif exit_code in self._missing_codes and not self._installing and self._missing_mark in self.output.toPlainText():
             self._set_status(self._missing_text, "red")
             self.install_button.setVisible(self._install is not None)
+            self.existing_button.setVisible(self._existing is not None)
         elif exit_code == 1:
             self._set_status("The smoke test failed: see the output above.", "red")
         elif exit_code == 2 and self._installing:
@@ -323,11 +341,22 @@ class SolverCheckDialog(QDialog):
         else:
             self._set_status(f"The check could not run (exit code {exit_code}): see the output above.", "red")
 
+    def _use_existing(self):
+        command = self._existing()
+        if command is None:
+            return
+        self.install_button.setVisible(False)
+        self.existing_button.setVisible(False)
+        self._installing = self._looking = True
+        self.output.appendPlainText("")
+        self._start(*command)
+
     def _start_install(self):
         command = self._install()
         if command is None:
             return
         self.install_button.setVisible(False)
+        self.existing_button.setVisible(False)
         if isinstance(command, str):
             self._set_status(command, "")
             self.again_button.setVisible(True)
@@ -338,7 +367,7 @@ class SolverCheckDialog(QDialog):
 
     def _check_again(self):
         self.again_button.setVisible(False)
-        self._installing = False
+        self._installing = self._looking = False
         self.output.clear()
         self._start(*self._check)
 

@@ -168,7 +168,13 @@ mom25d changes fast, and its results change too. gds2sim is tested with one comm
 
 This is only for a mom25d that setupSim installed. One that you installed yourself stays as it is: the log and the check window only say that it is not the tested version.
 
-**Your own mom25d:** to use an environment that you made yourself, write its Python into `~/.gds2sim/mom25d.json`. It needs mom25d with the extra `chip` (`pip install -e "mom25d/Engine[chip]"`):
+**Your own mom25d:** to use an environment that you made yourself, press **Use an Existing mom25d** in the check window and choose the python program of that environment. It needs mom25d with the extra `chip` (`pip install -e "mom25d/Engine[chip]"`). Without setupSim:
+
+```
+python -m gds2sim.simulators.mom25d.environment --use C:/path/to/mom25d_env/Scripts/python.exe
+```
+
+Both write `~/.gds2sim/mom25d.json`:
 
 ```json
 {"python": "C:/path/to/mom25d_env/Scripts/python.exe"}

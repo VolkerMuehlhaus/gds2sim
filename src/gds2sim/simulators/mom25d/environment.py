@@ -26,6 +26,9 @@ the mom25d that this gds2sim was tested with (this_computer.TESTED) there with p
 the internet, and no git: pip takes the archive of that commit from SOURCE. If an earlier --install made an
 environment, in whatever folder, the mom25d there is replaced (earlier(), install_folder()).
 
+    python -m gds2sim.simulators.mom25d.environment --use <python>   use the mom25d of an environment that is there
+                                                                     already: stores its python, then the same
+
     --folder <folder>     another place for the environment
     --source <place>      another place of mom25d: the address of its repository on GitHub (the commit stays the
                           tested one), or a folder with its source (installed as it is)
@@ -50,6 +53,7 @@ from ...results import touchstone
 from . import this_computer
 
 LABEL = "MoM 2.5D"          # the simulator, for the designer
+MODULE = __spec__.name if __spec__ else __name__        # not __name__: that is "__main__" in a run with python -m
 SOLVER = "mom25d"
 NOT_READY = "mom25d is not ready"       # what a program that shows the output looks for
 # The same for a mom25d that is there and solves the test model, but is another one than the tested one: a program
@@ -58,6 +62,8 @@ OTHER_VERSION = "this is not the mom25d that this version of gds2sim was tested 
 # The copy of https://github.com/erdarnel/mom25d (Eric Darnel) that keeps the commits that gds2sim was tested with
 SOURCE = "https://github.com/VolkerMuehlhaus/mom25d"
 DEFAULT_FOLDER = os.path.join("~", ".gds2sim", "mom25d_env")
+# for a designer who has the solver already
+DOCUMENT = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md#a-solver-that-is-already-installed"
 PACKAGE_FOLDER = "Engine"       # the folder of the Python package in the repository
 EXTRAS = "chip"                 # what its solver for chips needs: shapely, numba
 
@@ -150,7 +156,7 @@ def ready ():
 
 def command (*arguments):
     """(program, arguments) that run this module, for a program that shows its lines."""
-    return sys.executable, ["-u", "-m", __name__, *arguments]
+    return sys.executable, ["-u", "-m", MODULE, *arguments]
 
 
 def requirement (source=None):
@@ -175,6 +181,38 @@ def _run (arguments):
     for line in process.stdout:
         say(line.rstrip("\r\n"))
     return process.wait()
+
+
+# ------------------------------------------------------------------------------------ a mom25d that is there already
+
+def use_command (python):
+    """(program, arguments) that take the mom25d of the environment with this python, for a program with a window."""
+    return command("--use", python)
+
+
+def existing_help ():
+    """What a designer who has mom25d already can do, as lines for the report."""
+    example = json.dumps({"python": python_of("<folder of that environment>")}, indent=4)
+    lines = ["", "If mom25d is on this computer already, in a Python environment of its own, say where:",
+             f"    python -m {MODULE} --use <the python of that environment>",
+             f"or write the file {this_computer.choice_path()} yourself:",
+             *("    " + line for line in example.splitlines())]
+    if os.name == "nt":
+        lines.append("In this file, every \\ of a path is written twice, or as /.")
+    return "\n".join(lines + [f"More: {DOCUMENT}"])
+
+
+def use (path):
+    """Store the python of an environment that has mom25d already, and report. Returns the exit code."""
+    path = os.path.abspath(os.path.expanduser(path))
+    python = python_of(path) if os.path.isdir(path) else path
+    if not os.path.isfile(python):
+        say(f"ERROR: {python} is not there. Name the python program of the environment that has mom25d, for "
+            f"example {python_of('<folder of that environment>')}. {NOT_READY}.")
+        return 2
+    this_computer.store(python=python)
+    say(f"Stored in {this_computer.choice_path()}: {python}\n")
+    return report()
 
 
 # --------------------------------------------------------------------------------------------------------- install
@@ -227,15 +265,23 @@ def report ():
     """Say what is on this computer, and solve the test model. Returns the exit code."""
     python = this_computer.python()
     if python is None:
-        stored = this_computer.read_choice().get("python")
-        say(f"{NOT_READY}: " + (f"its Python environment is no longer there ({stored})." if stored else
-                                f"no Python environment of it is stored for this computer "
-                                f"({this_computer.choice_path()})."))
+        stored, problem = this_computer.read_choice().get("python"), this_computer.choice_problem()
+        if problem:
+            say(f"{NOT_READY}: the file {this_computer.choice_path()}, which says where it is, can't be read: "
+                f"{problem}")
+        elif stored:
+            say(f"{NOT_READY}: its Python environment is no longer there ({stored}, from "
+                f"{this_computer.choice_path()}).")
+        else:
+            say(f"{NOT_READY}: no Python environment of it is stored for this computer "
+                f"({this_computer.choice_path()}).")
+        say(existing_help())
         return 2
     say(f"Python environment of mom25d: {python}")
     found = installed(python)
     if not found or not found.get("version"):
         say(f"{NOT_READY}: it is not installed in this Python environment.")
+        say(existing_help())
         return 2
     if found.get("problem"):
         say(f"{NOT_READY}: it is installed, but its solver for chips doesn't load.\n{found['problem']}")
@@ -286,16 +332,22 @@ def solve_test_model (tested=True):
 
 
 def main (argv=None):
-    parser = argparse.ArgumentParser(prog=f"python -m {__name__}", description="The Python environment of mom25d, "
+    parser = argparse.ArgumentParser(prog=f"python -m {MODULE}", description="The Python environment of mom25d, "
                                      "the solver of MoM 2.5D models: look at it, or make it.")
     parser.add_argument("--install", action="store_true", help="make the environment and install mom25d in it")
     parser.add_argument("--folder", help="with --install: the folder of the environment (default: the one that "
                                          f"an earlier --install made, else {DEFAULT_FOLDER})")
     parser.add_argument("--source", help="with --install: another place of mom25d, the address of its repository "
                                          "on GitHub or a folder with its source")
+    parser.add_argument("--use", metavar="PYTHON", help="use the mom25d that is installed already: the python "
+                                                        "program of its environment, or the folder of the environment")
     arguments = parser.parse_args(argv)
     if (arguments.folder or arguments.source) and not arguments.install:
         parser.error("--folder and --source belong to --install")
+    if arguments.use and arguments.install:
+        parser.error("--use takes a mom25d that is there, --install makes one: give one of the two")
+    if arguments.use:
+        return use(arguments.use)
     return install(arguments.folder, arguments.source) if arguments.install else report()
 
 

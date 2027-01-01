@@ -357,6 +357,15 @@ def main(argv=None):
         missing = " and ".join(n for n, p in (("ElmerSolver", solver), ("ElmerGrid", grid)) if p is None)
         print(f"ERROR: {NO_ELMER}: {missing} is missing. gds2sim looks in ELMER_HOME/bin, then on PATH. Install "
               "Elmer FEM (https://www.elmerfem.org/), and on Windows set ELMER_HOME to its folder.")
+        home = os.environ.get("ELMER_HOME", "")
+        print("\nIf Elmer is on this computer already: set the variable ELMER_HOME to its folder, the one that has "
+              "the folder bin with\nElmerSolver and ElmerGrid in it, or put that folder bin on the PATH. Then start "
+              "this program again.\n"
+              + (f"ELMER_HOME is {home} now" + ("" if os.path.isdir(os.path.join(home, "bin")) else
+                                                 ", which has no folder bin") + "." if home
+                 else "ELMER_HOME is not set now.")
+              + "\nMore: https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md"
+                "#a-solver-that-is-already-installed")
         return 2
     with open(os.path.join(data, "expected.json")) as f:
         expected = json.load(f)
