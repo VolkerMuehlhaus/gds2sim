@@ -192,6 +192,18 @@ def test_setupem_notes_a_stackup_for_other_simulators(tmp_path, em_window):
         assert not note.isHidden() and "made for FDTD, FEM (thermal), not for FEM (EM) models" in note.text()
 
 
+def test_mom25d_takes_a_stackup_for_mom_or_fem(tmp_path, em_window):
+    em_window.simulator_actions["mom25d"].trigger()
+    assert em_window.simulator.name == "mom25d"
+    for simulators in ("MOM", "FEM_EM", "FDTD FEM_EM MOM"):
+        assert read_stackup_made_for(em_window, tmp_path, simulators).isHidden()
+    note = read_stackup_made_for(em_window, tmp_path, "FDTD")
+    assert not note.isHidden() and "made for FDTD, not for MoM models" in note.text()
+    note = read_stackup_made_for(em_window, tmp_path, "MOM")
+    em_window.simulator_actions["palace"].trigger()             # the note follows the simulator
+    assert not note.isHidden() and "made for MoM, not for FEM (EM) models" in note.text()
+
+
 @pytest.mark.parametrize("em_window", ["setupThermal"], indirect=True)
 def test_setupthermal_notes_a_stackup_made_for_em_only(tmp_path, em_window):
     assert read_stackup_made_for(em_window, tmp_path, "FEM_thermal").isHidden()

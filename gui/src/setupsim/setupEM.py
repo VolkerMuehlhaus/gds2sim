@@ -3609,6 +3609,7 @@ class MainWindow(MainWindowBase):
         self.create_model_tab.update_action_buttons()
         self.file_tab.show_fill_factor_correction()
         self.file_tab.show_via_merge()
+        self.file_tab.update_simulator_note(getattr(self, "metals_list", None), self.stackup_simulator())
         self.create_model_tab.apply_preference_visibility()
         self.look_for_engines()
 
@@ -3782,8 +3783,12 @@ class MainWindow(MainWindowBase):
 
     def stackup_simulator(self):
         # the kind of simulation of the window's simulator: FDTD for openEMS, FEM_EM for Palace and Elmer EM alike
-        simulator = getattr(self, "simulator", None)
-        return "FDTD" if getattr(simulator, "name", "") == "openems" else "FEM_EM"
+        name = getattr(getattr(self, "simulator", None), "name", "")
+        if name == "mom25d":
+            # a stackup for MoM or for FEM (EM) is fine: the solver itself refuses what it can't have (layers.describe())
+            made_for = getattr(getattr(self, "metals_list", None), "simulators", None) or ()
+            return "FEM_EM" if "FEM_EM" in made_for else "MOM"
+        return "FDTD" if name == "openems" else "FEM_EM"
 
     def stackup_layers_for_this_model(self, metals_list):
         # layers for thermal models only (Type="thermal", stackup format 4.0) are not in EM models: not shown in the
