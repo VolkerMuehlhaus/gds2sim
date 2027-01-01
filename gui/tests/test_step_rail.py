@@ -310,10 +310,47 @@ def test_stop_is_in_the_step_that_is_going_on(window, monkeypatch, step, preview
     assert kind(tab.create_model_btn) == kind(tab.create_run_btn) == "plain", "nothing else to start meanwhile"
 
 
+@pytest.mark.parametrize("points", [9, 11, 14])
+def test_no_title_or_button_is_cut_off(app, points):
+    """The fonts of a Linux desktop are wider than those of Windows: "Simulation" and "Create" were cut off."""
+    from PySide6.QtWidgets import QPushButton
+    before = app.font()
+    font = app.font()
+    font.setPointSizeF(points)
+    app.setFont(font)
+    try:
+        rail = step_rail.StepRail()
+        buttons = []
+        for key, title, text in (("mesh", "Model file", "Create"), ("simulation", "Simulation", "Start")):
+            buttons.append(QPushButton(text))
+            rail.add_step(key, title).set_action(buttons[-1], "play")
+        log = QPushButton("Log of the last run")
+        rail.add_step("results", "Results").add_to_list(log, "log")
+        stop = QPushButton("Stop")
+        rail.set_stop_button(stop)
+        rail.show()
+        widths = set()
+        for running in (None, "mesh", "simulation", None):
+            for bold in (None, *buttons, log):
+                for button in (*buttons, log):
+                    step_rail.dress(button, kind="primary" if button is bold else "plain")
+                rail.set_running(running)
+                for _ in range(3):
+                    QApplication.processEvents()
+                widths.add(rail.width())
+                texts = [step.title_label for step in rail.steps.values()] + [*buttons, log, stop]
+                assert [w.text() for w in texts if w.isVisible() and w.width() < w.sizeHint().width()] == []
+        assert len(widths) == 1 and widths.pop() >= step_rail.WIDTH, "the log beside it stays where it is"
+        rail.set_folded(True)
+        assert rail.maximumWidth() == step_rail.FOLDED_WIDTH
+    finally:
+        app.setFont(before)
+
+
 def test_the_rail_folds(window, monkeypatch):
     tab = window.create_model_tab
     rail = tab.steps
-    assert not rail.is_folded() and rail.width() == step_rail.WIDTH or rail.maximumWidth() == step_rail.WIDTH
+    assert not rail.is_folded() and rail.maximumWidth() >= step_rail.WIDTH
     rail.fold_button.click()
     assert rail.is_folded() and rail.maximumWidth() == step_rail.FOLDED_WIDTH
     assert all(step.content.isHidden() for step in rail.steps.values())
