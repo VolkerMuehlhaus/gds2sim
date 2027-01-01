@@ -16,13 +16,13 @@ Only the conductors are meshed. The dielectrics are layers without an end, so th
 
 ## What it refuses
 
-A model with one of these stops with a message. Nothing is approximated silently.
+A model with one of these stops with a message. Nothing is approximated silently. One exception: port walls in setupSim, see the table.
 
 | In the model | Why |
 |---|---|
 | a dielectric with an outline: `MIM_DK`, `LBE`, the passivation of the `passi3D` stackup | the solver has dielectric layers without an end only. So no MIM capacitor of the unified stackups, where the film is drawn |
 | a layer with a sheet resistance: resistors, the top plate of a MIM capacitor | the solver has one conductivity for all shapes at one height. A poly resistor has a body and contact ends of different sheet resistance at the same height, joined to each other |
-| port walls (calibrated ports at the box side) | there is no box |
+| port walls (calibrated ports at the box side) | there is no box. A script stops with a message. setupSim leaves the port walls out without a message when you change the simulator: the ports then need another form ([issue 92](https://github.com/VolkerMuehlhaus/gds2sim/issues/92)) |
 | a port of several shapes | the solver needs one shape for a port |
 | two metal layers that touch in height, with shapes that lie on each other | the solver needs a distance between two metals. Layers that touch in height but whose shapes stay apart in the layout are taken: the reference sheet for device ports (REF_FOR_TRANSISTOR) next to substrate contacts on Activ, for example |
 
