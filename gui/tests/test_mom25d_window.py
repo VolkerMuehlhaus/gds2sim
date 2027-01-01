@@ -248,7 +248,7 @@ def test_the_mom25d_of_an_earlier_setupsim_is_offered_once(program, tmp_path, mo
     tab.start_simulation()
     assert '"Start Simulation" was not started: mom25d, the solver of MoM 2.5D models, is the one of an earlier ' \
            'setupSim. The window "Check MoM 2.5D Installation" replaces it. Without that, "Start Simulation" uses ' \
-           'the earlier one from now on.' in log(window)
+           'the earlier one from now on. Help > Check for updates can replace it later.' in log(window)
     assert not os.path.isdir(tmp_path / "mom25d_model"), "nothing was built"
     dialog = window.solver_check_window
     assert dialog.windowTitle() == "Check MoM 2.5D Installation"
