@@ -30,7 +30,7 @@ import warnings
 from simstackup import StackupError, StackupWarning, reader as _reader
 
 # The reader of gds2palace with the same features. Programs show it and write it into stackup files.
-__version__ = "1.12.0"
+__version__ = "1.12.1"
 
 _OLD_NAMES = {
     "_parse_schema_version": "parse_schema_version",

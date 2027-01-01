@@ -40,6 +40,7 @@ Test versions: 0.1.0b1 to 0.1.0b13. An entry that came with a later test version
 - **Field viewer: "Hide values below range"** draws only where the field reaches the color range, so that what lies behind becomes visible. The legend text has a thin edge and can be read on any model. See [3D Field Viewer](setupsim_reference.md#3d-field-viewer). (0.1.0b12)
 - **Field viewer, Palace results**: the surface current density has its name, unit and magnitude, and a clip no longer mixes the values of two materials at their boundary. (0.1.0b12)
 - **Update with one click**: Help > Check for updates shows the newest versions and installs them. See [Update](installation.md#update). (0.1.0b5)
+- **Stackup Editor: check box MoM** under "Made for simulators", for a stackup that fits planar method of moments solvers. MoM 2.5D takes stackups for MoM or for FEM (EM). See [File Description tab](setupsim_reference.md#file-description-tab).
 
 **Settings files and scripts**
 
@@ -146,6 +147,7 @@ Test versions: 0.1.0b1 to 0.1.0b13. An entry that came with a later test version
 
 ### Fixes
 
+- **The note that a stackup is made for other simulators** follows the choice in the menu Simulator. Before, it changed only when the stackup was read again.
 - MoM 2.5D: a layout with device ports (REF_FOR_TRANSISTOR) and Activ was refused because the two layers touch in height. They are refused only where their shapes lie on each other, and each via ends on the metal under it. See [What it refuses](mom25d.md#what-it-refuses). (0.1.0b14)
 - MoM 2.5D: no wrong warning "no conductor at its upper end" for a port between two layers that is drawn with an area. See [Vertical currents are wires](mom25d.md#vertical-currents-are-wires). (0.1.0b13)
 - **Port inductance of wide ports**: the `_deembedded` files (Palace and openEMS) were wrong for ports much wider than long. For ports up to 3 times wider than long, the value changes by 8 % or less. gds2palace has the same fix. (0.1.0b11)

@@ -651,7 +651,7 @@ A free-text description stored as a `<!-- File description: ... -->` XML comment
 
 <img src="./png/filedescription1.png" alt="filedescription" width="750">
 
-Below the description, **Made for simulators** ticks the kinds of simulation the stackup is made for (`Simulators` on `<Stackup>`, stackup format 4.0): **FDTD** (openEMS), **FEM (EM)** (Palace, Elmer EM models) and **FEM (thermal)** (Elmer thermal). Setting up a model of a kind that isn't ticked gives a warning; it still works. Leave all three empty if the file doesn't say.
+Below the description, **Made for simulators** ticks the kinds of simulation the stackup is made for (`Simulators` on `<Stackup>`, stackup format 4.0): **FDTD** (openEMS), **FEM (EM)** (Palace, Elmer EM models), **MoM** (planar method of moments solvers, such as MoM 2.5D) and **FEM (thermal)** (Elmer thermal). Setting up a model of a kind that isn't ticked gives a warning; it still works. MoM 2.5D takes stackups for MoM or for FEM (EM). Leave all four empty if the file doesn't say.
 
 ### XML Preview tab
 
