@@ -190,6 +190,18 @@ def test_what_the_window_says(open_window, latest, reason, text, button):
     assert not any(name in shown for name in ("setupEM", "gds2palace", "gds2openEMS")), "setupSim doesn't use them"
 
 
+def test_the_window_gets_the_height_of_its_text(open_window):
+    """The warning of Qt about a first height that is too small comes only with real windows on Windows, not here"""
+    window = open_window(HAVE)
+    window.status.setText("Looking for newer versions ...")
+    window.adjustSize()
+    window.show()
+    QApplication.processEvents()
+    low = window.height()
+    window.show_newest({**HAVE, "setupsim": "0.1.0b5"}, {})
+    assert window.height() == window.layout().totalHeightForWidth(window.width()) > low
+
+
 def test_a_solver_that_setupsim_installed_has_a_row(open_window, monkeypatch):
     """MoM 2.5D: the newest release of the solver is asked for on GitHub, and the window replaces an older one"""
     mom = simulators.get("mom25d")

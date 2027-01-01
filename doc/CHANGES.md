@@ -154,6 +154,7 @@ Test versions: 0.1.0b1 to 0.1.0b14. An entry that came with a later test version
 - **The note that a stackup is made for other simulators** follows the choice in the menu Simulator. Before, it changed only when the stackup was read again.
 - MoM 2.5D: a layout with device ports (REF_FOR_TRANSISTOR) and Activ was refused because the two layers touch in height. They are refused only where their shapes lie on each other, and each via ends on the metal under it. See [What it refuses](mom25d.md#what-it-refuses). (0.1.0b14)
 - MoM 2.5D: the log named gaps of about 1e-15 µm where two shapes of a layer only touch. (0.1.0b14)
+- Help > Check for updates wrote a harmless Qt warning about the window size to the terminal on Windows. (0.1.0b15)
 - **Via arrays on derived layers** are merged like drawn ones, with the correction for their resistance, and never across two plates. This concerns vias that a stackup splits by what they end on: Via4 and VTFR of the interposer stackup IntM4TM2. gds2palace has the same fix. See [Derived layers](https://github.com/VolkerMuehlhaus/simstackup/blob/main/doc/derived_layers.md). (0.1.0b14)
 - MoM 2.5D: no wrong warning "no conductor at its upper end" for a port between two layers that is drawn with an area. See [Vertical currents are wires](mom25d.md#vertical-currents-are-wires). (0.1.0b13)
 - **Port inductance of wide ports**: the `_deembedded` files (Palace and openEMS) were wrong for ports much wider than long. For ports up to 3 times wider than long, the value changes by 8 % or less. gds2palace has the same fix. (0.1.0b11)
