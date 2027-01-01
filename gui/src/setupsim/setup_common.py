@@ -6256,7 +6256,7 @@ class MainWindowBase(QMainWindow):
         for action, (_, page) in zip(self.web_actions, self.HELP_PAGES):
             action.triggered.connect(lambda checked=False, address=self.HELP_ROOT + page: webbrowser.open(address))
         self.web_examples_action = QAction("Examples ...", self)
-        self.version_action = QAction("Version information...", self)
+        self.version_action = QAction("Check for updates...", self)
         self.web_examples_action.triggered.connect(lambda: self.open_examples())
         self.version_action.triggered.connect(lambda: self.show_version())
         help_menu.addActions(self.web_actions)
@@ -6306,9 +6306,10 @@ class MainWindowBase(QMainWindow):
         self.check_solver_action.triggered.connect(self.check_selected_solver)
         self.simulator_menu.addAction(self.check_solver_action)
 
-    def _check_title(self):
+    def _check_title(self, simulator=None):
         """Name of the check of the chosen solver: menu entry and title of its windows"""
-        return f"Check {simulator_choice.SOLVER_CHECKS.get(self.simulator.name, self.simulator.label)} Installation"
+        simulator = simulator or self.simulator
+        return f"Check {simulator_choice.SOLVER_CHECKS.get(simulator.name, simulator.label)} Installation"
 
     def _name_check_action(self):
         self.check_solver_action.setText(self._check_title() + "...")
@@ -6581,23 +6582,28 @@ class MainWindowBase(QMainWindow):
         return solver_check.install_command(script)
 
     # ---------- a solver with a Python environment of its own (MoM 2.5D): Simulator.own_environment of gds2sim ----------
-    def check_own_environment(self):
+    def check_own_environment(self, simulator=None):
         """The check window of a solver that has its own Python environment: what is there, and a test model. Without
-        the solver, its button installs it."""
-        environment = self.simulator.own_environment
+        the solver, its button installs it. `simulator`: another one than the simulator of the window."""
+        simulator = simulator or self.simulator
+        environment = simulator.own_environment
         window = getattr(self, "solver_check_window", None)
         if window is not None:
             window.close()
         solver_check = self._solver_check_module()
-        names = dict(solver=environment.SOLVER, label=self.simulator.label, folder=environment.default_folder())
+        # a solver of another version: replaced if an earlier setupSim installed it, else it stays as it is
+        earlier = getattr(environment, "earlier", lambda: False)()
+        names = dict(solver=environment.SOLVER, label=simulator.label,
+                     folder=getattr(environment, "install_folder", environment.default_folder)())
         program, arguments = environment.command()
         window = solver_check.SolverCheckDialog(
-            self._check_title(), solver_check.OWN_ENVIRONMENT_INTRO.format(**names), program, arguments,
+            self._check_title(simulator), solver_check.OWN_ENVIRONMENT_INTRO.format(**names), program, arguments,
             solver=environment.SOLVER, missing_mark=environment.NOT_READY,
             missing_text=solver_check.OWN_ENVIRONMENT_MISSING.format(**names),
             install=lambda: environment.command("--install"), install_text=f"Install {environment.SOLVER}",
-            other_mark=getattr(environment, "OTHER_VERSION", ""),
-            other_text=solver_check.OWN_ENVIRONMENT_OTHER.format(**names))
+            other_mark=getattr(environment, "OTHER_VERSION", ""), other_install=earlier,
+            other_text=(solver_check.OWN_ENVIRONMENT_OTHER if earlier
+                        else solver_check.OWN_ENVIRONMENT_KEPT).format(**names))
         window.destroyed.connect(lambda _=None, w=window: self._forget_solver_check_window(w))
         self.solver_check_window = window
         window.show()
@@ -6606,16 +6612,28 @@ class MainWindowBase(QMainWindow):
     def solver_ready(self, what):
         """Before a simulation is started, or a preview that the solver makes: True if the solver is on this
         computer, as far as a quick look tells, or if the simulator says nothing about it. Else nothing is started:
-        the window that installs the solver opens, and the log says it. `what`: the name of the button, for the
+        the window that installs the solver opens, and the log says it. The same happens once for a solver that an
+        earlier setupSim installed and that this one was not tested with. `what`: the name of the button, for the
         log."""
         environment = self.simulator.own_environment
-        if environment is None or environment.ready():
+        if environment is None:
             return True
-        self.check_own_environment()
-        self.create_model_tab.log_area.appendPlainText(
-            f"⚠️ \"{what}\" was not started: {environment.SOLVER}, the solver of {self.simulator.label} models, is not "
-            f"installed on this computer. The window \"{self._check_title()}\" installs it.\n")
-        return False
+        if not environment.ready():
+            self.check_own_environment()
+            self.create_model_tab.log_area.appendPlainText(
+                f"⚠️ \"{what}\" was not started: {environment.SOLVER}, the solver of {self.simulator.label} models, is "
+                f"not installed on this computer. The window \"{self._check_title()}\" installs it.\n")
+            return False
+        if getattr(environment, "update_to_offer", lambda: False)():
+            # the solver that an earlier setupSim installed: offered once, the next time the model starts with it
+            environment.update_offered()
+            self.check_own_environment()
+            self.create_model_tab.log_area.appendPlainText(
+                f"⚠️ \"{what}\" was not started: {environment.SOLVER}, the solver of {self.simulator.label} models, is "
+                f"the one of an earlier setupSim. The window \"{self._check_title()}\" replaces it. Without that, "
+                f"\"{what}\" uses the earlier one from now on.\n")
+            return False
+        return True
 
     _modules_loaded = False     # the modules of openEMS were loaded once, for a quick check before each model
 

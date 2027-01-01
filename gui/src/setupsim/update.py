@@ -17,7 +17,7 @@
 ########################################################################
 """A newer setupSim: is there one on PyPI, can it be installed here, and the update itself. No Qt.
 
-The window Help > Version information (version_window.py) asks installed(), newest() and why_not(). Its button closes
+The window Help > Check for updates (version_window.py) asks installed(), newest() and why_not(). Its button closes
 setupSim and runs this file as a program of its own, because Windows doesn't replace the start programs while they run:
 
     python update.py [--wait PID] [--pause] [--open FILE] setupsim==0.2.0 gds2sim==0.2.0
@@ -59,6 +59,19 @@ def installed():
             found[name] = importlib.import_module(name).__version__ if name in OWN else importlib.metadata.version(name)
         except (ImportError, AttributeError):       # PackageNotFoundError is an ImportError
             continue
+    return found
+
+
+def solvers():
+    """The solvers that setupSim installed into a Python environment of their own (MoM 2.5D), for the version window:
+    [(simulator, {"version": "0.2.0", "earlier": True})]. `earlier`: it is the one of an earlier setupSim, and the check
+    window of the simulator replaces it. A solver that the designer installed is not listed: setupSim leaves it as it is."""
+    from gds2sim import simulators
+    found = []
+    for simulator in simulators.SIMULATORS:
+        here = getattr(simulator.own_environment, "on_this_computer", lambda: None)()
+        if here:
+            found.append((simulator, here))
     return found
 
 
@@ -192,7 +205,7 @@ def update(packages, settings_file=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="update.py", description="Update setupSim. Started by Help > Version information.")
+    parser = argparse.ArgumentParser(prog="update.py", description="Update setupSim. Started by Help > Check for updates.")
     parser.add_argument("--wait", type=int, metavar="PID", help="Windows: first wait until this setupSim is closed")
     parser.add_argument("--pause", action="store_true", help="after an error, wait for Enter before the window closes")
     parser.add_argument("--open", metavar="FILE", help="settings file to open afterwards")

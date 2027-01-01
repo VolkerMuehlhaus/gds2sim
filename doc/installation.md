@@ -152,7 +152,7 @@ See [MoM 2.5D](mom25d.md#installation) for what is installed, and for using a mo
 
 ## Update
 
-**In setupSim** (from 0.1.0b5): Help > Version information shows the installed and the newest versions. If there is a newer one, **Update and restart** closes setupSim, installs the new version and starts setupSim again with the same settings file. On Windows, a window shows the progress. Close the other windows of setupSim too, such as the Stackup Editor: the update waits for them. Let running simulations finish first.
+**In setupSim** (from 0.1.0b5): Help > Check for updates (up to 0.1.0b12: Version information) shows the installed and the newest versions. If there is a newer one, **Update and restart** closes setupSim, installs the new version and starts setupSim again with the same settings file. On Windows, a window shows the progress. Close the other windows of setupSim too, such as the Stackup Editor: the update waits for them. Let running simulations finish first.
 
 The button is missing if setupSim runs from a copy of the repository, or if you can't change the installation, for example on a shared server.
 

@@ -152,6 +152,15 @@ def test_a_solver_of_another_version_is_ready_and_can_be_replaced(app):
         assert dialog.status.text() == "solver is ready." and not dialog.install_button.isVisibleTo(dialog)
     finally:
         dialog.close()
+    # a solver that the program did not install stays: the text, and no button
+    dialog = dialog_for(other, solver="solver", install=install, install_text="Install solver", other_install=False,
+                        other_mark="this is not the tested one", other_text="Not the tested version. It stays.")
+    try:
+        wait(dialog)
+        assert dialog.exit_code == 0 and dialog.status.text() == "Not the tested version. It stays."
+        assert not dialog.install_button.isVisibleTo(dialog)
+    finally:
+        dialog.close()
     # without the mark in the output, and for a solver that has no installation: ready
     for arguments, more in ((["-c", "print('solver is ready.')"], dict(install=install)), (other, {})):
         dialog = dialog_for(arguments, solver="solver", other_mark="this is not the tested one",

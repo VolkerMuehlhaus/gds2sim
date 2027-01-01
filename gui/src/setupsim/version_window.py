@@ -15,7 +15,9 @@
 # limitations under the License.
 #
 ########################################################################
-"""Help > Version information: the installed versions, the newest ones on PyPI, and a button that updates setupSim.
+"""Help > Check for updates: the installed versions, the newest ones on PyPI, and a button that updates setupSim.
+A solver that setupSim installed (MoM 2.5D) has a row too, and if it is the one of an earlier setupSim, a button that
+opens the check window of its simulator, which replaces it.
 
 PyPI is asked when this window opens, in a thread, and at no other time. What can be updated and how: update.py.
 """
@@ -39,6 +41,8 @@ else:
 LABELS = {"setupsim": "setupSim"}
 OFFLINE = "PyPI could not be reached, so the newest versions are not known. Is there an internet connection?"
 RUNNING = "A simulation is still running. Update setupSim when it is finished."
+SOLVER_EARLIER = ("{solver}, the solver of {label} models, is the one of an earlier setupSim. \"Update {solver}\" "
+                  "replaces it with the one that this setupSim was tested with.")
 
 
 class Answer(QObject):
@@ -50,7 +54,7 @@ class VersionWindow(QDialog):
     def __init__(self, main_window):
         super().__init__(main_window)
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setWindowTitle("Version information")
+        self.setWindowTitle("Check for updates")
         self.main_window = main_window
         self.have = update.installed()
         self.packages = []
@@ -68,6 +72,14 @@ class VersionWindow(QDialog):
             grid.addWidget(version, row, 1)
             self.newest_labels[name] = QLabel("..." if name in self.have else "")
             grid.addWidget(self.newest_labels[name], row, 2)
+        # the solvers that setupSim installed
+        self.solvers = update.solvers()
+        for row, (simulator, here) in enumerate(self.solvers, start=grid.rowCount()):
+            grid.addWidget(QLabel(f"{simulator.own_environment.SOLVER} ({simulator.label})"), row, 0)
+            version = QLabel(here["version"])
+            version.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            grid.addWidget(version, row, 1)
+            grid.addWidget(QLabel("a newer one for this setupSim" if here["earlier"] else here["version"]), row, 2)
         grid.setColumnStretch(2, 1)
         layout.addLayout(grid)
 
@@ -86,6 +98,14 @@ class VersionWindow(QDialog):
         self.update_button.clicked.connect(self.start_update)
         buttons.addButton(self.update_button, QDialogButtonBox.ActionRole)
         self.update_button.setVisible(False)        # after addButton(), which shows it
+        self.solver_buttons = []
+        for simulator, here in self.solvers:
+            if here["earlier"]:
+                button = QPushButton(f"Update {simulator.own_environment.SOLVER}...")
+                button.clicked.connect(lambda checked=False, simulator=simulator: self.update_solver(simulator))
+                buttons.addButton(button, QDialogButtonBox.ActionRole)
+                button.setVisible(False)
+                self.solver_buttons.append((button, simulator))
         layout.addWidget(buttons)
 
         answer = Answer()
@@ -108,6 +128,7 @@ class VersionWindow(QDialog):
             self.newest_labels[name].setText(latest.get(name) or "unknown")
         self.packages = update.newer(self.have, latest)
         reason = update.why_not()
+        can_update = False
         if not latest:
             text = OFFLINE
         elif reason:
@@ -118,8 +139,20 @@ class VersionWindow(QDialog):
             text = ("There is a newer version. The update closes setupSim, installs the new version from PyPI and starts "
                     "setupSim again. The solvers stay as they are. Let all simulations finish first.")
             self.update_button.setVisible(True)
+            can_update = True
+        if not can_update:
+            # a solver of an earlier setupSim. Not next to a newer setupSim, which can have another solver again
+            for button, simulator in self.solver_buttons:
+                button.setVisible(True)
+                text += "\n\n" + SOLVER_EARLIER.format(solver=simulator.own_environment.SOLVER, label=simulator.label)
         self.status.setText(text)
         self.adjustSize()
+
+    def update_solver(self, simulator):
+        """The check window of the simulator: it says what is there, and its button replaces the solver."""
+        window = self.main_window
+        self.close()
+        window.check_own_environment(simulator)
 
     def start_update(self):
         window = self.main_window

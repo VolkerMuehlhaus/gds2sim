@@ -160,7 +160,13 @@ Both make the environment in `~/.gds2sim/mom25d_env`, install mom25d there with 
 
 mom25d changes fast, and its results change too. gds2sim is tested with one commit of it, and this is the one that gets installed. The log of each run names the version that solved it, and warns when it is another one.
 
-**After an update of setupSim** the mom25d on the computer can be the one of the earlier version. The check window says so and shows the button **Install mom25d**, which replaces it. The command with `--install` does the same.
+**After an update of setupSim** the mom25d on the computer can be the one of the earlier version. setupSim then offers to replace it:
+
+- The first **Start** or **Preview** of a MoM 2.5D model opens the check window with the button **Install mom25d**. This happens once. If you close the window, the next Start uses the earlier solver, and the log of each run says so.
+- **Help > Check for updates** lists mom25d, with the button **Update mom25d**.
+- The command with `--install` does the same.
+
+This is only for a mom25d that setupSim installed. One that you installed yourself stays as it is: the log and the check window only say that it is not the tested version.
 
 **Your own mom25d:** to use an environment that you made yourself, write its Python into `~/.gds2sim/mom25d.json`. It needs mom25d with the extra `chip` (`pip install -e "mom25d/Engine[chip]"`):
 
