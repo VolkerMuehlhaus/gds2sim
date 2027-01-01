@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 import pytest
+from PySide6 import QtCore
 
 from gds2sim.simulators.openems import engines, python_modules
 
@@ -17,6 +18,19 @@ os.environ["GDS2SIM_RUNS"] = os.path.join(_folder, "runs")      # nor the list o
 os.environ["GDS2SIM_MOM25D"] = os.path.join(_folder, "mom25d.json")      # nor where mom25d is
 with open(engines.choice_path(), "w") as f:
     json.dump({"seen": engines.installed_version()}, f)
+
+# Before a module of the program takes QSettings from PySide6: the tests have their own stored settings, in a folder that
+# is deleted at the end. Else the recent files of the tests push those of the user out of the lists, 10 files each.
+SETTINGS_FOLDER = tempfile.TemporaryDirectory(prefix="test_settings_", ignore_cleanup_errors=True)
+
+
+class OwnSettings(QtCore.QSettings):
+    def __init__(self, organization, application):
+        super().__init__(QtCore.QSettings.IniFormat, QtCore.QSettings.UserScope, organization, application)
+
+
+QtCore.QSettings.setPath(QtCore.QSettings.IniFormat, QtCore.QSettings.UserScope, SETTINGS_FOLDER.name)
+QtCore.QSettings = OwnSettings
 
 
 @pytest.fixture(autouse=True)
