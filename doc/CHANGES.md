@@ -40,7 +40,7 @@ Test versions: 0.1.0b1 to 0.1.0b13. An entry that came with a later test version
 - **Field viewer: "Hide values below range"** draws only where the field reaches the color range, so that what lies behind becomes visible. The legend text has a thin edge and can be read on any model. See [3D Field Viewer](setupsim_reference.md#3d-field-viewer). (0.1.0b12)
 - **Field viewer, Palace results**: the surface current density has its name, unit and magnitude, and a clip no longer mixes the values of two materials at their boundary. (0.1.0b12)
 - **Update with one click**: Help > Check for updates shows the newest versions and installs them. See [Update](installation.md#update). (0.1.0b5)
-- **Stackup Editor: check box MoM** under "Made for simulators", for a stackup that fits planar method of moments solvers. MoM 2.5D takes stackups for MoM or for FEM (EM). See [File Description tab](setupsim_reference.md#file-description-tab).
+- **Stackup Editor: check box MoM** under "Made for simulators", for a stackup that fits planar method of moments solvers. See [File Description tab](setupsim_reference.md#file-description-tab).
 
 **Settings files and scripts**
 
@@ -83,6 +83,7 @@ Test versions: 0.1.0b1 to 0.1.0b13. An entry that came with a later test version
 - **`setupSim` works in every terminal on Windows**, without activating the environment. See [The commands](installation.md#the-commands). (0.1.0b3)
 - **MoM 2.5D, a new fast solver (experimental)**: Simulator > MoM 2.5D solves inductors, transformers and lines in seconds, with [mom25d](https://github.com/erdarnel/mom25d). setupSim installs the solver. What it can't model is refused with a message. See [MoM 2.5D](mom25d.md). (0.1.0b12)
 - **MoM 2.5D: MIM capacitors that are two plates in plain oxide**, as in the legacy stackup `SG13G2_FEM_200um.xml`, are solved. The capacitance no longer depends on the mesh size. The MIM capacitors of the unified stackups stay refused. See [Thin films](mom25d.md#thin-films). (0.1.0b13)
+- **MoM 2.5D: stackups for layouts with MIM capacitors**, `SG13G2_MoM_300um.xml` and `IntM4TM2_MoM_300um.xml` (also with its thin film resistor). The stackups for all simulators now say if they are for MoM, and setupSim shows a note for one that is not. See [Which stackup](mom25d.md#which-stackup). (0.1.0b14)
 - **Which solver for which task**: the [FAQ](FAQ.md#which-solver-should-i-use) has a table, also of what each solver can't do, now with MoM 2.5D. (0.1.0b14)
 - **MoM 2.5D: always the newest mom25d.** setupSim installs the newest release from its author, and Help > Check for updates offers each later one. This version was tested with 0.3.1. See [Installation](mom25d.md#installation). (0.1.0b14)
 - **MoM 2.5D: two more warnings**, for finger capacitors and for plates 0.2 to 0.5 µm apart: this solver can give too little capacitance there. See [Narrow gaps](mom25d.md#narrow-gaps) and [Thin films](mom25d.md#thin-films). (0.1.0b14)
@@ -152,6 +153,7 @@ Test versions: 0.1.0b1 to 0.1.0b13. An entry that came with a later test version
 
 - **The note that a stackup is made for other simulators** follows the choice in the menu Simulator. Before, it changed only when the stackup was read again.
 - MoM 2.5D: a layout with device ports (REF_FOR_TRANSISTOR) and Activ was refused because the two layers touch in height. They are refused only where their shapes lie on each other, and each via ends on the metal under it. See [What it refuses](mom25d.md#what-it-refuses). (0.1.0b14)
+- MoM 2.5D: the log named gaps of about 1e-15 µm where two shapes of a layer only touch. (0.1.0b14)
 - **Via arrays on derived layers** are merged like drawn ones, with the correction for their resistance, and never across two plates. This concerns vias that a stackup splits by what they end on: Via4 and VTFR of the interposer stackup IntM4TM2. gds2palace has the same fix. See [Derived layers](https://github.com/VolkerMuehlhaus/simstackup/blob/main/doc/derived_layers.md). (0.1.0b14)
 - MoM 2.5D: no wrong warning "no conductor at its upper end" for a port between two layers that is drawn with an area. See [Vertical currents are wires](mom25d.md#vertical-currents-are-wires). (0.1.0b13)
 - **Port inductance of wide ports**: the `_deembedded` files (Palace and openEMS) were wrong for ports much wider than long. For ports up to 3 times wider than long, the value changes by 8 % or less. gds2palace has the same fix. (0.1.0b11)

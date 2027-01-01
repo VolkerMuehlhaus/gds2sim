@@ -40,10 +40,11 @@ assert gds2openEMS.__version__ == openems.__version__ + "+gds2sim"
 path = utilities.get_stackup_path("SG13G2_FDTD_300um.xml")
 legacy = os.path.join(os.path.dirname(gds2sim.__file__), "XML_stackups", "legacy")
 assert os.path.isfile(path) and os.path.dirname(path) == legacy
-# only the stackups for all simulators (FEM and FDTD in the name) in the main folder, and openEMS finds them there
-from gds2sim.core.utilities import for_all_simulators
+# only the stackups for all simulators (FEM and FDTD in the name) and for MoM 2.5D in the main folder, and openEMS
+# finds them there
+from gds2sim.core.utilities import for_all_simulators, for_mom_only
 main = os.path.dirname(legacy)
-assert all(for_all_simulators(name) for name in os.listdir(main) if name.endswith(".xml"))
+assert all(for_all_simulators(name) or for_mom_only(name) for name in os.listdir(main) if name.endswith(".xml"))
 assert os.path.dirname(utilities.get_stackup_path("SG13G2_FEM_FDTD_300um.xml")) == main
 # a legacy stackup only for its own kind of simulator: openEMS doesn't take the old FEM files
 try:

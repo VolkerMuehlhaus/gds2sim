@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<Stackup schemaVersion="4.0" Simulators="FDTD FEM_EM FEM_thermal">
+<Stackup schemaVersion="4.0" Simulators="FDTD FEM_EM MOM FEM_thermal">
   <!-- Created/modified using the XML Stackup Editor in setupSim -->
   <!-- ============================================================ -->
-  <!-- Open IntM4TM2 parameterized stackup for Palace, Elmer and openEMS (FEM and FDTD), EM+thermal, includes TFR (as a sheet, in thermal models also as the volume HEAT_TFR), full height SiO2+Passivation over TopMetal2. Parameters: air_thickness, total_thickness and k_SiO2. -->
-  <!-- Last changed: 2026-12-21 -->
+  <!-- Open IntM4TM2 parameterized stackup for Palace, Elmer, openEMS and MoM 2.5D (FEM, FDTD and MoM), EM+thermal, includes TFR (as a sheet, in thermal models also as the volume HEAT_TFR), full height SiO2+Passivation over TopMetal2. Parameters: air_thickness, total_thickness and k_SiO2. -->
+  <!-- Last changed: 2027-01-01 -->
   <!-- ============================================================ -->
-  <!-- Heights as in the IHP file libs.tech/parasitics/itf/intm4tm2_typ.itf of IHP-GmbH/OpenIntM4TM2. The MIM capacitor as in gds2palace more_examples/accurate_MIM_modelling (SG13G2_FDTD_modified.xml). More about this file in README.md of this folder. -->
+  <!-- Heights as in the IHP file libs.tech/parasitics/itf/intm4tm2_typ.itf of IHP-GmbH/OpenIntM4TM2. The MIM capacitor as in gds2palace more_examples/accurate_MIM_modelling (SG13G2_FDTD_modified.xml). MoM 2.5D: no MIM capacitors and no thin film resistors (IntM4TM2_MoM_300um.xml has both). More about this file in README.md of this folder. -->
   <!-- Stackup format 4.0 features used (thermal-only layers, temperature coefficients, Simulators, table temperatures in degC) require gds2palace util_stackup_reader.py version 1.12.0 or newer -->
   <Variables>
     <Variable Name="total_thickness" Value="300" Description="Total thickness inc. BEOL" />

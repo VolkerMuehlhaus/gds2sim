@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<Stackup schemaVersion="4.0" Simulators="FDTD FEM_EM FEM_thermal">
+<Stackup schemaVersion="4.0" Simulators="FDTD FEM_EM MOM FEM_thermal">
   <!-- Created/modified using the XML Stackup Editor in setupSim -->
   <!-- ============================================================ -->
-  <!-- SG13CMOS5L parameterized stackup for Palace, Elmer and openEMS (FEM and FDTD), EM+thermal, includes resistors, full height SiO2+Passivation over TopMetal1. Parameters: air_thickness, total_thickness and k_SiO2. -->
-  <!-- Last changed: 2026-12-21 -->
+  <!-- SG13CMOS5L parameterized stackup for Palace, Elmer, openEMS and MoM 2.5D (FEM, FDTD and MoM), EM+thermal, includes resistors, full height SiO2+Passivation over TopMetal1. Parameters: air_thickness, total_thickness and k_SiO2. -->
+  <!-- Last changed: 2027-01-01 -->
   <!-- ============================================================ -->
-  <!-- Heights as in the IHP PDK file ihp-sg13cmos5l/libs.tech/parasitics/itf/sg13cmos5l_typ.itf. More about this file in README.md of this folder. -->
+  <!-- Heights as in the IHP PDK file ihp-sg13cmos5l/libs.tech/parasitics/itf/sg13cmos5l_typ.itf. MoM 2.5D: no resistors. More about this file in README.md of this folder. -->
   <!-- Stackup format 4.0 features used (thermal-only layers, temperature coefficients, Simulators, table temperatures in degC) require gds2palace util_stackup_reader.py version 1.12.0 or newer -->
   <Variables>
     <Variable Name="air_thickness" Value="300" />

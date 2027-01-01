@@ -3782,12 +3782,11 @@ class MainWindow(MainWindowBase):
         self.ports_tab.update_layers(metals_list)
 
     def stackup_simulator(self):
-        # the kind of simulation of the window's simulator: FDTD for openEMS, FEM_EM for Palace and Elmer EM alike
+        # the kind of simulation of the window's simulator: FDTD for openEMS, MOM for MoM 2.5D, FEM_EM for
+        # Palace and Elmer EM alike
         name = getattr(getattr(self, "simulator", None), "name", "")
         if name == "mom25d":
-            # a stackup for MoM or for FEM (EM) is fine: the solver itself refuses what it can't have (layers.describe())
-            made_for = getattr(getattr(self, "metals_list", None), "simulators", None) or ()
-            return "FEM_EM" if "FEM_EM" in made_for else "MOM"
+            return "MOM"
         return "FDTD" if name == "openems" else "FEM_EM"
 
     def stackup_layers_for_this_model(self, metals_list):

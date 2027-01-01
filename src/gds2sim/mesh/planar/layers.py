@@ -45,7 +45,7 @@ a port of several shapes.
 
 import dataclasses
 
-from ...core import messages, port_shapes
+from ...core import messages, port_shapes, utilities
 
 FORMAT = 1
 GROUND = "GROUND"           # the name of the ideal ground plane at the bottom, in ports and vias
@@ -54,6 +54,7 @@ GROUND = "GROUND"           # the name of the ideal ground plane at the bottom, 
 SHEET_THICKNESS = 0.02
 AIR_ABOVE = 1.0             # air above the highest metal, if it stands out of the dielectrics of the stackup
 SAME_HEIGHT = 1e-6          # in drawing units
+THIN_FILMS = ("MIM_DK", "MIM", "TFR")       # layers of the IHP stackups that the stackups for MoM have as conductors
 
 
 @dataclasses.dataclass
@@ -160,6 +161,17 @@ def _conductors (model, polygons, found):
         found.append(messages.error(f"settings['ground_plane_layers']: the layer {name} is not in the stackup.",
                                     setting="ground_plane_layers", layer=name))
     lowest = min((dielectric.zmin for dielectric in model.dielectrics_list.dielectrics), default=0.0)
+    better = utilities.mom_stackup(known)
+
+    def other_stackup (layer):
+        """The sentence that names the stackup for this layer, at the first such layer of the model only."""
+        nonlocal better
+        if layer.name not in THIN_FILMS or not better:
+            return ""
+        name, better = better, None
+        return (f" The stackup {name} has the MIM capacitor as two plates" +
+                (", and the thin film resistor as a conductor" if "TFR" in known else "") + ": use it for this model.")
+
     for layer in model.metals_list.metals:
         shapes = polygons.get(layer.layernum)
         if not shapes or getattr(layer, "is_thermal", False):
@@ -168,13 +180,15 @@ def _conductors (model, polygons, found):
         if layer.is_dielectric:
             found.append(messages.error(f"The model has shapes on {layer.name}, a dielectric with an outline: drawn "
                                         "in the layout, or made from another layer by the stackup. This simulator "
-                                        "has dielectric layers without an end only, so it can't solve this model.",
+                                        "has dielectric layers without an end only, so it can't solve this model."
+                                        + other_stackup(layer),
                                         layer=layer.name))
             continue
         if material is not None and getattr(material, "Rs", 0):
             found.append(messages.error(f"The model has shapes on {layer.name}, a layer with a sheet resistance: a "
                                         "resistor, or a thin plate such as the top of a MIM capacitor. This "
-                                        "simulator has not been tested with such layers, so it doesn't take them.",
+                                        "simulator has not been tested with such layers, so it doesn't take them."
+                                        + other_stackup(layer),
                                         layer=layer.name))
             continue
         sigma = None if material is None else float(material.sigma)     # no material: ideal metal (PEC)

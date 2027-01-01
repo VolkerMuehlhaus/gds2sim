@@ -198,6 +198,7 @@ def test_a_settings_file_names_it(program, tmp_path):  # noqa: F811
 def test_the_stackup_is_the_one_of_a_fem_model():
     assert simulator_choice.stackup_note(MOM, STACKUP) == "", "SG13G2_FEM_300um.xml"
     assert simulator_choice.stackup_note(MOM, "SG13G2_FEM_FDTD_300um.xml") == ""
+    assert simulator_choice.stackup_note(MOM, "SG13G2_MoM_300um.xml") == ""
     note = simulator_choice.stackup_note(MOM, FDTD_STACKUP)
     assert "is named for openEMS (FDTD), and this is a model for MoM 2.5D" in note
 

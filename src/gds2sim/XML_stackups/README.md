@@ -1,6 +1,6 @@
 # IHP stackup files
 
-The stackups in this folder are for all simulators: Palace, Elmer EM, Elmer thermal, openEMS and MoM 2.5D (not `passi3D`, and no MIM capacitors or resistors, see [what it refuses](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/mom25d.md#what-it-refuses)). Use them for new models. Their name has `FEM_FDTD` in it. For the XML format itself, see the [XML stackup format description](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md).
+The stackups in this folder with `FEM_FDTD` in their name are for all simulators: Palace, Elmer EM, Elmer thermal, openEMS and MoM 2.5D. Use them for new models. MoM 2.5D can't take `passi3D`, and for layouts with MIM capacitors it has two files of its own, see [MoM 2.5D](#mom-25d). For the XML format itself, see the [XML stackup format description](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md).
 
 | File | Technology | Passivation over top metal | Default total height |
 |---|---|---|---:|
@@ -10,7 +10,28 @@ The stackups in this folder are for all simulators: Palace, Elmer EM, Elmer ther
 | `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 300 µm |
 | `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
 
+| `SG13G2_MoM_300um.xml` | SG13G2, for MoM 2.5D only | as `SG13G2_FEM_FDTD_300um.xml` | 300 µm |
+| `IntM4TM2_MoM_300um.xml` | IntM4TM2 interposer, for MoM 2.5D only | as `IntM4TM2_FEM_FDTD_300um.xml` | 300 µm |
+
 They need a stackup reader for format 4.0, such as the one of gds2sim. The released gds2palace, gds2openEMS and setupEM can't read them yet. Another chip height: set `total_thickness`, see [Which chip height?](#which-chip-height).
+
+## MoM 2.5D
+
+[MoM 2.5D](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/mom25d.md) has flat dielectric layers without an end, and no layers with a sheet resistance. Which file to take depends on the layout:
+
+| In the layout | SG13G2 | SG13CMOS5L | IntM4TM2 |
+|---|---|---|---|
+| metals and vias only | `SG13G2_FEM_FDTD_300um.xml` or `_passicut` | `SG13CMOS5L_FEM_FDTD_300um.xml` | `IntM4TM2_FEM_FDTD_300um.xml` |
+| MIM capacitors | `SG13G2_MoM_300um.xml` | (none in this technology) | `IntM4TM2_MoM_300um.xml` |
+| thin film resistors (`TFR`) | | | `IntM4TM2_MoM_300um.xml` |
+| poly resistors (`RHIGH`, `RPPD`, `RSIL`), etched silicon (`LBE`) | not possible | not possible | |
+
+The files with `MoM` in their name are the unified files with other thin films. Everything else is the same, so a layout without these films gives the same model with both.
+
+- **The MIM capacitor** is two plates in plain SiO2, as in the legacy FEM files: the plate `MIM` is a conductor of 0.1497 µm with 5e5 S/m, 24.3 nm above Metal5. This gives the same 1.5 fF/µm² and the same 13.36 Ω per square as the film and the sheet of the unified file. `Vmim` goes from the plate to TopMetal1.
+- **The thin film resistor** of IntM4TM2 is a conductor of 80 nm with 5e5 S/m, 25 Ω per square as the sheet of the unified file, and `VTFR` goes down to its top.
+
+`Simulators` in each file says what it is for: `MOM` is in the flat unified files and the two MoM files, not in `passi3D`. The MoM files are not for the other simulators: the plate 24.3 nm above Metal5 makes an openEMS model very slow.
 
 ## Legacy stackups (folder `legacy`)
 
@@ -44,7 +65,7 @@ What differs from the FEM files:
 - **SiO2 thermal conductivity** as the variable `k_SiO2`, 1.1 W/(m K): inter-metal oxide measured by Kleiner, Kühn and Weber 1996 (doi:10.1109/16.535354). The FEM files of SG13G2 and SG13CMOS5L have 1.0, the one of IntM4TM2 has the variable already.
 - **`MIM_equiv` thermal conductivity** `=k_SiO2*100/24.3`, 4.527 W/(m K): the same thermal resistance as the 24.3 nm of SiO2 between Metal5 and the plate in the FEM file. The sheet plate has no volume in a thermal model, a very small heat path.
 - **Field oxide under the resistors** (SG13G2, SG13CMOS5L): a dielectric `FOX_below_RES`, 0.4 µm on the EPI at the height of Activ, only where the derived layer `FOX` (GDS 315: RHIGH, RPPD and RSIL grown by 2 µm) has shapes. Permittivity 3.95 as `fox` in the PDK's ITF file, thermal conductivity 1.4 W/(m K) (Goodson et al. 1993: oxide below the poly is like bulk fused silica). For the Rth of the resistors this gives the same as field oxide everywhere, within 0.5 % ([thermal_simulation_IHP](https://github.com/VolkerMuehlhaus/thermal_simulation_IHP), `testcases/resistors/Rth_vs_PDK_localFOX`). A layout without resistors gets no field oxide, so its model stays as it was. Don't draw on GDS 315.
-- **Stackup format 4.0**: `Simulators="FDTD FEM_EM FEM_thermal"` on `<Stackup>`, the heat layers `HEAT_TRANSISTOR` and `HEAT_RESISTOR` as thermal-only layers (`Type="thermal"`, see below), and the temperatures of the thermal conductivity tables in °C (`TemperatureUnit="C"`).
+- **Stackup format 4.0**: `Simulators="FDTD FEM_EM MOM FEM_thermal"` on `<Stackup>` (without `MOM` in `passi3D`), the heat layers `HEAT_TRANSISTOR` and `HEAT_RESISTOR` as thermal-only layers (`Type="thermal"`, see below), and the temperatures of the thermal conductivity tables in °C (`TemperatureUnit="C"`).
 - **Temperature coefficients of metals and poly resistors**, from the IHP SG13G2 open source Process Specification Rev. 1.2. Metals (section 2.13), `TC1`: Metal1 3400 ppm/K, Metal2 to Metal5 3500 ppm/K, TopMetal1 3700 ppm/K, TopMetal2 3800 ppm/K. Resistors (sections 2.7 to 2.9), `TC1` and `TC2`: RSIL 3100 ppm/K and 0.3 ppm/K², RPPD 170 ppm/K and 0.4 ppm/K², RHIGH −2300 ppm/K and 2.1 ppm/K². `TNom` is 27 °C, the temperature of the measurements there (T0 = 27 °C, 300 K), valid from −40 to 125 °C. SG13CMOS5L uses the SG13G2 values for its metals and resistors, IntM4TM2 for its metals, as there are no data of their own. The vias have none, and neither have the MIM plate and the thin film resistor of IntM4TM2. The temperature coefficient of the Rppd contact resistance (TC3NRPPD) has no place in the stackup: the sheet is the resistor body. A model uses them when it sets a temperature: `settings['temperature']` in °C, **Model temperature** in setupSim. See the example [`palace_line_temperature`](../../../gui/src/setupsim/examples/palace_line_temperature/README.md).
 - **The thin film resistor of IntM4TM2** (`TFR`, GDS 146) is a resistive sheet of 25 Ω per square: the 80 nm with 5e5 S/m of the FEM file (IHP internal data), 1/(5e5 S/m × 80 nm). It lies at the bottom of the former volume, 0.1 µm above Metal4, and `VTFR` comes down to it from Metal5 (0.44 µm, was 0.36). A sheet spares openEMS 80 nm cells. Thermal models get the 80 nm as a volume, the thermal-only layer `HEAT_TFR` on the same GDS layer.
 

@@ -1,4 +1,5 @@
-# The stackups that come with setupSim: new models get the stackups for all simulators, the older ones are in
+# The stackups that come with setupSim: new models get the stackups for all simulators (or the ones for MoM 2.5D with
+# MIM capacitors), the older ones are in
 # data/legacy, and a saved project or script that names one in setupEM's or setupSim's data folder finds it there.
 
 import json
@@ -12,6 +13,7 @@ from gds2sim.palace import stackup_reader
 
 FOR_ALL = ["SG13G2_FEM_FDTD_300um.xml", "SG13G2_FEM_FDTD_300um_passi3D.xml", "SG13G2_FEM_FDTD_300um_passicut.xml",
            "SG13CMOS5L_FEM_FDTD_300um.xml", "IntM4TM2_FEM_FDTD_300um.xml"]
+FOR_MOM = ["SG13G2_MoM_300um.xml", "IntM4TM2_MoM_300um.xml"]
 # those of setupSim before the stackups for all simulators, and those of earlier setupEM versions (data/previous there)
 FEM_300UM = ["IntM4TM2_FEM_300um.xml", "SG13CMOS5L_300um.xml", "SG13G2_FEM_300um.xml", "SG13G2_FEM_300um_passi3D.xml"]
 PREVIOUS = ["IntM4TM2_FEM_250um.xml", "SG13CMOS5L_200um.xml", "SG13G2_100um.xml", "SG13G2_200um.xml",
@@ -19,13 +21,13 @@ PREVIOUS = ["IntM4TM2_FEM_250um.xml", "SG13CMOS5L_200um.xml", "SG13G2_100um.xml"
 LEGACY = FEM_300UM + PREVIOUS
 
 
-def test_only_the_stackups_for_all_simulators_are_offered():
-    assert sorted(f for f in os.listdir(STACKUP_DIR) if f.endswith(".xml")) == sorted(FOR_ALL)
+def test_no_legacy_stackup_is_offered():
+    assert sorted(f for f in os.listdir(STACKUP_DIR) if f.endswith(".xml")) == sorted(FOR_ALL + FOR_MOM)
     assert sorted(os.listdir(LEGACY_STACKUP_DIR)) == sorted(LEGACY)
 
 
-@pytest.mark.parametrize("name", FOR_ALL)
-def test_the_stackups_for_all_simulators_are_those_of_the_library(name):
+@pytest.mark.parametrize("name", FOR_ALL + FOR_MOM)
+def test_the_stackups_are_those_of_the_library(name):
     from gds2sim.core import utilities
     with open(os.path.join(STACKUP_DIR, name), "rb") as mine, open(utilities.get_stackup_path(name), "rb") as library:
         assert mine.read() == library.read()

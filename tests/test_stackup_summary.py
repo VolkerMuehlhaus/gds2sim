@@ -19,7 +19,7 @@ def test_the_layers_with_their_heights():
     heights = [layer["zmin"] for layer in data["layers_bottom_to_top"]]
     assert heights == sorted(heights), "from the bottom up"
     assert data["dielectrics"][0]["name"] == "AIR" and data["dielectrics"][0]["zmax"] == 600.0
-    assert set(data["simulators"]) == {"FDTD", "FEM_EM", "FEM_thermal"}
+    assert set(data["simulators"]) == {"FDTD", "FEM_EM", "MOM", "FEM_thermal"}
     assert "SG13G2" in data["description"] and data["warnings"] == []
 
 

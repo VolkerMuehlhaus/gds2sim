@@ -602,6 +602,8 @@ def test_the_narrowest_gap_of_a_layer():
     # the narrowest of several, also when the shapes come in pieces that touch
     three = [box(0, 0, 5, 2), box(5, 0, 10, 2), box(0, 2.5, 10, 4), box(0, 4.3, 10, 6)]
     assert gap(three, 1)[0] == pytest.approx(0.3)
+    # shapes that touch are no gap, also where the numbers of the common edge differ in the last digit
+    assert gap([box(0, 0, 10, 2), box(0, 2 + 1.8e-15, 10, 4)], 1) is None
     # a narrow conductor is no gap, and neither are two edges that meet at a corner
     assert gap([box(0, 0, 10, 0.2)], 1) is None
     assert gap([{"outer": [[0, 0], [10, 0], [10, 0.5], [0.5, 0.5], [0.5, 10], [0, 10]], "holes": []}], 1) is None
