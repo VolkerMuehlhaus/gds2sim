@@ -457,7 +457,8 @@ def mesh_data (structure, mesh):
 def narrowest_gap (polygons, limit, port_gaps=()):
     """The narrowest gap of a metal layer between two edges that face each other, if it is not wider than `limit`:
     (width, x, y of its middle), in the unit of the polygons, else None. Between two conductors and within one (the
-    turns of a coil, a slot). Edges that meet at a corner are no gap.
+    turns of a coil, a slot). Edges that meet at a corner are no gap, and neither are shapes that touch: the numbers
+    of their common edge can differ in the last digit.
 
     polygons: [{"outer": [[x, y], ...], "holes": [[[x, y], ...], ...]}, ...], as a metal has them in the model file.
     port_gaps: [(line, minus_line), ...] of the ports within this layer. The gap that such a port bridges is meant.
@@ -501,7 +502,7 @@ def narrowest_gap (polygons, limit, port_gaps=()):
     step = across[:, 1] - across[:, 0]
     width = np.hypot(step[:, 0], step[:, 1])
     # across a gap each edge looks at the other one; across a narrow conductor they look away
-    is_gap = (width > 0) & (np.einsum("ij,ij->i", outward[first], step) > 0) \
+    is_gap = (width > 1e-6 * limit) & (np.einsum("ij,ij->i", outward[first], step) > 0) \
         & (np.einsum("ij,ij->i", outward[second], step) < 0)
     middle = across.mean(axis=1)
     for line, minus_line in port_gaps:
