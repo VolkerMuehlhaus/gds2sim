@@ -424,7 +424,7 @@ def test_the_solver_gives_narrow_conductors_a_single_cell(tmp_path, monkeypatch,
         run.mesh_for_preview(built.folder)
         record = mesh_file.read(os.path.join(built.folder, run.MESH_RECORD))
         sheet = next(sheet for sheet in record["sheets"] if sheet["metal"] == "TopMetal2" and sheet["sheet"] == 1)
-        _, centres = runner.single_cells(record["points"], sheet["triangles"], sheet["cells"])
+        _, centres, _ = runner.single_cells(record["points"], sheet["triangles"], sheet["cells"])
         found = {width: int(np.sum((centres[:, 1] > y * UM) & (centres[:, 1] < (y + width) * UM)))
                  for width, y in strips.items()}
         return capfd.readouterr().out, found, record

@@ -6,7 +6,7 @@ Simulator > Check MoM 2.5D Installation).
 - `mom25d_model.json`: a model file as `create_mom25d()` writes it. A TopMetal2 line of 200 µm over a Metal1 plane,
   IHP SG13G2 stackup, a port between the two at each end, three frequencies from 1 to 20 GHz. It solves in a
   second.
-- `expected.s2p`: its S-parameters, from mom25d at the commit that this version of gds2sim was tested with
+- `expected.s2p`: its S-parameters, from the release of mom25d that this version of gds2sim was tested with
   (`this_computer.TESTED`, named in the first line of the file).
 
 Both are written by `tests/test_mom25d.py` with `UPDATE_GOLDEN=1`: the model file always, the S-parameters where

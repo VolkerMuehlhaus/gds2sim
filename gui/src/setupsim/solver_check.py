@@ -80,8 +80,10 @@ OWN_ENVIRONMENT_MISSING = ("{solver}, the solver of {label} models, is not insta
                            "python program of its environment.")
 OWN_ENVIRONMENT_OTHER = ("{solver} is ready, but it is the one of an earlier setupSim: results can differ, and what "
                          "is new in {label} models can be missing. The button below replaces it, in {folder}, with "
-                         "the version that this setupSim was tested with. This takes a few minutes.")
-OWN_ENVIRONMENT_KEPT = ("{solver} is ready, but it is not the version that this program was tested with: results can "
+                         "the newest release. This takes a few minutes.")
+OWN_ENVIRONMENT_NEWER = ("{solver} is ready. There is a newer release, {newest}: the button below installs it in {folder}. "
+                         "This takes a few minutes.")
+OWN_ENVIRONMENT_KEPT = ("{solver} is ready, but it is older than the one that this program was tested with: results can "
                         "differ. setupSim did not install it, so it stays as it is.")
 ELMER_MISSING = ("No Elmer found. Install Elmer FEM from https://www.elmerfem.org/ (on Windows with its installer, "
                  "then set ELMER_HOME to its folder; on Linux with your distribution's Elmer package), and "
@@ -218,8 +220,8 @@ class SolverCheckDialog(QDialog):
     window. `install()` asks the user and returns (program, arguments), or None, or a text to show when it
     has started the installation somewhere else: then the button checks again.
 
-    When a check that ends well contains `other_mark`, the solver is there but is another version than the
-    tested one: the window shows `other_text`, and with `other_install` the same button.
+    When a check that ends well contains `other_mark`, the solver is there but can be replaced by a newer one: the
+    window shows `other_text`, and with `other_install` the same button.
 
     `existing()`: for a solver that is on the computer but was not found. A second button, shown where the first
     one is: it asks the user where the solver is and returns (program, arguments) that take it from there, or

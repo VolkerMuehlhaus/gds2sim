@@ -36,9 +36,9 @@ data (mesh_data() below), for mesh_file.py of gds2sim, which makes the file for 
 Exit code 0: solved. 2: mom25d refuses the model, the last line says why. 3: the mom25d of this environment doesn't
 have the interface that this file was written for (see CALLS, and MESH for the preview).
 
-mom25d changes fast. What this file uses of it is listed in CALLS and checked before the model is built, so that a
-change there gives one clear message and no wrong result. A new mom25d is taken only after the reference models
-were solved with it (see doc/architecture).
+mom25d changes fast, and environment.py installs its newest release. What this file uses of it is listed in CALLS and
+checked before the model is built, so that a change there gives one clear message and no wrong result. What it reads
+besides (MESH, the names below) can be missing: then only the preview or that check is left out.
 """
 
 import inspect
@@ -72,18 +72,19 @@ MESH = ("nodes", "tris", "tri_layer", "layer_names", "cell", "vias", "n_unknowns
 MESH_BARREL = ("xy", "drill", "top", "bottom")      # of each entry of vias
 MESH_SHEETS = ("levels", "heights")                 # of each metal of the structure: its sheets as the mesh names them
 
-# What the check of narrow gaps reads of mom25d, again promised to nobody. Without them that part of the check is
-# left out.
-SHEET_WIDENING = "widening"     # of each metal of the structure: how far each sheet reaches beyond the metal, in m
+# What the check of narrow gaps reads of mom25d, again promised to nobody. Without it that part of the check is left out
 JOINED_GAP = "SMALLEST_GAP"     # of the module of the structure: narrower gaps within one metal are closed, in um
 GRID = 0.01                     # um: a gap this little below the metal thickness is as wide as the metal is thick.
                                 # The corners of oblique edges lie on the layout grid: a gap drawn as 3 um is 2.998
-# Thin films. From the commit that this version of gds2sim was tested with on, mom25d gives two metals with a thin
-# film between them the same cells where they lie on top of each other. A mom25d before that gave too little
-# capacitance for such a film, on every mesh (RF MIM capacitor of SG13G2, 0.024 um: 11 to 35 % by the mesh), so it
-# doesn't get such a model
-SHARED_CELLS = "FILM_GAP"       # of the module of the structure: metals closer than this, in um, share their cells
+# Thin films. Up to 0.3.0, mom25d gave too little capacitance for two metals with a thin film between them, on every mesh
+# (RF MIM capacitor of SG13G2, 0.024 um: 11 to 35 % by the mesh), so it doesn't get such a model. From 0.3.1 on, each
+# metal has the outline of the other one in its mesh, but only for a film below FILM_LIMIT x the inner cell size
+FILMS_FROM = (0, 3, 1)          # the first release that solves thin films
+SHARED_CELLS = "FILM_GAP"       # of the module of the structure, in the 0.3.0 that gds2sim 0.1.0b13 installed: it
+                                # solves thin films too, up to 0.5 um whatever the cell size is
 THIN_FILM = 0.2                 # um: two metals closer than this are a thin film
+FILM_LIMIT = "FILM"             # of the module of the structure, from 0.3.1 on
+FILM_TOLD_TO = 0.5              # um: thicker films above the limit are not named
 PLANE_SETTING = "Layers with ground planes"     # what setupSim calls settings['ground_plane_layers']; a test compares
 EDGE_CELLS_FROM = 1.3           # um: mom25d gives a narrower conductor no edge cells, whatever the mesh size. The one
                                 # number of mom25d that is copied here (it has no name there); a test with the solver
@@ -107,9 +108,12 @@ def say (text):
 # ------------------------------------------------------------------------------------------------ what is installed
 
 def installed ():
-    """What identifies the mom25d of this environment: version, and the commit where that can be told."""
+    """What identifies the mom25d of this environment: version, and release or commit where that can be told.
+
+    "release" is the tag that it was installed from, as environment.py does (.../archive/refs/tags/v0.3.1.zip). It
+    counts before the version, which the author could forget to change for a release."""
     from importlib import metadata
-    found = {"version": "", "commit": "", "source": ""}
+    found = {"version": "", "release": "", "commit": "", "source": ""}
     try:
         distribution = metadata.distribution("mom25d")
     except metadata.PackageNotFoundError:
@@ -124,9 +128,11 @@ def installed ():
     if not found["commit"] and found["source"].startswith("file:"):
         found["commit"] = _commit_of_folder(found["source"])
     if not found["commit"]:
-        # installed from the archive of a commit, as environment.py does: .../archive/<commit>.zip
+        # installed from the archive of a commit, as gds2sim did up to 0.1.0b13: .../archive/<commit>.zip
         archive = re.search(r"/archive/([0-9a-f]{40})\.(?:zip|tar\.gz)$", found["source"])
         found["commit"] = archive.group(1) if archive else ""
+    release = re.search(r"/archive/refs/tags/([^/]+)\.(?:zip|tar\.gz)$", found["source"])
+    found["release"] = release.group(1) if release else ""
     return found
 
 
@@ -246,7 +252,7 @@ def start (path):
     if missing:
         raise OtherInterface("\n  ".join(["this mom25d does not have the interface that gds2sim was written for:"]
                                          + missing))
-    refuse_thin_films(skeleton, data)
+    refuse_thin_films(skeleton, data, version["release"] or version["version"])
     return data, skeleton, version
 
 
@@ -261,16 +267,23 @@ def thin_films (data):
     return found
 
 
-def refuse_thin_films (skeleton, data):
-    """Raises Refused for a model with a thin film, if this mom25d gives the two metals cells of their own."""
-    module = sys.modules.get(getattr(skeleton.Structure, "__module__", None))
-    if hasattr(module, SHARED_CELLS):
+def solves_thin_films (module, release):
+    """Whether this mom25d does: by what its module of the structure has, else by its number."""
+    if hasattr(module, SHARED_CELLS) or hasattr(module, FILM_LIMIT):
+        return True
+    number = re.match(r"v?(\d+(?:\.\d+)*)", release or "")
+    return bool(number) and tuple(int(part) for part in number.group(1).split(".")) >= FILMS_FROM
+
+
+def refuse_thin_films (skeleton, data, release=""):
+    """Raises Refused for a model with a thin film, if this mom25d can't solve it."""
+    if solves_thin_films(sys.modules.get(getattr(skeleton.Structure, "__module__", None)), release):
         return
     for lower, upper, distance in thin_films(data):
         raise Refused(f"The layers {lower} and {upper} are only {distance:.3g} um apart in height: a thin film "
                       "between two metals, as in a MIM capacitor. The mom25d of this computer gives too little "
-                      "capacitance for such a film. The one that this version of gds2sim was tested with does not: "
-                      "setupSim installs it (Simulator > Check MoM 2.5D Installation), or "
+                      "capacitance for such a film, its newest release does not: setupSim installs it (Simulator > "
+                      "Check MoM 2.5D Installation), or "
                       "`python -m gds2sim.simulators.mom25d.environment --install`.")
 
 
@@ -500,12 +513,28 @@ def narrowest_gap (polygons, limit, port_gaps=()):
     return float(width[found]), float(middle[found, 0]), float(middle[found, 1])
 
 
-def gap_notes (structure, data):
+def covered (mesh, sheets, x, y):
+    """Whether a cell of one of these sheets lies at a place (in the unit of the mesh) or touches it."""
+    import numpy as np
+    names = [str(name) for name in mesh.layer_names]
+    own = np.isin(np.asarray(mesh.tri_layer, int), [names.index(sheet) for sheet in sheets if sheet in names])
+    corners = np.asarray(mesh.nodes, float)[np.asarray(mesh.tris, int)[own]] - (x, y)
+    parts = [a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+             for a, b in ((corners[:, k], corners[:, (k + 1) % 3]) for k in range(3))]
+    whole = sum(parts)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return bool(np.any(np.min([part / whole for part in parts], axis=0) >= -1e-6)) if len(whole) else False
+
+
+def gap_notes (structure, mesh, data):
     """Lines for the log about the narrowest gap of each metal, if the solver can't keep it as it is drawn:
 
     - mom25d closes gaps below a limit: the two sides are one conductor then
-    - it makes the sheets of a metal wider than the metal (for the field at its side walls). With a gap of less
-      than twice that, the sheets of the two sides overlap: still two conductors, but with no gap between them
+    - it makes the sheets of a metal wider than the metal (for the field at its side walls). Up to 0.3.0, the sheets
+      of the two sides overlap across a narrow gap: still two conductors, but with no gap between them. Seen in the
+      mesh, so that the rule of mom25d is not copied
+    - with a gap below half the thickness the capacitance across it comes out too small, from 0.3.1 on (the finger
+      capacitor of setupSim's examples: 17 fF, with Palace 26 fF; smaller cells change nothing)
     - for a gap that is narrower than the metal is thick, its documentation names a lower accuracy
     """
     module = sys.modules.get(type(structure).__module__)
@@ -516,11 +545,7 @@ def gap_notes (structure, data):
     notes = []
     for metal in data["metals"]:
         name, thick = metal["name"], metal["thickness"] * 1e6
-        try:
-            reach = max(float(value) for value in getattr(structure.metals[name], SHEET_WIDENING)) * 1e6
-        except (AttributeError, LookupError, TypeError, ValueError):
-            reach = 0.0
-        limit = max(thick, 2 * reach, joined)
+        limit = max(thick, joined)
         if not metal["polygons"] or limit <= 0:
             continue
         ports = [[[(x * 1e6, y * 1e6) for x, y in line] for line in (port["line"], port["minus_line"])]
@@ -535,28 +560,71 @@ def gap_notes (structure, data):
         if gap < joined * (1 - 1e-6):
             notes.append(f"WARNING: {where} is closed by the solver, which joins metal that is closer than "
                          f"{joined:g} um: the two sides are connected in the model.")
-        elif gap <= 2 * reach:
-            notes.append(f"WARNING: {where} is too narrow for this solver. It makes the sheets of a metal wider than "
-                         f"the metal, here by {reach:.3g} um on each side, so the two sides overlap. They are not "
-                         "connected, but the coupling across the gap is not reliable.")
+        elif covered(mesh, [str(sheet) for sheet in getattr(structure.metals[name], MESH_SHEETS[0])],
+                     x * 1e-6, y * 1e-6):
+            notes.append(f"WARNING: {where} is too narrow for the mom25d of this computer. It makes the sheets of a "
+                         "metal wider than the metal, so the two sides overlap. They are not connected, but the "
+                         "coupling across the gap is not reliable.")
+        elif gap < thick / 2:
+            notes.append(f"WARNING: {where} is less than half as wide as the metal is thick ({thick:.3g} um). This "
+                         "solver gives too little capacitance across such a gap, also with smaller cells. Use another "
+                         "simulator for finger capacitors.")
         elif gap < thick - GRID:
             notes.append(f"Note: {where} is narrower than the metal is thick ({thick:.3g} um). The documentation "
                          "of the solver says that the coupling across such a gap is less accurate.")
     return notes
 
 
+def film_notes (structure, data):
+    """A line for the log for two metals that lie on top of each other with a film between them that this mom25d
+    takes for a thick one: the capacitance between them comes out too small then, without a word from mom25d.
+
+    Its limit is FILM_LIMIT x the inner cell size. Nothing is told for a mom25d without that limit."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    try:
+        share = float(getattr(sys.modules.get(type(structure).__module__), FILM_LIMIT))
+    except (AttributeError, TypeError, ValueError):
+        return []
+    cell = data["solve"]["cell"] * 1e6
+    metals = sorted((metal for metal in data["metals"] if metal["polygons"]), key=lambda metal: metal["z"])
+    shapes = {}
+
+    def shape (metal):
+        if metal["name"] not in shapes:
+            shapes[metal["name"]] = unary_union([Polygon(polygon["outer"], polygon["holes"]).buffer(0)
+                                                 for polygon in metal["polygons"]])
+        return shapes[metal["name"]]
+
+    notes = []
+    for number, lower in enumerate(metals):
+        for upper in metals[number + 1:]:
+            film = upper["z"] - lower["z"] - lower["thickness"]
+            if not share * cell <= film * 1e6 < FILM_TOLD_TO:
+                continue
+            # as mom25d does: what is narrower than four times the film is no plate
+            if shape(lower).intersection(shape(upper)).buffer(-2 * film).is_empty:
+                continue
+            notes.append(f"WARNING: {lower['name']} and {upper['name']} lie on top of each other, {film * 1e6:.3g} um "
+                         "apart. The capacitance between them can come out too small: this solver handles a thin film "
+                         f"between two metals only up to {share * cell:.3g} um with a mesh size between metal edges of "
+                         f"{cell:.3g} um. More than {film * 1e6 / share:.3g} um there is enough for this film.")
+    return notes
+
+
 # ------------------------------------------------------------------------- conductors with a single cell across
 
 def single_cells (points, triangles, cells):
-    """The cells of one sheet that reach from one side of their conductor to the other: (widths, centres), in the
-    unit of the points. Such a cell is a quadrilateral with two opposite sides on the outline of the metal.
+    """The cells of one sheet that reach from one side of their conductor to the other: (widths, centres, sides), in
+    the unit of the points. Such a cell is a quadrilateral with two opposite sides on the outline of the metal;
+    sides: (n, 2, 2) the numbers of the points of these two.
 
     points: (n, 2). triangles: (m, 3) numbers of points, of this sheet only. cells: (m,) the number of the cell of
     each triangle: the two triangles of a quadrilateral have the same.
     """
     import numpy as np
     points, triangles, cells = np.asarray(points, float), np.asarray(triangles, int), np.asarray(cells, int)
-    none = (np.zeros(0), np.zeros((0, 2)))
+    none = (np.zeros(0), np.zeros((0, 2)), np.zeros((0, 2, 2), int))
     if len(triangles) < 2:
         return none
     count = int(points.shape[0]) + 1
@@ -579,7 +647,7 @@ def single_cells (points, triangles, cells):
         return none
     tip_first, tip_second = first[own_first], second[own_second]
     ends = first[~own_first].reshape(-1, 2)         # of the diagonal
-    widths = np.full(len(first), np.inf)
+    widths, pairs = np.full(len(first), np.inf), np.zeros((len(first), 2, 2), int)
     for a, b in ((0, 1), (1, 0)):
         # opposite sides: one from each tip, to the two ends of the diagonal
         one, other = (tip_first, ends[:, a]), (tip_second, ends[:, b])
@@ -588,10 +656,12 @@ def single_cells (points, triangles, cells):
         middle = (points[other[0]] + points[other[1]]) / 2 - start
         with np.errstate(invalid="ignore", divide="ignore"):
             across = np.abs(along[:, 0] * middle[:, 1] - along[:, 1] * middle[:, 0]) / np.hypot(along[:, 0], along[:, 1])
-        widths = np.where(both & (across < widths), across, widths)
+        better = both & (across < widths)
+        widths = np.where(better, across, widths)
+        pairs[better] = np.stack([np.stack(one, 1), np.stack(other, 1)], 1)[better]
     found = np.isfinite(widths)
     centres = (points[tip_first] + points[tip_second] + points[ends[:, 0]] + points[ends[:, 1]]) / 4
-    return widths[found], centres[found]
+    return widths[found], centres[found], pairs[found]
 
 
 def single_cell_notes (structure, mesh, data):
@@ -616,19 +686,16 @@ def single_cell_notes (structure, mesh, data):
         if metal.get("plane") or not metal["polygons"]:
             continue
         sheets = [str(sheet) for sheet in getattr(structure.metals[name], MESH_SHEETS[0])]
-        try:        # the sheets are wider than the metal, each by its own amount
-            reach = [float(value) for value in getattr(structure.metals[name], SHEET_WIDENING)]
-        except (AttributeError, TypeError, ValueError):
-            reach = []
         if not sheets or sheets[0] not in names:
             continue
         own = sheet_of == names.index(sheets[0])        # all sheets of a metal have the same cells
-        widths, centres = single_cells(points, triangles[own], cell_of[own])
-        reach = reach[0] if reach else 0.0
-        widths = (widths - 2 * reach) * 1e6
+        widths, centres, pairs = single_cells(points, triangles[own], cell_of[own])
         drawn = unary_union([Polygon(polygon["outer"], polygon["holes"]).buffer(0) for polygon in metal["polygons"]])
+        # a sheet is wider than the metal, by less where another conductor is close: without what is outside the metal
+        outside = shapely.distance(drawn, shapely.points(points[pairs]))        # of each corner. At the end of a line
+        widths = (widths - outside.min(axis=2).sum(axis=1)) * 1e6               # one of the two is further out
         told = (widths >= EDGE_CELLS_FROM * (1 - 1e-6)) & (widths < 2 * edge * (1 - 1e-6)) \
-            & shapely.contains_xy(drawn.buffer(reach), centres[:, 0], centres[:, 1])
+            & shapely.contains_xy(drawn, centres[:, 0], centres[:, 1])
         if not told.any():
             continue
         widths, centres = widths[told], centres[told] * 1e6
@@ -643,7 +710,8 @@ def single_cell_notes (structure, mesh, data):
             f"here with a mesh size at the edges of {narrowest / 2:.3g} um or less (it is {edge:g} um)."]
 
 
-CHECKS = (("narrow gaps", lambda structure, mesh, data: gap_notes(structure, data)),
+CHECKS = (("narrow gaps", gap_notes),
+          ("thin films", lambda structure, mesh, data: film_notes(structure, data)),
           ("conductors with a single cell across", single_cell_notes))
 
 

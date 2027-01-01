@@ -6582,18 +6582,24 @@ class MainWindowBase(QMainWindow):
         return solver_check.install_command(script)
 
     # ---------- a solver with a Python environment of its own (MoM 2.5D): Simulator.own_environment of gds2sim ----------
-    def check_own_environment(self, simulator=None):
+    def check_own_environment(self, simulator=None, newest=""):
         """The check window of a solver that has its own Python environment: what is there, and a test model. Without
-        the solver, its button installs it. `simulator`: another one than the simulator of the window."""
+        the solver, its button installs it. `simulator`: another one than the simulator of the window. `newest`: a
+        newer release that the button installs in place of the one that is there."""
         simulator = simulator or self.simulator
         environment = simulator.own_environment
         window = getattr(self, "solver_check_window", None)
         if window is not None:
             window.close()
         solver_check = self._solver_check_module()
-        # a solver of another version: replaced if an earlier setupSim installed it, else it stays as it is
+        # an older solver than the tested one: replaced if an earlier setupSim installed it, else it stays as it is
         earlier = getattr(environment, "earlier", lambda: False)()
-        names = dict(solver=environment.SOLVER, label=simulator.label,
+        if newest:
+            mark, text = environment.FOUND, solver_check.OWN_ENVIRONMENT_NEWER
+        else:
+            mark = getattr(environment, "OTHER_VERSION", "")
+            text = solver_check.OWN_ENVIRONMENT_OTHER if earlier else solver_check.OWN_ENVIRONMENT_KEPT
+        names = dict(solver=environment.SOLVER, label=simulator.label, newest=newest,
                      folder=getattr(environment, "install_folder", environment.default_folder)())
         program, arguments = environment.command()
         window = solver_check.SolverCheckDialog(
@@ -6601,9 +6607,7 @@ class MainWindowBase(QMainWindow):
             solver=environment.SOLVER, missing_mark=environment.NOT_READY,
             missing_text=solver_check.OWN_ENVIRONMENT_MISSING.format(**names),
             install=lambda: environment.command("--install"), install_text=f"Install {environment.SOLVER}",
-            other_mark=getattr(environment, "OTHER_VERSION", ""), other_install=earlier,
-            other_text=(solver_check.OWN_ENVIRONMENT_OTHER if earlier
-                        else solver_check.OWN_ENVIRONMENT_KEPT).format(**names),
+            other_mark=mark, other_install=earlier or bool(newest), other_text=text.format(**names),
             existing=(lambda: self._choose_existing_solver(environment)) if hasattr(environment, "use_command")
             else None, existing_text=f"Use an Existing {environment.SOLVER}...")
         window.destroyed.connect(lambda _=None, w=window: self._forget_solver_check_window(w))
@@ -6624,8 +6628,8 @@ class MainWindowBase(QMainWindow):
         """Before a simulation is started, or a preview that the solver makes: True if the solver is on this
         computer, as far as a quick look tells, or if the simulator says nothing about it. Else nothing is started:
         the window that installs the solver opens, and the log says it. The same happens once for a solver that an
-        earlier setupSim installed and that this one was not tested with. `what`: the name of the button, for the
-        log."""
+        earlier setupSim installed and that is older than the one this setupSim was tested with.
+        `what`: the name of the button, for the log."""
         environment = self.simulator.own_environment
         if environment is None:
             return True

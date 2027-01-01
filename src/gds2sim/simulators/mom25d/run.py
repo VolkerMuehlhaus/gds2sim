@@ -199,12 +199,10 @@ def solve (folder):
     with open(os.path.join(folder, RESULT_RECORD), encoding="utf-8") as f:
         record = json.load(f)
     data = np.load(os.path.join(folder, RESULT_DATA))
-    commit = (record.get("mom25d") or {}).get("commit", "")
-    tested = this_computer.is_tested(commit)
-    if tested is not True:
-        messages.tell("WARNING: this result is from " + (f"mom25d at commit {commit[:10]}" if commit else "a mom25d "
-                      "whose version can't be told") + f", not from the one that gds2sim was tested with "
-                      f"({this_computer.TESTED[:10]}).")
+    solver = record.get("mom25d") or {}
+    remark = this_computer.remark(solver)
+    if remark:
+        messages.tell(remark)
     error, asked = record.get("estimated_error"), record.get("accuracy")
     comments = []
     if error is not None and asked is not None and error > asked:
@@ -213,9 +211,8 @@ def solve (folder):
         messages.tell("WARNING: " + text, setting="sweep_accuracy")
         comments.append("WARNING: " + text)     # the file is passed on without the log
     name = touchstone_name(folder, record["name"], data["S"].shape[1])
-    version = (record.get("mom25d") or {}).get("version", "")
     touchstone.write_touchstone(name, data["freqs"], data["S"], data["z0"], comments=[
-        f"gds2sim, MoM 2.5D: mom25d {version} {commit[:10]}".rstrip(),
+        f"gds2sim, MoM 2.5D: {this_computer.name_of(solver)}",
         f"{record.get('solved')} of {record.get('frequencies')} frequencies solved, the others interpolated",
         *comments])
     print(WRITTEN_LINE + name, flush=True)

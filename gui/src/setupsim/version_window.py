@@ -16,10 +16,11 @@
 #
 ########################################################################
 """Help > Check for updates: the installed versions, the newest ones on PyPI, and a button that updates setupSim.
-A solver that setupSim installed (MoM 2.5D) has a row too, and if it is the one of an earlier setupSim, a button that
-opens the check window of its simulator, which replaces it.
+A solver that setupSim installed (MoM 2.5D) has a row too, and if there is a newer release, a button that opens the
+check window of its simulator, which replaces it.
 
-PyPI is asked when this window opens, in a thread, and at no other time. What can be updated and how: update.py.
+PyPI, and GitHub for the solver, are asked when this window opens, in a thread, and at no other time. What can be
+updated and how: update.py.
 """
 
 import os
@@ -42,12 +43,15 @@ LABELS = {"setupsim": "setupSim"}
 OFFLINE = "PyPI could not be reached, so the newest versions are not known. Is there an internet connection?"
 RUNNING = "A simulation is still running. Update setupSim when it is finished."
 SOLVER_EARLIER = ("{solver}, the solver of {label} models, is the one of an earlier setupSim. \"Update {solver}\" "
-                  "replaces it with the one that this setupSim was tested with.")
+                  "replaces it with the newest release.")
+SOLVER_NEWER = "There is a newer {solver}, the solver of {label} models. \"Update {solver}\" installs it."
+SOLVER_UNFIT = "{newest}, needs a newer setupSim"
 
 
 class Answer(QObject):
-    """Brings the versions from the thread to the window. No parent: the window may be closed before the answer comes."""
-    ready = Signal(dict)
+    """Brings the versions from the thread to the window: those of the packages, and {name of the simulator: what
+    update.newest_solver() says}. No parent: the window may be closed before the answer comes."""
+    ready = Signal(dict, dict)
 
 
 class VersionWindow(QDialog):
@@ -79,7 +83,8 @@ class VersionWindow(QDialog):
             version = QLabel(here["version"])
             version.setTextInteractionFlags(Qt.TextSelectableByMouse)
             grid.addWidget(version, row, 1)
-            grid.addWidget(QLabel("a newer one for this setupSim" if here["earlier"] else here["version"]), row, 2)
+            self.newest_labels[simulator.name] = QLabel("...")
+            grid.addWidget(self.newest_labels[simulator.name], row, 2)
         grid.setColumnStretch(2, 1)
         layout.addLayout(grid)
 
@@ -100,32 +105,45 @@ class VersionWindow(QDialog):
         self.update_button.setVisible(False)        # after addButton(), which shows it
         self.solver_buttons = []
         for simulator, here in self.solvers:
-            if here["earlier"]:
-                button = QPushButton(f"Update {simulator.own_environment.SOLVER}...")
-                button.clicked.connect(lambda checked=False, simulator=simulator: self.update_solver(simulator))
-                buttons.addButton(button, QDialogButtonBox.ActionRole)
-                button.setVisible(False)
-                self.solver_buttons.append((button, simulator))
+            button = QPushButton(f"Update {simulator.own_environment.SOLVER}...")
+            button.clicked.connect(lambda checked=False, simulator=simulator: self.update_solver(simulator))
+            buttons.addButton(button, QDialogButtonBox.ActionRole)
+            button.setVisible(False)
+            self.solver_buttons.append((button, simulator, here["earlier"]))
+        self.newer_solvers = {}         # name of the simulator -> newer release
         layout.addWidget(buttons)
 
         answer = Answer()
         answer.ready.connect(self.show_newest)
-        self.look_up = threading.Thread(target=self._ask, args=(answer, list(self.have)), daemon=True)
+        self.look_up = threading.Thread(target=self._ask, args=(answer, list(self.have), [solver for solver, _ in self.solvers]),
+                                        daemon=True)
         self.look_up.start()
 
     @staticmethod
-    def _ask(answer, names):
+    def _ask(answer, names, simulators):
         latest = {}
         try:
             for name in names:
                 latest[name] = update.newest(name)
         except Exception:       # no internet, a proxy, an answer that is no JSON: all the same for the user
             latest = {}
-        answer.ready.emit(latest)
+        solvers = {}
+        for simulator in simulators:
+            try:
+                solvers[simulator.name] = update.newest_solver(simulator)
+            except Exception:
+                pass
+        answer.ready.emit(latest, solvers)
 
-    def show_newest(self, latest):
+    def show_newest(self, latest, solvers):
         for name in self.have:
             self.newest_labels[name].setText(latest.get(name) or "unknown")
+        for _, simulator, _ in self.solver_buttons:
+            release, how = solvers.get(simulator.name, ("unknown", ""))
+            self.newest_labels[simulator.name].setText(
+                SOLVER_UNFIT.format(newest=release) if how == "unfit" else release)
+            if how == "newer":
+                self.newer_solvers[simulator.name] = release
         self.packages = update.newer(self.have, latest)
         reason = update.why_not()
         can_update = False
@@ -141,10 +159,12 @@ class VersionWindow(QDialog):
             self.update_button.setVisible(True)
             can_update = True
         if not can_update:
-            # a solver of an earlier setupSim. Not next to a newer setupSim, which can have another solver again
-            for button, simulator in self.solver_buttons:
-                button.setVisible(True)
-                text += "\n\n" + SOLVER_EARLIER.format(solver=simulator.own_environment.SOLVER, label=simulator.label)
+            # an older solver. Not next to a newer setupSim, which can need another one
+            for button, simulator, earlier in self.solver_buttons:
+                if earlier or simulator.name in self.newer_solvers:
+                    button.setVisible(True)
+                    text += "\n\n" + (SOLVER_EARLIER if earlier else SOLVER_NEWER).format(
+                        solver=simulator.own_environment.SOLVER, label=simulator.label)
         self.status.setText(text)
         self.adjustSize()
 
@@ -152,7 +172,7 @@ class VersionWindow(QDialog):
         """The check window of the simulator: it says what is there, and its button replaces the solver."""
         window = self.main_window
         self.close()
-        window.check_own_environment(simulator)
+        window.check_own_environment(simulator, newest=self.newer_solvers.get(simulator.name, ""))
 
     def start_update(self):
         window = self.main_window

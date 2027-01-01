@@ -22,16 +22,18 @@
     python -m gds2sim.simulators.mom25d.environment --install     make the environment, install mom25d, then the same
 
 mom25d has a Python environment of its own (this_computer.py). --install makes it in ~/.gds2sim/mom25d_env, installs
-the mom25d that this gds2sim was tested with (this_computer.TESTED) there with pip, and stores its python. It needs
-the internet, and no git: pip takes the archive of that commit from SOURCE. If an earlier --install made an
-environment, in whatever folder, the mom25d there is replaced (earlier(), install_folder()).
+the newest release of mom25d there with pip, and stores its python. It needs the internet, and no git: pip takes the
+archive of that release from SOURCE, the repository of its author. If an earlier --install made an environment, in
+whatever folder, the mom25d there is replaced (earlier(), install_folder()). A release that doesn't have the
+interface that gds2sim uses is not kept: the tested one (this_computer.TESTED) is installed in its place.
 
     python -m gds2sim.simulators.mom25d.environment --use <python>   use the mom25d of an environment that is there
                                                                      already: stores its python, then the same
 
     --folder <folder>     another place for the environment
-    --source <place>      another place of mom25d: the address of its repository on GitHub (the commit stays the
-                          tested one), or a folder with its source (installed as it is)
+    --release <number>    this release, not the newest one
+    --source <place>      another place of mom25d: the address of a repository on GitHub with releases, or a folder
+                          with its source (installed as it is)
 
 Exit code 0: ready. 1: the test model failed. 2: no mom25d here (the line starts with NOT_READY), or it could not
 be installed.
@@ -48,6 +50,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
+import urllib.request
 
 from ...results import touchstone
 from . import this_computer
@@ -56,11 +60,14 @@ LABEL = "MoM 2.5D"          # the simulator, for the designer
 MODULE = __spec__.name if __spec__ else __name__        # not __name__: that is "__main__" in a run with python -m
 SOLVER = "mom25d"
 NOT_READY = "mom25d is not ready"       # what a program that shows the output looks for
-# The same for a mom25d that is there and solves the test model, but is another one than the tested one: a program
-# can then offer the installation, which replaces it
-OTHER_VERSION = "this is not the mom25d that this version of gds2sim was tested with"
-# The copy of https://github.com/erdarnel/mom25d (Eric Darnel) that keeps the commits that gds2sim was tested with
-SOURCE = "https://github.com/VolkerMuehlhaus/mom25d"
+FOUND = "Python environment of mom25d: "        # the same for the line that says where it is
+# The same for a mom25d that is there and solves the test model, but is older than the tested one: a program can then
+# offer the installation, which replaces it
+OTHER_VERSION = "this mom25d is older than the one that this version of gds2sim was tested with"
+SOURCE = "https://github.com/erdarnel/mom25d"       # the repository of its author, Eric Darnel
+# Where gds2sim up to 0.1.0b13 took mom25d from: a copy of the repository, by commit. Those installations are still
+# known by this address, and those versions still install from it
+MIRROR = "https://github.com/VolkerMuehlhaus/mom25d"
 DEFAULT_FOLDER = os.path.join("~", ".gds2sim", "mom25d_env")
 # for a designer who has the solver already
 DOCUMENT = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md#a-solver-that-is-already-installed"
@@ -86,52 +93,84 @@ def python_of (folder):
     return os.path.join(folder, "Scripts", "python.exe") if os.name == "nt" else os.path.join(folder, "bin", "python")
 
 
-# ------------------------------------------------------------------------------ the mom25d of an earlier gds2sim
+# ------------------------------------------------------------------------------------------ releases of mom25d
 
-def _from_files (python):
-    """(version, commit) of the mom25d in the environment of this python, if install() put it there: from the
-    archive of a commit in SOURCE. None for every other mom25d, as the one of a designer who tries a newer one.
-    Read from the files of the environment, without starting its python: quick enough for a button."""
+def release_address (tag, source=None):
+    """The archive of a release, which pip installs from."""
+    return f"{(source or SOURCE).rstrip('/')}/archive/refs/tags/{tag}.zip"
+
+
+def newest_release (source=None, timeout=10):
+    """The tag of the newest release, "v0.3.1": GitHub answers the address /releases/latest with the page of that
+    release. Raises OSError if it can't be asked or has no release."""
+    address = f"{(source or SOURCE).rstrip('/')}/releases/latest"
+    request = urllib.request.Request(address, method="HEAD")
+    with urllib.request.urlopen(request, timeout=timeout) as answer:
+        found = re.search(r"/releases/tag/([^/?#]+)$", answer.geturl())
+    tag = urllib.parse.unquote(found.group(1)) if found else ""
+    if not re.fullmatch(r"[\w.+-]+", tag):
+        raise OSError(f"{address} names no release")
+    return tag
+
+
+def update_there (newest):
+    """What a program can say about the newest release (a tag) for the mom25d that install() put on this computer:
+    "newer", "unfit" (newer, but this gds2sim can't use it: install() tried), or "" """
+    here = on_this_computer()
+    if here is None or not this_computer.is_newer(newest, here["version"]):
+        return ""
+    return "unfit" if this_computer.read_choice().get("unfit") == [newest, this_computer.TESTED] else "newer"
+
+
+# ------------------------------------------------------------------------- the mom25d that gds2sim installed here
+
+def _files (python):
+    """(version, address) of the mom25d in the environment of this python, the address "" if it was not installed
+    from one. None without a mom25d. Read from the files of the environment, without starting its python: quick
+    enough for a button."""
     folder = os.path.dirname(os.path.dirname(python))
-    archive = re.escape(SOURCE.rstrip("/")) + r"/archive/([0-9a-f]{40})\.zip"
     for packages in (("Lib", "site-packages"), ("lib", "python*", "site-packages")):
-        for path in glob.glob(os.path.join(glob.escape(folder), *packages, "mom25d-*.dist-info", "direct_url.json")):
+        for path in glob.glob(os.path.join(glob.escape(folder), *packages, "mom25d-*.dist-info")):
+            address = ""
             try:
-                with open(path, encoding="utf-8") as f:
-                    found = re.fullmatch(archive, json.load(f).get("url", ""))
+                with open(os.path.join(path, "direct_url.json"), encoding="utf-8") as f:
+                    address = json.load(f).get("url", "")
             except (OSError, ValueError, AttributeError):
-                continue
-            if found:
-                return os.path.basename(os.path.dirname(path))[len("mom25d-"):-len(".dist-info")], found.group(1)
+                pass
+            return os.path.basename(path)[len("mom25d-"):-len(".dist-info")], address
     return None
 
 
 def installed_by_gds2sim (python):
-    """The commit of the mom25d that install() put into the environment of this python, "" for every other one."""
-    found = _from_files(python)
-    return found[1] if found else ""
+    """The release of the mom25d that install() put into the environment of this python, "0.3.1", and "" for every
+    other mom25d, as the one of a designer who tries a newer one or made the environment."""
+    version, address = _files(python) or ("", "")
+    if re.fullmatch(re.escape(MIRROR) + r"/archive/[0-9a-f]{40}\.zip", address):
+        return version          # gds2sim up to 0.1.0b13. A designer has no reason to use this address
+    release = re.fullmatch(re.escape(SOURCE) + r"/archive/refs/tags/(.+)\.zip", address)
+    made = this_computer.read_choice().get("installed")
+    if release and made and os.path.normcase(os.path.abspath(made)) == os.path.normcase(os.path.abspath(python)):
+        return release.group(1).lstrip("v")
+    return ""
 
 
 def on_this_computer ():
-    """For a program that lists what is installed, quick: {"version": "0.2.0", "commit": ..., "earlier": True} for
-    a mom25d that install() put on this computer, None if there is none or another one."""
+    """For a program that lists what is installed, quick: {"version": "0.3.0", "earlier": True} for a mom25d that
+    install() put on this computer, None if there is none or another one."""
     python = this_computer.python()
-    found = _from_files(python) if python else None
-    if found is None:
-        return None
-    return {"version": found[0], "commit": found[1], "earlier": not this_computer.is_tested(found[1])}
+    version = installed_by_gds2sim(python) if python else ""
+    return {"version": version, "earlier": this_computer.is_newer(this_computer.TESTED, version)} if version else None
 
 
 def earlier ():
-    """True if the mom25d of this computer was installed by an earlier gds2sim: install() put it there, and it is
-    not the one that this version was tested with. Then --install replaces it."""
-    python = this_computer.python()
-    commit = installed_by_gds2sim(python) if python else ""
-    return bool(commit) and not this_computer.is_tested(commit)
+    """True if install() put the mom25d of this computer there, and it is older than the one that this version of
+    gds2sim was tested with. Then --install replaces it."""
+    here = on_this_computer()
+    return here is not None and here["earlier"]
 
 
 def update_to_offer ():
-    """True once for each tested mom25d: if the one of this computer is an earlier one, and a program has not
+    """True once for each tested release: if the mom25d of this computer is an earlier one, and a program has not
     offered to replace it yet (update_offered())."""
     return earlier() and this_computer.read_choice().get("offered") != this_computer.TESTED
 
@@ -159,15 +198,16 @@ def command (*arguments):
     return sys.executable, ["-u", "-m", MODULE, *arguments]
 
 
-def requirement (source=None):
-    """What pip is asked to install: the tested commit from a repository on GitHub, or a folder as it is."""
-    source = source or SOURCE
-    if "://" not in source:
-        folder = os.path.abspath(os.path.expanduser(source))
-        package = os.path.join(folder, PACKAGE_FOLDER)
-        return f"{package if os.path.isdir(package) else folder}[{EXTRAS}]"
-    return (f"{SOLVER}[{EXTRAS}] @ {source.rstrip('/')}/archive/{this_computer.TESTED}.zip"
-            f"#subdirectory={PACKAGE_FOLDER}")
+def requirement (tag, source=None):
+    """What pip is asked to install: a release from a repository on GitHub."""
+    return f"{SOLVER}[{EXTRAS}] @ {release_address(tag, source)}#subdirectory={PACKAGE_FOLDER}"
+
+
+def folder_requirement (folder):
+    """The same for a folder with the source: as it is."""
+    folder = os.path.abspath(os.path.expanduser(folder))
+    package = os.path.join(folder, PACKAGE_FOLDER)
+    return f"{package if os.path.isdir(package) else folder}[{EXTRAS}]"
 
 
 def _run (arguments):
@@ -217,7 +257,40 @@ def use (path):
 
 # --------------------------------------------------------------------------------------------------------- install
 
-def install (folder=None, source=None):
+def _pip (python, *arguments):
+    """Run pip in the environment of this python. True if it worked."""
+    # -I: nothing of this environment (PYTHONPATH) reaches the other one
+    if _run([python, "-I", "-m", "pip", "install", "--disable-pip-version-check", *arguments]) == 0:
+        return True
+    say(f"\nERROR: mom25d could not be installed. {NOT_READY}.")
+    return False
+
+
+def _install_release (python, tag, source=None):
+    """Install a release into the environment of this python. True if it is there then."""
+    wanted = requirement(tag, source)
+    say(f"\nInstalling {wanted}\nwith what it needs (numpy, scipy, numba, shapely, matplotlib). This takes a few "
+        "minutes.\n")
+    if not _pip(python, wanted):
+        return False
+    if (_files(python) or ("", ""))[1] == release_address(tag, source):
+        return True
+    # pip keeps a mom25d that is there if it has the version number of the one that was asked for
+    say("\nAnother mom25d of this version number was there: it is replaced.\n")
+    return _pip(python, "--force-reinstall", "--no-deps", wanted)
+
+
+def _fits (python):
+    """Whether the mom25d of this python loads and has the interface that gds2sim uses."""
+    found = installed(python)
+    return bool(found and found.get("version") and not found.get("problem") and not found.get("missing"))
+
+
+def _tag (release):
+    return "v" + release if release[:1].isdigit() else release
+
+
+def install (folder=None, source=None, release=None):
     """Make the environment, install mom25d in it, store its python, and report. Returns the exit code."""
     folder = os.path.abspath(os.path.expanduser(folder)) if folder else install_folder()
     python = python_of(folder)
@@ -228,21 +301,32 @@ def install (folder=None, source=None):
         if _run([sys.executable, "-m", "venv", folder]) != 0 or not os.path.isfile(python):
             say(f"ERROR: the Python environment could not be made. {NOT_READY}.")
             return 2
-    wanted = requirement(source)
-    say(f"\nInstalling {wanted}\nwith what it needs (numpy, scipy, numba, shapely, matplotlib). This takes a few "
-        "minutes.\n")
-    # -I: nothing of this environment (PYTHONPATH) reaches the other one
-    pip = [python, "-I", "-m", "pip", "install", "--disable-pip-version-check"]
-    if _run(pip + [wanted]) != 0:
-        say(f"\nERROR: mom25d could not be installed. {NOT_READY}.")
-        return 2
-    if source is None and not this_computer.is_tested((installed(python) or {}).get("commit", "")):
-        # pip keeps a mom25d that is there if it has the version number of the one that was asked for
-        say("\nAnother mom25d of this version number was there: it is replaced.\n")
-        if _run(pip + ["--force-reinstall", "--no-deps", wanted]) != 0:
-            say(f"\nERROR: mom25d could not be installed. {NOT_READY}.")
+    if source and "://" not in source:
+        wanted = folder_requirement(source)
+        say(f"\nInstalling {wanted}\n")
+        if not _pip(python, wanted):
             return 2
-    this_computer.store(python=python)
+    else:
+        tested = _tag(this_computer.TESTED)
+        if release:
+            tag = _tag(release)
+        else:
+            try:
+                tag = newest_release(source)
+            except (OSError, ValueError) as error:
+                tag = tested
+                say(f"The newest release of mom25d could not be looked up ({error}). Taking {tested}, the one that "
+                    "this version of gds2sim was tested with.")
+        if not _install_release(python, tag, source):
+            return 2
+        if not release and this_computer.is_newer(tag, tested) and not _fits(python):
+            say(f"\nThis version of gds2sim can't use the release {tag} of mom25d. Taking {tested}, the one that it "
+                "was tested with.")
+            if not _install_release(python, tested, source):
+                return 2
+            if _fits(python):       # else it is not the release
+                this_computer.store(unfit=[tag, this_computer.TESTED])
+    this_computer.store(python=python, installed=python)
     say(f"\nStored in {this_computer.choice_path()}: {python}\n")
     say("The first model in a new environment takes a minute or two longer: the solver is compiled then.\n")
     return report()
@@ -277,7 +361,7 @@ def report ():
                 f"({this_computer.choice_path()}).")
         say(existing_help())
         return 2
-    say(f"Python environment of mom25d: {python}")
+    say(FOUND + python)
     found = installed(python)
     if not found or not found.get("version"):
         say(f"{NOT_READY}: it is not installed in this Python environment.")
@@ -286,21 +370,23 @@ def report ():
     if found.get("problem"):
         say(f"{NOT_READY}: it is installed, but its solver for chips doesn't load.\n{found['problem']}")
         return 2
-    commit = found.get("commit", "")
-    tested = this_computer.is_tested(commit)
-    say(f"mom25d {found['version']}" + (f", commit {commit[:10]}" if commit else "") + f", Python {found['python']}")
-    if tested:
-        say("This is the mom25d that this version of gds2sim was tested with.")
-    else:
-        say("WARNING: " + (OTHER_VERSION if commit else "it can't be told whether this is the mom25d that this "
-                           "version of gds2sim was tested with")
-            + f" (commit {this_computer.TESTED[:10]}). Results can differ.")
+    how = this_computer.standing(found)
+    say(f"{this_computer.name_of(found)}, Python {found['python']}")
+    say({this_computer.SAME: "This is the release that this version of gds2sim was tested with.",
+         this_computer.EARLIER: f"WARNING: {OTHER_VERSION} ({this_computer.TESTED}). Results can differ.",
+         this_computer.NEWER: f"This version of gds2sim was tested with {this_computer.TESTED}, an older release.",
+         this_computer.OWN: f"This version of gds2sim was tested with the release {this_computer.TESTED}. This one is "
+                            f"from {found.get('source')}.",
+         this_computer.UNKNOWN: "WARNING: it can't be told which mom25d this is. This version of gds2sim was tested "
+                                f"with {this_computer.TESTED}."}[how])
     if found.get("missing"):
         say("ERROR: this mom25d does not have the interface that gds2sim was written for:")
         for line in found["missing"]:
             say("  " + line)
+        say(f"The release {this_computer.TESTED} has it: python -m {MODULE} --install --release "
+            f"{this_computer.TESTED}")
         return 1
-    return solve_test_model(tested)
+    return solve_test_model(how == this_computer.SAME)
 
 
 def solve_test_model (tested=True):
@@ -327,7 +413,7 @@ def solve_test_model (tested=True):
     if tested:
         say(f"\nERROR: {text}.")
         return 1
-    say(f"\nWARNING: {text}, which can be the other mom25d.\nmom25d runs.")
+    say(f"\nWARNING: {text}. They are from mom25d {this_computer.TESTED}.\nmom25d runs.")
     return 0
 
 
@@ -337,18 +423,24 @@ def main (argv=None):
     parser.add_argument("--install", action="store_true", help="make the environment and install mom25d in it")
     parser.add_argument("--folder", help="with --install: the folder of the environment (default: the one that "
                                          f"an earlier --install made, else {DEFAULT_FOLDER})")
-    parser.add_argument("--source", help="with --install: another place of mom25d, the address of its repository "
-                                         "on GitHub or a folder with its source")
+    parser.add_argument("--release", help="with --install: this release of mom25d, for example "
+                                          f"{this_computer.TESTED} (default: the newest one)")
+    parser.add_argument("--source", help="with --install: another place of mom25d, the address of a repository "
+                                         "on GitHub with releases or a folder with its source")
     parser.add_argument("--use", metavar="PYTHON", help="use the mom25d that is installed already: the python "
                                                         "program of its environment, or the folder of the environment")
     arguments = parser.parse_args(argv)
-    if (arguments.folder or arguments.source) and not arguments.install:
-        parser.error("--folder and --source belong to --install")
+    if (arguments.folder or arguments.source or arguments.release) and not arguments.install:
+        parser.error("--folder, --release and --source belong to --install")
+    if arguments.release and arguments.source and "://" not in arguments.source:
+        parser.error("a folder with the source has no releases: give --release or that folder")
     if arguments.use and arguments.install:
         parser.error("--use takes a mom25d that is there, --install makes one: give one of the two")
     if arguments.use:
         return use(arguments.use)
-    return install(arguments.folder, arguments.source) if arguments.install else report()
+    if arguments.install:
+        return install(arguments.folder, arguments.source, arguments.release)
+    return report()
 
 
 if __name__ == "__main__":

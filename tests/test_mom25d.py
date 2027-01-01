@@ -5,6 +5,7 @@ environment. UPDATE_GOLDEN=1 rewrites the test model of the check (testdata/mom2
 import ast
 import json
 import os
+import shutil
 import sys
 import types
 
@@ -275,8 +276,8 @@ def capacitor(tmp_path, **more):
 
 
 def test_a_thin_film_between_two_metals_is_taken(tmp_path):
-    """The solver gives the two plates of a film the same cells, so the layers refuse nothing. A mom25d that does
-    not do that is refused by the runner, which is the one that knows the solver."""
+    """The solver can have thin films, so the layers refuse nothing. A mom25d that can't is refused by the runner,
+    which is the one that knows the solver."""
     settings = capacitor(tmp_path)
     assert errors(settings) == []
     ((lower, upper, distance),) = runner.thin_films(described(settings).data)
@@ -284,9 +285,8 @@ def test_a_thin_film_between_two_metals_is_taken(tmp_path):
     assert runner.thin_films(described(line(tmp_path / "line")).data) == []
 
 
-def test_the_runner_refuses_a_thin_film_if_mom25d_gives_the_plates_cells_of_their_own(tmp_path, monkeypatch):
-    """A mom25d from before the tested commit, as an environment of an earlier gds2sim has it: the capacitance of a
-    film came out too small on every mesh."""
+def test_the_runner_refuses_a_thin_film_for_a_mom25d_before_0_3_1(tmp_path, monkeypatch):
+    """As an environment of an earlier gds2sim has it: the capacitance of a film came out too small on every mesh."""
     data = described(capacitor(tmp_path)).data
     with pytest.raises(runner.Refused) as refusal:
         runner.refuse_thin_films(skeleton(), data)
@@ -294,8 +294,45 @@ def test_the_runner_refuses_a_thin_film_if_mom25d_gives_the_plates_cells_of_thei
     assert text.startswith("The layers Metal5 and MIM are only 0.0243 um apart in height: a thin film")
     assert "Check MoM 2.5D Installation" in text and "environment --install" in text
     runner.refuse_thin_films(skeleton(), described(line(tmp_path / "line")).data)
+    for release in ("0.3.0", "v0.2.0", "unknown"):
+        with pytest.raises(runner.Refused):
+            runner.refuse_thin_films(skeleton(), data, release)
+    # a newer one by its number, whatever it calls its limit; and the 0.3.0 with a fix that gds2sim 0.1.0b13 installed
+    for release in ("v0.3.1", "0.3.1", "0.10"):
+        runner.refuse_thin_films(skeleton(), data, release)
     monkeypatch.setattr(sys.modules[Structure.__module__], runner.SHARED_CELLS, 0.5, raising=False)
-    runner.refuse_thin_films(skeleton(), data)
+    runner.refuse_thin_films(skeleton(), data, "0.3.0")
+
+
+def test_a_film_above_the_limit_of_mom25d_is_named(tmp_path, monkeypatch):
+    """mom25d 0.3.1 takes two metals for a thin film only below 1/16 of its inner cell size. Plates 0.2 to 0.4 um apart
+    with smaller cells had up to 28 % too little capacitance, without a word (testcases/mom25d_thin_film)."""
+    data = described(capacitor(tmp_path)).data
+    structure = Structure([])
+    data["solve"] = {"cell": 3e-6}
+    lower, upper = sorted(data["metals"], key=lambda metal: metal["z"])
+
+    def film(um):
+        upper["z"] = lower["z"] + lower["thickness"] + um * UM
+        return runner.film_notes(structure, data)
+
+    assert film(0.3) == [], "a mom25d that has no such limit, or another name for it"
+    monkeypatch.setattr(sys.modules[Structure.__module__], runner.FILM_LIMIT, 1 / 16, raising=False)
+    assert film(0.0243) == [] and film(0.18) == [] and film(0.55) == []
+    (note,) = film(0.3)
+    assert note == ("WARNING: Metal5 and MIM lie on top of each other, 0.3 um apart. The capacitance between them can "
+                    "come out too small: this solver handles a thin film between two metals only up to 0.188 um with a "
+                    "mesh size between metal edges of 3 um. More than 4.8 um there is enough for this film.")
+    data["solve"]["cell"] = 5e-6
+    assert film(0.3) == []
+    # side by side, or only a narrow overlap: no plates
+    data["solve"]["cell"] = 3e-6
+    for polygon in upper["polygons"]:
+        polygon["outer"] = [[x + 31.1 * UM, y] for x, y in polygon["outer"]]
+    assert film(0.3) == []
+    for polygon in upper["polygons"]:
+        polygon["outer"] = [[x - 1 * UM, y] for x, y in polygon["outer"]]
+    assert film(0.3) == []
 
 
 def test_a_stackup_with_a_passivation_that_follows_the_metal_is_refused(tmp_path):
@@ -579,17 +616,16 @@ def test_the_narrowest_gap_of_a_layer():
     assert gap([], 1) is None
 
 
-def a_structure(widening=None, joined=None):
-    """What the check reads of mom25d: how far the sheets of a metal reach beyond it (m), and the limit below which
-    mom25d closes a gap (um), which is a value of its module."""
+def a_structure(joined=None):
+    """What the check reads of mom25d: the names of the sheets of a metal, and the limit below which mom25d closes a
+    gap (um), which is a value of its module."""
     module = types.ModuleType("structure_of_this_test")
     if joined is not None:
         module.SMALLEST_GAP = joined
     monkey = type("Structure", (), {"__module__": module.__name__})
     sys.modules[module.__name__] = module
     structure = monkey()
-    metal = types.SimpleNamespace(widening=widening) if widening is not None else types.SimpleNamespace()
-    structure.metals = {"Top": metal}
+    structure.metals = {"Top": types.SimpleNamespace(levels=["Top.0", "Top.1"])}
     return structure
 
 
@@ -601,33 +637,44 @@ def test_the_runner_says_which_gaps_the_solver_cant_keep(capsys):
         return {"metals": [{"name": "Top", "thickness": thickness * um, "polygons": strips},
                            {"name": "Empty", "thickness": 1 * um, "polygons": []}], "ports": list(ports)}
 
-    wide = [0.108 * um, 0.108 * um]
+    def notes(gap, reach=0.108, joined=0.1, **more):
+        """Two strips with this gap, in a mesh whose sheets reach so far beyond the metal."""
+        parts = [cells_of([-reach, 10 + reach], [y - reach, y + 2 + reach], first=k)
+                 for k, y in enumerate((0, 2 + gap))]
+        mesh = types.SimpleNamespace(nodes=np.concatenate([points for points, _, _ in parts]) * um,
+                                     tris=np.concatenate([parts[0][1], parts[1][1] + len(parts[0][0])]),
+                                     tri_layer=np.ones(4, int), layer_names=["Top.0", "Top.1", "Low"])
+        return runner.gap_notes(a_structure(joined), mesh, model(gap, **more))
+
     try:
-        # sheets that reach 0.108 um beyond the metal overlap across a gap of 0.21 um
-        (text,) = runner.gap_notes(a_structure(wide, 0.1), model(0.21))
-        assert text.startswith("WARNING: Top: a gap of 0.21 um at (0.00, 2.10) um is too narrow for this solver.")
-        assert "here by 0.108 um on each side, so the two sides overlap. They are not connected" in text
+        # sheets that reach 0.108 um beyond the metal overlap across a gap of 0.21 um, as up to mom25d 0.3.0
+        (text,) = notes(0.21)
+        assert text.startswith("WARNING: Top: a gap of 0.21 um at (0.00, 2.10) um is too narrow for the mom25d of this "
+                               "computer.")
+        assert "so the two sides overlap. They are not connected" in text
+        # the sheets of 0.3.1 reach less far there
+        (text,) = notes(0.21, reach=0.09)
+        assert text.startswith("WARNING: Top: a gap of 0.21 um at (0.00, 2.10) um is less than half as wide as the "
+                               "metal is thick (0.5 um). This solver gives too little capacitance across such a gap")
         # mom25d closes a gap below its limit: that is a connection
-        (text,) = runner.gap_notes(a_structure(wide, 0.1), model(0.05))
+        (text,) = notes(0.05)
         assert text.startswith("WARNING: Top: a gap of 0.05 um at (0.00, 2.02) um is closed by the solver")
         assert "closer than 0.1 um: the two sides are connected in the model." in text
+        assert "overlap" in notes(0.05, joined=None)[0], "a mom25d that doesn't say its limit"
         # wider than that, but narrower than the metal is thick: the limit that the documentation of mom25d names
-        (text,) = runner.gap_notes(a_structure(wide, 0.1), model(0.3))
+        (text,) = notes(0.3)
         assert text.startswith("Note: Top: a gap of 0.3 um at (0.00, 2.15) um is narrower than the metal is thick "
                                "(0.5 um).")
-        assert runner.gap_notes(a_structure(wide, 0.1), model(0.5)) == [], "as wide as the metal is thick"
-        assert runner.gap_notes(a_structure(wide, 0.1), model(0.498)) == [], "oblique edges on the layout grid"
-        assert len(runner.gap_notes(a_structure(wide, 0.1), model(0.48))) == 1
-        assert runner.gap_notes(a_structure(wide, 0.1), model(2)) == []
-        # a mom25d that doesn't say these two: the thickness is still known
-        (text,) = runner.gap_notes(a_structure(), model(0.21))
-        assert text.startswith("Note: Top: a gap of 0.21 um")
+        assert notes(0.5) == [], "as wide as the metal is thick"
+        assert notes(0.498) == [], "oblique edges on the layout grid"
+        assert len(notes(0.48)) == 1
+        assert notes(2) == []
         # the gap of a port within the layer
         port = {"plus": "Top", "minus": "Top", "line": [[4 * um, 2 * um], [6 * um, 2 * um]],
                 "minus_line": [[4 * um, 2.21 * um], [6 * um, 2.21 * um]]}
-        assert len(runner.gap_notes(a_structure(wide, 0.1), model(0.21, ports=[port]))) == 1, "beside the port"
+        assert len(notes(0.21, ports=[port])) == 1, "beside the port"
         whole = {**port, "line": [[0, 2 * um], [10 * um, 2 * um]], "minus_line": [[0, 2.21 * um], [10 * um, 2.21 * um]]}
-        assert runner.gap_notes(a_structure(wide, 0.1), model(0.21, ports=[whole])) == []
+        assert notes(0.21, ports=[whole]) == []
 
     finally:
         sys.modules.pop("structure_of_this_test", None)
@@ -651,7 +698,9 @@ def cells_of(xs, ys, first=0):
 
 def test_the_cells_that_reach_across_their_conductor():
     # a strip of three cells, one cell across: all three, with the width of the strip
-    widths, centres = runner.single_cells(*cells_of([0, 10, 20, 30], [0, 3]))
+    widths, centres, sides = runner.single_cells(*cells_of([0, 10, 20, 30], [0, 3]))
+    points = cells_of([0, 10, 20, 30], [0, 3])[0]
+    assert all(sorted(points[side][:, 1].tolist() for side in pair) == [[0, 0], [3, 3]] for pair in sides)
     assert widths == pytest.approx([3, 3, 3]) and sorted(centres[:, 0]) == pytest.approx([5, 15, 25])
     assert centres[:, 1] == pytest.approx([1.5] * 3)
     # edge cells and a cell between them: none. Two cells across: none either
@@ -660,7 +709,7 @@ def test_the_cells_that_reach_across_their_conductor():
     # a bend of single cells: the cell in the corner has two sides on the outline, but they meet
     points, triangles, cells = cells_of([0, 2, 12], [0, 2, 12])
     bend = cells != 3                               # without the cell from (2, 2) to (12, 12)
-    widths, centres = runner.single_cells(points, triangles[bend], cells[bend])
+    widths, centres, _ = runner.single_cells(points, triangles[bend], cells[bend])
     assert widths == pytest.approx([2, 2]) and sorted(map(tuple, centres)) == [(1, 7), (7, 1)]
     # a cell of one triangle is none, and neither is one cell alone that is not a quadrilateral
     assert len(runner.single_cells([[0, 0], [1, 0], [0, 1]], [[0, 1, 2]], [0])[0]) == 0
@@ -691,7 +740,7 @@ def a_meshed_strip(width, reach=0.1, edge=2.0, plane=False, more=()):
                                  tri_layer=np.array([0] * len(triangles) + [1] * len(triangles)),
                                  layer_names=["Top.0", "Top.1"])
     structure = types.SimpleNamespace(metals={"Top": types.SimpleNamespace(
-        levels=["Top.0", "Top.1"], widening=[reach * um, 2 * reach * um])})
+        levels=["Top.0", "Top.1"])})
     data = {"solve": {"edge_cell": edge * um}, "ports": [],
             "metals": [{"name": "Top", "thickness": 3 * um, "plane": plane, "polygons": polygons},
                        {"name": "Empty", "thickness": 1 * um, "plane": False, "polygons": []}]}
@@ -721,11 +770,12 @@ def test_the_runner_says_which_conductors_have_a_single_cell_across(capsys):
     structure.metals["Low"] = structure.metals["Top"]
     data["metals"].append({**data["metals"][0], "name": "Low", "polygons": [box(0, 0, 30e-6, 2.8e-6)]})
     (text,) = runner.single_cell_notes(structure, mesh, data)
-    assert ": Top 3 um wide, e.g. at (4.95, 1.50) um; Low 3 um wide, e.g. at (4.95, 1.50) um. The" in text
-    # a mom25d that doesn't say how much wider its sheets are: the width in the mesh
+    assert ": Top 3 um wide, e.g. at (4.95, 1.50) um; Low 2.8 um wide, e.g. at (4.95, 1.50) um. The" in text
+    # the width is the drawn one also where the sheets are wider on one side than on the other, and as wide as the metal
     structure, mesh, data = a_meshed_strip(3)
-    del structure.metals["Top"].widening
-    assert "Top 3.2 um wide" in runner.single_cell_notes(structure, mesh, data)[0]
+    mesh.nodes[np.isclose(mesh.nodes[:, 1], 3.1e-6), 1] = 3.02e-6
+    assert "Top 3 um wide" in runner.single_cell_notes(structure, mesh, data)[0]
+    assert "Top 3 um wide" in runner.single_cell_notes(*a_meshed_strip(3, reach=0))[0]
 
 
 def test_the_notes_about_a_mesh_are_printed_and_kept(capsys):
@@ -739,6 +789,7 @@ def test_the_notes_about_a_mesh_are_printed_and_kept(capsys):
     assert caught[2].startswith("Note: conductors with a single cell across: Top 3 um wide")
     assert capsys.readouterr().out.splitlines() == caught[1:]
     del data["metals"][0]["thickness"]
+    data["solve"]["cell"] = "six"
     del mesh.cell
     caught = []
     runner.tell_notes(structure, mesh, data, caught)
@@ -799,8 +850,28 @@ def test_where_mom25d_is_on_this_computer(tmp_path, monkeypatch):
     this_computer.store(python=sys.executable)
     assert this_computer.python() == sys.executable and simulator.installed() == []
 
-    assert this_computer.is_tested(this_computer.TESTED) and this_computer.is_tested(this_computer.TESTED[:10])
-    assert this_computer.is_tested("0123456789") is False and this_computer.is_tested("") is None
+
+def test_how_a_mom25d_compares_with_the_tested_release(monkeypatch):
+    monkeypatch.setattr(this_computer, "TESTED", "0.3.1")
+    archive = "https://github.com/erdarnel/mom25d/archive/refs/tags/v0.3.1.zip"
+    for found, how, name in (
+            ({"version": "0.3.1", "release": "v0.3.1", "source": archive}, this_computer.SAME, "mom25d 0.3.1"),
+            ({"version": "0.3.1"}, this_computer.SAME, "mom25d 0.3.1"),
+            # the release counts, also if its author forgot to change the version
+            ({"version": "0.3.1", "release": "v0.4.0", "source": archive}, this_computer.NEWER, "mom25d 0.4.0"),
+            ({"version": "0.10"}, this_computer.NEWER, "mom25d 0.10"),
+            ({"version": "0.3.0", "commit": "36d820c0c65770ab"}, this_computer.EARLIER,
+             "mom25d 0.3.0, commit 36d820c0c6"),
+            ({"version": "0.3.1", "commit": "abadec5", "source": "file:///D:/mom25d/Engine"}, this_computer.OWN,
+             "mom25d 0.3.1, commit abadec5"),
+            ({}, this_computer.UNKNOWN, "mom25d of an unknown version")):
+        assert (this_computer.standing(found), this_computer.name_of(found)) == (how, name)
+        remark = this_computer.remark(found)
+        assert remark.startswith({this_computer.EARLIER: "WARNING: ", this_computer.UNKNOWN: "WARNING: ",
+                                  this_computer.SAME: ""}.get(how, "Note: solved with " + name)), remark
+        assert bool(remark) == (how != this_computer.SAME)
+    assert this_computer.is_newer("v0.3.10", "0.3.9") and not this_computer.is_newer("0.3", "0.3.0")
+    assert not this_computer.is_newer("main", "0.3.0")
 
 
 def test_the_run_command_needs_a_model_and_the_environment(tmp_path, monkeypatch, capsys):
@@ -922,15 +993,50 @@ def test_the_test_model_of_the_check_is_what_is_written_today(tmp_path):
     assert expected.s.shape == (3, 2, 2) and list(expected.frequencies) == pytest.approx(written["solve"]["frequencies"])
 
 
+AUTHOR = "https://github.com/erdarnel/mom25d"
+
+
 def test_what_pip_is_asked_to_install(tmp_path):
-    assert environment.requirement() == (f"mom25d[chip] @ https://github.com/VolkerMuehlhaus/mom25d/archive/"
-                                         f"{this_computer.TESTED}.zip#subdirectory=Engine")
-    assert environment.requirement("https://github.com/erdarnel/mom25d/").startswith(
-        "mom25d[chip] @ https://github.com/erdarnel/mom25d/archive/")
+    assert environment.requirement("v0.3.1") == (f"mom25d[chip] @ {AUTHOR}/archive/refs/tags/v0.3.1.zip"
+                                                 "#subdirectory=Engine")
+    assert environment.requirement("v9", "https://github.com/someone/mom25d/").startswith(
+        "mom25d[chip] @ https://github.com/someone/mom25d/archive/refs/tags/v9.zip#")
     (tmp_path / "Engine").mkdir()
-    assert environment.requirement(str(tmp_path)) == str(tmp_path / "Engine") + "[chip]", "the source in a folder"
+    assert environment.folder_requirement(str(tmp_path)) == str(tmp_path / "Engine") + "[chip]", "the source in a folder"
     assert environment.command("--install") == (sys.executable, ["-u", "-m", "gds2sim.simulators.mom25d.environment",
                                                                  "--install"])
+
+
+def test_the_newest_release_is_read_from_the_address_that_github_answers_with(monkeypatch):
+    asked = []
+
+    class Answer:
+        def __init__(self, address):
+            self.address = address
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *error):
+            pass
+
+        def geturl(self):
+            return self.address
+
+    def answer_with(address):
+        def urlopen(request, timeout):
+            asked.append((request.get_method(), request.full_url))
+            return Answer(address)
+        monkeypatch.setattr(environment.urllib.request, "urlopen", urlopen)
+
+    answer_with(AUTHOR + "/releases/tag/v0.3.1")
+    assert environment.newest_release() == "v0.3.1"
+    assert asked == [("HEAD", AUTHOR + "/releases/latest")]
+    # a repository without releases, and a tag that is no name
+    for address in (AUTHOR + "/releases", AUTHOR + "/releases/tag/a%20b"):
+        answer_with(address)
+        with pytest.raises(OSError, match="names no release"):
+            environment.newest_release()
 
 
 def test_the_check_says_that_mom25d_is_missing(tmp_path, monkeypatch, capsys):
@@ -998,163 +1104,236 @@ def test_use_stores_the_python_of_an_environment_that_is_there(tmp_path, monkeyp
 def test_the_check_says_which_mom25d_is_there(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
     this_computer.store(python=sys.executable)
-    found = {"version": "0.9", "commit": "0123456789abcdef", "python": "3.13.1", "problem": "", "missing": []}
+    monkeypatch.setattr(this_computer, "TESTED", "0.3.1")
+    found = {"version": "0.3.0", "release": "", "commit": "0123456789abcdef", "source": "", "python": "3.13.1",
+             "problem": "", "missing": []}
     monkeypatch.setattr(environment, "installed", lambda python: found)
     monkeypatch.setattr(environment, "solve_test_model", lambda tested: 0 if tested is False else 1)
     assert environment.main([]) == 0
     out = capsys.readouterr().out
-    assert "mom25d 0.9, commit 0123456789, Python 3.13.1" in out
-    assert "WARNING: this is not the mom25d that this version of gds2sim was tested with" in out
+    assert out.startswith(environment.FOUND + sys.executable)
+    assert "mom25d 0.3.0, commit 0123456789, Python 3.13.1" in out
+    assert "WARNING: this mom25d is older than the one that this version of gds2sim was tested with (0.3.1)" in out
     assert environment.OTHER_VERSION in out, "what setupSim offers the installation for"
-    found.update(commit="")
+    # a newer one is what --install takes: no warning
+    found.update(version="0.4.0", release="v0.4.0", commit="")
+    assert environment.main([]) == 0
+    out = capsys.readouterr().out
+    assert "mom25d 0.4.0, Python 3.13.1\nThis version of gds2sim was tested with 0.3.1, an older release." in out
+    assert environment.OTHER_VERSION not in out and "WARNING" not in out
+    found.update(version="0.3.1", release="", commit="0123456789abcdef", source="file:///D:/mom25d/Engine")
     environment.main([])
     out = capsys.readouterr().out
-    assert "it can't be told whether this is the mom25d" in out and environment.OTHER_VERSION not in out
-    found.update(commit="0123456789abcdef")
-    found.update(commit=this_computer.TESTED, missing=["mom25d.skeleton.Slab is not there"])
+    assert "tested with the release 0.3.1. This one is from file:///D:/mom25d/Engine." in out
+    found.update(version="own")
+    environment.main([])
+    out = capsys.readouterr().out
+    assert "it can't be told which mom25d this is" in out and environment.OTHER_VERSION not in out
+    found.update(version="0.3.1", release="v0.3.1", missing=["mom25d.skeleton.Slab is not there"])
     assert environment.main([]) == 1
     out = capsys.readouterr().out
-    assert "This is the mom25d that this version of gds2sim was tested with." in out
+    assert "This is the release that this version of gds2sim was tested with." in out
     assert "does not have the interface" in out and "mom25d.skeleton.Slab is not there" in out
+    assert "environment --install --release 0.3.1" in out
     found.update(missing=[], problem="ImportError: no numba")
     assert environment.main([]) == 2 and "doesn't load.\nImportError: no numba" in capsys.readouterr().out
 
 
-def test_the_runner_tells_the_commit_of_an_archive(monkeypatch):
+EARLIER = "36d820c0c65770ab2534469615027be0313c5501"        # the mom25d of gds2sim 0.1.0b13, in the mirror
+MIRRORED = f"{environment.MIRROR}/archive/{EARLIER}.zip"
+
+
+@pytest.mark.parametrize("url, release, commit", [
+    (AUTHOR + "/archive/refs/tags/v0.3.1.zip", "v0.3.1", ""), (MIRRORED, "", EARLIER), ("", "", "")])
+def test_the_runner_tells_the_release_or_the_commit_of_an_archive(monkeypatch, url, release, commit):
     class Distribution:
-        version = "0.2.0"
+        version = "0.3.0"
 
         def read_text(self, name):
-            return json.dumps({"archive_info": {}, "subdirectory": "Engine",
-                               "url": f"https://github.com/someone/mom25d/archive/{this_computer.TESTED}.zip"})
+            return json.dumps({"archive_info": {}, "subdirectory": "Engine", "url": url})
 
     from importlib import metadata
     monkeypatch.setattr(metadata, "distribution", lambda name: Distribution())
-    assert runner.installed()["commit"] == this_computer.TESTED
+    assert runner.installed() == {"version": "0.3.0", "release": release, "commit": commit, "source": url}
 
 
-def test_installing_makes_the_environment_and_stores_its_python(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
-    started = []
-
-    def fake_run(arguments):
-        started.append(arguments)
-        if arguments[1:3] == ["-m", "venv"]:
-            python = environment.python_of(arguments[3])
-            os.makedirs(os.path.dirname(python))
-            open(python, "w").close()
-        return 0 if len(started) < 5 else 1
-
-    there = {"commit": this_computer.TESTED}
-    monkeypatch.setattr(environment, "_run", fake_run)
-    monkeypatch.setattr(environment, "installed", lambda python: there)
-    monkeypatch.setattr(environment, "report", lambda: 0)
-    folder = str(tmp_path / "env")
-    assert environment.main(["--install", "--folder", folder]) == 0
-    python = environment.python_of(folder)
-    pip = [python, "-I", "-m", "pip", "install", "--disable-pip-version-check"]
-    assert started == [[sys.executable, "-m", "venv", folder], pip + [environment.requirement()]]
-    assert this_computer.python() == python
-    # again, into the environment that is there. pip leaves a mom25d of the same version number in place, as
-    # the one of an earlier gds2sim can be: then it is replaced
-    there["commit"] = "0123456789abcdef"
-    assert environment.main(["--install", "--folder", folder]) == 0
-    assert started[2:] == [pip + [environment.requirement()],
-                           pip + ["--force-reinstall", "--no-deps", environment.requirement()]]
-    assert "Another mom25d of this version number was there: it is replaced." in capsys.readouterr().out
-    # pip fails this time
-    assert environment.main(["--install", "--folder", folder, "--source", str(tmp_path)]) == 2
-    assert started[4][-1] == str(tmp_path) + "[chip]" and len(started) == 5
-    assert f"could not be installed. {environment.NOT_READY}." in capsys.readouterr().out
-
-
-EARLIER = "5a7102e5bc65e39908758103c0d801feb7f1c35e"        # the tested mom25d of gds2sim 0.1.0b12
-
-
-def environment_with(folder, url, packages=None):
+def environment_with(folder, url, packages=None, version="0.3.0"):
     """A folder that looks like a Python environment with a mom25d from this address. Returns its python."""
     python = environment.python_of(str(folder))
-    os.makedirs(os.path.dirname(python))
+    os.makedirs(os.path.dirname(python), exist_ok=True)
     open(python, "w").close()
     packages = packages or (("Lib", "site-packages") if os.name == "nt" else ("lib", "python3.12", "site-packages"))
-    info = os.path.join(str(folder), *packages, "mom25d-0.2.0.dist-info")
+    if os.path.isdir(os.path.join(str(folder), *packages)):
+        shutil.rmtree(os.path.join(str(folder), *packages))
+    info = os.path.join(str(folder), *packages, f"mom25d-{version}.dist-info")
     os.makedirs(info)
     with open(os.path.join(info, "direct_url.json"), "w", encoding="utf-8") as f:
         json.dump({"url": url, "archive_info": {}, "subdirectory": "Engine"}, f)
     return python
 
 
-def archive(commit, source=environment.SOURCE):
-    return f"{source}/archive/{commit}.zip"
+class Pip:
+    """In place of the programs that install() starts: makes the environment, and puts there what pip is asked for."""
+
+    def __init__(self, monkeypatch, tmp_path, newest="v0.3.1", unfit=()):
+        self.started, self.newest, self.unfit, self.keeps, self.fails = [], newest, unfit, False, False
+        monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+        monkeypatch.setattr(this_computer, "TESTED", "0.3.1")
+        monkeypatch.setattr(environment, "_run", self.run)
+        monkeypatch.setattr(environment, "newest_release", self.newest_release)
+        monkeypatch.setattr(environment, "installed", self.installed)
+        monkeypatch.setattr(environment, "report", lambda: 0)
+
+    def newest_release(self, source=None):
+        if self.newest is None:
+            raise OSError("no internet")
+        return self.newest
+
+    def run(self, arguments):
+        self.started.append(arguments)
+        if arguments[1:3] == ["-m", "venv"]:
+            python = environment.python_of(arguments[3])
+            os.makedirs(os.path.dirname(python))
+            open(python, "w").close()
+            return 0
+        if self.fails:
+            return 1
+        address = arguments[-1].partition(" @ ")[2].partition("#")[0]
+        if address and ("--force-reinstall" in arguments or not self.keeps):
+            environment_with(os.path.dirname(os.path.dirname(arguments[0])), address)
+        return 0
+
+    def installed(self, python):
+        _, address = environment._files(python)
+        return {"version": "0.3.0", "problem": "",
+                "missing": ["Slab"] if any(release in address for release in self.unfit) else []}
+
+    def releases(self):
+        return [arguments[-1].partition("/tags/")[2].partition(".zip")[0] for arguments in self.started
+                if "pip" in arguments]
+
+
+def test_installing_takes_the_newest_release_and_stores_the_python(tmp_path, monkeypatch, capsys):
+    pip = Pip(monkeypatch, tmp_path, newest="v0.5.0")
+    folder = str(tmp_path / "env")
+    assert environment.main(["--install", "--folder", folder]) == 0
+    python = environment.python_of(folder)
+    line = [python, "-I", "-m", "pip", "install", "--disable-pip-version-check"]
+    assert pip.started == [[sys.executable, "-m", "venv", folder], line + [environment.requirement("v0.5.0")]]
+    assert this_computer.python() == python and environment.installed_by_gds2sim(python) == "0.5.0"
+    assert environment.install_folder() == folder and not environment.earlier()
+
+    # again, into the environment that is there. pip leaves a mom25d of the same version number in place: it is replaced
+    pip.started.clear()
+    pip.newest, pip.keeps = "v0.6.0", True
+    assert environment.main(["--install"]) == 0
+    assert pip.started == [line + [environment.requirement("v0.6.0")],
+                           line + ["--force-reinstall", "--no-deps", environment.requirement("v0.6.0")]]
+    out = capsys.readouterr().out
+    assert f"The Python environment {folder} is there already" in out
+    assert "Another mom25d of this version number was there: it is replaced." in out
+
+    # one that the designer names, which can be older
+    pip.started.clear()
+    pip.keeps = False
+    assert environment.main(["--install", "--release", "0.3.1"]) == 0 and pip.releases() == ["v0.3.1"]
+    # a folder with the source
+    pip.started.clear()
+    assert environment.main(["--install", "--folder", folder, "--source", str(tmp_path)]) == 0
+    assert pip.started == [line + [str(tmp_path) + "[chip]"]]
+    for wrong in (["--release", "0.3.1"], ["--install", "--release", "0.3.1", "--source", str(tmp_path)]):
+        with pytest.raises(SystemExit):
+            environment.main(wrong)
+    capsys.readouterr()
+    pip.fails = True
+    assert environment.main(["--install"]) == 2
+    assert f"could not be installed. {environment.NOT_READY}." in capsys.readouterr().out
+
+
+def test_without_an_answer_from_github_the_tested_release_is_taken(tmp_path, monkeypatch, capsys):
+    pip = Pip(monkeypatch, tmp_path, newest=None)
+    assert environment.main(["--install", "--folder", str(tmp_path / "env")]) == 0
+    assert pip.releases() == ["v0.3.1"]
+    assert "The newest release of mom25d could not be looked up (no internet). Taking v0.3.1" in capsys.readouterr().out
+
+
+def test_a_release_that_gds2sim_cant_use_is_not_kept(tmp_path, monkeypatch, capsys):
+    """mom25d changes fast: a release with another interface would leave the designer without a solver"""
+    pip = Pip(monkeypatch, tmp_path, newest="v0.5.0", unfit=("v0.5.0",))
+    assert environment.main(["--install", "--folder", str(tmp_path / "env")]) == 0
+    assert pip.releases() == ["v0.5.0", "v0.3.1"]
+    assert "This version of gds2sim can't use the release v0.5.0 of mom25d. Taking v0.3.1" in capsys.readouterr().out
+    assert environment.on_this_computer() == {"version": "0.3.1", "earlier": False}
+    # a program doesn't offer that release again, but the one after it
+    assert environment.update_there("v0.5.0") == "unfit" and environment.update_there("v0.5.1") == "newer"
+    assert environment.update_there("v0.3.1") == "" and environment.update_there("v0.3.0") == ""
+    # and another gds2sim tries it
+    monkeypatch.setattr(this_computer, "TESTED", "0.3.2")
+    assert environment.update_there("v0.5.0") == "newer"
 
 
 def test_the_mom25d_of_an_earlier_gds2sim_is_told_from_its_files(tmp_path, monkeypatch):
     """Without starting the python of that environment: it takes seconds, and a button asks"""
     monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    monkeypatch.setattr(this_computer, "TESTED", "0.3.1")
     monkeypatch.setattr(environment, "installed", lambda python: pytest.fail("the environment was started"))
     assert not environment.earlier() and not environment.update_to_offer(), "no mom25d at all"
-    assert environment.install_folder() == environment.default_folder()
+    assert environment.install_folder() == environment.default_folder() and environment.update_there("v9") == ""
 
-    # both places of the packages in an environment, Windows and Linux
+    # both places of the packages in an environment, Windows and Linux. From the mirror: gds2sim up to 0.1.0b13
     for n, packages in enumerate((("Lib", "site-packages"), ("lib", "python3.13", "site-packages"))):
-        python = environment_with(tmp_path / f"earlier{n}", archive(EARLIER), packages)
-        assert environment.installed_by_gds2sim(python) == EARLIER
+        python = environment_with(tmp_path / f"earlier{n}", MIRRORED, packages)
+        assert environment.installed_by_gds2sim(python) == "0.3.0"
     this_computer.store(python=python)
     assert environment.earlier() and environment.install_folder() == str(tmp_path / "earlier1")
-    assert environment.on_this_computer() == {"version": "0.2.0", "commit": EARLIER, "earlier": True}
-    # offered once for each tested mom25d
+    assert environment.on_this_computer() == {"version": "0.3.0", "earlier": True}
+    # offered once for each tested release
     assert environment.update_to_offer()
     environment.update_offered()
     assert not environment.update_to_offer() and environment.earlier()
-    monkeypatch.setattr(this_computer, "TESTED", "0123456789" * 4)
+    monkeypatch.setattr(this_computer, "TESTED", "0.4.0")
     assert environment.update_to_offer()
 
-    # the tested one
-    monkeypatch.undo()
-    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
-    this_computer.store(python=environment_with(tmp_path / "tested", archive(this_computer.TESTED)))
+    # a release that install() put there: as old as the tested one, or newer, is not earlier
+    python = environment_with(tmp_path / "release", AUTHOR + "/archive/refs/tags/v0.4.0.zip")
+    this_computer.store(python=python, installed=python)
+    assert environment.on_this_computer() == {"version": "0.4.0", "earlier": False}
+    monkeypatch.setattr(this_computer, "TESTED", "0.3.1")
     assert not environment.earlier() and not environment.update_to_offer()
-    assert environment.install_folder() == str(tmp_path / "tested")
-    assert environment.on_this_computer() == {"version": "0.2.0", "commit": this_computer.TESTED, "earlier": False}
+    assert environment.install_folder() == str(tmp_path / "release")
 
-    # a mom25d that the installer of gds2sim did not put there is not an earlier one: the folder of a designer,
-    # the original repository, an environment without mom25d
+    # a mom25d that gds2sim did not put there is never an earlier one: the folder of a designer, a release that
+    # the designer installed in an environment of their own, an environment without mom25d
     own = (environment_with(tmp_path / "folder", "file:///D:/github/mom25d/Engine"),
-           environment_with(tmp_path / "original", archive(EARLIER, "https://github.com/erdarnel/mom25d")))
+           environment_with(tmp_path / "original", AUTHOR + "/archive/refs/tags/v0.2.0.zip"))
     empty = environment.python_of(str(tmp_path / "empty"))
     os.makedirs(os.path.dirname(empty))
     open(empty, "w").close()
     for python in own + (empty,):
         this_computer.store(python=python)
         assert environment.installed_by_gds2sim(python) == "" and not environment.earlier()
-        assert environment.on_this_computer() is None
+        assert environment.on_this_computer() is None and environment.update_there("v9") == ""
         assert not environment.update_to_offer() and environment.install_folder() == environment.default_folder()
 
 
 def test_installing_again_replaces_the_mom25d_where_an_earlier_gds2sim_put_it(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
-    python = environment_with(tmp_path / "somewhere", archive(EARLIER))
+    pip = Pip(monkeypatch, tmp_path)
+    python = environment_with(tmp_path / "somewhere", MIRRORED)
     this_computer.store(python=python)
-    started = []
-    monkeypatch.setattr(environment, "_run", lambda arguments: started.append(arguments) or 0)
-    monkeypatch.setattr(environment, "installed", lambda python: {"commit": this_computer.TESTED})
-    monkeypatch.setattr(environment, "report", lambda: 0)
+    assert environment.earlier()
     assert environment.main(["--install"]) == 0
-    assert started == [[python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
-                        environment.requirement()]]
+    assert pip.started == [[python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
+                            environment.requirement("v0.3.1")]]
     assert f"The Python environment {tmp_path / 'somewhere'} is there already" in capsys.readouterr().out
-    assert this_computer.python() == python
+    assert this_computer.python() == python and not environment.earlier()
 
 
 def test_a_replacement_that_fails_is_an_error(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
-    folder = str(tmp_path / "env")
-    python = environment.python_of(folder)
-    os.makedirs(os.path.dirname(python))
-    open(python, "w").close()
+    pip = Pip(monkeypatch, tmp_path)
+    pip.keeps = True
+    environment_with(tmp_path / "env", MIRRORED)
     monkeypatch.setattr(environment, "_run", lambda arguments: 1 if "--force-reinstall" in arguments else 0)
-    monkeypatch.setattr(environment, "installed", lambda python: {"commit": "0123456789abcdef"})
-    assert environment.main(["--install", "--folder", folder]) == 2
+    assert environment.main(["--install", "--folder", str(tmp_path / "env")]) == 2
     assert f"could not be installed. {environment.NOT_READY}." in capsys.readouterr().out
     assert this_computer.python() is None
 
@@ -1213,9 +1392,8 @@ def test_a_model_is_solved_and_the_ports_have_the_sign_of_their_direction(tmp_pa
 
 
 def test_a_capacitor_with_a_thin_film_has_its_capacitance_on_every_mesh(tmp_path, monkeypatch, capfd):
-    """Two plates 24 nm apart in plain oxide. With cells of their own for each plate, as mom25d had them before the
-    tested commit, the capacitance was 11 to 35 % too small and changed with the mesh. With the same cells where
-    the plates lie on top of each other it is that of the plates, whatever the mesh size is."""
+    """Two plates 24 nm apart in plain oxide. With mom25d up to 0.3.0, the capacitance was 11 to 35 % too small and
+    changed with the mesh. From 0.3.1 on it is that of the plates, whatever the mesh size is."""
     python = os.environ.get("GDS2SIM_TEST_MOM25D_PYTHON")
     if not python:
         pytest.skip("GDS2SIM_TEST_MOM25D_PYTHON doesn't name the python of a mom25d environment")
@@ -1230,7 +1408,7 @@ def test_a_capacitor_with_a_thin_film_has_its_capacitance_on_every_mesh(tmp_path
         built = simulator.build(model)
         assert run.solve(built.folder) == 0, capfd.readouterr().out
         log = capfd.readouterr().out
-        assert "could not be given the same cells" not in log, log
+        assert "can come out too small" not in log, log
         (result,) = simulator.results(built.folder)
         s = read_touchstone(result.path).s[0, 0, 0]
         found[size] = ((1 - s) / (1 + s)).imag / 50 / (2 * np.pi * 1e9)
