@@ -277,6 +277,69 @@ def test_nothing_sends_the_user_to_the_installer_of_gds2palace():
     assert len(texts) > 5 and not any("gds2palace" in text for text in texts)
 
 
+def test_a_solver_that_is_there_already_can_be_named(app):
+    """MoM 2.5D: the second button asks where the solver is, and the check goes on with it"""
+    missing = ["-c", "print('solver is not ready: nothing stored'); raise SystemExit(2)"]
+    asked = []
+
+    def existing():
+        asked.append(True)
+        return answers.pop(0)
+
+    def make():
+        return dialog_for(missing, solver="solver", missing_mark="solver is not ready", missing_text="No solver.",
+                          install=lambda: None, install_text="Install solver", existing=existing,
+                          existing_text="Use an Existing solver...", other_mark="not the tested one",
+                          other_text="Not the tested version. It stays.", other_install=False)
+    # Cancel in the file window, then a place without the solver, then Check Again
+    answers = [None, (sys.executable, missing)]
+    dialog = make()
+    try:
+        wait(dialog)
+        assert dialog.existing_button.isVisibleTo(dialog) and dialog.existing_button.text() == "Use an Existing solver..."
+        assert dialog.install_button.isVisibleTo(dialog)
+        dialog.existing_button.click()
+        assert asked == [True] and dialog.existing_button.isVisibleTo(dialog), "Cancel changes nothing"
+        dialog.existing_button.click()
+        wait(dialog)
+        assert dialog.status.text() == "solver was not found there: see the output above."
+        assert not dialog.existing_button.isVisibleTo(dialog) and dialog.again_button.isVisibleTo(dialog)
+        dialog.again_button.click()
+        wait(dialog)
+        assert dialog.status.text() == "No solver." and dialog.existing_button.isVisibleTo(dialog)
+    finally:
+        dialog.close()
+    # the solver is there: ready, or named as another version than the tested one
+    for said, status in (("solver is ready.", "solver is ready."),
+                         ("WARNING: not the tested one", "Not the tested version. It stays.")):
+        answers = [(sys.executable, ["-c", f"print('{said}')"])]
+        dialog = make()
+        try:
+            wait(dialog)
+            dialog.existing_button.click()
+            wait(dialog)
+            assert dialog.status.text() == status
+            assert not dialog.existing_button.isVisibleTo(dialog) and not dialog.install_button.isVisibleTo(dialog)
+        finally:
+            dialog.close()
+    # a solver without that: no second button
+    dialog = dialog_for(missing, solver="solver", missing_mark="solver is not ready", missing_text="No solver.")
+    try:
+        wait(dialog)
+        assert not dialog.existing_button.isVisibleTo(dialog)
+    finally:
+        dialog.close()
+
+
+def test_the_texts_say_what_to_do_with_a_solver_that_is_installed_already():
+    for text in (solver_check.PALACE_MISSING_WINDOWS, solver_check.PALACE_MISSING_LINUX):
+        assert text.endswith("If Palace is installed already, the output above says how setupSim finds it.")
+    assert solver_check.ELMER_MISSING.endswith("If Elmer is installed already, the output above says how setupSim "
+                                               "finds it.")
+    assert "choose its folder with the button below" in solver_check.OPENEMS_MISSING_WINDOWS
+    assert '"Use an Existing {solver}..."' in solver_check.OWN_ENVIRONMENT_MISSING
+
+
 def test_no_elmer_names_the_elmer_installer_without_a_button(app):
     dialog = dialog_for(NO_ELMER, solver="Elmer", missing_mark=solver_check.NO_ELMER,
                         missing_text=solver_check.ELMER_MISSING)

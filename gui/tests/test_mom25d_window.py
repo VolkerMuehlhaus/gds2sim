@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 from PySide6.QtCore import QProcess  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QFileDialog  # noqa: E402
 
 from gds2sim.results.touchstone import read_touchstone  # noqa: E402
 from gds2sim.simulators.mom25d import environment, this_computer  # noqa: E402
@@ -310,7 +310,7 @@ def test_a_mom25d_that_setupsim_did_not_install_stays(program, tmp_path, monkeyp
     dialog.close()
 
 
-def test_start_needs_mom25d_and_the_check_window_installs_it(program, tmp_path):  # noqa: F811
+def test_start_needs_mom25d_and_the_check_window_installs_it(program, tmp_path, monkeypatch):  # noqa: F811
     assert not environment.ready(), "the tests have no mom25d stored (conftest.py)"
     path = settings_file(tmp_path, layout(tmp_path), simulator="mom25d", stackup=STACKUP, fstart=1.0, fstop=30.0)
     window = program(path)
@@ -325,11 +325,23 @@ def test_start_needs_mom25d_and_the_check_window_installs_it(program, tmp_path):
     wait_for_check(dialog)
     assert dialog.exit_code == 2 and environment.NOT_READY in dialog.output.toPlainText()
     assert dialog.status.text().startswith("mom25d, the solver of MoM 2.5D models, is not installed on this computer. "
-                                           "The button below installs it from GitHub into a Python environment of "
+                                           '"Install mom25d" installs it from GitHub into a Python environment of '
                                            "its own (")
     assert environment.default_folder() in dialog.status.text()
     assert shown(dialog.install_button) and dialog.install_button.text() == "Install mom25d"
     assert dialog._install() == (sys.executable, ["-u", "-m", "gds2sim.simulators.mom25d.environment", "--install"])
+    # for a mom25d that is there already: the python program of its environment
+    assert shown(dialog.existing_button) and dialog.existing_button.text() == "Use an Existing mom25d..."
+    assert dialog.status.text().endswith('If it is installed already, "Use an Existing mom25d..." asks for the '
+                                         'python program of its environment.')
+    assert "--use <the python of that environment>" in dialog.output.toPlainText()
+    asked = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName",
+                        lambda *a, **k: (asked.append(a[1]) or "", ""))
+    assert dialog._existing() is None and asked == ["The python program of the environment that has mom25d"]
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("D:/own/Scripts/python.exe", ""))
+    assert dialog._existing() == (sys.executable, ["-u", "-m", "gds2sim.simulators.mom25d.environment", "--use",
+                                                   "D:/own/Scripts/python.exe"])
 
     # the menu entry opens the same window
     window.check_selected_solver()

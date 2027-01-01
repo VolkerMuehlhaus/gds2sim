@@ -196,6 +196,14 @@ def main(argv=None):
     if run_palace is None or not os.access(run_palace, os.X_OK):
         print("ERROR: no run_palace on PATH. Palace is started through this script. "
               "python -m gds2sim.scripts.setup_palace installs Palace and writes it, or pass --run-palace PATH.")
+        print("\nIf Palace is on this computer already: gds2sim finds it only through a command run_palace in a "
+              "folder of the PATH\n(on Windows: in WSL, where Palace runs), for example ~/.local/bin/run_palace. "
+              "Write one for your Palace: a script\nthat gets the name of the file config.json, in the current "
+              "folder, and starts Palace with it. For a Palace on the PATH:\n"
+              "    #!/bin/bash\n    palace -np ${PALACE_NP:-8} \"$1\"\n"
+              "with your number of processes in place of 8, at most the cores of the computer. Make it executable "
+              "(chmod +x).\nMore: https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/"
+              "installation.md#a-solver-that-is-already-installed")
         return 2
 
     with open(os.path.join(data, "config.json")) as f:

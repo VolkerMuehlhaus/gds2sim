@@ -150,6 +150,60 @@ python -m gds2sim.simulators.mom25d.environment --install
 
 See [MoM 2.5D](mom25d.md#installation) for what is installed, and for using a mom25d of your own.
 
+## A solver that is already installed
+
+If a solver is on your computer but its check in the menu Simulator doesn't find it, tell setupSim where it is. Each solver is found in its own way. The check prints the same, with the paths of your computer.
+
+| Solver | How it is found | What to do |
+|---|---|---|
+| Palace | a command `run_palace` on the `PATH` (on Windows: in WSL) | write a `run_palace` for your Palace |
+| Elmer | the variable `ELMER_HOME`, then the `PATH` | set `ELMER_HOME` |
+| openEMS | its Python modules in the environment of setupSim, and its folder in `~/.gds2sim/openems.json` | the button of the check, or `--folder` |
+| MoM 2.5D | the python of its environment in `~/.gds2sim/mom25d.json` | the button of the check, or `--use` |
+
+**Palace.** `run_palace` is a small script that gets the name of the file `config.json`, in the current folder, and starts Palace with it. For a Palace that is on the `PATH`, put this into `~/.local/bin/run_palace` and make it executable (`chmod +x`):
+
+```
+#!/bin/bash
+palace -np ${PALACE_NP:-8} "$1"
+```
+
+Write your number of processes in place of 8, at most the cores of the computer.
+
+**Elmer.** Set `ELMER_HOME` to the folder of Elmer, the one that has the folder `bin` with `ElmerSolver` and `ElmerGrid`. Or put that folder `bin` on the `PATH`. Then start setupSim again.
+
+**openEMS.** setupSim needs the Python modules of your openEMS in its own environment, see [openEMS](#openems): the button of Simulator > Check openEMS Installation asks for the folder of openEMS, or
+
+```
+python -m gds2sim.simulators.openems.python_modules --folder C:\openEMS
+```
+
+Both store the folder in `~/.gds2sim/openems.json`. The variable `CSXCAD_INSTALL_PATH`, if it is set, comes before the file.
+
+```json
+{
+    "folder": "C:\\openEMS"
+}
+```
+
+**MoM 2.5D.** In Simulator > Check MoM 2.5D Installation, the button **Use an Existing mom25d** asks for the python program of the environment that has mom25d. Or
+
+```
+python -m gds2sim.simulators.mom25d.environment --use C:\venv\mom25d\Scripts\python.exe
+```
+
+Both write `~/.gds2sim/mom25d.json`:
+
+```json
+{
+    "python": "C:\\venv\\mom25d\\Scripts\\python.exe"
+}
+```
+
+The environment needs mom25d with the extra `chip`, see [MoM 2.5D](mom25d.md#installation). setupSim never changes it.
+
+**If you write one of the two files by hand on Windows:** every `\` of a path is written twice, or as `/`. A file that can't be read is named by the check.
+
 ## Update
 
 **In setupSim** (from 0.1.0b5): Help > Check for updates (up to 0.1.0b12: Version information) shows the installed and the newest versions. If there is a newer one, **Update and restart** closes setupSim, installs the new version and starts setupSim again with the same settings file. On Windows, a window shows the progress. Close the other windows of setupSim too, such as the Stackup Editor: the update waits for them. Let running simulations finish first.

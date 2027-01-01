@@ -912,6 +912,54 @@ def test_the_check_says_that_mom25d_is_missing(tmp_path, monkeypatch, capsys):
     assert f"{environment.NOT_READY}: it is not installed in this Python environment." in capsys.readouterr().out
 
 
+def test_the_check_says_how_to_use_a_mom25d_that_is_there_already(tmp_path, monkeypatch, capsys):
+    """A designer who installed mom25d before gds2sim: the file, what is in it, and the command that writes it"""
+    choice = tmp_path / "mom25d.json"
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(choice))
+    assert environment.main([]) == 2
+    said = capsys.readouterr().out
+    assert "If mom25d is on this computer already, in a Python environment of its own, say where:" in said
+    assert "    python -m gds2sim.simulators.mom25d.environment --use <the python of that environment>" in said
+    assert f"or write the file {choice} yourself:" in said and '        "python": "<folder of that environment>' in said
+    assert said.rstrip().endswith("installation.md#a-solver-that-is-already-installed")
+    if os.name == "nt":
+        assert '\\\\Scripts\\\\python.exe"' in said and "every \\ of a path is written twice, or as /." in said
+
+    # a file written by hand, with the \ of Windows as they are: not valid, and the check says so
+    choice.write_text('{"python": "D:\\venv\\mom25d\\Scripts\\python.exe"}'.replace("\\\\", "\\"))
+    assert this_computer.read_choice() == {} and "escape" in this_computer.choice_problem()
+    assert environment.main([]) == 2
+    said = capsys.readouterr().out
+    assert said.startswith(f"{environment.NOT_READY}: the file {choice}, which says where it is, can't be read: ")
+    assert "--use <the python of that environment>" in said
+    choice.write_text('["python"]')
+    assert "one { ... }" in this_computer.choice_problem()
+    choice.unlink()
+    assert this_computer.choice_problem() == ""
+
+
+def test_use_stores_the_python_of_an_environment_that_is_there(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    monkeypatch.setattr(environment, "report", lambda: 0)
+    python = environment_with(tmp_path / "own", "file:///D:/github/mom25d/Engine")
+    # the python program, or the folder of its environment
+    for given in (python, str(tmp_path / "own")):
+        (tmp_path / "mom25d.json").unlink(missing_ok=True)
+        assert environment.main(["--use", given]) == 0
+        assert this_computer.python() == python and f": {python}" in capsys.readouterr().out
+    assert not environment.earlier(), "it is the designer's: never replaced"
+    assert environment.use_command(python) == (sys.executable, ["-u", "-m", "gds2sim.simulators.mom25d.environment",
+                                                                "--use", python])
+    # nothing there
+    (tmp_path / "mom25d.json").unlink()
+    assert environment.main(["--use", str(tmp_path / "nothing" / "python.exe")]) == 2
+    said = capsys.readouterr().out
+    assert said.startswith("ERROR: ") and "is not there" in said and environment.NOT_READY in said
+    assert this_computer.python() is None
+    with pytest.raises(SystemExit):
+        environment.main(["--use", python, "--install"])
+
+
 def test_the_check_says_which_mom25d_is_there(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
     this_computer.store(python=sys.executable)

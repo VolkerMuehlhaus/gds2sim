@@ -37,6 +37,7 @@ Exit code: 0 the modules work, 1 they are there but don't load, 2 they are missi
 
 import argparse
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -250,11 +251,34 @@ def say_what_is_missing ():
     sys.excepthook = hook
 
 
+DOCUMENT = "https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md#a-solver-that-is-already-installed"
+
+
+def existing_help ():
+    """What a designer who has openEMS already can do, as lines for the report."""
+    module = __spec__.name if __spec__ else __name__
+    if WINDOWS:
+        lines = ["", "If openEMS is on this computer already: its Python modules must be installed into this Python "
+                     "environment too,", "from the folder of that openEMS (the one with openEMS.exe):",
+                 f"    python -m {module} --folder <folder of openEMS>"]
+    else:
+        lines = ["", "If openEMS is on this computer already: its Python modules must be built for this Python "
+                     "environment too,", "from its source, for the folder where it is installed:",
+                 f"    python -m {module} --folder <folder of openEMS> --source <folder {SOURCE_NAME}>"]
+    example = json.dumps({"folder": "<folder of openEMS>" if not WINDOWS else "C:\\openEMS"}, indent=4)
+    lines += [f"That stores the folder in {this_computer.choice_path()}:", *("    " + line for line in example.splitlines())]
+    if WINDOWS:
+        lines.append(f"In this file, every \\ of a path is written twice, or as /. The variable {VARIABLE}, if it is "
+                     "set, comes before the file.")
+    return "\n".join(lines + [f"More: {DOCUMENT}"])
+
+
 def report ():
     """Say whether the modules work. Returns the exit code."""
     names = missing()
     if names:
         print(f"{NOT_READY}: {' and '.join(names)} not installed in this Python environment ({sys.prefix}).")
+        print(existing_help())
         return 2
     error = load_error()
     if error:
@@ -263,6 +287,7 @@ def report ():
             problem = (f"They use the openEMS in {os.environ[VARIABLE]} (variable {VARIABLE}). It must be the one that the "
                        "modules come from.")
         print(f"{NOT_READY}: they are installed, but don't load.\n{error}\n{problem}".rstrip())
+        print(existing_help())
         return 1
     from importlib import metadata
     print(f"openEMS {metadata.version('openEMS')} is ready.")

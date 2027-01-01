@@ -6603,11 +6603,22 @@ class MainWindowBase(QMainWindow):
             install=lambda: environment.command("--install"), install_text=f"Install {environment.SOLVER}",
             other_mark=getattr(environment, "OTHER_VERSION", ""), other_install=earlier,
             other_text=(solver_check.OWN_ENVIRONMENT_OTHER if earlier
-                        else solver_check.OWN_ENVIRONMENT_KEPT).format(**names))
+                        else solver_check.OWN_ENVIRONMENT_KEPT).format(**names),
+            existing=(lambda: self._choose_existing_solver(environment)) if hasattr(environment, "use_command")
+            else None, existing_text=f"Use an Existing {environment.SOLVER}...")
         window.destroyed.connect(lambda _=None, w=window: self._forget_solver_check_window(w))
         self.solver_check_window = window
         window.show()
         return window
+
+    def _choose_existing_solver(self, environment):
+        """The second button of that check window: the command that takes the solver from the Python environment
+        whose python program the user chooses, or None."""
+        windows = os.name == "nt"
+        path, _ = QFileDialog.getOpenFileName(
+            self, f"The python program of the environment that has {environment.SOLVER}", os.path.expanduser("~"),
+            "Python (python.exe)" if windows else "Python (python python3*);;All files (*)")
+        return environment.use_command(path) if path else None
 
     def solver_ready(self, what):
         """Before a simulation is started, or a preview that the solver makes: True if the solver is on this

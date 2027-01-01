@@ -179,6 +179,10 @@ def test_modules_of_another_openems_are_explained(computer, monkeypatch, capsys)
     assert python_modules.report() == 1
     said = capsys.readouterr().out
     assert said.startswith(python_modules.NOT_READY) and folder in said and "must be the one that the modules come from" in said
+    # and for an openEMS that is there already: the command, and the file that it writes
+    assert "If openEMS is on this computer already" in said and "python_modules --folder <folder of openEMS>" in said
+    assert f"That stores the folder in {this_computer.choice_path()}:" in said and '"folder": ' in said
+    assert said.rstrip().endswith("installation.md#a-solver-that-is-already-installed")
 
 
 def test_modules_without_their_dlls_are_a_problem_of_the_simulator(computer, monkeypatch):

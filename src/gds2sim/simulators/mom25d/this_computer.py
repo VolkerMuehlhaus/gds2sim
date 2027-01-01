@@ -52,6 +52,19 @@ def read_choice ():
     return data if isinstance(data, dict) else {}
 
 
+def choice_problem ():
+    """Why the file of this computer can't be used, "" if it can or if there is none."""
+    path = choice_path()
+    if not os.path.isfile(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as error:
+        return str(error)
+    return "" if isinstance(data, dict) else "it must be one { ... } with the entry \"python\""
+
+
 def store (**values):
     """Change what is stored."""
     path = choice_path()
