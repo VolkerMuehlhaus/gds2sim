@@ -24,7 +24,7 @@ A model with one of these stops with a message. Nothing is approximated silently
 | a layer with a sheet resistance: resistors, the top plate of a MIM capacitor | the solver has one conductivity for all shapes at one height. A poly resistor has a body and contact ends of different sheet resistance at the same height, joined to each other |
 | port walls (calibrated ports at the box side) | there is no box |
 | a port of several shapes | the solver needs one shape for a port |
-| two metal layers that touch in height | the solver needs a distance between two metals |
+| two metal layers that touch in height, with shapes that lie on each other | the solver needs a distance between two metals. Layers that touch in height but whose shapes stay apart in the layout are taken: the reference sheet for device ports (REF_FOR_TRANSISTOR) next to substrate contacts on Activ, for example |
 
 Not refused, but with a warning in the log: conductors of one layer that are too close for this solver, as the fingers of a MOM capacitor. See [Narrow gaps](#narrow-gaps).
 
