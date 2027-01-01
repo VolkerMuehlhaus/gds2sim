@@ -6646,7 +6646,7 @@ class MainWindowBase(QMainWindow):
             self.create_model_tab.log_area.appendPlainText(
                 f"⚠️ \"{what}\" was not started: {environment.SOLVER}, the solver of {self.simulator.label} models, is "
                 f"the one of an earlier setupSim. The window \"{self._check_title()}\" replaces it. Without that, "
-                f"\"{what}\" uses the earlier one from now on.\n")
+                f"\"{what}\" uses the earlier one from now on. Help > Check for updates can replace it later.\n")
             return False
         return True
 

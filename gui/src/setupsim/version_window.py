@@ -166,7 +166,15 @@ class VersionWindow(QDialog):
                     text += "\n\n" + (SOLVER_EARLIER if earlier else SOLVER_NEWER).format(
                         solver=simulator.own_environment.SOLVER, label=simulator.label)
         self.status.setText(text)
-        self.adjustSize()
+        self._fit_height()
+
+    def _fit_height(self):
+        """adjustSize() for the wrapped texts: it asks for a height that is too small for them first, and Qt then
+        prints a warning on Windows."""
+        layout = self.layout()
+        layout.invalidate()
+        width = self.sizeHint().width()
+        self.resize(width, layout.totalHeightForWidth(width))
 
     def update_solver(self, simulator):
         """The check window of the simulator: it says what is there, and its button replaces the solver."""
