@@ -1,4 +1,4 @@
-"""Help > Version information (version_window.py) and the update (update.py). Nothing is installed, PyPI is not asked, and
+"""Help > Check for updates (version_window.py) and the update (update.py). Nothing is installed, PyPI is not asked, and
 the menu and the PATH of the user are not touched.
 """
 import json
@@ -15,6 +15,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QProcess  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget  # noqa: E402
 
+from gds2sim import simulators  # noqa: E402
 from setupsim import set_up, update, version_window  # noqa: E402
 
 HAVE = {"setupsim": "0.1.0b4", "gds2sim": "0.1.0b4", "simstackup": "0.1.0b1"}
@@ -187,6 +188,37 @@ def test_what_the_window_says(open_window, latest, reason, text, button):
     assert text in window.status.text() and window.update_button.isHidden() != button
     shown = " ".join(label.text() for label in window.findChildren(QLabel))
     assert not any(name in shown for name in ("setupEM", "gds2palace", "gds2openEMS")), "setupSim doesn't use them"
+
+
+def test_a_solver_that_setupsim_installed_has_a_row(open_window, monkeypatch):
+    """MoM 2.5D: after an update of setupSim the solver is still the earlier one, and the window replaces it"""
+    mom = simulators.get("mom25d")
+    here = {"version": "0.2.0", "commit": "5a7102e5bc", "earlier": True}
+    monkeypatch.setattr(update, "solvers", lambda: [(mom, here)])
+    window = open_window(HAVE)
+    shown = [label.text() for label in window.findChildren(QLabel)]
+    assert "mom25d (MoM 2.5D)" in shown and "0.2.0" in shown and "a newer one for this setupSim" in shown
+    (button, _), = window.solver_buttons
+    assert not button.isHidden() and button.text() == "Update mom25d..."
+    assert window.status.text() == (
+        "setupSim is up to date.\n\nmom25d, the solver of MoM 2.5D models, is the one of an earlier setupSim. "
+        "\"Update mom25d\" replaces it with the one that this setupSim was tested with.")
+    checked = []
+    open_window.main.check_own_environment = checked.append
+    button.click()
+    assert checked == [mom], "the check window of that simulator, whatever the simulator of the window is"
+
+    # with a newer setupSim: that one first, it can have another solver again
+    window = open_window({**HAVE, "setupsim": "0.1.0b5"})
+    (button, _), = window.solver_buttons
+    assert button.isHidden() and not window.update_button.isHidden()
+    assert "earlier setupSim" not in window.status.text()
+
+    # the tested solver: its row, no button
+    here["earlier"] = False
+    window = open_window(HAVE)
+    shown = [label.text() for label in window.findChildren(QLabel)]
+    assert window.solver_buttons == [] and shown.count("0.2.0") == 2 and window.status.text() == "setupSim is up to date."
 
 
 def test_the_button(open_window, monkeypatch):

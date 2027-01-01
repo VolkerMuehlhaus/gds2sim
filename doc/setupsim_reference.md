@@ -495,7 +495,7 @@ The menu **Models** lists the settings files in the folder of the open model, EM
 
 ## Help menu
 
-Links to this guide, the FAQ, the installation page and the examples. **Help > Version information** shows the installed versions and looks for newer ones on PyPI. If there is a newer version, a button updates setupSim and starts it again, see [Update](installation.md#update). Add the versions when you report a problem.
+Links to this guide, the FAQ, the installation page and the examples. **Help > Check for updates** shows the installed versions and looks for newer ones on PyPI. If there is a newer version, a button updates setupSim and starts it again, see [Update](installation.md#update). A solver that setupSim installed (mom25d) is listed too, and if it is the one of an earlier setupSim, a button replaces it, see [MoM 2.5D](mom25d.md#installation). Add the versions when you report a problem.
 
 ## KLayout integration
 

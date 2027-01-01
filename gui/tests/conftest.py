@@ -1,6 +1,7 @@
 """The tests neither read nor change what the designer chose for this computer, and no window starts to look for the
 engines of openEMS by itself. Every test starts without settings from an earlier one, so the order of the tests doesn't
 matter."""
+import gc
 import json
 import os
 import sys
@@ -26,6 +27,16 @@ def no_settings_from_an_earlier_test():
         module = sys.modules.get(name)
         if module is not None:
             module.saved_values.clear()
+
+
+@pytest.fixture(autouse=True, scope="module")
+def no_windows_left_for_the_end():
+    """The tests leave windows that nothing refers to any more, and Python frees them at some later time. When it
+    freed the ones of several test files in one go at the very end, Qt crashed (exit code 139 after all tests had
+    passed, seen with the version windows of test_version_window.py; it depended on which files ran together). So
+    they are freed after each file."""
+    yield
+    gc.collect()
 
 
 @pytest.fixture(autouse=True)

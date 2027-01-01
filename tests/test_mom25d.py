@@ -985,6 +985,84 @@ def test_installing_makes_the_environment_and_stores_its_python(tmp_path, monkey
     assert f"could not be installed. {environment.NOT_READY}." in capsys.readouterr().out
 
 
+EARLIER = "5a7102e5bc65e39908758103c0d801feb7f1c35e"        # the tested mom25d of gds2sim 0.1.0b12
+
+
+def environment_with(folder, url, packages=None):
+    """A folder that looks like a Python environment with a mom25d from this address. Returns its python."""
+    python = environment.python_of(str(folder))
+    os.makedirs(os.path.dirname(python))
+    open(python, "w").close()
+    packages = packages or (("Lib", "site-packages") if os.name == "nt" else ("lib", "python3.12", "site-packages"))
+    info = os.path.join(str(folder), *packages, "mom25d-0.2.0.dist-info")
+    os.makedirs(info)
+    with open(os.path.join(info, "direct_url.json"), "w", encoding="utf-8") as f:
+        json.dump({"url": url, "archive_info": {}, "subdirectory": "Engine"}, f)
+    return python
+
+
+def archive(commit, source=environment.SOURCE):
+    return f"{source}/archive/{commit}.zip"
+
+
+def test_the_mom25d_of_an_earlier_gds2sim_is_told_from_its_files(tmp_path, monkeypatch):
+    """Without starting the python of that environment: it takes seconds, and a button asks"""
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    monkeypatch.setattr(environment, "installed", lambda python: pytest.fail("the environment was started"))
+    assert not environment.earlier() and not environment.update_to_offer(), "no mom25d at all"
+    assert environment.install_folder() == environment.default_folder()
+
+    # both places of the packages in an environment, Windows and Linux
+    for n, packages in enumerate((("Lib", "site-packages"), ("lib", "python3.13", "site-packages"))):
+        python = environment_with(tmp_path / f"earlier{n}", archive(EARLIER), packages)
+        assert environment.installed_by_gds2sim(python) == EARLIER
+    this_computer.store(python=python)
+    assert environment.earlier() and environment.install_folder() == str(tmp_path / "earlier1")
+    assert environment.on_this_computer() == {"version": "0.2.0", "commit": EARLIER, "earlier": True}
+    # offered once for each tested mom25d
+    assert environment.update_to_offer()
+    environment.update_offered()
+    assert not environment.update_to_offer() and environment.earlier()
+    monkeypatch.setattr(this_computer, "TESTED", "0123456789" * 4)
+    assert environment.update_to_offer()
+
+    # the tested one
+    monkeypatch.undo()
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=environment_with(tmp_path / "tested", archive(this_computer.TESTED)))
+    assert not environment.earlier() and not environment.update_to_offer()
+    assert environment.install_folder() == str(tmp_path / "tested")
+    assert environment.on_this_computer() == {"version": "0.2.0", "commit": this_computer.TESTED, "earlier": False}
+
+    # a mom25d that the installer of gds2sim did not put there is not an earlier one: the folder of a designer,
+    # the original repository, an environment without mom25d
+    own = (environment_with(tmp_path / "folder", "file:///D:/github/mom25d/Engine"),
+           environment_with(tmp_path / "original", archive(EARLIER, "https://github.com/erdarnel/mom25d")))
+    empty = environment.python_of(str(tmp_path / "empty"))
+    os.makedirs(os.path.dirname(empty))
+    open(empty, "w").close()
+    for python in own + (empty,):
+        this_computer.store(python=python)
+        assert environment.installed_by_gds2sim(python) == "" and not environment.earlier()
+        assert environment.on_this_computer() is None
+        assert not environment.update_to_offer() and environment.install_folder() == environment.default_folder()
+
+
+def test_installing_again_replaces_the_mom25d_where_an_earlier_gds2sim_put_it(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    python = environment_with(tmp_path / "somewhere", archive(EARLIER))
+    this_computer.store(python=python)
+    started = []
+    monkeypatch.setattr(environment, "_run", lambda arguments: started.append(arguments) or 0)
+    monkeypatch.setattr(environment, "installed", lambda python: {"commit": this_computer.TESTED})
+    monkeypatch.setattr(environment, "report", lambda: 0)
+    assert environment.main(["--install"]) == 0
+    assert started == [[python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
+                        environment.requirement()]]
+    assert f"The Python environment {tmp_path / 'somewhere'} is there already" in capsys.readouterr().out
+    assert this_computer.python() == python
+
+
 def test_a_replacement_that_fails_is_an_error(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
     folder = str(tmp_path / "env")

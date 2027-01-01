@@ -39,7 +39,7 @@ Test versions: 0.1.0b1 to 0.1.0b12. An entry that came with a later test version
 - **Field viewer**: the fields have names in words with their units. A right-click on the Z slider jumps to a layer, now also in EM results. (0.1.0b7)
 - **Field viewer: "Hide values below range"** draws only where the field reaches the color range, so that what lies behind becomes visible. The legend text has a thin edge and can be read on any model. See [3D Field Viewer](setupsim_reference.md#3d-field-viewer). (0.1.0b12)
 - **Field viewer, Palace results**: the surface current density has its name, unit and magnitude, and a clip no longer mixes the values of two materials at their boundary. (0.1.0b12)
-- **Update with one click**: Help > Version information shows the newest versions and installs them. See [Update](installation.md#update). (0.1.0b5)
+- **Update with one click**: Help > Check for updates shows the newest versions and installs them. See [Update](installation.md#update). (0.1.0b5)
 
 **Settings files and scripts**
 
@@ -82,7 +82,7 @@ Test versions: 0.1.0b1 to 0.1.0b12. An entry that came with a later test version
 - **`setupSim` works in every terminal on Windows**, without activating the environment. See [The commands](installation.md#the-commands). (0.1.0b3)
 - **MoM 2.5D, a new fast solver (experimental)**: Simulator > MoM 2.5D solves inductors, transformers and lines in seconds, with [mom25d](https://github.com/erdarnel/mom25d). setupSim installs the solver. What it can't model is refused with a message. See [MoM 2.5D](mom25d.md). (0.1.0b12)
 - **MoM 2.5D: MIM capacitors that are two plates in plain oxide**, as in the legacy stackup `SG13G2_FEM_200um.xml`, are solved. The capacitance no longer depends on the mesh size. The MIM capacitors of the unified stackups stay refused. See [Thin films](mom25d.md#thin-films). (0.1.0b13)
-- **MoM 2.5D: a newer solver** (mom25d 0.3.0 with the fix for thin films). Simulator > Check MoM 2.5D Installation offers to replace the one of an earlier version. See [Installation](mom25d.md#installation). (0.1.0b13)
+- **MoM 2.5D: a newer solver** (mom25d 0.3.0 with the fix for thin films). After an update, setupSim offers once to replace the solver of the earlier version: at the first Start or Preview of a MoM 2.5D model, and in Help > Check for updates. See [Installation](mom25d.md#installation). (0.1.0b13)
 - **MoM 2.5D: warning for narrow gaps**: the log says where two conductors of a layer are too close for this solver, as the fingers of a MOM capacitor or lines at minimum spacing on thin metal. See [Narrow gaps](mom25d.md#narrow-gaps). (0.1.0b13)
 - **MoM 2.5D: note for conductors with a single cell across**: the log says where the mesh size at the edges is too large for edge cells, and which size gives them. See [Edge cells and inner cells](mom25d.md#edge-cells-and-inner-cells). (0.1.0b13)
 - **MoM 2.5D: one colour for each conductor in the mesh preview**, so that conductors that lie against each other don't look like one. (0.1.0b13)
@@ -122,6 +122,7 @@ Test versions: 0.1.0b1 to 0.1.0b12. An entry that came with a later test version
 
 - **New scripts of setupSim start with `from gds2sim.palace import *`** or `from gds2sim.openems import *`. They don't run with gds2palace, and setupEM can't open them: use the settings file there. Scripts with `from gds2palace import *` or `from gds2openEMS import *` work as before.
 - **setupSim needs only gds2sim.** A gds2palace that is installed next to it is not used.
+- **Help > Check for updates** is the new name of Help > Version information. (0.1.0b13)
 - **Only the stackups for all simulators are in the stackup folders.** The FEM and FDTD files are in the subfolder `legacy` and are still found by their names. The examples use the new stackups, so their results differ a little.
 - **The layer number of a stackup layer is a number**, not a text. Scripts need no change, except where a dictionary has the text `"134"` as a key. See [layer_key](https://github.com/VolkerMuehlhaus/simstackup/blob/main/doc/python_api.md#which-layer-layer_key). (0.1.0b9)
 - **Save of a script edited in place also writes its settings file**, so the next export from KLayout knows a port that you changed. See [File menu](setupsim_reference.md#file-menu). (0.1.0b9)

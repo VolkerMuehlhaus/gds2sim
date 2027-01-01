@@ -1,6 +1,6 @@
 # MoM 2.5D in the window of setupSim: it is in the list of simulators as experimental, the tabs show what it has, the
 # preview is the mesh of the conductors in gmsh, the script calls create_mom25d(), Start Simulation and the preview
-# need mom25d, and the check window installs it.
+# need mom25d, and the check window installs it. The mom25d of an earlier setupSim is offered for replacement once.
 # The last test solves a model through the window: it runs only where GDS2SIM_TEST_MOM25D_PYTHON names the python of
 # a mom25d environment.
 #
@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from gds2sim.results.touchstone import read_touchstone  # noqa: E402
 from gds2sim.simulators.mom25d import environment, this_computer  # noqa: E402
 from gds2sim.simulators.mom25d import run as mom25d_run  # noqa: E402
-from setupsim import cli_common, example_files, one_window, setupEM, simulator_choice, step_rail  # noqa: E402
+from setupsim import cli_common, example_files, one_window, setupEM, simulator_choice, step_rail, update  # noqa: E402
 from test_one_window import STACKUP, layout, program  # noqa: E402,F401
 from test_openems_window import FDTD_STACKUP, script_text, settings_file, shown  # noqa: E402
 
@@ -216,6 +216,96 @@ def test_the_preview_needs_mom25d(program, tmp_path):  # noqa: F811
     assert tab.process.state() == QProcess.NotRunning and not os.path.isdir(tmp_path / "mom25d_model")
     dialog = window.solver_check_window
     assert dialog.windowTitle() == "Check MoM 2.5D Installation"
+    wait_for_check(dialog)
+    dialog.close()
+
+
+def environment_with(folder, url):
+    """A folder that looks like a Python environment with a mom25d from this address. Returns its python."""
+    python = environment.python_of(str(folder))
+    os.makedirs(os.path.dirname(python))
+    open(python, "w").close()
+    packages = ("Lib", "site-packages") if os.name == "nt" else ("lib", "python3.12", "site-packages")
+    info = os.path.join(str(folder), *packages, "mom25d-0.2.0.dist-info")
+    os.makedirs(info)
+    with open(os.path.join(info, "direct_url.json"), "w", encoding="utf-8") as f:
+        json.dump({"url": url, "archive_info": {}, "subdirectory": "Engine"}, f)
+    return python
+
+
+EARLIER = environment.SOURCE + "/archive/5a7102e5bc65e39908758103c0d801feb7f1c35e.zip"     # of gds2sim 0.1.0b12
+
+
+def test_the_mom25d_of_an_earlier_setupsim_is_offered_once(program, tmp_path, monkeypatch):  # noqa: F811
+    """After an update of setupSim the solver is still the earlier one: the first Start or Preview opens the
+    window that replaces it, the next one goes on, with whatever is there then"""
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=environment_with(tmp_path / "env", EARLIER))
+    path = settings_file(tmp_path, layout(tmp_path), simulator="mom25d", stackup=STACKUP, fstart=1.0, fstop=30.0)
+    window = program(path)
+    tab = window.create_model_tab
+    tab.start_simulation()
+    assert '"Start Simulation" was not started: mom25d, the solver of MoM 2.5D models, is the one of an earlier ' \
+           'setupSim. The window "Check MoM 2.5D Installation" replaces it. Without that, "Start Simulation" uses ' \
+           'the earlier one from now on.' in log(window)
+    assert not os.path.isdir(tmp_path / "mom25d_model"), "nothing was built"
+    dialog = window.solver_check_window
+    assert dialog.windowTitle() == "Check MoM 2.5D Installation"
+    assert dialog._other_mark == environment.OTHER_VERSION and dialog._other_install
+    assert dialog._other_text.startswith("mom25d is ready, but it is the one of an earlier setupSim: ")
+    assert str(tmp_path / "env") in dialog._other_text, "it is replaced where it is"
+    assert dialog._install() == (sys.executable, ["-u", "-m", "gds2sim.simulators.mom25d.environment", "--install"])
+    wait_for_check(dialog)
+    dialog.close()
+    window.solver_check_window = None
+
+    # the designer closed the window: not asked again, for Start and for the preview
+    assert window.solver_ready("Start Simulation") and window.solver_ready("Preview")
+    assert window.solver_check_window is None
+    assert log(window).count("is the one of an earlier setupSim") == 1
+    # the menu entry still offers it
+    window.check_selected_solver()
+    assert window.solver_check_window._other_install
+    wait_for_check(window.solver_check_window)
+    window.solver_check_window.close()
+
+
+def test_check_for_updates_lists_the_mom25d_that_setupsim_installed(program, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    assert update.solvers() == [], "no mom25d"
+    this_computer.store(python=environment_with(tmp_path / "own", "file:///D:/github/mom25d/Engine"))
+    assert update.solvers() == [], "the one of the designer is not setupSim's to update"
+    this_computer.store(python=environment_with(tmp_path / "env", EARLIER))
+    (simulator, here), = update.solvers()
+    assert simulator.name == "mom25d" and here["version"] == "0.2.0" and here["earlier"]
+
+    # its button opens the check window of MoM 2.5D, also from a window with another simulator
+    path = settings_file(tmp_path, layout(tmp_path), simulator="palace", stackup=STACKUP, fstart=1.0, fstop=30.0)
+    window = program(path)
+    assert window.simulator.name == "palace"
+    window.check_own_environment(simulator)
+    dialog = window.solver_check_window
+    assert dialog.windowTitle() == "Check MoM 2.5D Installation" and dialog._other_install
+    assert "what is new in MoM 2.5D models can be missing" in dialog._other_text
+    wait_for_check(dialog)
+    dialog.close()
+
+
+def test_a_mom25d_that_setupsim_did_not_install_stays(program, tmp_path, monkeypatch):  # noqa: F811
+    """A designer who tries another mom25d in an environment of their own is never asked, and the check window
+    has no button that would take setupSim away from it"""
+    monkeypatch.setenv(this_computer.CHOICE_ENV, str(tmp_path / "mom25d.json"))
+    this_computer.store(python=environment_with(tmp_path / "env", "file:///D:/github/mom25d/Engine"))
+    path = settings_file(tmp_path, layout(tmp_path), simulator="mom25d", stackup=STACKUP, fstart=1.0, fstop=30.0)
+    window = program(path)
+    window.solver_check_window = None
+    assert window.solver_ready("Start Simulation") and window.solver_check_window is None
+    assert "earlier setupSim" not in log(window)
+    window.check_selected_solver()
+    dialog = window.solver_check_window
+    assert dialog._other_mark == environment.OTHER_VERSION and not dialog._other_install
+    assert dialog._other_text == ("mom25d is ready, but it is not the version that this program was tested with: "
+                                  "results can differ. setupSim did not install it, so it stays as it is.")
     wait_for_check(dialog)
     dialog.close()
 

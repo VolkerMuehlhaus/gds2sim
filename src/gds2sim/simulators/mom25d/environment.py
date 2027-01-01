@@ -23,7 +23,8 @@
 
 mom25d has a Python environment of its own (this_computer.py). --install makes it in ~/.gds2sim/mom25d_env, installs
 the mom25d that this gds2sim was tested with (this_computer.TESTED) there with pip, and stores its python. It needs
-the internet, and no git: pip takes the archive of that commit from SOURCE.
+the internet, and no git: pip takes the archive of that commit from SOURCE. If an earlier --install made an
+environment, in whatever folder, the mom25d there is replaced (earlier(), install_folder()).
 
     --folder <folder>     another place for the environment
     --source <place>      another place of mom25d: the address of its repository on GitHub (the commit stays the
@@ -39,6 +40,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -76,6 +78,69 @@ def default_folder ():
 def python_of (folder):
     """The python program of a Python environment in a folder."""
     return os.path.join(folder, "Scripts", "python.exe") if os.name == "nt" else os.path.join(folder, "bin", "python")
+
+
+# ------------------------------------------------------------------------------ the mom25d of an earlier gds2sim
+
+def _from_files (python):
+    """(version, commit) of the mom25d in the environment of this python, if install() put it there: from the
+    archive of a commit in SOURCE. None for every other mom25d, as the one of a designer who tries a newer one.
+    Read from the files of the environment, without starting its python: quick enough for a button."""
+    folder = os.path.dirname(os.path.dirname(python))
+    archive = re.escape(SOURCE.rstrip("/")) + r"/archive/([0-9a-f]{40})\.zip"
+    for packages in (("Lib", "site-packages"), ("lib", "python*", "site-packages")):
+        for path in glob.glob(os.path.join(glob.escape(folder), *packages, "mom25d-*.dist-info", "direct_url.json")):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    found = re.fullmatch(archive, json.load(f).get("url", ""))
+            except (OSError, ValueError, AttributeError):
+                continue
+            if found:
+                return os.path.basename(os.path.dirname(path))[len("mom25d-"):-len(".dist-info")], found.group(1)
+    return None
+
+
+def installed_by_gds2sim (python):
+    """The commit of the mom25d that install() put into the environment of this python, "" for every other one."""
+    found = _from_files(python)
+    return found[1] if found else ""
+
+
+def on_this_computer ():
+    """For a program that lists what is installed, quick: {"version": "0.2.0", "commit": ..., "earlier": True} for
+    a mom25d that install() put on this computer, None if there is none or another one."""
+    python = this_computer.python()
+    found = _from_files(python) if python else None
+    if found is None:
+        return None
+    return {"version": found[0], "commit": found[1], "earlier": not this_computer.is_tested(found[1])}
+
+
+def earlier ():
+    """True if the mom25d of this computer was installed by an earlier gds2sim: install() put it there, and it is
+    not the one that this version was tested with. Then --install replaces it."""
+    python = this_computer.python()
+    commit = installed_by_gds2sim(python) if python else ""
+    return bool(commit) and not this_computer.is_tested(commit)
+
+
+def update_to_offer ():
+    """True once for each tested mom25d: if the one of this computer is an earlier one, and a program has not
+    offered to replace it yet (update_offered())."""
+    return earlier() and this_computer.read_choice().get("offered") != this_computer.TESTED
+
+
+def update_offered ():
+    this_computer.store(offered=this_computer.TESTED)
+
+
+def install_folder ():
+    """Where --install without a folder puts mom25d: the environment that install() put it into before, so that an
+    update replaces it there, else DEFAULT_FOLDER. An environment that gds2sim did not make is never changed."""
+    python = this_computer.python()
+    if python and installed_by_gds2sim(python):
+        return os.path.dirname(os.path.dirname(os.path.abspath(python)))
+    return default_folder()
 
 
 def ready ():
@@ -116,7 +181,7 @@ def _run (arguments):
 
 def install (folder=None, source=None):
     """Make the environment, install mom25d in it, store its python, and report. Returns the exit code."""
-    folder = os.path.abspath(os.path.expanduser(folder)) if folder else default_folder()
+    folder = os.path.abspath(os.path.expanduser(folder)) if folder else install_folder()
     python = python_of(folder)
     if os.path.isfile(python):
         say(f"The Python environment {folder} is there already: mom25d is installed into it.")
@@ -224,7 +289,8 @@ def main (argv=None):
     parser = argparse.ArgumentParser(prog=f"python -m {__name__}", description="The Python environment of mom25d, "
                                      "the solver of MoM 2.5D models: look at it, or make it.")
     parser.add_argument("--install", action="store_true", help="make the environment and install mom25d in it")
-    parser.add_argument("--folder", help=f"with --install: the folder of the environment (default: {DEFAULT_FOLDER})")
+    parser.add_argument("--folder", help="with --install: the folder of the environment (default: the one that "
+                                         f"an earlier --install made, else {DEFAULT_FOLDER})")
     parser.add_argument("--source", help="with --install: another place of mom25d, the address of its repository "
                                          "on GitHub or a folder with its source")
     arguments = parser.parse_args(argv)
