@@ -1,10 +1,10 @@
 # setupSim
 
-The graphical user interface of [gds2sim](../README.md): EM and thermal simulation models from chip layouts (GDSII), for the field solvers Palace, Elmer (EM and thermal) and openEMS, all in one window.
+The graphical user interface of [gds2sim](../README.md): EM and thermal simulation models from chip layouts (GDSII), for the field solvers Palace, Elmer (EM and thermal), openEMS and, experimental, the planar solver mom25d (MoM 2.5D), all in one window.
 
 It sets up the model in tabs, starts the solver and shows the results: S-parameters, fields and temperatures. It also has a Stackup Editor, a layout preview and a tool that simplifies layouts. The Code tab shows the Python model script behind the model.
 
-- [Installation](../doc/installation.md): setupSim, the solvers Palace, Elmer and openEMS, update, removal
+- [Installation](../doc/installation.md): setupSim, the solvers Palace, Elmer, openEMS and mom25d, update, removal
 - [User's guide](../doc/users_guide.md): step by step, from the first example to your own layout
 - [setupSim reference](../doc/setupsim_reference.md): every tab and window
 - [FAQ](../doc/FAQ.md)

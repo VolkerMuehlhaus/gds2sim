@@ -211,7 +211,7 @@ The rules:
 
 ## 6. Settings
 
-Each setting is described once, in `core/settings.py`, for all four simulators:
+Each setting is described once, in `core/settings.py`, for all simulators:
 
 ```python
 Setting("amr_tol", "float", default=1e-2, minimum=0, exclusive=True,
@@ -264,7 +264,7 @@ class Simulator:
 
 setupSim and the model scripts work through these functions, and the MCP server will too. They never ask for the name of the simulator to decide something.
 
-The four simulators are in the package `simulators`:
+The simulators are in the package `simulators`:
 
 ```python
 from gds2sim import simulators
@@ -915,7 +915,7 @@ Today's server has these, and gds2sim has them not yet, or only in setupSim:
 - the estimate of the memory that a model needs: in setupSim and in today's server, not in the library. Done ([Estimates](#estimates))
 - a server that refuses a second run while one is going on. Done: `run.start(if_busy="refuse")`
 - the advice tools of item 4 above, with a mesh size rule for each simulator. The mesh size is there ([Mesh size advice](#mesh-size-advice)). The proposals for ports and the checks of a layout are not
-- an estimate of memory and run time for every simulator, to compare what a model costs in each. Memory: done for all four, each for its default solver settings ([Estimates](#estimates)). Run time: done for openEMS, as the least a run takes, from the cells, the time step and the speed of the engine; the engine test stores the speeds that it measures. Palace and Elmer have no run time estimate
+- an estimate of memory and run time for every simulator, to compare what a model costs in each. Memory: done for Palace, both Elmer simulators and openEMS, each for its default solver settings ([Estimates](#estimates)). Run time: done for openEMS, as the least a run takes, from the cells, the time step and the speed of the engine; the engine test stores the speeds that it measures. Palace and Elmer have no run time estimate
 
 ### What is built
 

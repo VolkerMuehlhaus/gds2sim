@@ -81,7 +81,7 @@ Short answers for users of setupSim and gds2sim. The [user's guide](users_guide.
 
 ### Is it ready for real work?
 
-It is a test version. All four simulators work, but details can still change until the release. The released packages gds2palace, gds2openEMS and setupEM stay available. Keep them for work that can't wait, and [tell us](https://github.com/VolkerMuehlhaus/gds2sim/issues) what doesn't work here.
+It is a test version. Palace, Elmer EM, Elmer thermal and openEMS work, MoM 2.5D is experimental, and details can still change until the release. The released packages gds2palace, gds2openEMS and setupEM stay available. Keep them for work that can't wait, and [tell us](https://github.com/VolkerMuehlhaus/gds2sim/issues) what doesn't work here.
 
 ### What do I need for a first model?
 
@@ -89,7 +89,7 @@ setupSim and one solver. Open File > Examples, choose a small example for your s
 
 ### What does it cost?
 
-Nothing. setupSim, gds2sim, Palace, Elmer and openEMS are open source, without a license server.
+Nothing. setupSim, gds2sim, Palace, Elmer, openEMS and mom25d are open source, without a license server.
 
 ### I know HFSS, ADS Momentum or Sonnet. What is different here?
 
@@ -135,16 +135,31 @@ Nothing, if you only want to repeat the old model. For a new design, choose the 
 | You want | Use |
 |---|---|
 | S-parameters of a passive component or an interconnect | Palace. It has the most features here: conductor models for accurate loss, adaptive frequency sweep, adaptive mesh |
+| Inductors, transformers, baluns and lines in seconds, for example to try many variants | MoM 2.5D (experimental). Check the final version with Palace |
+| MIM capacitors, resistors, GSG pads, calibrated ports (port walls) | Palace or openEMS |
+| Finger capacitors (MOM) | Palace |
 | A second opinion with a completely different method | openEMS. It works in the time domain, on a rectangular grid |
-| Antennas | openEMS, see example. |
 | A second opinion with finite elements | Elmer EM. It solves every frequency point, so use few of them |
+| Antennas | openEMS, see the example "Dual dipole antenna" |
+| Pictures of fields and currents | Palace, openEMS or Elmer EM |
 | Temperatures | Elmer thermal |
+
+What each one can't do, or does badly:
+
+| Solver | Limits |
+|---|---|
+| Palace | No temperatures. On Windows it needs WSL. It meshes the whole volume, so large models need a lot of memory |
+| openEMS | One very small cell makes the whole simulation slow. A component with a high Q takes long. It runs only on the computer where the model was made |
+| Elmer EM | No GSG pads (ports of several shapes), no port walls, no adaptive frequency sweep, no adaptive mesh. The Windows version of Elmer can't solve EM models |
+| Elmer thermal | Only the steady state |
+| MoM 2.5D | Only conductors between flat dielectric layers without an end. So no dielectric with an outline: no MIM capacitors of the unified stackups, no etched silicon (LBE). Also no resistors, no GSG pads, no port walls, no field output. Too little capacitance for finger capacitors. See [What it refuses](mom25d.md#what-it-refuses) |
 
 ### How do I install a solver?
 
 - **Palace**: choose Palace in the menu Simulator, then Check Palace Installation. If there is no Palace, a button installs it.
 - **openEMS**: download and unpack it. On Windows, Check openEMS Installation then installs its Python modules. On Linux, build openEMS from source. Check openEMS Installation then builds its Python modules.
 - **Elmer**: download and install it. Check Elmer Installation says whether it works.
+- **MoM 2.5D**: Check MoM 2.5D Installation has a button that installs its solver mom25d.
 
 [Installation](installation.md) has the steps.
 
@@ -174,13 +189,13 @@ Yes, with a newer openEMS than 0.37 that has the GPU engine. setupSim finds out 
 
 - **From the library**: `gds2sim.run` copies a Palace or Elmer model to a server, runs it there and brings the results back. The servers are listed in `~/.gds2sim/targets.toml`, see [Running](architecture/README.md#10-running).
 - **setupSim** has no choice of the server yet. Create the model there, copy its folder to the server and start `run_sim` in it. Or write your own `run_palace` that sends the model to a queue.
-- **openEMS** runs on the computer where the model was made.
+- **openEMS and MoM 2.5D** run on the computer where the model was made.
 
 ## Layout and stackup
 
 ### Which stackup file should I take?
 
-One with `FEM_FDTD` in its name, such as `SG13G2_FEM_FDTD_300um.xml`. These are for all simulators. The [stackup page](../src/gds2sim/XML_stackups/README.md) lists the technologies and passivations.
+One with `FEM_FDTD` in its name, such as `SG13G2_FEM_FDTD_300um.xml`. These are for all simulators. One exception: MoM 2.5D can't take `passi3D`, where the passivation follows the metal. The [stackup page](../src/gds2sim/XML_stackups/README.md) lists the technologies and passivations.
 
 ### My chip is 200 µm high, not 300 µm.
 
@@ -204,7 +219,7 @@ They make the mesh large. Tools > Simplify GDS removes the fill and simplifies t
 
 ### Can I simulate at another temperature?
 
-Yes. Enter **Model temperature** in the Mesh tab (Palace, Elmer EM, openEMS). Metals and resistors that have temperature coefficients in the stackup get their conductivity at this temperature. It is one temperature for the whole model. The example "Line at three temperatures" shows it.
+Yes. Enter **Model temperature** in the Mesh tab (Palace, Elmer EM, openEMS, MoM 2.5D). Metals and resistors that have temperature coefficients in the stackup get their conductivity at this temperature. It is one temperature for the whole model. The example "Line at three temperatures" shows it.
 
 ## Ports
 
@@ -228,11 +243,11 @@ No, only lumped ports. For a line at the edge of the layout there is the port wa
 
 ### Are the results de-embedded?
 
-There are two files. The raw one has the inductance of the ports in it. In the one with `_deembedded` in its name it is taken out: calibrated at a port wall, estimated from the size of the port everywhere else.
+There are two files. The raw one has the inductance of the ports in it. In the one with `_deembedded` in its name it is taken out: calibrated at a port wall, estimated from the size of the port everywhere else. MoM 2.5D writes only the raw one.
 
 ### Why does a port have a voltage?
 
-It only says whether the port is excited. With 0 the port is not excited. This saves time with Palace and openEMS, but the S-parameters from this port are missing. Elmer always solves all ports.
+It only says whether the port is excited. With 0 the port is not excited. This saves time with Palace and openEMS, but the S-parameters from this port are missing. Elmer and MoM 2.5D always solve all ports.
 
 ### Can I define a differential port?
 
@@ -242,7 +257,7 @@ Not directly. Simulate single-ended ports and convert the result to mixed-mode, 
 
 ### Where do I find all settings?
 
-In the [list of settings](architecture/settings.md), or with `python -m gds2sim.core.settings palace` (or `elmer`, `elmer_thermal`, `openems`). In setupSim, every field has a tool tip, and "Show advanced settings" shows more fields.
+In the [list of settings](architecture/settings.md), or with `python -m gds2sim.core.settings palace` (or `elmer`, `elmer_thermal`, `openems`, `mom25d`). In setupSim, every field has a tool tip, and "Show advanced settings" shows more fields.
 
 ### A setting has no field in setupSim. How do I set it?
 
@@ -250,7 +265,7 @@ Some settings are for special cases, so they are only in the script. Press "Edit
 
 ### Which mesh size is right?
 
-For Palace, 2 to 5 µm at the metal edges is a good start for SG13G2. Small gaps and high frequencies need less. Halve the value once: if the result stays the same, the mesh was fine enough. A good value for Palace is no good value for openEMS, so setupSim keeps them apart.
+For Palace, 2 to 5 µm at the metal edges is a good start for SG13G2. Small gaps and high frequencies need less. Halve the value once: if the result stays the same, the mesh was fine enough. A good value for Palace is no good value for openEMS, so setupSim keeps them apart. For MoM 2.5D, 1 µm is a good start, see [Edge cells and inner cells](mom25d.md#edge-cells-and-inner-cells).
 
 ### My inductor has a higher Q than expected.
 
@@ -272,7 +287,7 @@ Yes. It asks whether the simulation goes on. Open the model again later: the ste
 
 ### Can I start the simulation without setupSim?
 
-Yes. The model folder has a script for it: `run_sim` (Palace), `run_elmer` (Elmer) or `run_openems` (openEMS). See [Running a simulation](running.md).
+Yes. The model folder has a script for it: `run_sim` (Palace), `run_elmer` (Elmer) or `run_openems` (openEMS). For MoM 2.5D it is a command. See [Running a simulation](running.md).
 
 ### The check of the solver passes, but my model fails.
 
@@ -314,7 +329,7 @@ The steps on the Create Model tab show when it was created and simulated, and th
 
 ### Can I see fields?
 
-Yes. Enter the frequencies in "Field output" on the Frequencies tab before you simulate. After the run, setupSim opens its 3D field viewer, or ParaView if you choose it in the Preferences. Elmer thermal always writes the temperatures.
+Yes. Enter the frequencies in "Field output" on the Frequencies tab before you simulate. After the run, setupSim opens its 3D field viewer, or ParaView if you choose it in the Preferences. Elmer thermal always writes the temperatures. MoM 2.5D has no field output.
 
 ### Can I get a circuit model?
 
@@ -356,4 +371,4 @@ Open an [issue](https://github.com/VolkerMuehlhaus/gds2sim/issues). Add the vers
 
 ### How do I cite it?
 
-gds2sim has no DOI of its own yet. Until then, cite [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2), [setupEM](https://github.com/VolkerMuehlhaus/setupEM) or [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS), which it is made from, and the solver that you used.
+With its DOI, [10.5281/zenodo.25632114](https://doi.org/10.5281/zenodo.25632114), and the solver that you used. See [How to cite](../README.md#how-to-cite).

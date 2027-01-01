@@ -63,9 +63,10 @@ setupSim sets up, runs and shows simulations of chip layouts. It takes a GDSII l
 | [AWS Palace](https://awslabs.github.io/palace/stable/) | EM, finite elements | S-parameters, fields |
 | [Elmer EM](https://www.elmerfem.org/) | EM, finite elements | S-parameters, fields |
 | [openEMS](https://www.openems.de/) | EM, time domain on a rectangular grid | S-parameters, fields |
+| [MoM 2.5D](mom25d.md) (experimental) | EM, method of moments on flat layers | S-parameters |
 | Elmer thermal | steady-state temperature | temperatures, heat flow |
 
-All four are in the menu Simulator. The stackup files that come with setupSim work with each of them.
+All of them are in the menu Simulator. [Which solver should I use?](FAQ.md#which-solver-should-i-use) says which one fits which task. The stackup files that come with setupSim work with each of them, except `passi3D` with MoM 2.5D.
 
 The solvers are not included, see [Installation](#installation).
 
@@ -79,7 +80,7 @@ See [Installation](installation.md): setupSim, the solvers Palace, Elmer, openEM
 
 ### Checking the solver installation
 
-The Simulator menu has an entry that checks the solver selected there: **Check Palace Installation...**, **Check Elmer Installation...** or **Check openEMS Installation...**. It ends with "... is ready" or says what is missing or failed. For Palace and Elmer, it solves test models the way **Start Simulation** does and compares the results with stored values.
+The Simulator menu has an entry that checks the solver selected there: **Check Palace Installation...**, **Check Elmer Installation...**, **Check openEMS Installation...** or **Check MoM 2.5D Installation...**. It ends with "... is ready" or says what is missing or failed. For Palace and Elmer, it solves test models the way **Start Simulation** does and compares the results with stored values.
 
 - **Palace:** it solves a small test model with `run_palace`, in WSL on Windows. If it finds no Palace, a button installs it, on Windows in WSL. See [Installation](installation.md#palace).
 - **openEMS:** it loads the Python modules of openEMS. If they are missing or don't load, a button on Windows installs them from the folder of openEMS. If they are ready, a window compares the engines that work on this computer.
@@ -94,7 +95,7 @@ Start setupSim from the menu of your system, if you have added it there, or type
 
 <img src="./png/start.png" alt="start" width="700">
 
-setupSim starts with Palace. To start with another simulator: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`). To start with a model: `setupSim model.simcfg`, with the settings file of an EM model (`.simcfg`) or of a thermal model (`.tsimcfg`).
+setupSim starts with Palace. To start with another simulator: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`, `mom25d`). To start with a model: `setupSim model.simcfg`, with the settings file of an EM model (`.simcfg`) or of a thermal model (`.tsimcfg`).
 
 These programs also run on their own: `setupSimStackupEditor`, `setupSimResultViewer` and `setupSimFieldViewer`.
 
@@ -106,7 +107,7 @@ Colors in the user interface: **yellow** input fields always require your attent
 
 The menu **Simulator** chooses the solver: AWS Palace, Elmer EM, openEMS, MoM 2.5D (experimental) or Elmer thermal. The tabs show the settings that this simulator has. For Elmer thermal, the tabs Frequencies and Ports give way to heat sources and fixed temperatures, see "[Thermal models](#thermal-models)".
 
-When you change the simulator, layout, stackup and ports stay. Mesh and solver settings go along between Palace and Elmer EM. openEMS has its own, because a good cell size for Palace is a poor one for openEMS. When you change back, the earlier values are there again.
+When you change the simulator, layout, stackup and ports stay. Mesh and solver settings go along between Palace and Elmer EM. openEMS and MoM 2.5D have their own, because a good cell size for Palace is a poor one for them. When you change back, the earlier values are there again.
 
 ## Input Files tab
 
@@ -196,7 +197,7 @@ Make your settings in the upper part of the tab, then **Apply** to add/update th
 
 <img src="./png/ports1.png" alt="ports" width="700">
 
-The port **voltage** is not a physical voltage here. It marks whether a port is "active" during simulation (Palace and openEMS; Elmer always solves all ports). For the full S-matrix, every port needs non-zero voltage (all ports get excited in turn). Setting a port's voltage to zero skips its excitation, for faster total simulation time; the corresponding rows/columns in the output file are then padded with zeros instead of simulated.
+The port **voltage** is not a physical voltage here. It marks whether a port is "active" during simulation (Palace and openEMS; Elmer and MoM 2.5D always solve all ports). For the full S-matrix, every port needs non-zero voltage (all ports get excited in turn). Setting a port's voltage to zero skips its excitation, for faster total simulation time; the corresponding rows/columns in the output file are then padded with zeros instead of simulated.
 
 <img src="./png/ports2.png" alt="ports" width="700">
 
@@ -246,7 +247,7 @@ The **Boundary settings** group sets the boundary condition on the outside of th
 
 For Elmer EM, the group **Solver** has the choice between the direct and the iterative solver, and the number of processes.
 
-**Model temperature** (Palace, Elmer EM, openEMS) sets the temperature of the whole model in °C. Metals and resistors that have temperature coefficients in the stackup get their conductivity at this temperature, and the log names them. Empty: the values of the stackup. With a stackup that has no temperature coefficients, the field is grey: a temperature would change nothing there.
+**Model temperature** (Palace, Elmer EM, openEMS, MoM 2.5D) sets the temperature of the whole model in °C. Metals and resistors that have temperature coefficients in the stackup get their conductivity at this temperature, and the log names them. Empty: the values of the stackup. With a stackup that has no temperature coefficients, the field is grey: a temperature would change nothing there.
 
 ### openEMS models
 
@@ -311,7 +312,7 @@ The S-parameters are converted to Touchstone files (`.sNp`) at the end of the ru
 
 **Examples, also for the command line**: [Running a simulation](running.md) shows these steps with Palace, openEMS and a sweep, and the same from a script.
 
-**Without setupSim**, start the simulation with the script in the model folder: `run_sim` (Palace), `run_elmer` (Elmer) or `run_openems` (openEMS). With `--combine`, they only write the S-parameter files, from the results that are there.
+**Without setupSim**, start the simulation with the script in the model folder: `run_sim` (Palace), `run_elmer` (Elmer) or `run_openems` (openEMS). For MoM 2.5D it is a command, see [Solving a model that is already there](running.md#solving-a-model-that-is-already-there). With `--combine`, the scripts only write the S-parameter files, from the results that are there.
 
 ### A split region (pieces)
 
@@ -495,7 +496,7 @@ The menu **Models** lists the settings files in the folder of the open model, EM
 
 ## Help menu
 
-Links to this guide, the FAQ, the installation page and the examples. **Help > Check for updates** shows the installed versions and looks for newer ones on PyPI. If there is a newer version, a button updates setupSim and starts it again, see [Update](installation.md#update). A solver that setupSim installed (mom25d) is listed too, and if it is the one of an earlier setupSim, a button replaces it, see [MoM 2.5D](mom25d.md#installation). Add the versions when you report a problem.
+Links to this guide, the FAQ, the installation page and the examples. **Help > Check for updates** shows the installed versions and looks for newer ones on PyPI. If there is a newer version, a button updates setupSim and starts it again, see [Update](installation.md#update). A solver that setupSim installed (mom25d) is listed too, and if there is a newer release of it, a button installs it, see [MoM 2.5D](mom25d.md#installation). Add the versions when you report a problem.
 
 ## KLayout integration
 

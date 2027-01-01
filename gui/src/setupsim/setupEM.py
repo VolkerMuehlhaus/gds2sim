@@ -3934,8 +3934,8 @@ def parse_python_ports_definitions (file_path):
 def parse_arguments(argv=None):
     """The command line. Read before Qt starts, so that --help, --version and a wrong argument need no display;
     a file that cannot be opened ends here with a message on stderr and exit code 2."""
-    parser = argparse.ArgumentParser(prog="setupSim", description="Set up EM models (Palace, Elmer) and thermal "
-                                     "models (Elmer) with gds2sim")
+    parser = argparse.ArgumentParser(prog="setupSim", description="Set up EM models (Palace, Elmer, openEMS, "
+                                     "MoM 2.5D) and thermal models (Elmer) with gds2sim")
     add_settings_file_argument(parser)
     parser.add_argument("-gdsfile",  type=str, default = '', help="GDSII file to read")
     parser.add_argument("-xmlfile",  type=str, default = '', help="XML stackup file to read")

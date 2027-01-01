@@ -1,6 +1,6 @@
 # IHP stackup files
 
-The stackups in this folder are for all simulators: Palace, Elmer EM, Elmer thermal and openEMS. Use them for new models. Their name has `FEM_FDTD` in it. For the XML format itself, see the [XML stackup format description](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md).
+The stackups in this folder are for all simulators: Palace, Elmer EM, Elmer thermal, openEMS and MoM 2.5D (not `passi3D`, and no MIM capacitors or resistors, see [what it refuses](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/mom25d.md#what-it-refuses)). Use them for new models. Their name has `FEM_FDTD` in it. For the XML format itself, see the [XML stackup format description](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/XML_stackup_format/XML_stackup_format.md).
 
 | File | Technology | Passivation over top metal | Default total height |
 |---|---|---|---:|

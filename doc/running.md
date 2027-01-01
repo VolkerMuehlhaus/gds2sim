@@ -40,6 +40,7 @@ setupSim does steps 1 and 2 with one button and step 3 with another. On the comm
 |---|---|---|
 | Palace | in WSL. setupSim and the script start it there by themselves. The model must be on a local drive | directly |
 | openEMS | directly | directly |
+| MoM 2.5D | directly | directly |
 | Elmer, temperatures | directly | directly |
 | Elmer, EM | not possible: the Windows version of Elmer lacks a solver for it. Use setupSim in WSL | directly |
 
@@ -170,6 +171,8 @@ The output is from Windows, with the engine for the graphics card. On Linux it i
 
 **openEMS doesn't solve the same port twice.** If you start the same model again, the log says "Data for this model already exists, skipping simulation!", and only the S-parameter files are written again.
 
+**MoM 2.5D** has no separate mesh step either: **Start** writes the model file and solves all ports together, in seconds for an inductor. See [MoM 2.5D](mom25d.md).
+
 **Temperatures with Elmer** work the same way: the log then has one step, `[gds2sim] Step 1 of 1: Elmer`. The example "Heat source on a chip" took 8 seconds on both systems.
 
 ## Example 3: three temperatures in one script
@@ -251,7 +254,7 @@ In a script of your own, the command is the second argument: `simulation_setup.r
 
 ## Solving a model that is already there
 
-The folder of each model has a script that starts only the solver. Use it to solve again, or on another computer after you have copied the folder. The folders are listed [below](#where-the-results-are).
+The folder of each model has a script that starts only the solver (for MoM 2.5D it is a command). Use it to solve again, or on another computer after you have copied the folder. The folders are listed [below](#where-the-results-are).
 
 **On Windows**, in the folder of the model:
 
@@ -260,6 +263,7 @@ The folder of each model has a script that starts only the solver. Use it to sol
 | Palace | easiest in setupSim: open the model and press **Start** in the step **Simulation**. Or by hand in WSL, see below |
 | openEMS | `.\run_openems.bat` |
 | Elmer | `.\run_elmer.bat` |
+| MoM 2.5D | `python -m gds2sim.simulators.mom25d.run .` with the environment activated |
 
 **Palace by hand in WSL**: go to the folder of the model there, and start Palace. The drive `C:` is `/mnt/c` in WSL:
 
@@ -283,6 +287,7 @@ If WSL has the command `combine_snp`, for example from gds2palace, `./run_sim` d
 | Palace | `./run_sim` |
 | openEMS | `./run_openems` |
 | Elmer | `./run_elmer` |
+| MoM 2.5D | `python -m gds2sim.simulators.mom25d.run .` with the environment activated |
 
 - **On another computer than the one where the model was made**, the last step of `./run_sim` can fail with "combine_snp: command not found". The simulation is done then. Copy the folder back, and write the S-parameter files with the `python` command above.
 - **openEMS** solves only ports whose results are missing or old. `--force` solves all of them again.
@@ -298,6 +303,7 @@ The folders are next to the script. `<name>` is the name of the model, which is 
 | Elmer EM | `elmer_model/<name>_data` | S-parameters in this folder |
 | Elmer thermal | `elmer_model/<name>_data` | temperatures in `thermal_results_t0001.vtu` |
 | openEMS | `output/<name>_data` | S-parameters in `<name>.s2p` |
+| MoM 2.5D | `mom25d_model/<name>_data` | S-parameters in `<name>.s2p` |
 
 The number in `.s2p` is the number of ports. Files with `_deembedded` or `_dc` in their name are explained in the [FAQ](FAQ.md#are-the-results-de-embedded). The log of the last run is `gds2sim_run/log.txt` in the folder of the model, also for a run from setupSim.
 
