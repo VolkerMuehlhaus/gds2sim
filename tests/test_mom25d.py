@@ -310,8 +310,43 @@ def test_metals_that_touch_in_height_are_refused(tmp_path):
     settings = line(tmp_path)
     metals = settings["metals_list"]
     metals.getbylayername("TopMetal2").zmin = metals.getbylayername("Metal1").zmax
-    assert errors(settings) == ["The layers Metal1 and TopMetal2 touch or overlap in height, and both have shapes in "
-                                "the layout. This simulator needs a distance between two metals."]
+    assert errors(settings) == ["The layers Metal1 and TopMetal2 touch or overlap in height, and their shapes lie on "
+                                "each other in the layout. This simulator needs a distance between two metals."]
+
+
+def with_a_device_reference(settings, reference=(300, 0, 320, 10)):
+    """The line model with a substrate contact (Activ, Cont, Metal1) and, next to it, the reference sheet for device
+    ports, which is at the top face of Activ in the stackup."""
+    polygons = settings["allpolygons"]
+    polygons.add_rectangle(250, 0, 260, 10, number(settings, "Activ"))
+    polygons.add_rectangle(252, 2, 258, 8, number(settings, "Cont"))
+    polygons.add_rectangle(*reference, number(settings, "REF_FOR_TRANSISTOR"))
+    return settings
+
+
+def test_metals_that_touch_in_height_but_not_in_the_plane_are_two_metals(tmp_path):
+    settings = with_a_device_reference(line(tmp_path))
+    metals = settings["metals_list"]
+    assert metals.getbylayername("REF_FOR_TRANSISTOR").zmax == metals.getbylayername("Activ").zmax
+    planar = described(settings)
+    assert [message.text for message in planar.messages if message.level == messages.ERROR] == []
+    assert [metal["name"] for metal in planar.data["metals"]][:3] == ["Activ", "REF_FOR_TRANSISTOR", "Metal1"]
+    # the contact ends on Activ, which lies under it, not on the sheet at the same height
+    assert [(via["name"], via["lower"], via["upper"]) for via in planar.data["vias"]] == [("Cont", "Activ", "Metal1")]
+
+
+def test_each_via_ends_on_the_metal_that_lies_at_it(tmp_path):
+    settings = with_a_device_reference(line(tmp_path))
+    settings["allpolygons"].add_rectangle(302, 2, 308, 8, number(settings, "Cont"))
+    vias = {via["name"]: (via["lower"], via["upper"], len(via["polygons"])) for via in described(settings).data["vias"]}
+    assert vias == {"Cont_Activ_Metal1": ("Activ", "Metal1", 1),
+                    "Cont_REF_FOR_TRANSISTOR_Metal1": ("REF_FOR_TRANSISTOR", "Metal1", 1)}
+
+
+def test_a_sheet_that_lies_on_another_metal_is_refused(tmp_path):
+    settings = with_a_device_reference(line(tmp_path), reference=(255, 0, 320, 10))
+    assert errors(settings) == ["The layers Activ and REF_FOR_TRANSISTOR touch or overlap in height, and their shapes "
+                                "lie on each other in the layout. This simulator needs a distance between two metals."]
 
 
 def test_ports_that_dont_fit_are_refused(tmp_path):

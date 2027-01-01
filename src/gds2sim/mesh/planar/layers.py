@@ -200,21 +200,24 @@ def _conductors (model, polygons, found):
         levels.append({"name": layer.name, "bottom": float(low), "top": float(layer.zmax), "sigma": sigma,
                        "plane": layer.is_sheet or layer.name in planes, "polygons": shapes})
     levels.sort(key=lambda level: level["bottom"])
-    for lower, upper in zip(levels, levels[1:]):
-        if upper["bottom"] < lower["top"] + SAME_HEIGHT:
-            found.append(messages.error(f"The layers {lower['name']} and {upper['name']} touch or overlap in height, "
-                                        "and both have shapes in the layout. This simulator needs a distance "
-                                        "between two metals.", layer=upper["name"]))
+    # Two metals that touch or overlap in height are two metals for these solvers only where their shapes stay
+    # apart in the plane, as a reference sheet for device ports at the top face of Activ, next to substrate contacts
+    for number, lower in enumerate(levels):
+        for upper in levels[number + 1:]:
+            if upper["bottom"] < lower["top"] + SAME_HEIGHT and _outline(lower).intersects(_outline(upper)):
+                found.append(messages.error(f"The layers {lower['name']} and {upper['name']} touch or overlap in "
+                                            "height, and their shapes lie on each other in the layout. This "
+                                            "simulator needs a distance between two metals.", layer=upper["name"]))
     vias = []
     for layer, sigma, shapes in via_layers:
         ends = {}
         for end, height in (("lower", layer.zmin), ("upper", layer.zmax)):
             if end == "lower" and bottom == "ground" and abs(height - lowest) < SAME_HEIGHT:
-                ends[end] = GROUND
-            for level in levels:
-                at = level["top"] if end == "lower" else level["bottom"]
-                if abs(at - height) < SAME_HEIGHT:
-                    ends[end] = level["name"]
+                ends[end] = [GROUND]
+            at = [level for level in levels
+                  if abs((level["top"] if end == "lower" else level["bottom"]) - height) < SAME_HEIGHT]
+            if at:
+                ends[end] = at
         if len(ends) < 2:
             # a via that ends on a layer without shapes carries no current
             missing = " and ".join(end for end in ("lower", "upper") if end not in ends)
@@ -231,9 +234,43 @@ def _conductors (model, polygons, found):
                                           "single vias: the blocks are taken as solid metal. Leave "
                                           "merge_polygon_size at 0 for it.", setting="merge_polygon_size",
                                           layer=layer.name))
-        vias.append({"name": layer.name, "lower": ends["lower"], "upper": ends["upper"], "sigma": sigma,
-                     "polygons": shapes})
+        # several metals can end at the height of a via layer: each via belongs to the one that lies at it
+        groups = {}
+        for polygon in shapes:
+            pair = tuple(_metal_at(polygon, ends[end]) for end in ("lower", "upper"))
+            groups.setdefault(pair, []).append(polygon)
+        for (lower, upper), group in groups.items():
+            name = layer.name if len(groups) == 1 else f"{layer.name}_{lower}_{upper}"
+            vias.append({"name": name, "lower": lower, "upper": upper, "sigma": sigma, "polygons": group})
     return levels, vias, bottom
+
+
+def _as_shape (polygon):
+    import shapely
+    from shapely.geometry import Polygon
+
+    shape = Polygon(list(zip(polygon.pts_x, polygon.pts_y)))
+    return shape if shape.is_valid else shapely.make_valid(shape)
+
+
+def _outline (level):
+    """The shapes of a metal joined, made once."""
+    if "outline" not in level:
+        from shapely.ops import unary_union
+        level["outline"] = unary_union([_as_shape(polygon) for polygon in level["polygons"]])
+    return level["outline"]
+
+
+def _metal_at (polygon, metals):
+    """The name of the one of metals (levels, or [GROUND]) that a via shape lies at: the one that has most of it. A
+    via at none of them gets the first: the solver then says that it lies on no metal."""
+    if len(metals) == 1:
+        return GROUND if metals[0] == GROUND else metals[0]["name"]
+    shape = _as_shape(polygon)
+    best = max(metals, key=lambda level: shape.intersection(_outline(level)).area)
+    if not shape.intersection(_outline(best)).area > 0:
+        best = metals[0]
+    return best["name"]
 
 
 def _shapes (polygons, unit):
