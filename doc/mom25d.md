@@ -16,17 +16,20 @@ Only the conductors are meshed. The dielectrics are layers without an end, so th
 
 ## What it refuses
 
-A model with one of these stops with a message. Nothing is approximated silently.
+A model with one of these stops with a message. Nothing is approximated silently. One exception: port walls in setupSim, see the table.
 
 | In the model | Why |
 |---|---|
 | a dielectric with an outline: `MIM_DK`, `LBE`, the passivation of the `passi3D` stackup | the solver has dielectric layers without an end only. So no MIM capacitor of the unified stackups, where the film is drawn |
 | a layer with a sheet resistance: resistors, the top plate of a MIM capacitor | the solver has one conductivity for all shapes at one height. A poly resistor has a body and contact ends of different sheet resistance at the same height, joined to each other |
-| port walls (calibrated ports at the box side) | there is no box |
+| port walls (calibrated ports at the box side) | there is no box. A script stops with a message. setupSim leaves the port walls out without a message when you change the simulator: the ports then need another form ([issue 92](https://github.com/VolkerMuehlhaus/gds2sim/issues/92)) |
 | a port of several shapes | the solver needs one shape for a port |
 | two metal layers that touch in height, with shapes that lie on each other | the solver needs a distance between two metals. Layers that touch in height but whose shapes stay apart in the layout are taken: the reference sheet for device ports (REF_FOR_TRANSISTOR) next to substrate contacts on Activ, for example |
 
-Not refused, but with a warning in the log: conductors of one layer that are too close for this solver, as the fingers of a MOM capacitor. See [Narrow gaps](#narrow-gaps).
+Not refused, but with a warning in the log:
+
+- conductors of one layer that are too close for this solver, as the fingers of a MOM capacitor, see [Narrow gaps](#narrow-gaps)
+- two metal layers 0.2 to 0.5 µm apart that lie on top of each other, see [Thin films](#thin-films)
 
 There is no field output.
 
@@ -81,34 +84,37 @@ A cell has no thickness. A thick metal is therefore solved as several sheets of 
 
 ### Narrow gaps
 
-The sheets reach beyond the drawn metal. For a thin metal with two sheets that is about a fifth of its thickness on each side. Where two conductors of one layer are closer than twice that, their sheets touch or overlap: the gap that was drawn is not in the model any more.
+Across a narrow gap, most of the coupling goes from side wall to side wall. This solver has no side walls, only sheets above each other, so it gives too little capacitance there. Smaller cells don't help.
 
-<img src="./png/mom25d_narrow_gaps.png" alt="A finger capacitor in the mesh preview, seen from above: the fingers of the two combs, in two colours, lie against each other without a gap" width="450">
-
-The picture is a finger capacitor with gaps of 0.21 µm in metal of 0.49 µm. The two combs are still two conductors, and no current passes from one to the other. But the coupling across such a gap is not reliable, so the capacitance of this capacitor is not either.
+**Don't use it for finger capacitors.** An example with four metal layers, gaps of 0.18 to 0.21 µm in metal of 0.42 to 0.49 µm: 17 fF, where Palace has 26 fF.
 
 The log names the narrowest gap of each layer that is affected, with its place:
 
 | Gap | Line in the log | What it means |
 |---|---|---|
 | below 0.1 µm | `WARNING: ... is closed by the solver` | The solver joins metal that is this close: the two sides are connected in the model. |
-| up to twice the reach of the sheets | `WARNING: ... is too narrow for this solver` | The sheets of the two sides overlap. They are not connected, but the coupling across the gap is not reliable. |
+| below half the metal thickness | `WARNING: ... is less than half as wide as the metal is thick` | The capacitance across the gap comes out too small. |
 | narrower than the metal is thick | `Note: ... is narrower than the metal is thick` | The documentation of mom25d names a lower accuracy for the coupling across such a gap. This is the case for the turns of many inductors. |
 
 The gap that a port within a layer bridges does not count. The model is solved in every case.
 
+mom25d before 0.3.1 has a third warning, `... is too narrow for the mom25d of this computer`: the sheets of the two sides overlap there.
+
 ### Thin films
 
-Two metal layers with a thin film between them are the plates of a capacitor. Where they lie on top of each other, the solver gives both the same cells: the charge on one plate is the mirror image of the charge on the other, and cells that don't match can't hold it. The capacitance then comes out too small, and changes with the mesh size.
+Two metal layers with a thin film between them are the plates of a capacitor. The charge on one plate is the mirror image of the charge on the other, and cells that don't match can't hold it. So the solver draws the outline of each plate into the mesh of the other one.
 
-The mesh preview shows it: under the upper plate, the two plates have the same cells.
+For the RF MIM capacitor of SG13G2 (30 × 15 µm, drawn with `legacy/SG13G2_FEM_200um.xml`), the capacitance is 677 to 688 fF with mesh sizes from 2 µm down to 0.3 µm. The PDK model has 682 fF.
 
-For the RF MIM capacitor of SG13G2 (30 × 15 µm, drawn with `legacy/SG13G2_FEM_200um.xml`), the capacitance is 682 fF with mesh sizes from 2 µm down to 0.3 µm. The PDK model has 682 fF.
-
-- **It needs the mom25d that this version installs.** An earlier one gives too little capacitance, so a model with a film below 0.2 µm stops there with a message. See [Installation](#installation) for the update.
+- **It needs mom25d 0.3.1 or newer.** An earlier one gives too little capacitance, so a model with a film below 0.2 µm stops there with a message. See [Installation](#installation) for the update.
 - **Only where the film is plain oxide between two metal layers.** In the unified stackups the upper plate has a sheet resistance and the film is drawn: both are refused, see the table above.
-- **One film per metal.** A metal with a film above and one below shares its cells with one of the two. The solver names the other one in a warning: its capacitance is too small.
 - The loss of the plates was not compared with another solver.
+
+**Plates that are further apart.** The solver treats two metals as a thin film only if they are closer than 1/16 of the mesh size between metal edges: 0.19 µm with setupSim's start values. Above that, the capacitance between the plates can come out too small (example: plates 0.4 µm apart, up to 11 %). The log warns for distances up to 0.5 µm:
+
+`WARNING: ... lie on top of each other, 0.4 um apart. The capacitance between them can come out too small: ...`
+
+The warning also has the cure: a larger **Mesh size between metal edges** (`inner_cellsize`), which makes the solver take the two metals for a thin film again. In the same example, with 9 µm in place of 3 µm, the error was 1 %. The mesh size at the metal edges stays as it is. The wider cells are for all metals, so the loss of wide conductors gets less accurate, see [Edge cells and inner cells](#edge-cells-and-inner-cells).
 
 ### Wide ground planes
 
@@ -136,7 +142,7 @@ The solver meshes the conductors itself. The preview lets it do that without sol
 - The cells are narrow along the conductor edges and wider between them.
 - The vertical lines are the wires: vias, ports between two layers, and the joints that connect the sheets of one metal. A line is drawn on the axis of its wire, without the diameter.
 - A port within one layer is shown as the two lines it was drawn with.
-- Each conductor of a metal has its own colour, the same on all sheets of the metal. Two conductors of different colour are separate, also where they lie against each other in the picture, see [Narrow gaps](#narrow-gaps).
+- Each conductor of a metal has its own colour, the same on all sheets of the metal. Two conductors of different colour are separate.
 - The dielectric layers are not shown.
 - **Tools > Visibility** in gmsh lists every sheet, via layer and port by name, to show or hide it.
 
@@ -158,15 +164,17 @@ python -m gds2sim.simulators.mom25d.environment --install
 
 Both make the environment in `~/.gds2sim/mom25d_env`, install mom25d there with pip, and store where it is in `~/.gds2sim/mom25d.json`. Without `--install`, the command only checks.
 
-mom25d changes fast, and its results change too. gds2sim is tested with one commit of it, and this is the one that gets installed. The log of each run names the version that solved it, and warns when it is another one.
+**Which version:** the newest release of its author, [Eric Darnel](https://github.com/erdarnel/mom25d/releases). mom25d changes fast, and its results can change too. So each version of gds2sim also names the release that it was tested with, 0.3.1 for this one:
 
-**After an update of setupSim** the mom25d on the computer can be the one of the earlier version. setupSim then offers to replace it:
+- The log of each run and the Touchstone file name the release that solved the model. A note in the log says if it is newer than the tested one, a warning if it is older.
+- If gds2sim can't use the newest release, because its interface changed, the installation says so and takes the tested one.
+- To install a certain release, for example to repeat a result: `python -m gds2sim.simulators.mom25d.environment --install --release 0.3.1`
 
-- The first **Start** or **Preview** of a MoM 2.5D model opens the check window with the button **Install mom25d**. This happens once. If you close the window, the next Start uses the earlier solver, and the log of each run says so.
-- **Help > Check for updates** lists mom25d, with the button **Update mom25d**.
-- The command with `--install` does the same.
+**Update:** **Help > Check for updates** shows the installed and the newest release. If there is a newer one, the button **Update mom25d** installs it. The command with `--install` does the same.
 
-This is only for a mom25d that setupSim installed. One that you installed yourself stays as it is: the log and the check window only say that it is not the tested version.
+After an update of setupSim, the mom25d on the computer can be older than the tested one. Then the first **Start** or **Preview** of a MoM 2.5D model opens the check window with the button **Install mom25d**. This happens once. If you close the window, the next Start uses the earlier solver, and the log of each run says so.
+
+This is only for a mom25d that setupSim installed. One that you installed yourself stays as it is: the log and the check window only say so if it is older than the tested release.
 
 **Your own mom25d:** to use an environment that you made yourself, press **Use an Existing mom25d** in the check window and choose the python program of that environment. It needs mom25d with the extra `chip` (`pip install -e "mom25d/Engine[chip]"`). Without setupSim:
 

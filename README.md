@@ -1,10 +1,10 @@
 # gds2sim
 
-One Python library that builds and runs simulation models from chip layouts (GDSII) and stackup files (XML), for several field solvers: Palace, Elmer (EM and thermal) and openEMS. Its graphical user interface is setupSim. It is in development, and there are test versions to try.
+One Python library that builds and runs simulation models from chip layouts (GDSII) and stackup files (XML), for several field solvers: Palace, Elmer (EM and thermal), openEMS and, experimental, the planar solver mom25d (MoM 2.5D). Its graphical user interface is setupSim. It is in development, and there are test versions to try.
 
 ## Highlights
-- One repository for workflow from GDSII to multiple simulation engines: FDTD, FEM EM, FEM thermal
-- New modular architecture: openEMS, Palace and Elmer supported today, can be extended for more
+- One repository for workflow from GDSII to multiple simulation engines: FDTD, FEM EM, FEM thermal, and planar MoM (experimental)
+- New modular architecture: openEMS, Palace and Elmer supported today, MoM 2.5D as an experimental addition, can be extended for more
 - Create, run and evaluate models in Python or from intuitive user interface (GUI)
 - Supports models created from GUI or model code with in-place editing
 - Built-in example browser
@@ -19,17 +19,19 @@ One Python library that builds and runs simulation models from chip layouts (GDS
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="doc/overview/overview_now_dark.svg">
-  <img src="doc/overview/overview_now_light.svg" alt="gds2sim overview: the GUI setupSim on top of the library gds2sim, with shared code and one bridge each for Palace, Elmer EM, Elmer thermal and openEMS. simstackup is a separate package that reads the stackup. The solvers are installed separately.">
+  <img src="doc/overview/overview_now_light.svg" alt="gds2sim overview: the GUI setupSim on top of the library gds2sim, with shared code and one bridge each for Palace, Elmer EM, Elmer thermal, openEMS and MoM 2.5D (experimental, with the solver mom25d). simstackup is a separate package that reads the stackup. The solvers are installed separately.">
 </picture>
 
 - **setupSim**, the joint GUI: EM and thermal models for all solvers in one window.
 - **gds2sim**, the library: the code that all solvers share, and one bridge for each of them. A bridge writes the input of its solver, starts it and reads the results.
 - **[simstackup](https://github.com/VolkerMuehlhaus/simstackup)**, a separate lightweight package that reads, checks and writes the XML stackup files. It needs no other packages and knows no solver, so other tools can use it too.
-- **Not included**: the solvers Palace, Elmer and openEMS. You install them separately. The gds2sim installation script can install Palace for you. Other people wrote them: see [the solvers and who made them](doc/CREDITS.md).
+- **Not included**: the solvers Palace, Elmer, openEMS and mom25d. You install them separately. The gds2sim installation script can install Palace for you, and setupSim has a button that installs mom25d. Other people wrote them: see [the solvers and who made them](doc/CREDITS.md).
+
+**Which solver for which task**, and what each one can't do: see the [table in the FAQ](doc/FAQ.md#which-solver-should-i-use).
 
 ## State
 
-gds2sim is a preview that you are welcome to try. Palace, Elmer EM, Elmer thermal and openEMS work, from model scripts and from setupSim. There are only test versions yet, and details can still change. Feedback is welcome.
+gds2sim is a preview that you are welcome to try. Palace, Elmer EM, Elmer thermal and openEMS work, from model scripts and from setupSim. [MoM 2.5D](doc/mom25d.md) works too, but is experimental: its results were compared with Palace for a few models only. There are only test versions yet, and details can still change. Feedback is welcome.
 
 - Included are gds2palace 0.18.0, gds2openEMS 0.12.0 and setupEM 0.28.0. Newer versions are brought over from time to time.
 - Test versions are on PyPI, the release is not there yet. Also not there yet: the EM simulation at the temperatures of a thermal simulation. One temperature for the whole model works: Model temperature in the Mesh tab.
@@ -59,9 +61,9 @@ The script puts setupSim into the menu and asks whether to set up the solver Pal
 
 **Or with pip**, into a new environment: `pip install setupsim`
 
-**The solvers**: setupSim finds the Palace and Elmer that you already use. For a new Palace, and for the Python modules of openEMS on Windows, there is a button in the menu Simulator, in the entry that checks the chosen solver (Check Palace Installation). Elmer and openEMS are separate downloads. [Installation](doc/installation.md) has the steps for each solver, and for update and removal.
+**The solvers**: setupSim finds the Palace and Elmer that you already use. For a new Palace, and for the Python modules of openEMS on Windows, there is a button in the menu Simulator, in the entry that checks the chosen solver (Check Palace Installation). The same for mom25d, the solver of MoM 2.5D. Elmer and openEMS are separate downloads. [Installation](doc/installation.md) has the steps for each solver, and for update and removal.
 
-**First steps:** File > Examples has models for each solver. setupSim starts with Palace. Choose another simulator in the menu Simulator, or at the start: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`).
+**First steps:** File > Examples has models for each solver. setupSim starts with Palace. Choose another simulator in the menu Simulator, or at the start: `setupSim --simulator openems` (or `elmer`, `elmer_thermal`, `mom25d`).
 
 **Or run a model script**, also with the solver: [Running a simulation](doc/running.md) has examples.
 
@@ -73,7 +75,7 @@ gds2sim is the next generation of these three. You work with it much as before, 
 |---|---|
 | Model scripts | Scripts for gds2palace and gds2openEMS work without changes when you open them in setupSim. To start one from the command line, change its import line to `from gds2sim.palace import *` or `from gds2sim.openems import *`. Exception: the mesher easyMesh is gone, such models get the standard mesh. New scripts from setupSim need gds2sim, they don't run with gds2palace or gds2openEMS |
 | Files of setupEM and setupThermal | setupSim opens them, see [Which file is which](doc/files_and_models.md) |
-| User interface | Looks and works like setupEM. New: openEMS, and thermal models in the same window |
+| User interface | Looks and works like setupEM. New: openEMS, MoM 2.5D (experimental), and thermal models in the same window |
 | Stackup files | One stackup file for all simulators, for example `SG13G2_FEM_FDTD_300um.xml`. The stackup files of gds2palace and gds2openEMS still work, each for its own simulators |
 | Solvers | The same solvers. setupSim uses the Palace and Elmer that you already have. For openEMS, its Python modules must also be in the environment of gds2sim: on Windows, a button in setupSim installs them |
 | Installation | With a start script or with pip, into a Python environment of its own, see [Installation](doc/installation.md) |
@@ -100,7 +102,7 @@ python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2
 
 ## Documents
 
-- [FAQ](doc/FAQ.md): short answers to common questions
+- [FAQ](doc/FAQ.md): short answers to common questions, and [which solver for which task](doc/FAQ.md#which-solver-should-i-use)
 - [The solvers and who made them](doc/CREDITS.md): authors and licenses of Palace, Elmer, openEMS and mom25d
 - [MoM 2.5D](doc/mom25d.md): an experimental fast solver for inductors and lines
 - [Installation](doc/installation.md): setupSim, each solver, update, removal
@@ -124,7 +126,7 @@ If you use gds2sim or setupSim in a publication, please cite it. The **Cite this
 
 Releases from 0.1.0b8 on are archived on Zenodo, each with its own DOI. The DOI above, 10.5281/zenodo.25632114, always resolves to the latest version; the record lists the DOIs of all versions, so you can cite the version you used.
 
-Please also cite the solver that computed your results: [Palace](https://github.com/awslabs/palace), [Elmer](https://github.com/ElmerCSC/elmerfem) or [openEMS](https://github.com/thliebig/openEMS-Project/blob/master/doc-src/publications.rst). CITATION.cff has the references of all three, and [doc/CREDITS.md](doc/CREDITS.md) names their authors.
+Please also cite the solver that computed your results: [Palace](https://github.com/awslabs/palace), [Elmer](https://github.com/ElmerCSC/elmerfem), [openEMS](https://github.com/thliebig/openEMS-Project/blob/master/doc-src/publications.rst) or [mom25d](https://github.com/erdarnel/mom25d). CITATION.cff has the references of all four, and [doc/CREDITS.md](doc/CREDITS.md) names their authors.
 
 ## License
 

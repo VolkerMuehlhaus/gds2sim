@@ -40,6 +40,8 @@ You choose between five simulators, in the menu **Simulator**:
 - **MoM 2.5D (experimental)** for inductors, transformers and lines in seconds. See [MoM 2.5D](mom25d.md).
 - **Elmer thermal** for temperatures.
 
+[Which solver should I use?](FAQ.md#which-solver-should-i-use) has a table with more tasks, and what each solver can't do.
+
 ## Start setupSim
 
 [Installation](installation.md) has the steps for setupSim and the solvers. After that:
@@ -49,6 +51,7 @@ You choose between five simulators, in the menu **Simulator**:
 | Start | from the Start menu, or type `setupSim` in a terminal | from the application menu, or type `setupSim` in a terminal |
 | Palace runs | in WSL, the Linux inside Windows. setupSim starts it there by itself | directly |
 | openEMS runs | directly | directly |
+| MoM 2.5D runs | directly | directly |
 | Elmer runs | directly. Temperatures only: the Windows version of Elmer can't solve EM models | directly |
 
 **Check the solver once** before you start: choose the simulator in the menu **Simulator**, then **Check Palace Installation** (or Elmer, openEMS, MoM 2.5D) in the same menu. It says "is ready", or what is missing.
@@ -100,7 +103,7 @@ Do you use KLayout? The plug-in [klayout_em_export](https://github.com/VolkerMue
 
 ### 2. Choose the stackup
 
-**Browse...** next to the stackup file opens the folder with the IHP stackups. For SG13G2, take `SG13G2_FEM_FDTD_300um.xml`. The files with `FEM_FDTD` in their name are for all four simulators.
+**Browse...** next to the stackup file opens the folder with the IHP stackups. For SG13G2, take `SG13G2_FEM_FDTD_300um.xml`. The files with `FEM_FDTD` in their name are for all simulators.
 
 - **Is your chip not 300 µm high?** Enter the height as override value of `total_thickness` in the table below the file.
 - **Show Stackup** draws all layers, with their GDSII numbers. Click a layer for its values.
@@ -196,7 +199,7 @@ A simulation always gives a curve, also for a wrong model. These checks find mos
 - **Low frequency**: compare the resistance of a line with a calculation by hand, from sheet resistance, length and width.
 - **Known component**: simulate something whose result you know, in the same stackup, for example a 50 Ω line.
 - **Passive**: a passive component never gives back more power than it gets. |S11|² + |S21|² must not be larger than 1.
-- **Second solver**: calculate the same model with openEMS. The two methods have hardly anything in common, so the same result is a strong sign.
+- **Second solver**: calculate the same model with openEMS. The two methods have hardly anything in common, so the same result is a strong sign. For inductors and lines, [MoM 2.5D](mom25d.md) is a third method, and takes only seconds.
 - **"did NOT converge" in the log**: don't use the result at this frequency.
 
 ## Simulate with openEMS
@@ -336,7 +339,7 @@ A large model may need a server. For **Palace** and **Elmer**:
 
 The server needs the solver, for Palace with the command `run_palace`, see [Installation](installation.md#palace). If `./run_sim` ends with "combine_snp: command not found", the simulation is done and only the S-parameter files are missing: [Solving a model that is already there](running.md#solving-a-model-that-is-already-there) says how to write them.
 
-You can also install gds2sim on the server and start your script there. That works without a screen, and is the only way for openEMS.
+You can also install gds2sim on the server and start your script there. That works without a screen, and is the only way for openEMS and MoM 2.5D.
 
 ## Where to find more
 

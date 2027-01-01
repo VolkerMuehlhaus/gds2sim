@@ -64,8 +64,9 @@ def installed():
 
 def solvers():
     """The solvers that setupSim installed into a Python environment of their own (MoM 2.5D), for the version window:
-    [(simulator, {"version": "0.2.0", "earlier": True})]. `earlier`: it is the one of an earlier setupSim, and the check
-    window of the simulator replaces it. A solver that the designer installed is not listed: setupSim leaves it as it is."""
+    [(simulator, {"version": "0.3.0", "earlier": True})]. `earlier`: it is the one of an earlier setupSim, older than the
+    one that this setupSim was tested with. The check window of the simulator replaces it. A solver that the designer
+    installed is not listed: setupSim leaves it as it is."""
     from gds2sim import simulators
     found = []
     for simulator in simulators.SIMULATORS:
@@ -73,6 +74,14 @@ def solvers():
         if here:
             found.append((simulator, here))
     return found
+
+
+def newest_solver(simulator):
+    """The newest release of such a solver: (number, what it is for the one that is there: "newer", "unfit" or "").
+    Raises an exception without internet."""
+    environment = simulator.own_environment
+    tag = environment.newest_release()
+    return tag.lstrip("v"), environment.update_there(tag)
 
 
 def newest(name, timeout=5):

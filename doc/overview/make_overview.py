@@ -8,18 +8,18 @@ from html import escape
 from pathlib import Path
 
 HERE = Path(__file__).parent
-WIDTH = 960
-COLUMNS = [264, 434, 604, 774]      # left edges of the four solver columns
-COLUMN = 157                        # their width
+WIDTH = 1042
+COLUMNS = [264, 416, 568, 720, 872]     # left edges of the five solver columns
+COLUMN = 140                            # their width
 RIGHT = COLUMNS[-1] + COLUMN
 
 THEMES = {
     "light": dict(page="#ffffff", frame="#f4f6f8", line="#c3cad2", box="#ffffff", text="#1f2328", soft="#59636e",
                   gui="#3d4957", guitext="#ffffff", guisoft="#d5dbe2", tint=0.13,
-                  palace="#257de0", elmer="#f47230", openems="#00b894"),
+                  palace="#257de0", elmer="#f47230", openems="#00b894", mom25d="#a04fc4"),
     "dark": dict(page="#0d1117", frame="#161b22", line="#444c56", box="#212830", text="#f0f6fc", soft="#9ba5b0",
                  gui="#c5ced8", guitext="#161b22", guisoft="#3d4957", tint=0.22,
-                 palace="#338ced", elmer="#e76624", openems="#00a888"),
+                 palace="#338ced", elmer="#e76624", openems="#00a888", mom25d="#b573d8"),
 }
 
 
@@ -63,11 +63,11 @@ class Picture:
         self.parts.append(f'<path d="{path}" fill="none" stroke="{self.c["soft"]}" stroke-width="1.6"{marker}/>')
 
     def solvers(self, y, bridges):
-        """The three solvers, below their bridges, which end at the height bridges."""
+        """The solvers, below their bridges, which end at the height bridges."""
         for column in COLUMNS:
             self.arrow((column + COLUMN / 2, bridges + 2), (column + COLUMN / 2, y - 3))
         for solver, name, first, last in (("palace", "Palace", 0, 0), ("elmer", "Elmer", 1, 2),
-                                          ("openems", "openEMS", 3, 3)):
+                                          ("openems", "openEMS", 3, 3), ("mom25d", "mom25d", 4, 4)):
             x = COLUMNS[first]
             width = COLUMNS[last] + COLUMN - x
             self.parts.append(f'<rect x="{x}" y="{y}" width="{width}" height="40" rx="20" fill="{self.c[solver]}" '
@@ -81,14 +81,15 @@ class Picture:
 
 
 BRIDGES = [("palace", "Palace", ("EM, finite elements",)), ("elmer", "Elmer EM", ("EM, finite elements",)),
-           ("elmer", "Elmer thermal", ("temperatures",)), ("openems", "openEMS", ("EM, FDTD",))]
+           ("elmer", "Elmer thermal", ("temperatures",)), ("openems", "openEMS", ("EM, FDTD",)),
+           ("mom25d", "MoM 2.5D", ("EM, planar MoM", "experimental"))]
 
 
 def now(theme):
     p = Picture(theme, 556, "gds2sim: one library and one GUI for all solvers",
                 "The gds2sim repository has the GUI setupSim, the library gds2sim with code shared by all simulators, "
-                "and one solver bridge each for Palace, Elmer EM, Elmer thermal and openEMS. simstackup is a separate "
-                "lightweight package that reads the XML stackup. The solvers are installed separately.")
+                "and one solver bridge each for Palace, Elmer EM, Elmer thermal, openEMS and MoM 2.5D (experimental, with "
+                "the solver mom25d). simstackup is a separate lightweight package that reads the XML stackup. The solvers are installed separately.")
     left, right = COLUMNS[0] + 7, RIGHT - 7
     # the repository
     p.rect(left - 28, 54, right - left + 56, 412, fill="frame", radius=12)
@@ -100,7 +101,7 @@ def now(theme):
     p.rect(left - 14, 178, right - left + 28, 274, radius=10)
     p.text(left, 202, "gds2sim: the library", 16, bold=True)
     p.text(left, 224, "Shared code, there once for all solvers", 13, "soft")
-    names = [("Layout", "GDSII reader"), ("Ports", "and heat sources"), ("Meshing", "3D mesh or grid"),
+    names = [("Layout", "GDSII reader"), ("Ports", "and heat sources"), ("Meshing", "3D, grid or flat"),
              ("Run", "PC, WSL, server"), ("Results", "S-param., fields")]
     step = (right - left + 10) / len(names)
     for number, (title, line) in enumerate(names):

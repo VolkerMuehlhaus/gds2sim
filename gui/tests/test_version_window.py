@@ -191,34 +191,52 @@ def test_what_the_window_says(open_window, latest, reason, text, button):
 
 
 def test_a_solver_that_setupsim_installed_has_a_row(open_window, monkeypatch):
-    """MoM 2.5D: after an update of setupSim the solver is still the earlier one, and the window replaces it"""
+    """MoM 2.5D: the newest release of the solver is asked for on GitHub, and the window replaces an older one"""
     mom = simulators.get("mom25d")
-    here = {"version": "0.2.0", "commit": "5a7102e5bc", "earlier": True}
+    here = {"version": "0.3.0", "earlier": True}
+    newest = ["0.3.1", "newer"]
+
+    def newest_solver(simulator):
+        assert simulator is mom
+        if newest[0] is None:
+            raise OSError("no internet")
+        return tuple(newest)
     monkeypatch.setattr(update, "solvers", lambda: [(mom, here)])
+    monkeypatch.setattr(update, "newest_solver", newest_solver)
     window = open_window(HAVE)
     shown = [label.text() for label in window.findChildren(QLabel)]
-    assert "mom25d (MoM 2.5D)" in shown and "0.2.0" in shown and "a newer one for this setupSim" in shown
-    (button, _), = window.solver_buttons
+    assert "mom25d (MoM 2.5D)" in shown and "0.3.0" in shown and "0.3.1" in shown
+    (button, _, _), = window.solver_buttons
     assert not button.isHidden() and button.text() == "Update mom25d..."
     assert window.status.text() == (
         "setupSim is up to date.\n\nmom25d, the solver of MoM 2.5D models, is the one of an earlier setupSim. "
-        "\"Update mom25d\" replaces it with the one that this setupSim was tested with.")
+        "\"Update mom25d\" replaces it with the newest release.")
     checked = []
-    open_window.main.check_own_environment = checked.append
+    open_window.main.check_own_environment = lambda simulator, newest: checked.append((simulator, newest))
     button.click()
-    assert checked == [mom], "the check window of that simulator, whatever the simulator of the window is"
+    assert checked == [(mom, "0.3.1")], "the check window of that simulator, whatever the simulator of the window is"
 
     # with a newer setupSim: that one first, it can have another solver again
     window = open_window({**HAVE, "setupsim": "0.1.0b5"})
-    (button, _), = window.solver_buttons
+    (button, _, _), = window.solver_buttons
     assert button.isHidden() and not window.update_button.isHidden()
     assert "earlier setupSim" not in window.status.text()
 
-    # the tested solver: its row, no button
-    here["earlier"] = False
-    window = open_window(HAVE)
-    shown = [label.text() for label in window.findChildren(QLabel)]
-    assert window.solver_buttons == [] and shown.count("0.2.0") == 2 and window.status.text() == "setupSim is up to date."
+    def says(have, *latest):
+        here.update(version=have, earlier=False)
+        newest[:] = latest
+        window = open_window(HAVE)
+        (button, _, _), = window.solver_buttons
+        return window.newest_labels["mom25d"].text(), window.status.text(), not button.isHidden()
+
+    # a release after the tested one
+    assert says("0.3.1", "0.4.0", "newer") == (
+        "0.4.0", "setupSim is up to date.\n\nThere is a newer mom25d, the solver of MoM 2.5D models. "
+        "\"Update mom25d\" installs it.", True)
+    # the newest one, one that this setupSim can't use, and no answer: a row without a button
+    assert says("0.3.1", "0.3.1", "") == ("0.3.1", "setupSim is up to date.", False)
+    assert says("0.3.1", "0.5.0", "unfit") == ("0.5.0, needs a newer setupSim", "setupSim is up to date.", False)
+    assert says("0.3.1", None, "") == ("unknown", "setupSim is up to date.", False)
 
 
 def test_the_button(open_window, monkeypatch):

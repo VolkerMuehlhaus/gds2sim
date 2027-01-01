@@ -140,7 +140,7 @@ pip install --no-build-isolation ./openEMS/python
 The solver is [mom25d](https://github.com/erdarnel/mom25d). setupSim installs it into a Python environment of its own:
 
 1. In setupSim, choose MoM 2.5D in the menu Simulator, then Simulator > Check MoM 2.5D Installation.
-2. Press **Install mom25d**. This needs the internet and takes a few minutes.
+2. Press **Install mom25d**. This installs its newest release, needs the internet and takes a few minutes.
 
 Without setupSim, with its environment activated:
 
@@ -148,7 +148,7 @@ Without setupSim, with its environment activated:
 python -m gds2sim.simulators.mom25d.environment --install
 ```
 
-See [MoM 2.5D](mom25d.md#installation) for what is installed, and for using a mom25d of your own.
+Help > Check for updates shows when there is a newer release, and installs it. See [MoM 2.5D](mom25d.md#installation) for more, also on a mom25d of your own.
 
 ## A solver that is already installed
 

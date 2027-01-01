@@ -19,7 +19,7 @@ For users of setupSim: what a settings file and a model script are, which progra
 
 ## Several models of one layout
 
-For example a coarse and a fine mesh, or Palace and openEMS: give the model another name on the Create Model tab, or use File > Save Config under a new name. This makes a new settings file, with its own script and results. The first model stays as it is. You can also copy the settings file in the file manager: setupSim gives the copy a model name of its own.
+For example a coarse and a fine mesh, or two simulators: give the model another name on the Create Model tab, or use File > Save Config under a new name. This makes a new settings file, with its own script and results. The first model stays as it is. You can also copy the settings file in the file manager: setupSim gives the copy a model name of its own.
 
 - The menu **Models** lists the models in the folder with their simulators, and changes between them.
 - A new export from KLayout changes only the settings file that has the name of the layout file. When you open another model of the same layout, a bar at the top says that the ports differ, and takes them over with a click. Its stackup, simulator and all other settings stay.
@@ -31,7 +31,7 @@ The settings file doesn't know what you changed. When you open it, a bar says th
 ## What doesn't fit together
 
 - setupEM, EMStudio and gds2palace_mcp can't run the model scripts of setupSim: these scripts need gds2sim.
-- setupEM up to version 0.27.0 opens the `.simcfg` file of an openEMS model as a Palace model, with the stackup for openEMS. Later versions refuse it.
+- setupEM up to version 0.27.0 opens the `.simcfg` file of an openEMS or MoM 2.5D model as a Palace model. Later versions refuse it.
 - **setupEM can't open a model with a port on two layers** (the same port number twice, for example a GSG pad): it keeps only one part of each port, without a message. Open such a `.simcfg` file only in setupSim.
 - setupEM and setupSim write the same file names. Don't use both in one folder for the same model: the one that writes last wins.
 

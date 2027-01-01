@@ -220,20 +220,20 @@ def test_the_preview_needs_mom25d(program, tmp_path):  # noqa: F811
     dialog.close()
 
 
-def environment_with(folder, url):
+def environment_with(folder, url, version="0.3.0"):
     """A folder that looks like a Python environment with a mom25d from this address. Returns its python."""
     python = environment.python_of(str(folder))
     os.makedirs(os.path.dirname(python))
     open(python, "w").close()
     packages = ("Lib", "site-packages") if os.name == "nt" else ("lib", "python3.12", "site-packages")
-    info = os.path.join(str(folder), *packages, "mom25d-0.2.0.dist-info")
+    info = os.path.join(str(folder), *packages, f"mom25d-{version}.dist-info")
     os.makedirs(info)
     with open(os.path.join(info, "direct_url.json"), "w", encoding="utf-8") as f:
         json.dump({"url": url, "archive_info": {}, "subdirectory": "Engine"}, f)
     return python
 
 
-EARLIER = environment.SOURCE + "/archive/5a7102e5bc65e39908758103c0d801feb7f1c35e.zip"     # of gds2sim 0.1.0b12
+EARLIER = environment.MIRROR + "/archive/36d820c0c65770ab2534469615027be0313c5501.zip"     # of gds2sim 0.1.0b13
 
 
 def test_the_mom25d_of_an_earlier_setupsim_is_offered_once(program, tmp_path, monkeypatch):  # noqa: F811
@@ -277,7 +277,7 @@ def test_check_for_updates_lists_the_mom25d_that_setupsim_installed(program, tmp
     assert update.solvers() == [], "the one of the designer is not setupSim's to update"
     this_computer.store(python=environment_with(tmp_path / "env", EARLIER))
     (simulator, here), = update.solvers()
-    assert simulator.name == "mom25d" and here["version"] == "0.2.0" and here["earlier"]
+    assert simulator.name == "mom25d" and here["version"] == "0.3.0" and here["earlier"]
 
     # its button opens the check window of MoM 2.5D, also from a window with another simulator
     path = settings_file(tmp_path, layout(tmp_path), simulator="palace", stackup=STACKUP, fstart=1.0, fstop=30.0)
@@ -287,6 +287,21 @@ def test_check_for_updates_lists_the_mom25d_that_setupsim_installed(program, tmp
     dialog = window.solver_check_window
     assert dialog.windowTitle() == "Check MoM 2.5D Installation" and dialog._other_install
     assert "what is new in MoM 2.5D models can be missing" in dialog._other_text
+    wait_for_check(dialog)
+    dialog.close()
+
+    # a release that is newer than the one that is there, which is not an earlier one
+    python = environment_with(tmp_path / "release", environment.release_address("v" + this_computer.TESTED))
+    this_computer.store(python=python, installed=python)
+    (_, here), = update.solvers()
+    assert here == {"version": this_computer.TESTED, "earlier": False}
+    monkeypatch.setattr(environment, "newest_release", lambda: "v99.0")
+    assert update.newest_solver(simulator) == ("99.0", "newer")
+    window.check_own_environment(simulator, newest="99.0")
+    dialog = window.solver_check_window
+    assert dialog._other_install and dialog._other_mark == environment.FOUND
+    assert dialog._other_text.startswith("mom25d is ready. There is a newer release, 99.0: the button below installs it "
+                                         f"in {tmp_path / 'release'}.")
     wait_for_check(dialog)
     dialog.close()
 
@@ -304,7 +319,7 @@ def test_a_mom25d_that_setupsim_did_not_install_stays(program, tmp_path, monkeyp
     window.check_selected_solver()
     dialog = window.solver_check_window
     assert dialog._other_mark == environment.OTHER_VERSION and not dialog._other_install
-    assert dialog._other_text == ("mom25d is ready, but it is not the version that this program was tested with: "
+    assert dialog._other_text == ("mom25d is ready, but it is older than the one that this program was tested with: "
                                   "results can differ. setupSim did not install it, so it stays as it is.")
     wait_for_check(dialog)
     dialog.close()
