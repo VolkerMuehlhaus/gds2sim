@@ -152,7 +152,7 @@ What each one can't do, or does badly:
 | openEMS | One very small cell makes the whole simulation slow. A component with a high Q takes long. It runs only on the computer where the model was made |
 | Elmer EM | No GSG pads (ports of several shapes), no port walls, no adaptive frequency sweep, no adaptive mesh. The Windows version of Elmer can't solve EM models |
 | Elmer thermal | Only the steady state |
-| MoM 2.5D | Only conductors between flat dielectric layers without an end. So no dielectric with an outline: no MIM capacitors of the unified stackups, no etched silicon (LBE). Also no resistors, no GSG pads, no port walls, no field output. Too little capacitance for finger capacitors. See [What it refuses](mom25d.md#what-it-refuses) |
+| MoM 2.5D | Only conductors between flat dielectric layers without an end. So no etched silicon (LBE), and MIM capacitors only with the stackups made for it. Also no poly resistors, no GSG pads, no port walls, no field output. Too little capacitance for finger capacitors. See [What it refuses](mom25d.md#what-it-refuses) |
 
 ### How do I install a solver?
 
@@ -195,7 +195,7 @@ Yes, with a newer openEMS than 0.37 that has the GPU engine. setupSim finds out 
 
 ### Which stackup file should I take?
 
-One with `FEM_FDTD` in its name, such as `SG13G2_FEM_FDTD_300um.xml`. These are for all simulators. One exception: MoM 2.5D can't take `passi3D`, where the passivation follows the metal. The [stackup page](../src/gds2sim/XML_stackups/README.md) lists the technologies and passivations.
+One with `FEM_FDTD` in its name, such as `SG13G2_FEM_FDTD_300um.xml`. These are for all simulators, with two exceptions for MoM 2.5D: it can't take `passi3D`, where the passivation follows the metal, and a layout with MIM capacitors needs `SG13G2_MoM_300um.xml` or `IntM4TM2_MoM_300um.xml`. The [stackup page](../src/gds2sim/XML_stackups/README.md) lists the technologies and passivations.
 
 ### My chip is 200 µm high, not 300 µm.
 

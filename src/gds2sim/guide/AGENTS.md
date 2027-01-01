@@ -147,6 +147,8 @@ folder `gds2sim` of the environment's `site-packages`.
   (conformal passivation), `SG13CMOS5L_FEM_FDTD_300um.xml`, and
   `IntM4TM2_FEM_FDTD_300um.xml` for IHP's interposer. They work for Palace, Elmer EM,
   Elmer thermal and openEMS, and need the stackup reader of gds2sim (format 4.0).
+  The two files with `MoM` in their name are only for MoM 2.5D models with MIM
+  capacitors: don't use them for the other simulators.
   300 µm is IHP's default total chip height. For chips ordered at 200 µm
   (or any other height), set `total_thickness` (see below).
 - **Legacy stackups** (`XML_stackups/legacy/`): the earlier files for one kind

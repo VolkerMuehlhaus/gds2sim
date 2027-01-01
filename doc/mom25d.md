@@ -9,10 +9,23 @@ Only the conductors are meshed. The dielectrics are layers without an end, so th
 ## What it takes
 
 - Inductors, transformers, baluns and lines on the metal layers, with their vias.
-- The stackups `SG13G2_FEM_FDTD_300um.xml` and `SG13G2_FEM_FDTD_300um_passicut.xml`, and others that are flat.
+- The flat stackups, see [Which stackup](#which-stackup).
 - Ports between two layers (direction Z) and ports within a layer (X, Y), one shape each.
-- MIM capacitors that are two plates in plain oxide, as in `legacy/SG13G2_FEM_200um.xml`. See [Thin films](#thin-films).
+- MIM capacitors, and the thin film resistor of IntM4TM2, with the stackups made for this solver (`MoM` in the file name). See [Thin films](#thin-films).
 - Dielectric loss tangent and the conductivity of the substrate.
+
+## Which stackup
+
+| Layout | Stackup |
+|---|---|
+| metals and vias | the one for all simulators: `SG13G2_FEM_FDTD_300um.xml`, `SG13CMOS5L_FEM_FDTD_300um.xml` or `IntM4TM2_FEM_FDTD_300um.xml` |
+| with MIM capacitors, or with the thin film resistor of IntM4TM2 | `SG13G2_MoM_300um.xml` or `IntM4TM2_MoM_300um.xml` |
+
+The two files for MoM have the thin films as plain conductors, everything else is the same. So a layout without these films gives the same model with both. If you choose the wrong file for a MIM capacitor, the model stops with a message that names the right one. More in the [stackup page](../src/gds2sim/XML_stackups/README.md#mom-25d).
+
+A stackup says in its header which simulators it is made for. setupSim shows a note under the stackup file if MoM is not among them, for example with `passi3D`, where the passivation follows the metal.
+
+**`SG13G2_FEM_FDTD_300um_passicut.xml` can end with a larger error.** TopMetal2 stands out into the air there, and one of its sheets comes to lie 0.1 µm above the passivation. In the example "Inductor 2 nH", the log then says "ended by: noise" with an estimated error of 1.7e-2, where 1e-3 was asked for. Inductance and resonance were still plausible. If you see this, check the result with another solver.
 
 ## What it refuses
 
@@ -20,7 +33,7 @@ A model with one of these stops with a message. Nothing is approximated silently
 
 | In the model | Why |
 |---|---|
-| a dielectric with an outline: `MIM_DK`, `LBE`, the passivation of the `passi3D` stackup | the solver has dielectric layers without an end only. So no MIM capacitor of the unified stackups, where the film is drawn |
+| a dielectric with an outline: `MIM_DK`, `LBE`, the passivation of the `passi3D` stackup | the solver has dielectric layers without an end only. For MIM capacitors, take a stackup for MoM, see [Which stackup](#which-stackup) |
 | a layer with a sheet resistance: resistors, the top plate of a MIM capacitor | the solver has one conductivity for all shapes at one height. A poly resistor has a body and contact ends of different sheet resistance at the same height, joined to each other |
 | port walls (calibrated ports at the box side) | there is no box. A script stops with a message. setupSim leaves the port walls out without a message when you change the simulator: the ports then need another form ([issue 92](https://github.com/VolkerMuehlhaus/gds2sim/issues/92)) |
 | a port of several shapes | the solver needs one shape for a port |
@@ -104,10 +117,10 @@ mom25d before 0.3.1 has a third warning, `... is too narrow for the mom25d of th
 
 Two metal layers with a thin film between them are the plates of a capacitor. The charge on one plate is the mirror image of the charge on the other, and cells that don't match can't hold it. So the solver draws the outline of each plate into the mesh of the other one.
 
-For the RF MIM capacitor of SG13G2 (30 × 15 µm, drawn with `legacy/SG13G2_FEM_200um.xml`), the capacitance is 677 to 688 fF with mesh sizes from 2 µm down to 0.3 µm. The PDK model has 682 fF.
+For the RF MIM capacitor of SG13G2 (30 × 15 µm, with the plates as in `SG13G2_MoM_300um.xml`), the capacitance is 677 to 688 fF with mesh sizes from 2 µm down to 0.3 µm. The PDK model has 682 fF.
 
 - **It needs mom25d 0.3.1 or newer.** An earlier one gives too little capacitance, so a model with a film below 0.2 µm stops there with a message. See [Installation](#installation) for the update.
-- **Only where the film is plain oxide between two metal layers.** In the unified stackups the upper plate has a sheet resistance and the film is drawn: both are refused, see the table above.
+- **Only where the film is plain oxide between two metal layers**, as in `SG13G2_MoM_300um.xml` and `IntM4TM2_MoM_300um.xml`. In the stackups for all simulators, the upper plate has a sheet resistance and the film is a dielectric with an outline: both are refused.
 - The loss of the plates was not compared with another solver.
 
 **Plates that are further apart.** The solver treats two metals as a thin film only if they are closer than 1/16 of the mesh size between metal edges: 0.19 µm with setupSim's start values. Above that, the capacitance between the plates can come out too small (example: plates 0.4 µm apart, up to 11 %). The log warns for distances up to 0.5 µm:

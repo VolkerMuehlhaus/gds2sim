@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<Stackup schemaVersion="4.0" Simulators="FDTD FEM_EM FEM_thermal">
+<Stackup schemaVersion="4.0" Simulators="FDTD FEM_EM MOM FEM_thermal">
   <!-- Created/modified using the XML Stackup Editor in setupSim -->
   <!-- ============================================================ -->
-  <!-- SG13G2 parameterized stackup for Palace, Elmer and openEMS (FEM and FDTD), EM+thermal, includes resistors, SiO2 and Passivation thickness correct for the "valleys" between TopMetal2 traces, no cover above TopMetal2 (TopMetal2 extends into AIR). Parameters: air_thickness, total_thickness and k_SiO2. -->
-  <!-- Last changed: 2026-12-21 -->
+  <!-- SG13G2 parameterized stackup for Palace, Elmer, openEMS and MoM 2.5D (FEM, FDTD and MoM), EM+thermal, includes resistors, SiO2 and Passivation thickness correct for the "valleys" between TopMetal2 traces, no cover above TopMetal2 (TopMetal2 extends into AIR). Parameters: air_thickness, total_thickness and k_SiO2. -->
+  <!-- Last changed: 2027-01-01 -->
   <!-- ============================================================ -->
-  <!-- Heights as in the IHP PDK file libs.tech/parasitics/itf/sg13g2_typ.itf. The MIM capacitor as in gds2palace more_examples/accurate_MIM_modelling (SG13G2_FDTD_modified.xml). More about this file in README.md of this folder. -->
+  <!-- Heights as in the IHP PDK file libs.tech/parasitics/itf/sg13g2_typ.itf. The MIM capacitor as in gds2palace more_examples/accurate_MIM_modelling (SG13G2_FDTD_modified.xml). MoM 2.5D: no MIM capacitors (SG13G2_MoM_300um.xml has them) and no resistors. More about this file in README.md of this folder. -->
   <!-- Stackup format 3.2 features used (allowed values of Variables) require gds2palace util_stackup_reader.py version 1.11.0 or newer -->
   <!-- Stackup format 4.0 features used (thermal-only layers, temperature coefficients, Simulators, table temperatures in degC) require gds2palace util_stackup_reader.py version 1.12.0 or newer -->
   <Variables>

@@ -90,7 +90,8 @@ def create_sim_path (script_path, model_basename, dirname='palace_model'):
 def get_stackup_dir ():
     """Folder with the IHP stackup files that ship with gds2sim: the stackups for all simulators
     (SG13G2_FEM_FDTD_300um.xml and its variants _passicut and _passi3D, SG13CMOS5L_FEM_FDTD_300um.xml,
-    IntM4TM2_FEM_FDTD_300um.xml). The older stackups are in its subfolder legacy, see get_legacy_stackup_dir().
+    IntM4TM2_FEM_FDTD_300um.xml), and those for MoM 2.5D only (MoM in the name), for layouts with MIM capacitors. The
+    older stackups are in its subfolder legacy, see get_legacy_stackup_dir().
     Returns:
         string: path of that folder, or None if it is not found
     """
@@ -136,6 +137,27 @@ def for_fdtd_only (filename):
     """Is the stackup file of this name for FDTD (openEMS) only, as SG13G2_FDTD_300um.xml?"""
     name = os.path.basename(str(filename or ""))
     return _has_word(name, "FDTD") and not _has_word(name, "FEM")
+
+
+def for_mom_only (filename):
+    """Is the stackup file of this name for MoM 2.5D only, as SG13G2_MoM_300um.xml?"""
+    return _has_word(os.path.basename(str(filename or "")), "MoM")
+
+
+def mom_stackup (layer_names):
+    """The stackup for MoM 2.5D that has the thin films of an IHP stackup as plain conductors (the MIM capacitor, and
+    the thin film resistor of IntM4TM2). Found by the layers, because a stackup can have any file name.
+
+    Args:
+        layer_names: names of all layers of a stackup
+
+    Returns:
+        string: a file name as SG13G2_MoM_300um.xml, None for a stackup without these films or of another process
+    """
+    names = set(layer_names)
+    if not {"MIM", "MIM_DK", "Vmim", "Metal5", "TopMetal1", "TopMetal2"} <= names:
+        return None
+    return "SG13G2_MoM_300um.xml" if "Metal1" in names else "IntM4TM2_MoM_300um.xml" if "TFR" in names else None
 
 
 def unified_replacement (filename):

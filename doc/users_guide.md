@@ -103,7 +103,7 @@ Do you use KLayout? The plug-in [klayout_em_export](https://github.com/VolkerMue
 
 ### 2. Choose the stackup
 
-**Browse...** next to the stackup file opens the folder with the IHP stackups. For SG13G2, take `SG13G2_FEM_FDTD_300um.xml`. The files with `FEM_FDTD` in their name are for all simulators.
+**Browse...** next to the stackup file opens the folder with the IHP stackups. For SG13G2, take `SG13G2_FEM_FDTD_300um.xml`. The files with `FEM_FDTD` in their name are for all simulators. Those with `MoM` are only for MoM 2.5D models with MIM capacitors.
 
 - **Is your chip not 300 µm high?** Enter the height as override value of `total_thickness` in the table below the file.
 - **Show Stackup** draws all layers, with their GDSII numbers. Click a layer for its values.

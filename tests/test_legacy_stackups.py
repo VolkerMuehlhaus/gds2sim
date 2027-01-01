@@ -1,4 +1,4 @@
-"""The stackup folder holds the stackups for all simulators; the older ones are in XML_stackups/legacy, still found by
+"""The stackup folder holds the stackups for all simulators and those for MoM 2.5D; the older ones are in XML_stackups/legacy, still found by
 name, with a note that names the stackup for all simulators."""
 import os
 
@@ -11,9 +11,10 @@ LEGACY_FEM = ["IntM4TM2_FEM_300um.xml", "SG13CMOS5L_300um.xml", "SG13G2_FEM_200u
 LEGACY_FDTD = ["SG13CMOS5L_FDTD_300um.xml", "SG13G2_FDTD_300um.xml", "SG13G2_FDTD_300um_passicut.xml"]
 
 
-def test_only_stackups_for_all_simulators_in_the_main_folder():
+def test_no_legacy_stackup_in_the_main_folder():
     found = [name for name in os.listdir(utilities.get_stackup_dir()) if name.endswith(".xml")]
-    assert found and all(utilities.for_all_simulators(name) for name in found)
+    for_mom = [name for name in found if not utilities.for_all_simulators(name)]
+    assert len(found) > len(for_mom) and sorted(for_mom) == ["IntM4TM2_MoM_300um.xml", "SG13G2_MoM_300um.xml"]
     legacy = sorted(name for name in os.listdir(utilities.get_legacy_stackup_dir()) if name.endswith(".xml"))
     assert legacy == sorted(LEGACY_FEM + LEGACY_FDTD)
 

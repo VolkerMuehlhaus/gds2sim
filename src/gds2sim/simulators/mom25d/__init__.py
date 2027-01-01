@@ -45,6 +45,7 @@ from ...core import settings as util_settings
 from ...core.messages import ModelError
 from ...mesh.planar import layers
 from ...mesh.planar.model import Model
+from ... import util_stackup_reader
 from ..base import Simulator, Capabilities, Built, Estimate, ScriptStart, Step, touchstone_files, GMSH_WINDOW
 from . import this_computer
 
@@ -134,6 +135,11 @@ class Mom25d (Simulator):
                                  f"{values['fstart']:g}.", setting='fstop')
             if values['numfreq'] < 2:
                 raise ModelError(f"settings['numfreq'] = {values['numfreq']} must be 2 or more.", setting='numfreq')
+            # the kinds of simulation the stackup names (Simulators="FDTD FEM_EM MOM"): a warning only, the designer
+            # chooses the stackup
+            note = util_stackup_reader.simulator_note(values['metals_list'], 'MOM')
+            if note:
+                messages.tell(note)
             # temperature coefficients of the stackup at the model temperature, as in the models of the other simulators
             temperature, materials = values.get('temperature'), values['materials_list']
             if temperature is not None:
