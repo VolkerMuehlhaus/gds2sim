@@ -206,12 +206,14 @@ class Mark(QWidget):
 
 
 def _bold_width(button):
-    """The width that a button needs when it is the next thing to do, with its text in bold (see STYLE)."""
+    """The width that a button needs when it is the next thing to do, with its text in bold (see STYLE). The text is
+    measured as Qt does for the size of a button: otherwise the width differs by a pixel once the button is bold."""
     button.ensurePolished()
     font = QFont(button.font())
     font.setWeight(QFont.DemiBold)
-    more = QFontMetrics(font).horizontalAdvance(button.text()) - button.fontMetrics().horizontalAdvance(button.text())
-    return button.sizeHint().width() + max(more, 0)
+    plain, bold = (metrics.size(Qt.TextShowMnemonic, button.text()).width()
+                   for metrics in (button.fontMetrics(), QFontMetrics(font, button)))
+    return button.sizeHint().width() + max(bold - plain, 0)
 
 
 class Step(QWidget):
