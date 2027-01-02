@@ -28,7 +28,7 @@ python -m gds2sim.scripts.combine_extend_snp [folder]
 It searches the folder, or the current one, and all folders below. Besides the raw result it writes:
 
 - **`_dc`**: with a point at 0 Hz, calculated from the low frequencies, if the sweep starts low enough.
-- **`_deembedded`**: without the inductance of the ports. Ports at a port wall are calibrated with two short lines that were solved first. For the others, the inductance is estimated from the size of the port. Tube ports stay as they are: they stand for a conductor. The first lines of the file say which method was used at each port, and `_deembedding.json` next to it has the details.
+- **`_deembedded`**: without the inductance of the ports. Ports at a port wall are calibrated with two short lines that were solved first. For the others, the inductance is estimated from the size of the port. Tube ports stay as they are: they stand for a conductor. The first lines of the file say which method was used at each port. With port walls, `_deembedding.json` next to it has the details.
 
 The folder of each model has its own copy of this script, so that the conversion always fits the model.
 

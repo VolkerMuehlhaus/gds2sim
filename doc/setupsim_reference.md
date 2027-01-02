@@ -155,7 +155,7 @@ A stackup can name the simulators it is made for (`Simulators` in stackup format
 
 ### The stackups that come with setupSim
 
-**Browse...** starts in the folder with the IHP stackups that come with setupSim:
+**Browse...** starts in the folder with the stackups that come with setupSim:
 
 | File | Technology |
 |---|---|
@@ -164,10 +164,17 @@ A stackup can name the simulators it is made for (`Simulators` in stackup format
 | `SG13G2_FEM_FDTD_300um_passi3D.xml` | SG13G2, conformal passivation around TopMetal2 |
 | `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L |
 | `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer |
+| `sky130A.xml` | SkyWater sky130A, LI to Metal5, planar passivation |
+| `sky130A_passi3D.xml` | SkyWater sky130A, conformal passivation around Metal5 |
+| `gf180mcuD.xml` | GlobalFoundries gf180mcuD (11 kÅ top metal), Metal1 to Metal5, planar passivation |
 
-They are for all simulators. The older stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`. A settings file or script that names one of them finds it there, and the log names the file to use instead. Don't use them for new models. The [stackup page](../src/gds2sim/XML_stackups/README.md) describes what is in the files.
+The IHP stackups are for all simulators. The older stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`. A settings file or script that names one of them finds it there, and the log names the file to use instead. Don't use them for new models. The [stackup page](../src/gds2sim/XML_stackups/README.md) describes what is in the files.
 
-All of them are for a total chip height of 300 µm, IHP's default. **For another height**, e.g. chips ordered at 200 µm, use the same file and enter 200 as override value of `total_thickness` (next section). The layers above the substrate stay the same, only the substrate thickness changes.
+The IHP stackups are for a total chip height of 300 µm, IHP's default. **For another height**, e.g. chips ordered at 200 µm, use the same file and enter 200 as override value of `total_thickness` (next section). The layers above the substrate stay the same, only the substrate thickness changes.
+
+The stackups for the open PDKs sky130A and gf180mcuD are for EM models, not for thermal models. MoM 2.5D takes the two planar ones. Their `total_thickness` of 200 µm and the substrate resistivity of 10 Ω·cm are assumptions: set the values of your chips. [Stackups for sky130A and gf180mcuD](stackups_sky130A_gf180mcuD.md) has the source of every value and the limits.
+
+These stackups have no MIM capacitors. **Remove MIM capacitors from a sky130A or gf180mcuD layout, or at least the vias on their top plate**: in the model, these vias would short the metals below and above the capacitor, without a warning.
 
 ### File description and overriding stackup Variables
 
@@ -254,6 +261,7 @@ For Elmer EM, the group **Solver** has the choice between the direct and the ite
 - **Mesh**: openEMS needs cells that are small enough for the gaps and widths in the layout. The cells don't have to be of the same size everywhere, but one very small cell anywhere makes the whole simulation slower.
 - **Energy limit**: the simulation ends when the energy in the model has fallen by this amount. A model with a sharp resonance takes long to get there. **Resonance estimation** can end such a run earlier.
 - **openEMS engine** (advanced): normally the one chosen for this computer. When you choose openEMS for the first time, setupSim offers a faster engine if one works here, on the CPU or the graphics card. Change the choice with **Simulator > Check openEMS Installation**.
+- **Loss tangent**: a dielectric with a loss tangent in the stackup is simulated with it. The simulation then takes longer, with the GPU engine the least.
 - **Port walls** and **field output** work as with Palace.
 - **PML_8** absorbs in the 8 outermost mesh cells of its side. These cells must be outside of the layout, or the simulation can become unstable. The log of **Create** then has a warning with the sides and a value for the air layer that is always enough. If the cells are in the dielectrics of the chip and not in air, there is only a note: this is fine if the chip is meant to continue there, but not for an antenna on a chip in air.
 - An unstable simulation ends with an error. It can also happen with **PML_8** next to silicon or metal: use **MUR** on these sides.

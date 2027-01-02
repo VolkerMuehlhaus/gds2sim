@@ -77,6 +77,8 @@ MEMORY_BASIS = ("Memory: a straight line through measured runs with the {engine}
                 "one of these runs.")
 GRAPHICS_CARD_BASIS = "Memory of the graphics card: measured in the same runs, with one NVIDIA graphics card."
 GRAPHICS_CARD_NOTE = "The GPU engine also needs about {memory} GB of the memory of the graphics card."
+LOSS_TANGENT = ("The model has dielectrics with a loss tangent, which need more memory and time. None of the measured runs had "
+                "any, so there is no estimate of the memory.")
 EXTRAPOLATED = ("This model is larger than the largest one that was measured (20 million cells): its memory is "
                 "extrapolated.")
 
@@ -101,6 +103,15 @@ def grid_cells (model_file):
     except (OSError, AttributeError, xml.etree.ElementTree.ParseError) as error:
         raise ModelError(f"The openEMS model {model_file} can't be read ({type(error).__name__}: {error}). "
                          "Build it again.") from None
+
+
+def has_loss_tangent (model_file):
+    """Does a model file have dielectrics with a loss tangent (util_debye_fit.py)?"""
+    try:
+        with open(model_file, encoding="utf-8", errors="replace") as f:
+            return any("<DebyeMaterial" in line for line in f)
+    except OSError:
+        return False
 
 
 def ask_openems (model_file, timeout=600):
@@ -173,7 +184,10 @@ def estimate (folder, ask=True):
     engine = run.get("engine") or engines.chosen()
     found = Estimate(size=cells, counted="cells", numbers={"ports_to_solve": ports, "engine": engine or "default"},
                      basis=["Cells: the grid of the model, as openEMS counts them."])
-    found.memory_gb, card = memory(engine, cells)
+    lossy = has_loss_tangent(model_file)
+    if lossy:
+        found.notes.append(LOSS_TANGENT)
+    found.memory_gb, card = (None, None) if lossy else memory(engine, cells)
     if found.memory_gb:
         found.basis.append(MEMORY_BASIS.format(engine=engines.LABELS[engine]))
         if card:

@@ -2,15 +2,15 @@
 
 gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2), and the code of [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) was added. This list has what is different. Changes that came over from the two packages are in their own lists: [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md), [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS/blob/main/doc/CHANGES.md). What setupSim got from setupEM is in the list of [setupEM](https://github.com/VolkerMuehlhaus/setupEM/blob/main/doc/CHANGES.md).
 
-Includes gds2palace up to: **0.18.0** (2026-12-26)
+Includes gds2palace up to: **0.18.1** (2027-01-01)
 
-Includes gds2openEMS up to: **0.12.0** (2026-12-26)
+Includes gds2openEMS up to: **0.13.0** (2027-01-01), and its changes of 2027-01-02
 
-setupSim (`gui/`) includes setupEM up to: **0.28.0** (2026-12-26)
+setupSim (`gui/`) includes setupEM up to: **0.28.1** (2027-01-01), and its changes of 2027-01-02
 
 ## 0.1.0 (in development)
 
-Test versions: 0.1.0b1 to 0.1.0b16. An entry that came with a later test version names it at its end, for example (0.1.0b9).
+Test versions: 0.1.0b1 to 0.1.0b17. An entry that came with a later test version names it at its end, for example (0.1.0b9).
 
 ### Highlights
 
@@ -65,6 +65,8 @@ Test versions: 0.1.0b1 to 0.1.0b16. An entry that came with a later test version
 - **A mistyped setting gives a warning** with the closest known name. A setting that the simulator doesn't use gives a note.
 - **Mesh check in the log**: after meshing, gds2sim says that no element has zero volume. gmsh's line about "ill-shaped tets" no longer counts as a warning. (0.1.0b2)
 
+- **Stackups for the open PDKs sky130A and gf180mcuD** in setupSim, for all EM simulators. See [Stackups for sky130A and gf180mcuD](stackups_sky130A_gf180mcuD.md). (0.1.0b17)
+
 **openEMS**
 
 - **openEMS in setupSim**: Preview in AppCSXCAD, Start Simulation with progress and Stop, boundaries as for Palace. Stackup and ports stay when the simulator changes; each simulator keeps its own mesh and solver settings. See [openEMS models](setupsim_reference.md#openems-models).
@@ -75,6 +77,7 @@ Test versions: 0.1.0b1 to 0.1.0b16. An entry that came with a later test version
 - **A run script**: `run_openems` in the model folder solves all ports and writes the S-parameter file. `--force` also solves the ports that have results.
 - **Scripts in a short form**: `simulation_setup.create_openems(excite_ports, settings)`, as `create_palace()` for Palace. Scripts in the form of gds2openEMS work as before. See [Simulate with openEMS](users_guide.md#simulate-with-openems).
 - **Antenna pattern in the dual dipole example**: its script shows directivity, gain and efficiency at 245 GHz. (0.1.0b8)
+- **Loss tangent of dielectrics in openEMS models.** It was left out before, with a note. Results change only for a stackup with a loss tangent above 0: the unified stackups have none. Such a model takes longer. See [openEMS models](setupsim_reference.md#openems-models). (0.1.0b17)
 - openEMS models leave out the thermal-only layers of a stackup, as Palace and Elmer EM models do.
 
 **Installation and documents**
@@ -160,6 +163,7 @@ Test versions: 0.1.0b1 to 0.1.0b16. An entry that came with a later test version
 - **The note that a stackup is made for other simulators** follows the choice in the menu Simulator. Before, it changed only when the stackup was read again.
 - MoM 2.5D: a layout with device ports (REF_FOR_TRANSISTOR) and Activ was refused because the two layers touch in height. They are refused only where their shapes lie on each other, and each via ends on the metal under it. See [What it refuses](mom25d.md#what-it-refuses). (0.1.0b14)
 - MoM 2.5D: the log named gaps of about 1e-15 µm where two shapes of a layer only touch. (0.1.0b14)
+- **Help > Check for updates: a model that was in no file yet was lost** when the update started setupSim again. Now it offers to save the model first. The update also waits for meshing and Model Fit, not only for a simulation. (0.1.0b17)
 - Help > Check for updates wrote a harmless Qt warning about the window size to the terminal on Windows. (0.1.0b15)
 - The note about a legacy stackup no longer says that the new one is for all simulators: MoM 2.5D has its own for layouts with MIM capacitors. See [Which stackup](mom25d.md#which-stackup). (0.1.0b15)
 - Create Model tab: the column with the steps is as wide as its texts need. On some Linux screens, "Simulation" and "Create" were cut off. (0.1.0b15)

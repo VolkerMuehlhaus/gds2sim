@@ -77,7 +77,7 @@ if __package__ in (None, ""):
     import script_hints
     import simulator_choice
     from run_follower import RunFollower
-    from cli_common import named_other_simulator
+    from cli_common import unsupported
     from script_writer import (FILL_FACTOR_CORRECTION_SOLVERS, PALACE_LINEAR_SOLVER_SETTINGS, NO_GUI_EXPORT_LINE,
                                READ_DEFAULTS)
 else:
@@ -97,7 +97,7 @@ else:
     from . import script_hints
     from . import simulator_choice
     from .run_follower import RunFollower
-    from .cli_common import named_other_simulator
+    from .cli_common import unsupported
     from .script_writer import (FILL_FACTOR_CORRECTION_SOLVERS, PALACE_LINEAR_SOLVER_SETTINGS, NO_GUI_EXPORT_LINE,
                                 READ_DEFAULTS)
 
@@ -5713,6 +5713,11 @@ class CreateModelTabBase(QWidget):
             if not self.process.waitForFinished(2000):
                 self.process.kill()
 
+    def process_running(self):
+        """A simulation, a meshing or Model Fit is going on, or the pieces of a split region are."""
+        return (self.simulation_running() or self.process.state() != QProcess.NotRunning
+                or self._piece_runner is not None)
+
     # ---------- Start Simulation pre-flight checks ----------
     #
     # Shared by both apps' run_model() overrides (setupEM.py / setupThermal.py):
@@ -6066,7 +6071,7 @@ class MainWindowBase(QMainWindow):
 
     Holds the menu bar skeleton, native config (*.simcfg / *.tsimcfg) JSON
     load/save, tab-change validation gating, the *.py model import/export
-    machinery, and the PyPI version check. App-specific bits (which tabs
+    machinery, and the version window. App-specific bits (which tabs
     exist, the Simulator menu in setupEM, ports vs. thermal objects data)
     are provided by the subclass via plain attributes/overrides or via the
     small hook methods below.
@@ -6761,6 +6766,22 @@ class MainWindowBase(QMainWindow):
         self.version_window = VersionWindow(self)
         self.version_window.show()
 
+    def confirm_model_without_file(self):
+        """Before the update restarts the program: offer to save a model that is in no file yet, for example after New or
+        an import. Returns False to stay."""
+        if self.script_model is not None or self.piece_set is not None or self._current_config_file():
+            return True
+        self._config_fingerprint()      # takes over what is in the tabs
+        layout = self.saved_values.get("GdsFile") or ""
+        if not layout or layout.endswith("===>"):       # still "Please choose a file ===>"
+            return True
+        answer = QMessageBox.question(
+            self, "Unsaved model", "This model is not saved in a file yet. Save it before the update?",
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        if answer == QMessageBox.Save:
+            return bool(self.save_current_file())
+        return answer == QMessageBox.Discard
+
     # ---------- Tab header coloring ----------
     def apply_tab_header_colors(self):
         style = "QTabBar::tab { color: black; font-weight: bold; padding: 10px; }\n"
@@ -6970,11 +6991,7 @@ class MainWindowBase(QMainWindow):
                         data.get("application", "") in MODEL_KIND_APPS.values():
                     self._warn_wrong_app_file(file_path, data["application"])
                     return
-                other_simulator = named_other_simulator(data, self.APP_NAME)
-                if other_simulator:
-                    QMessageBox.warning(self, "Load Config",
-                                        f"{os.path.basename(file_path)} is for the simulator {other_simulator}, which "
-                                        f"{self.APP_NAME} doesn't support. The file was not opened.")
+                if self._refuse_unsupported(file_path, data, "The file was not opened."):
                     return
                 if data.get("application", "") == self.APP_NAME and not quiet:
                     if __package__ in (None, ""):
@@ -7541,11 +7558,20 @@ class MainWindowBase(QMainWindow):
         self.load_all_tabs()
         self.save_all_tabs()
 
+    def _refuse_unsupported(self, file_path, data, consequence):
+        """True, with a message, if the settings file needs something that this program can't do."""
+        problem = unsupported(data, self.APP_NAME)
+        if problem:
+            QMessageBox.warning(self, "Load Config", f"{os.path.basename(file_path)} {problem}. {consequence}")
+        return bool(problem)
+
     def _update_script_from_config(self, file_path, data):
         """Take the layout part of a settings file into the script edited in place (written on Create Model or
         Save, like every change in edit-in-place mode)."""
         if not self.take_over_code():
             return          # the text typed in the Code tab would replace what is taken from the file
+        if self._refuse_unsupported(file_path, data, "Nothing was taken from it."):
+            return
         self.apply_config_update(data, os.path.dirname(os.path.abspath(file_path)))
         self._remember_script_config(file_path, data)
         dirty = self.script_has_unsaved_changes()
@@ -8949,6 +8975,9 @@ class MainWindowBase(QMainWindow):
             self._config_on_disk = (path, data)
 
     def _take_config_from_disk(self, path, data):
+        """Returns False if the file has something that this program can't do."""
+        if self._refuse_unsupported(path, data, "Nothing was taken from it."):
+            return False
         self.apply_config_update(data, os.path.dirname(os.path.abspath(path)))
         self._seen_config_on_disk(path, data)
         note = self._port_wall_text(data)
@@ -8957,6 +8986,7 @@ class MainWindowBase(QMainWindow):
         if note:
             self.show_info_bar(note)
         self.show_stackup_bar()
+        return True
 
     def _port_wall_text(self, data):
         """Port walls of a settings file whose ports were taken, if the model has others or can't have any, else ""."""
@@ -8991,8 +9021,7 @@ class MainWindowBase(QMainWindow):
         clicked = box.clickedButton()
         if clicked is take:
             self.hide_info_bar()
-            self._take_config_from_disk(path, data)
-            return True
+            return self._take_config_from_disk(path, data)
         if clicked is keep:
             self.hide_info_bar()
             self._seen_config_on_disk(path, data)       # asked once for this change

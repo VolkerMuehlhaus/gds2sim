@@ -10,6 +10,7 @@
 | [setupSim reference](setupsim_reference.md) | every tab and window |
 | [Which file is which](files_and_models.md) | settings files, model scripts, several models of one layout, and what doesn't fit together with setupEM |
 | [FAQ](FAQ.md) | short answers |
+| [Stackups for sky130A and gf180mcuD](stackups_sky130A_gf180mcuD.md) | where the values of these stackups come from, and their limits |
 | [MoM 2.5D](mom25d.md) | an experimental fast solver for inductors and lines |
 | [The solvers and who made them](CREDITS.md) | the authors and licenses of the solvers that gds2sim uses |
 | [List of settings](architecture/settings.md) | all settings of all simulators |

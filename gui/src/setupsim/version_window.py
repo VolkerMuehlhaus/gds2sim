@@ -41,7 +41,7 @@ else:
 
 LABELS = {"setupsim": "setupSim"}
 OFFLINE = "PyPI could not be reached, so the newest versions are not known. Is there an internet connection?"
-RUNNING = "A simulation is still running. Update setupSim when it is finished."
+RUNNING = "A simulation, meshing or Model Fit is still running. Update setupSim when it is finished."
 SOLVER_EARLIER = ("{solver}, the solver of {label} models, is the one of an earlier setupSim. \"Update {solver}\" "
                   "replaces it with the newest release.")
 SOLVER_NEWER = "There is a newer {solver}, the solver of {label} models. \"Update {solver}\" installs it."
@@ -184,11 +184,12 @@ class VersionWindow(QDialog):
 
     def start_update(self):
         window = self.main_window
-        if window.create_model_tab.simulation_running():
+        if window.create_model_tab.process_running():
             QMessageBox.information(self, "Update", RUNNING)
             return
         packages = list(self.packages)
-        if not window.close():      # asks about unsaved changes
+        # a model without a file would be gone after the restart; then the question of Exit about unsaved changes
+        if not window.confirm_model_without_file() or not window.close():
             return
         run_update(packages, window._current_config_file())
 

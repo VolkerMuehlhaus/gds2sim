@@ -144,11 +144,14 @@ def test_an_update_renews_only_its_own_shortcut(monkeypatch, target, expected):
 # ------------------------------------------------------------------------------------------------------------- the window
 
 class MainWindow(QWidget):
-    running, closes = False, True
+    running, saved, closes = False, True, True
 
     def __init__(self):
         super().__init__()
-        self.create_model_tab = SimpleNamespace(simulation_running=lambda: self.running)
+        self.create_model_tab = SimpleNamespace(process_running=lambda: self.running)
+
+    def confirm_model_without_file(self):
+        return self.saved
 
     def closeEvent(self, event):
         event.setAccepted(self.closes)
@@ -259,7 +262,9 @@ def test_the_button(open_window, monkeypatch):
     main.show()
     main.running = True
     window.start_update()
-    main.running, main.closes = False, False        # Cancel at the question about unsaved changes
+    main.running, main.saved = False, False         # Cancel at the question about a model without a file
+    window.start_update()
+    main.saved, main.closes = True, False           # Cancel at the question about unsaved changes
     window.start_update()
     assert not started and told == [version_window.RUNNING]
     main.closes = True
@@ -288,6 +293,45 @@ def test_the_window_on_linux(monkeypatch, code):
         assert not window.isVisible()
     else:
         assert window.exit_code == 0 and not window.isVisible()
+
+
+@pytest.fixture(params=["setupEM", "setupThermal"])
+def main_window(request):
+    from setupsim import setupEM, setupThermal
+    QApplication.instance() or QApplication([])
+    module = {"setupEM": setupEM, "setupThermal": setupThermal}[request.param]
+    module.saved_values.clear()
+    window = module.open_main_window(module.parse_arguments([]))
+    yield window
+    window.confirm_unsaved_script = lambda: True
+    window.close()
+
+
+def test_a_new_model_is_not_lost(main_window, monkeypatch, tmp_path):
+    asked, answer = [], [QMessageBox.Cancel]
+    monkeypatch.setattr(QMessageBox, "question", lambda *what: asked.append(what[2]) or answer[0])
+    assert main_window.confirm_model_without_file() and not asked, "nothing in it"
+    main_window.file_tab.set_gds_file(str(tmp_path / "coil.gds"))
+    assert not main_window.confirm_model_without_file() and len(asked) == 1
+    answer[0] = QMessageBox.Discard
+    assert main_window.confirm_model_without_file()
+    answer[0] = QMessageBox.Save
+    path = tmp_path / ("model." + main_window.CONFIG_SUFFIX)
+    monkeypatch.setattr(main_window, "save_ask_filenamefile",
+                        lambda: main_window._write_config(str(path), keep_other_keys=False))
+    assert main_window.confirm_model_without_file() and main_window._current_config_file() == str(path)
+    count = len(asked)
+    assert main_window.confirm_model_without_file() and len(asked) == count, "it has a file now"
+
+
+def test_everything_that_runs_counts(main_window, monkeypatch):
+    tab = main_window.create_model_tab
+    assert not tab.process_running()
+    monkeypatch.setattr(tab, "_piece_runner", {})
+    assert tab.process_running()
+    monkeypatch.setattr(tab, "_piece_runner", None)
+    monkeypatch.setattr(tab, "simulation_running", lambda: True)
+    assert tab.process_running()
 
 
 def test_both_kinds_of_model_have_the_window():
