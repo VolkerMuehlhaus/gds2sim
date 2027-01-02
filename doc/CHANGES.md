@@ -10,7 +10,7 @@ setupSim (`gui/`) includes setupEM up to: **0.28.0** (2026-12-26)
 
 ## 0.1.0 (in development)
 
-Test versions: 0.1.0b1 to 0.1.0b14. An entry that came with a later test version names it at its end, for example (0.1.0b9).
+Test versions: 0.1.0b1 to 0.1.0b15. An entry that came with a later test version names it at its end, for example (0.1.0b9).
 
 ### Highlights
 

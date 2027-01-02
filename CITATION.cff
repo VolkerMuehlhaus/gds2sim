@@ -20,8 +20,8 @@ keywords:
   - openEMS
   - method of moments
   - IHP SG13G2
-version: 0.1.0b14
-date-released: 2027-01-01
+version: 0.1.0b15
+date-released: 2027-01-02
 doi: 10.5281/zenodo.25632114
 references:
   - type: software

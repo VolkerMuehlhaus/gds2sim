@@ -22,4 +22,4 @@ model, get a mesh size, estimate what a model needs, look at a target, run the m
 The server is thin: tools.py only calls the library, as setupSim does. See doc/architecture/README.md, section 15.
 """
 
-__version__ = "0.1.0b14"    # the version of gds2sim: server and library change together
+__version__ = "0.1.0b15"    # the version of gds2sim: server and library change together
