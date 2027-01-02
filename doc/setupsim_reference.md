@@ -1,6 +1,6 @@
 # setupSim: every tab and window
 
-Document version: 2027-01-02, setupSim 0.1.0b15
+Document version: 2027-01-02, setupSim 0.1.0b16
 
 This is the reference for looking things up. To learn setupSim step by step, start with the [user's guide](users_guide.md).
 
