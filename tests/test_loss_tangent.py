@@ -77,7 +77,7 @@ def test_a_drawn_dielectric_in_palace(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("loss", ["0.015", "0.0"])
 def test_openems(tmp_path, capsys, loss):
-    """the oxide as a material with Debye terms, and no memory estimate, because no such model was measured"""
+    """the oxide as a material with at most 4 Debye terms (openEMS is slow with more), and no memory estimate, because no such model was measured"""
     pytest.importorskip("openEMS")
     from gds2sim.simulators.openems import estimate
     with open(os.path.join(utilities.get_stackup_dir(), "legacy", "SG13G2_FDTD_300um.xml"), encoding="utf-8") as f:
@@ -86,11 +86,13 @@ def test_openems(tmp_path, capsys, loss):
     stackup = tmp_path / "lossy.xml"
     stackup.write_text(text.replace(SIO2, SIO2.replace('"0.0"', f'"{loss}"')), encoding="utf-8")
     materials, dielectrics, metals = stackup_reader.read_substrate(str(stackup))
-    settings = dict(openems_inputs(tmp_path), materials_list=materials, dielectrics_list=dielectrics, metals_list=metals)
+    settings = dict(openems_inputs(tmp_path), fstart=0, materials_list=materials, dielectrics_list=dielectrics, metals_list=metals)
     simulator = simulators.get("openems")
     built = simulator.build(simulator.read(settings))
     with open(built.files["model_1"], encoding="utf-8") as f:
-        lossy = re.findall(r'<DebyeMaterial [^>]*Name="([^"]*)"', f.read())
+        model = f.read()
+    lossy = re.findall(r'<DebyeMaterial [^>]*Name="([^"]*)"', model)
+    assert "EpsilonDelta_5" not in model
     assert lossy == (["SiO2"] if loss == "0.015" else [])
     assert ("Loss tangent included: SiO2." in capsys.readouterr().out) == bool(lossy)
     assert not [m for m in built.messages if "loss tangent" in str(m)]
