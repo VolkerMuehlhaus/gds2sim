@@ -45,11 +45,19 @@ def no_settings_from_an_earlier_test():
 
 @pytest.fixture(autouse=True, scope="module")
 def no_windows_left_for_the_end():
-    """The tests leave windows that nothing refers to any more, and Python frees them at some later time. When it
-    freed the ones of several test files in one go at the very end, Qt crashed (exit code 139 after all tests had
-    passed, seen with the version windows of test_version_window.py; it depended on which files ran together). So
-    they are freed after each file."""
+    """The tests leave windows that nothing refers to any more. Qt deletes them after each file, as it does in the
+    program (WA_DeleteOnClose, deleteLater()), and not Python: PySide makes a Python object for each entry of a filled
+    layout that goes into another layout. When Python frees such an entry before its layout, the layout still has it, and
+    Qt crashes at the next widget that goes (exit code 139). That depends on earlier collections, and so on which test
+    files run together (found 2027-01-02 with the version window)."""
     yield
+    widgets = sys.modules.get("PySide6.QtWidgets")
+    if widgets is not None and isinstance(widgets.QApplication.instance(), widgets.QApplication):
+        for window in widgets.QApplication.topLevelWidgets():
+            if window.parent() is None:         # the others are windows inside of Qt, e.g. the list of a combo box
+                window.deleteLater()
+        window = None
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
     gc.collect()
 
 

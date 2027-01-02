@@ -212,7 +212,7 @@ cd gui
 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 python -m pytest tests -q -p no:cacheprovider --continue-on-collection-errors
 ```
 
-`gui/tests/conftest.py` frees the windows that the tests leave after each test file (`no_windows_left_for_the_end()`): freed all at once at the very end, Qt crashed with exit code 139 after all tests had passed, depending on which files ran together.
+`gui/tests/conftest.py` lets Qt delete the windows that the tests leave, after each test file (`no_windows_left_for_the_end()`). Freed by Python's garbage collection, a window with a filled layout inside another one can crash (exit code 139): PySide makes a Python object for each layout entry, and Python may free it before its layout. It depended on which files ran together. So a window of the program is always deleted by Qt too: `WA_DeleteOnClose` or `deleteLater()`.
 
 All of them load since setupEM 0.27.0 (713 pass). `test_conductor_model_names.py` of setupEM is deleted here: names and texts of the models come from `core/settings.py`, and `gui/tests/test_settings_form.py` checks them. The tests have their own stored settings (`OwnSettings` in `gui/tests/conftest.py`, in place of `QSettings`): before 2027-01-01 they filled the user's lists of recent files.
 
