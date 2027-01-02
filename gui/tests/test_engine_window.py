@@ -38,7 +38,8 @@ class Answers:
 
             def stop(self):
                 answers.stopped += 1
-                answers.commands.remove(self)
+                if self in answers.commands:        # else it has answered already
+                    answers.commands.remove(self)
         made = Command(parent)
         made.command = command
         self.commands.append(made)
@@ -234,6 +235,33 @@ def test_ok_stores_the_engine_for_the_computer(program, answers, monkeypatch):  
                         lambda self: (self.rows["gpu"].setChecked(True), QDialog.Rejected)[1])
     window.choose_engine(ALL)
     assert stored()["engine"] == "cpu"
+
+
+def test_closing_the_window_ends_the_question(program, answers, monkeypatch):  # noqa: F811
+    """setupSim is closed while openEMS still looks for its engines: it is asked again next time"""
+    window = program("--simulator", "openems")
+    window.show()
+    assert len(answers.commands) == 1
+    monkeypatch.setattr(window, "confirm_unsaved_script", lambda: False)        # Cancel: the window stays
+    window.close()
+    assert answers.stopped == 0 and len(answers.commands) == 1
+    monkeypatch.setattr(window, "confirm_unsaved_script", lambda: True)
+    window.close()
+    assert answers.stopped == 1 and answers.commands == [] and stored().get("seen") != "0.38"
+
+
+def test_a_process_that_goes_with_its_window_says_nothing(capfd):
+    """Qt ends the process when it deletes the window: no Python error on the terminal"""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QWidget
+    QApplication.instance() or QApplication([])
+    window, texts = QWidget(), []
+    running = engine_window.Command([sys.executable, "-c", "import time; time.sleep(30)"], window)
+    running.done.connect(texts.append)
+    assert running.process.waitForStarted(10000)
+    window.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert texts == [] and "Traceback" not in capfd.readouterr().err
 
 
 def test_a_real_process(qt_wait=10000):

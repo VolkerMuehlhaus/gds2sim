@@ -41,13 +41,13 @@ class Command(QObject):
         super().__init__(parent)
         self.process = QProcess(self)
         self.process.setProcessChannelMode(QProcess.MergedChannels)
-        self.process.finished.connect(lambda *_: self._end())
+        self.process.finished.connect(self._end)    # no lambda: Qt would call it when it deletes this object too
         self.process.errorOccurred.connect(
             # later: this can come before the caller has connected `done`
             lambda error: QTimer.singleShot(0, self._end) if error == QProcess.FailedToStart else None)
         self.process.start(command[0], command[1:])
 
-    def _end(self):
+    def _end(self, *_):
         self.done.emit(bytes(self.process.readAllStandardOutput()).decode("utf-8", errors="replace"))
 
     def stop(self):
