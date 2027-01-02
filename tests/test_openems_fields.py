@@ -143,6 +143,7 @@ def test_the_fields_are_for_1_watt_incident(solved):
         assert abs(np.mean(voltages)) == pytest.approx(10 * abs(1 + S[n - 1, n - 1]), rel=0.02)
 
 
+@pytest.mark.slow
 def test_a_script_gets_the_fields_too(tmp_path, setup):
     """A long-form script that calls setupSimulation() and runSimulation() with its settings, as gds2openEMS scripts
     do. no_gui: no viewer window."""
