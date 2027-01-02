@@ -6369,6 +6369,11 @@ class MainWindowBase(QMainWindow):
         self._engine_probe = self._engine_window_module().Command(engines.probe_command(), self)
         self._engine_probe.done.connect(lambda output: self._engines_are_known(engines, engines.read_probe(output)))
 
+    def _stop_looking_for_engines(self):
+        """The window closes. Without an answer, openEMS is asked again next time."""
+        if getattr(self, "_engine_probe", None) is not None:
+            self._engine_probe.stop()
+
     def _engines_are_known(self, engines, found):
         if found.engines:       # else openEMS didn't answer: ask again next time
             self._engine_notice = (engines, found, self._engine_window_module().notice(engines, found))
@@ -9089,6 +9094,7 @@ class MainWindowBase(QMainWindow):
         if getattr(self, "replaced_by", None) is not None:
             # the window of the other kind of model took its place (one_window.py), which has asked all questions
             self._save_window_layout()
+            self._stop_looking_for_engines()
             super().closeEvent(event)
             return
         tab = getattr(self, "create_model_tab", None)
@@ -9097,6 +9103,7 @@ class MainWindowBase(QMainWindow):
             return
         if self.confirm_unsaved_script():
             self._save_window_layout()
+            self._stop_looking_for_engines()
             super().closeEvent(event)
         else:
             event.ignore()
