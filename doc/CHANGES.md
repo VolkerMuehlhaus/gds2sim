@@ -139,6 +139,7 @@ Test versions: 0.1.0b1 to 0.1.0b15. An entry that came with a later test version
 - **No easyMesh**: a script with `settings['easyMesh'] = True` gets a warning and the standard mesh.
 - **"Start frequency changed from DC" is a note**, not a warning.
 - **Errors**: every error message of a model script starts with `ERROR:`. A wrong material, a missing `margin` or `refined_cellsize` and a missing GDSII file stop the model before any file is written.
+- The stackups for MoM 2.5D no longer have the data for thermal models, and the variable `k_SiO2` is gone there. The models are the same. See [MoM 2.5D](../src/gds2sim/XML_stackups/README.md#mom-25d). (0.1.0b16)
 - Capitals in the name of a setting don't count: `settings['No_GUI']` is `settings['no_gui']`.
 - A setting of another simulator gives a note with the own name for it, for example `Boundaries (did you mean boundary?)`.
 - Thermal models ignore frequencies and other EM settings in a script. Before, a high frequency made the thermal mesh finer.
