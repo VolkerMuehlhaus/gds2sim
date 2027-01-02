@@ -9,7 +9,6 @@ The stackups in this folder with `FEM_FDTD` in their name are for all simulators
 | `SG13G2_FEM_FDTD_300um_passi3D.xml` | SG13G2 (7 metals) | conformal SiO2 around TopMetal2 (derived layers) | 300 µm |
 | `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L (5 metals) | planar SiO2 + Passivation block over TopMetal1 | 300 µm |
 | `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer (4 metals: Metal4 to TopMetal2) | planar SiO2 + Passivation block over TopMetal2 | 300 µm |
-
 | `SG13G2_MoM_300um.xml` | SG13G2, for MoM 2.5D only | as `SG13G2_FEM_FDTD_300um.xml` | 300 µm |
 | `IntM4TM2_MoM_300um.xml` | IntM4TM2 interposer, for MoM 2.5D only | as `IntM4TM2_FEM_FDTD_300um.xml` | 300 µm |
 
@@ -26,10 +25,11 @@ They need a stackup reader for format 4.0, such as the one of gds2sim. The relea
 | thin film resistors (`TFR`) | | | `IntM4TM2_MoM_300um.xml` |
 | poly resistors (`RHIGH`, `RPPD`, `RSIL`), etched silicon (`LBE`) | not possible | not possible | |
 
-The files with `MoM` in their name are the unified files with other thin films. Everything else is the same, so a layout without these films gives the same model with both.
+The files with `MoM` in their name are the unified files with other thin films. All other EM data are the same, so a layout without these films gives the same model with both. What only thermal models need is not in them.
 
 - **The MIM capacitor** is two plates in plain SiO2, as in the legacy FEM files: the plate `MIM` is a conductor of 0.1497 µm with 5e5 S/m, 24.3 nm above Metal5. This gives the same 1.5 fF/µm² and the same 13.36 Ω per square as the film and the sheet of the unified file. `Vmim` goes from the plate to TopMetal1.
 - **The thin film resistor** of IntM4TM2 is a conductor of 80 nm with 5e5 S/m, 25 Ω per square as the sheet of the unified file, and `VTFR` goes down to its top.
+- **Poly resistors and `LBE`** have their layers in `SG13G2_MoM_300um.xml` only so that MoM 2.5D refuses a layout with them. Don't remove these layers: the shapes would then be missing in the model, without a message.
 
 `Simulators` in each file says what it is for: `MOM` is in the flat unified files and the two MoM files, not in `passi3D`. The MoM files are not for the other simulators: the plate 24.3 nm above Metal5 makes an openEMS model very slow.
 

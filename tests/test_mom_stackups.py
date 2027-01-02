@@ -1,5 +1,6 @@
 """The stackups for MoM 2.5D: which of the unified ones are marked for it, and the two with MoM in the name, which have
-the thin films of the unified stackup as plain conductors and are the same file otherwise."""
+the thin films of the unified stackup as plain conductors, nothing that only thermal models need, and the same EM data
+otherwise."""
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -14,6 +15,11 @@ PAIRS = {"SG13G2_MoM_300um.xml": "SG13G2_FEM_FDTD_300um.xml", "IntM4TM2_MoM_300u
 CHANGED = {"SG13G2_MoM_300um.xml": {"MIM", "MIM_DK", "Vmim"},
            "IntM4TM2_MoM_300um.xml": {"MIM", "MIM_DK", "Vmim", "TFR", "VTFR"}}
 MATERIALS = {"SG13G2_MoM_300um.xml": {"MIM", "MIM_equiv"}, "IntM4TM2_MoM_300um.xml": {"MIM", "MIM_equiv", "TFR"}}
+# What only thermal models use, and the field oxide below the resistors (a dielectric with an outline): not in the MoM files
+THERMAL = {"ThermalConductivity", "ThermalConductivityTable", "Density"}
+LEFT_OUT = {"SG13G2_MoM_300um.xml": {"k_SiO2", "Si_vs_T_IHP", "PolyRes", "HEAT_RESISTOR", "HEAT_TRANSISTOR",
+                                     "FOX", "FOX_below_RES"},
+            "IntM4TM2_MoM_300um.xml": {"k_SiO2", "SiliconThermalCond", "TFR_thermal", "HEAT_TFR"}}
 FLAT = ["SG13G2_FEM_FDTD_300um.xml", "SG13G2_FEM_FDTD_300um_passicut.xml", "SG13CMOS5L_FEM_FDTD_300um.xml",
         "IntM4TM2_FEM_FDTD_300um.xml"]
 
@@ -23,20 +29,35 @@ def read(name, **overrides):
 
 
 def elements(name, tag):
-    """{name: attributes} of all elements with this tag"""
+    """{name: (attributes, operands)} of all elements with this tag"""
     root = ET.parse(utilities.get_stackup_path(name)).getroot()
-    return {element.get("Name"): dict(element.attrib) for element in root.iter(tag)}
+    return {element.get("Name"): (dict(element.attrib), [dict(operand.attrib) for operand in element.iter("Operand")])
+            for element in root.iter(tag)}
+
+
+def em_elements(name, tag, left_out):
+    """elements() without what only thermal models use"""
+    return {key: ({item: value for item, value in attributes.items() if item not in THERMAL}, operands)
+            for key, (attributes, operands) in elements(name, tag).items() if key not in left_out}
 
 
 @pytest.mark.parametrize("name", PAIRS)
 def test_only_the_thin_films_differ_from_the_unified_stackup(name):
-    """A change of the unified stackup that is not made here fails"""
+    """A change of the EM data in the unified stackup that is not made here fails"""
     for tag in ("Variable", "Dielectric", "DerivedLayer", "Table"):
-        assert elements(name, tag) == elements(PAIRS[name], tag), tag
+        assert elements(name, tag) == em_elements(PAIRS[name], tag, LEFT_OUT[name]), tag
     for tag, changed in (("Layer", CHANGED[name]), ("Material", MATERIALS[name])):
-        mine, unified = elements(name, tag), elements(PAIRS[name], tag)
+        mine, unified = elements(name, tag), em_elements(PAIRS[name], tag, LEFT_OUT[name])
         assert {key for key in {**mine, **unified} if mine.get(key) != unified.get(key)} == changed
     assert "MIM_DK" not in elements(name, "Layer") and "MIM_equiv" not in elements(name, "Material")
+
+
+@pytest.mark.parametrize("name", PAIRS)
+def test_nothing_for_thermal_models_is_in_the_file(name):
+    for tag in ("Variable", "Dielectric", "DerivedLayer", "Table", "Layer", "Material"):
+        for key, (attributes, _) in elements(name, tag).items():
+            assert key not in LEFT_OUT[name] and not THERMAL & set(attributes), key
+            assert attributes.get("Type") != "thermal", key
 
 
 @pytest.mark.parametrize("name", PAIRS)
@@ -110,6 +131,13 @@ def test_no_stackup_is_named_where_none_helps(tmp_path):
                            ("SG13CMOS5L_FEM_FDTD_300um.xml", "RPPD")):
         found = errors(line_of(tmp_path, stackup, layer))
         assert found and not any("MoM_300um" in text for text in found)
+
+
+@pytest.mark.parametrize("layer", ["RHIGH", "RPPD", "RSIL", "LBE"])
+def test_what_the_solver_cannot_have_is_refused_not_left_out(tmp_path, layer):
+    """Without these layers in the file, the shapes would be missing in the model without a message"""
+    found = errors(with_shapes(tmp_path, "SG13G2_MoM_300um.xml", "Metal1", layer))
+    assert len(found) == 1 and layer in found[0], found
 
 
 def line_of(tmp_path, stackup, layer):

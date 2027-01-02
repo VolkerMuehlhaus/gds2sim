@@ -21,7 +21,7 @@ Only the conductors are meshed. The dielectrics are layers without an end, so th
 | metals and vias | the one for all simulators: `SG13G2_FEM_FDTD_300um.xml`, `SG13CMOS5L_FEM_FDTD_300um.xml` or `IntM4TM2_FEM_FDTD_300um.xml` |
 | with MIM capacitors, or with the thin film resistor of IntM4TM2 | `SG13G2_MoM_300um.xml` or `IntM4TM2_MoM_300um.xml` |
 
-The two files for MoM have the thin films as plain conductors, everything else is the same. So a layout without these films gives the same model with both. If you choose the wrong file for a MIM capacitor, the model stops with a message that names the right one. More in the [stackup page](../src/gds2sim/XML_stackups/README.md#mom-25d).
+The two files for MoM have the thin films as plain conductors, all other EM data are the same. So a layout without these films gives the same model with both. If you choose the wrong file for a MIM capacitor, the model stops with a message that names the right one. More in the [stackup page](../src/gds2sim/XML_stackups/README.md#mom-25d).
 
 A stackup says in its header which simulators it is made for. setupSim shows a note under the stackup file if MoM is not among them, for example with `passi3D`, where the passivation follows the metal.
 
