@@ -176,17 +176,21 @@ The repository of setupEM arrives in `gui/`, its package `src/setupEM` in `gui/s
 
 ## Packages for PyPI
 
-Three packages, uploaded in this order: simstackup, gds2sim, setupsim (`gui/`). The user uploads them. Their versions are in the `__init__.py` files, and each one asks for the version of the one before in its `pyproject.toml`. Their pages on PyPI are the README of simstackup, `doc/PYPI.md` and `gui/PYPI.md`: only full links there, the page has no folders. `CITATION.cff` has the version of gds2sim and the date of the release: change both with every new version. Build from a clean export (`git archive`), not from the working copy, and try the wheels in a new environment on Windows and Linux before an upload. `openEMS` on PyPI is a placeholder that can't be installed (2026-12-22): don't make it a dependency before that changes.
+Three packages, uploaded in this order: simstackup, gds2sim, setupsim (`gui/`). The user uploads them. Before a release, run the slow tests too (`python -m pytest -m slow`): GitHub has no openEMS. Their versions are in the `__init__.py` files, and each one asks for the version of the one before in its `pyproject.toml`. Their pages on PyPI are the README of simstackup, `doc/PYPI.md` and `gui/PYPI.md`: only full links there, the page has no folders. `CITATION.cff` has the version of gds2sim and the date of the release: change both with every new version. Build from a clean export (`git archive`), not from the working copy, and try the wheels in a new environment on Windows and Linux before an upload. `openEMS` on PyPI is a placeholder that can't be installed (2026-12-22): don't make it a dependency before that changes.
 
 ## Tests
+
+**What to run when:** during the work, only the tests of the changed part; before a pull request, the library, setupSim and the MCP server once in full. The tests of gds2palace, gds2openEMS and setupEM on top of gds2sim (below) run when their changes are taken over, not for other changes.
 
 The commands are for a bash shell with the environment of gds2sim activated, and with the repositories next to each other in one folder.
 
 On GitHub, `.github/workflows/tests.yml` runs both suites on Linux for pull requests and for pushes to `main`, without openEMS (those tests skip), and by hand. It only tests: no build, no release. simstackup comes from its public repository. Before a change of the workflow, try it on Linux in a new environment with an empty HOME: a test that needs openEMS must skip without it.
 
 ```bash
-# what is new here, 80 s (half a minute of it are two openEMS runs)
+# the library, without real openEMS runs
 python -m pytest
+# the real openEMS runs, a few minutes: before a release, and after a change in simulators/openems
+python -m pytest -m slow
 
 # also the runs on a server (leaves small folders in ~/claude/gds2sim/test_runs there)
 GDS2SIM_TEST_SSH=<server> python -m pytest tests/test_run.py

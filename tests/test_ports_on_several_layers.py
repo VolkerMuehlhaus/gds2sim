@@ -117,6 +117,7 @@ def test_openems_a_port_on_two_layers_is_excited_and_read_as_one(tmp_path):
     assert 'Name="e1_port_excite_2"' in xml and 'Name="e2_port_excite_2"' in xml
 
 
+@pytest.mark.slow
 def test_openems_two_layers_give_the_same_s_parameters_as_one(tmp_path):
     """Port 2 as two shapes on one layer and the same shapes on two layers: the same model, the same result."""
     openems_module()

@@ -104,7 +104,11 @@ def windows(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("before", ["", r"%USERPROFILE%\bin;C:\a b;;C:\Tools\ ", "C:\\Tools;"])
 @pytest.mark.parametrize("kind", [1, 2])        # REG_SZ, REG_EXPAND_SZ
-def test_commands_and_path_on_windows(windows, before, kind, capsys):
+def test_commands_and_path_on_windows(windows, before, kind, capsys, monkeypatch):
+    # only the commands and the PATH: the menu entry and the message to all windows take seconds, and the tests below have them
+    import ctypes
+    monkeypatch.setattr(set_up, "menu_on_windows", lambda: True)
+    monkeypatch.setattr(ctypes.windll.user32, "SendMessageTimeoutW", lambda *arguments: 1)
     set_up.store_user_path(before, kind)
     assert set_up.main(["--palace", "no"]) == 0
     assert {path.name for path in windows.iterdir()} == {f"{name}.exe" for name in set_up.COMMANDS} | {set_up.NOTE}

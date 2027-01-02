@@ -44,3 +44,5 @@ include = ["gds2sim*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = ["slow: a real openEMS run. Left out by default, run them with: python -m pytest -m slow"]
