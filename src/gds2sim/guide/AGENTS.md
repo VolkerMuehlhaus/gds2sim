@@ -646,6 +646,9 @@ simulation_setup.create_openems(excite_ports, settings)   # no create_run_script
   [Installation](https://github.com/VolkerMuehlhaus/gds2sim/blob/main/doc/installation.md#openems).
 - **The smallest cell sets the time step**: one tiny gap makes the whole run
   slower. Don't take `refined_cellsize` from a Palace model.
+- `PML_8` absorbs in the 8 outermost mesh cells of its side. They must be
+  outside of the layout, or the run can become unstable: if the model build
+  warns, set `settings['air_around']` to the value it gives.
 - `PML_8` next to silicon or metal can make the run unstable: use `MUR` there.
 - Not in openEMS models: dielectric loss tangent, FEM order, conductor model.
 - Scripts of gds2openEMS create the openEMS object themselves and call

@@ -22,8 +22,8 @@ one, and F8 / Shift+F8 (or the two arrows) go to the next and the previous.
 
 The log stays plain text: the colors come from a highlighter and a band of the editor, so copying or saving the log
 gives the text as it was written. Which line is what goes by how the line starts (classify()), as the programs write
-them: setupSim and the model script ("ERROR:", "WARNING:", "Note:", a line with the warning sign), gmsh ("Error   :",
-"Warning :"), Elmer ("ERROR::", "WARNING::"), Palace ("did NOT converge"), Python (a traceback and its last line),
+them: setupSim and the model script ("ERROR:", "WARNING:", "[WARNING]", "Note:", a line with the warning sign), gmsh
+("Error   :", "Warning :"), Elmer ("ERROR::", "WARNING::"), Palace ("did NOT converge"), Python (a traceback and its last line),
 the layout simplifier of Simplify GDS ("...: WARNING - ...", "COULD NOT AUTO-REPAIR").
 """
 
@@ -37,10 +37,10 @@ ERROR, WARNING, NOTE = "error", "warning", "note"
 
 STDERR_PREFIX = "[Error] "      # setup_common.on_stderr() puts it before every line of the process's error output
 
-_ERROR = re.compile(r"(ERROR\b|Error\s*:|Traceback \(most recent call last\)|⚠\ufe0f? ?Process error|--- Process finished "
+_ERROR = re.compile(r"(ERROR\b|\[ERROR\]|Error\s*:|Traceback \(most recent call last\)|⚠\ufe0f? ?Process error|--- Process finished "
                     r"with exit code [1-9-]|⚠\ufe0f? ?The simulation was not started: the model files were not created)")
 _EXCEPTION = re.compile(r"[A-Za-z_][\w.]*(Error|Exception)(: |$)")        # the last line of a Python traceback
-_WARNING = re.compile(r"(WARNING\b|Warning\s*:|\w*Warning: |⚠)")
+_WARNING = re.compile(r"(WARNING\b|\[WARNING\]|Warning\s*:|\w*Warning: |⚠)")
 _NOTE = re.compile(r"Note:")
 # gmsh writes this after almost every mesh with thin layers, and there is nothing to do about it: gds2sim checks the
 # finished mesh itself (zero_volume_elements() in mesh/gmsh/repair.py) and stops if it is not usable
