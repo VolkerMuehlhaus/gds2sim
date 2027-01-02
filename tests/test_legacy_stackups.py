@@ -39,6 +39,7 @@ def test_a_legacy_stackup_is_found_with_a_note(name):
     assert os.path.dirname(path) == utilities.get_legacy_stackup_dir()
     assert len(found) == 1 and "legacy stackup" in found[0].text
     assert utilities.unified_replacement(name) in found[0].text
+    assert "all simulators" not in found[0].text        # MoM 2.5D needs another one for a layout with MIM capacitors
 
 
 def test_a_stackup_for_all_simulators_comes_without_a_note():

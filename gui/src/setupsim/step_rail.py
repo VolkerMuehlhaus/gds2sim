@@ -33,12 +33,12 @@ It knows nothing of the window: what a step is and where it stands says the tab 
 The colors are fixed, with a text color for every background: the programs set the light color scheme.
 """
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QByteArray, QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-WIDTH, FOLDED_WIDTH = 216, 46
+WIDTH, FOLDED_WIDTH = 216, 46       # WIDTH: the least, see StepRail._fit_width()
 
 # where a step stands
 IDLE = "idle"           # can be done, nothing to say
@@ -205,8 +205,20 @@ class Mark(QWidget):
         p.drawText(circle.adjusted(0, -1, 0, -1), Qt.AlignCenter, "!" if self.state == FAILED else str(self.number))
 
 
+def _bold_width(button):
+    """The width that a button needs when it is the next thing to do, with its text in bold (see STYLE). The text is
+    measured as Qt does for the size of a button: otherwise the width differs by a pixel once the button is bold."""
+    button.ensurePolished()
+    font = QFont(button.font())
+    font.setWeight(QFont.DemiBold)
+    plain, bold = (metrics.size(Qt.TextShowMnemonic, button.text()).width()
+                   for metrics in (button.fontMetrics(), QFontMetrics(font, button)))
+    return button.sizeHint().width() + max(bold - plain, 0)
+
+
 class Step(QWidget):
     """One step of the rail: mark, title, status, its button, and a list of buttons below."""
+    SPACING, HEAD_SPACING = 10, 6       # between mark and content, and between title and button
 
     def __init__(self, number, title):
         super().__init__()
@@ -214,7 +226,7 @@ class Step(QWidget):
         self._list_end = 0          # buttons of the list from here on stay at its end
         line = QHBoxLayout(self)
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(10)
+        line.setSpacing(self.SPACING)
         self.mark = Mark(number)
         line.addWidget(self.mark)
 
@@ -223,7 +235,7 @@ class Step(QWidget):
         box.setContentsMargins(0, 0, 0, 14)
         box.setSpacing(3)
         head = QHBoxLayout()
-        head.setSpacing(6)
+        head.setSpacing(self.HEAD_SPACING)
         self.title_label = QLabel(title)
         self.title_label.setProperty("role", "title")
         font = QFont(self.title_label.font())
@@ -265,6 +277,15 @@ class Step(QWidget):
             self.list_layout.insertWidget(self._list_end, button)
             self._list_end += 1
 
+    def needed_width(self, stop_button=None):
+        """The width that the texts of this step need: the title with its button beside it, or with Stop, and the
+        list. In every state: the button of the next thing to do is bold."""
+        beside = [_bold_width(button) for button in (self.action, stop_button) if button is not None]
+        needed = self.title_label.sizeHint().width()
+        if self.action is not None:
+            needed += self.HEAD_SPACING + max(beside)
+        return self.mark.width() + self.SPACING + max([needed] + [_bold_width(b) for b in self.list_buttons()])
+
     def list_buttons(self):
         return [self.list_layout.itemAt(i).widget() for i in range(self.list_layout.count())]
 
@@ -301,6 +322,7 @@ class StepRail(QFrame):
         self.stop_button = None
         self._running = None
         self._folded = False
+        self._width = WIDTH         # not folded. It only grows, so that the log beside it stays where it is
 
         self.box = QVBoxLayout(self)
         self.box.setSpacing(0)
@@ -375,9 +397,26 @@ class StepRail(QFrame):
         self._apply_fold()
         self.folded_changed.emit(folded)
 
+    def event(self, event):
+        # LayoutRequest: a text or a button has changed, or the font
+        if event.type() in (QEvent.LayoutRequest, QEvent.Show):
+            self._fit_width()
+        return super().event(event)
+
+    def _fit_width(self):
+        """Wide enough for all titles and buttons: with the fonts of some screens, WIDTH is not."""
+        if self._folded or not self.steps:
+            return
+        margins = self.box.contentsMargins()
+        needed = max(step.needed_width(self.stop_button) for step in self.steps.values())
+        needed += margins.left() + margins.right() + 2          # 2: the border
+        if needed > self._width:
+            self._width = needed
+            self.setFixedWidth(needed)
+
     def _apply_fold(self):
         folded = self._folded
-        self.setFixedWidth(FOLDED_WIDTH if folded else WIDTH)
+        self.setFixedWidth(FOLDED_WIDTH if folded else self._width)
         self.box.setContentsMargins(9 if folded else 12, 8, 9 if folded else 10, 8)
         self.caption.setVisible(not folded)
         dress(self.fold_button, "unfold" if folded else "fold", "plain", "icon")

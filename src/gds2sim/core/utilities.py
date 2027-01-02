@@ -181,7 +181,7 @@ def legacy_stackup_note (filename):
     replacement = unified_replacement(filename)
     text = f"Note: {os.path.basename(filename)} is a legacy stackup (XML_stackups/{LEGACY_FOLDER})."
     if replacement:
-        text += f" For new models: {replacement}, the stackup for all simulators."
+        text += f" For new models: {replacement}."
     return text
 
 
@@ -286,8 +286,8 @@ def get_agents_guide_path ():
 def get_stackup_path (filename=None):
     """Full path of a stackup file that ships with gds2sim, e.g.
     XML_filename = utilities.get_stackup_path('SG13G2_FEM_FDTD_300um.xml')
-    A legacy stackup (subfolder legacy) is found too, with a note that names the stackup for all simulators that
-    replaces it. Without a filename, prints the stackup folders and the available files.
+    A legacy stackup (subfolder legacy) is found too, with a note that names the stackup that replaces it.
+    Without a filename, prints the stackup folders and the available files.
     Args:
         filename (string): stackup file name without path
     Returns:

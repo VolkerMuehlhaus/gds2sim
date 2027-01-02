@@ -158,7 +158,7 @@ def legacy_stackup_message (name, path):
             "the model stays the same.")
     replacement = core_utilities.unified_replacement(name)
     if replacement:
-        text += f" For new models: {replacement}, the stackup for all simulators."
+        text += f" For new models: {replacement}."
     return text
 
 
