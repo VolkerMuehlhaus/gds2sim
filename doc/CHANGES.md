@@ -2,7 +2,7 @@
 
 gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2), and the code of [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) was added. This list has what is different. Changes that came over from the two packages are in their own lists: [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2/blob/main/doc/CHANGES.md), [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS/blob/main/doc/CHANGES.md). What setupSim got from setupEM is in the list of [setupEM](https://github.com/VolkerMuehlhaus/setupEM/blob/main/doc/CHANGES.md).
 
-Includes gds2palace up to: **0.18.0** (2026-12-26)
+Includes gds2palace up to: **0.18.1** (2027-01-01)
 
 Includes gds2openEMS up to: **0.12.0** (2026-12-26)
 

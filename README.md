@@ -33,7 +33,7 @@ One Python library that builds and runs simulation models from chip layouts (GDS
 
 gds2sim is a preview that you are welcome to try. Palace, Elmer EM, Elmer thermal and openEMS work, from model scripts and from setupSim. [MoM 2.5D](doc/mom25d.md) works too, but is experimental: its results were compared with Palace for a few models only. There are only test versions yet, and details can still change. Feedback is welcome.
 
-- Included are gds2palace 0.18.0, gds2openEMS 0.12.0 and setupEM 0.28.0. Newer versions are brought over from time to time.
+- Included are gds2palace 0.18.1, gds2openEMS 0.12.0 and setupEM 0.28.0. Newer versions are brought over from time to time.
 - Test versions are on PyPI, the release is not there yet. Also not there yet: the EM simulation at the temperatures of a thermal simulation. One temperature for the whole model works: Model temperature in the Mesh tab.
 - The released packages stay available and get their fixes as before: [gds2palace](https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2) for Palace and Elmer, [gds2openEMS](https://github.com/VolkerMuehlhaus/gds2openEMS) for openEMS, and [setupEM](https://github.com/VolkerMuehlhaus/setupEM) as the graphical user interface for Palace and Elmer.
 
@@ -97,7 +97,7 @@ pip install -e ../simstackup -e . -e compat/gds2palace -e compat/gds2openEMS -e 
 The two `compat` packages let scripts for gds2palace or gds2openEMS run from the command line without changes: the script imports `gds2palace` or `gds2openEMS` and gets gds2sim. They have the names of the real packages, so install them from these folders, never from PyPI, and never where you use the real ones. This shows which one you have:
 
 ```
-python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.0+gds2sim
+python -c "import gds2palace; print(gds2palace.__version__)"       # 0.18.1+gds2sim
 ```
 
 ## Documents

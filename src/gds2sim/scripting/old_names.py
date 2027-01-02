@@ -69,7 +69,7 @@ class OldPackage:
 
 PACKAGES = {package.name: package for package in (
     OldPackage(
-        "gds2palace", version="0.18.0", home="",
+        "gds2palace", version="0.18.1", home="",
         modules={
             "util_stackup_reader": "util_stackup_reader",
             "util_gds_reader": "core.layout.gds_reader",
