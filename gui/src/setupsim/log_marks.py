@@ -48,6 +48,9 @@ _NO_WARNING = re.compile(r"Warning\s*:\s*\d+ ill-shaped tets?\b")
 # Palace; a Python warning names its file first; the layout simplifier (gds_prepare_for_EM)
 _ANYWHERE_WARNING = re.compile(r"did NOT converge|\b\w*Warning: |: WARNING\b|COULD NOT AUTO-REPAIR")
 
+EXPLAINS = "⚠ → "       # setup_common._on_run_line(): what the marked line of the solver above it means
+_REPEAT = re.compile(EXPLAINS + r"|⚠ \d+ warning\(s\) in this run:")      # the second: run_warnings_summary()
+
 
 def classify(line):
     """ERROR, WARNING, NOTE or None for one line of the log."""
@@ -66,6 +69,16 @@ def classify(line):
     if _NOTE.match(text):
         return NOTE
     return None
+
+
+def is_marked(line):
+    """Is this line of a solver shown as error or warning?"""
+    return classify(line) in (ERROR, WARNING)
+
+
+def is_repeat(line):
+    """A line of setupSim about a problem that the log has already: shown as warning, but not counted again."""
+    return bool(_REPEAT.match(line.lstrip()))
 
 
 def is_traceback_end(line):
@@ -161,7 +174,7 @@ class LogMarks(QObject):
                 else:
                     self.errors.append(block.blockNumber())
                     self._open_traceback = is_traceback_start(text)
-            elif kind == WARNING:
+            elif kind == WARNING and not is_repeat(text):
                 self.warnings.append(block.blockNumber())
             block = block.next()
         self._scanned = count
