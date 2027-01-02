@@ -32,6 +32,8 @@ from test_one_window import program  # noqa: E402,F401
     ("[Error] Traceback (most recent call last):", ERROR),
     ("[Error] something on the error output", ERROR),
     ("WARNING: Start frequency changed from DC to  0.01  GHz!", WARNING),
+    ("[WARNING] The absorbing cells of the PML boundary reach into the layout", WARNING),      # openEMS models
+    ("[ERROR] No port found", ERROR),
     ("Warning : 3 elements remain invalid in surface 12", WARNING),       # gmsh
     ("WARNING:: CheckTimer: Requesting time", WARNING),                     # Elmer
     ("  Iteration 12 did NOT converge", WARNING),                           # Palace

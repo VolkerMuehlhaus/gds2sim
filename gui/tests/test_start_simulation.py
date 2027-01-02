@@ -298,7 +298,7 @@ def test_a_solve_that_did_not_converge_is_said_at_once_and_again_at_the_end(wind
     feed(tab, ["[gds2sim] Step 1 of 2: Palace", "Sweeping excitation index 1 (1/2):",
                "It 7/7: ω/2π = 1.700e+02 GHz (total elapsed time = 1.52e+01 s, solve 7/14)",
                "GMRES solver did NOT converge in 400 iterations (avg. reduction factor: 9.9e-01)"])
-    assert "⚠ Palace: the linear solver did not converge at 170 GHz (excitation 1/2) after 400 iterations" in log(tab)
+    assert "⚠ → Palace: the linear solver did not converge at 170 GHz (excitation 1/2) after 400 iterations" in log(tab)
     assert "1 warning" in tab.status_line.text()
     summary = tab.run_warnings_summary()
     assert "1 warning(s) in this run" in summary and "at 170 GHz" in summary
@@ -311,6 +311,32 @@ def test_a_solve_that_did_not_converge_is_said_at_once_and_again_at_the_end(wind
     assert tab.run_warnings_summary() and tab._warnings_hint() == ""
     feed(tab, ["Running with 2 MPI processes"])
     assert tab.run_warnings_summary() == ""
+
+
+@pytest.mark.parametrize("simulator, lines, errors, warnings, repeated", [
+    # Palace's line doesn't say at which frequency: the line below it does
+    ("palace", ["It 7/7: ω/2π = 1.700e+02 GHz (total elapsed time = 1.52e+01 s, solve 7/14)",
+                "GMRES solver did NOT converge in 400 iterations (avg. reduction factor: 9.9e-01)"], 0, 1, "⚠ → "),
+    # nothing to add to these
+    ("openems", ["[ERROR] openEMS setup failed for excitation [1], error code 3, see the openEMS messages above"], 1, 0, None),
+    ("openems", ["[WARNING] The port signals could not be followed, openEMS continues to its energy limit: KeyError(1)"],
+     0, 1, None),
+    ("elmer", ["[gds2sim] Step 1 of 2: Elmer", "ERROR:: IterSolve: Numerical Error: Too many iterations was needed."],
+     1, 0, None),
+    ("mom25d", ["WARNING: 2 gaps are smaller than half the metal thickness"], 0, 1, None),
+    # a line that isn't marked itself
+    ("openems", ["[resonance_estimation] Monitor stopped after an error, openEMS continues to its energy limit"],
+     0, 1, "⚠ [resonance_estimation]")])
+def test_a_problem_of_a_run_is_counted_once(window, simulator, lines, errors, warnings, repeated):
+    tab = window.create_model_tab
+    tab.log_area.clear()
+    feed(tab, lines, simulator)
+    own = [line for line in log(tab).splitlines() if line.startswith("⚠")]
+    assert [line.startswith(repeated) for line in own] == ([True] if repeated else []), own
+    tab.log_area.appendPlainText(tab.run_warnings_summary())        # the end of the run says it again
+    assert "1 warning(s) in this run" in log(tab)
+    tab.log_marks.scan()
+    assert (len(tab.log_marks.errors), len(tab.log_marks.warnings)) == (errors, warnings)
 
 
 # --------------------------------------------------------------------------------- results, as the simulator finds them

@@ -63,7 +63,7 @@ from gds2sim.scripting.settings_file import legacy_stackup_message, shorten_path
 if __package__ in (None, ""):
     import gds_hierarchy_scan
     from code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
-    from log_marks import LogMarks
+    from log_marks import EXPLAINS, LogMarks, is_marked
     from log_area import LogArea
     from model_rows import dress_models
     from step_rail import StepRail, dress, IDLE, NEXT, RUNNING, DONE, FAILED, WAITING
@@ -83,7 +83,7 @@ if __package__ in (None, ""):
 else:
     from . import gds_hierarchy_scan
     from .code_editor import CodePane, PythonHighlighter, ScriptEditor, with_line_ends
-    from .log_marks import LogMarks
+    from .log_marks import EXPLAINS, LogMarks, is_marked
     from .log_area import LogArea
     from .model_rows import dress_models
     from .step_rail import StepRail, dress, IDLE, NEXT, RUNNING, DONE, FAILED, WAITING
@@ -5922,9 +5922,14 @@ class CreateModelTabBase(QWidget):
             self.log_area.append_output(line)       # a line of the solver: as it is, never broken
         simulator = self._run_simulator or self.MainWindow.simulator
         self.progress = simulator.progress(line, self.progress)
-        # a warning (a solve that did not converge) right away in the log: the line of the solver is easily missed
+        # a warning (a solve that did not converge) right away in the log. If the line of the solver is marked already,
+        # only what it doesn't say (Palace: at which frequency), and not counted a second time
+        marked = is_marked(line)
         for text in self.progress.warnings[self._warnings_shown:]:
-            self.log_area.appendPlainText(f"⚠ {text}")
+            if not marked:
+                self.log_area.appendPlainText(f"⚠ {text}")
+            elif text not in line and line.strip() not in text:
+                self.log_area.appendPlainText(f"{EXPLAINS}{text}")
         self._warnings_shown = len(self.progress.warnings)
         self._update_status_line()
 

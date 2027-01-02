@@ -57,6 +57,7 @@ HASH_FILE = "simulation_model.hash"     # of gds2openEMS, in the folder of a por
 REUSED_LINE = "Data for this model already exists, skipping simulation!"    # as gds2openEMS prints it
 WRITTEN_LINE = "Created S-parameter output file at "
 SETTLED_LINE = "The port signals are over"
+NOT_FOLLOWED = "[WARNING] The port signals could not be followed"           # a warning: the run goes on
 ENGINE_OF_COMPUTER_LINE = "Engine chosen for this computer: "
 _failed_engines = set()             # chosen for this computer, but openEMS could not start them in this run
 DEEMBEDDED = "_deembedded"          # in the name of the file without the port inductance, as for Palace
@@ -109,7 +110,7 @@ def read_progress (line, state):
     elif line.startswith(WRITTEN_LINE):
         state.port = None
         state.phase = "S-parameters written"
-    elif line.startswith("[ERROR]") or line.startswith("[resonance_estimation] Monitor stopped after an error"):
+    elif line.startswith(("[ERROR]", NOT_FOLLOWED)) or line.startswith("[resonance_estimation] Monitor stopped after an error"):
         state.warnings.append(line)
 
 
@@ -377,8 +378,7 @@ def signal_monitor (FDTD, folder, path, excitation):
                         return
             except Exception as error:      # the monitor must never break the simulation itself
                 self.error = repr(error)
-                print("[ERROR] The port signals could not be followed, openEMS continues to its energy limit:", error,
-                      flush=True)
+                print(f"{NOT_FOLLOWED}, openEMS continues to its energy limit:", error, flush=True)
 
     return SignalMonitor(FDTD, folder, path, excitation)
 

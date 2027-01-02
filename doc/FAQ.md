@@ -311,7 +311,7 @@ The S-parameters at this frequency are not reliable. Keep **Complex coarse solve
 
 ### An openEMS simulation is not stable.
 
-An absorbing boundary `PML_8` next to silicon or metal can cause this. Use `MUR` for these sides.
+An absorbing boundary `PML_8` can cause this: it absorbs in the 8 outermost mesh cells of its side, and these must be outside of the layout. If they are not, the log of Create has a warning that names the sides and how much air is enough. Next to silicon or metal, use `MUR`.
 
 ### How many processes does Palace use?
 

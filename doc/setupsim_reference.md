@@ -255,7 +255,8 @@ For Elmer EM, the group **Solver** has the choice between the direct and the ite
 - **Energy limit**: the simulation ends when the energy in the model has fallen by this amount. A model with a sharp resonance takes long to get there. **Resonance estimation** can end such a run earlier.
 - **openEMS engine** (advanced): normally the one chosen for this computer. When you choose openEMS for the first time, setupSim offers a faster engine if one works here, on the CPU or the graphics card. Change the choice with **Simulator > Check openEMS Installation**.
 - **Port walls** and **field output** work as with Palace.
-- An unstable simulation ends with an error. It can happen with **PML_8** next to silicon or metal: use **MUR** on these sides.
+- **PML_8** absorbs in the 8 outermost mesh cells of its side. These cells must be outside of the layout, or the simulation can become unstable. The log of **Create** then has a warning with the sides and a value for the air layer that is always enough. If the cells are in the dielectrics of the chip and not in air, there is only a note: this is fine if the chip is meant to continue there, but not for an antenna on a chip in air.
+- An unstable simulation ends with an error. It can also happen with **PML_8** next to silicon or metal: use **MUR** on these sides.
 
 ### MoM 2.5D models
 

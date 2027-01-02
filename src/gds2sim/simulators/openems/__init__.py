@@ -273,7 +273,7 @@ class OpenEMS (Simulator):
             if mesh and not model.settings.get('preview_only'):
                 for record, line, line_excitations in calibration_lines.line_models(model, grids):
                     print(f"Writing calibration line {record['name']}, length {record['length']:g}")
-                    _, names, _ = self._write_models(setup, utilities, line, line_excitations)
+                    _, names, _ = self._write_models(setup, utilities, line, line_excitations, is_line=True)
                     self._write_port_information(line, {**setup.all_port_information_struct, 'name': record['name']})
                     _run_module().write_run_file(line, line_excitations, names, stop_on_port_signals=True)
                     lines.append(record['name'])
@@ -289,9 +289,9 @@ class OpenEMS (Simulator):
             json.dump(information, f, ensure_ascii=False, indent=4)
         return path
 
-    def _write_models (self, setup, utilities, model, excitations, energy_limit=None):
+    def _write_models (self, setup, utilities, model, excitations, energy_limit=None, is_line=False):
         """The model file for each excitation. Returns {name: path}, the paths, and the grid lines of the model.
-        energy_limit: in place of the one in the settings"""
+        energy_limit: in place of the one in the settings. is_line: a calibration line of a port wall"""
         import numpy as np
         settings = model.settings
         ports = self._ports(setup, model.simulation_ports)
@@ -307,6 +307,10 @@ class OpenEMS (Simulator):
         special = {}
         if model.port_walls is not None:
             special['xy_mesh_function'] = calibration_lines.mesh_function(model)
+        if is_line:
+            # no check of PML sides (setup.pml_notes()): the line has the mesh and the width of the device, which was
+            # checked, but its sides have other names
+            special['Boundaries'] = None
         files, model_files = {}, []
         with setup.raising():
             for excitation in excitations:

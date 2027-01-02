@@ -22,8 +22,8 @@ one, and F8 / Shift+F8 (or the two arrows) go to the next and the previous.
 
 The log stays plain text: the colors come from a highlighter and a band of the editor, so copying or saving the log
 gives the text as it was written. Which line is what goes by how the line starts (classify()), as the programs write
-them: setupSim and the model script ("ERROR:", "WARNING:", "Note:", a line with the warning sign), gmsh ("Error   :",
-"Warning :"), Elmer ("ERROR::", "WARNING::"), Palace ("did NOT converge"), Python (a traceback and its last line),
+them: setupSim and the model script ("ERROR:", "WARNING:", "[WARNING]", "Note:", a line with the warning sign), gmsh
+("Error   :", "Warning :"), Elmer ("ERROR::", "WARNING::"), Palace ("did NOT converge"), Python (a traceback and its last line),
 the layout simplifier of Simplify GDS ("...: WARNING - ...", "COULD NOT AUTO-REPAIR").
 """
 
@@ -37,16 +37,19 @@ ERROR, WARNING, NOTE = "error", "warning", "note"
 
 STDERR_PREFIX = "[Error] "      # setup_common.on_stderr() puts it before every line of the process's error output
 
-_ERROR = re.compile(r"(ERROR\b|Error\s*:|Traceback \(most recent call last\)|⚠\ufe0f? ?Process error|--- Process finished "
+_ERROR = re.compile(r"(ERROR\b|\[ERROR\]|Error\s*:|Traceback \(most recent call last\)|⚠\ufe0f? ?Process error|--- Process finished "
                     r"with exit code [1-9-]|⚠\ufe0f? ?The simulation was not started: the model files were not created)")
 _EXCEPTION = re.compile(r"[A-Za-z_][\w.]*(Error|Exception)(: |$)")        # the last line of a Python traceback
-_WARNING = re.compile(r"(WARNING\b|Warning\s*:|\w*Warning: |⚠)")
+_WARNING = re.compile(r"(WARNING\b|\[WARNING\]|Warning\s*:|\w*Warning: |⚠)")
 _NOTE = re.compile(r"Note:")
 # gmsh writes this after almost every mesh with thin layers, and there is nothing to do about it: gds2sim checks the
 # finished mesh itself (zero_volume_elements() in mesh/gmsh/repair.py) and stops if it is not usable
 _NO_WARNING = re.compile(r"Warning\s*:\s*\d+ ill-shaped tets?\b")
 # Palace; a Python warning names its file first; the layout simplifier (gds_prepare_for_EM)
 _ANYWHERE_WARNING = re.compile(r"did NOT converge|\b\w*Warning: |: WARNING\b|COULD NOT AUTO-REPAIR")
+
+EXPLAINS = "⚠ → "       # setup_common._on_run_line(): what the marked line of the solver above it means
+_REPEAT = re.compile(EXPLAINS + r"|⚠ \d+ warning\(s\) in this run:")      # the second: run_warnings_summary()
 
 
 def classify(line):
@@ -66,6 +69,16 @@ def classify(line):
     if _NOTE.match(text):
         return NOTE
     return None
+
+
+def is_marked(line):
+    """Is this line of a solver shown as error or warning?"""
+    return classify(line) in (ERROR, WARNING)
+
+
+def is_repeat(line):
+    """A line of setupSim about a problem that the log has already: shown as warning, but not counted again."""
+    return bool(_REPEAT.match(line.lstrip()))
 
 
 def is_traceback_end(line):
@@ -161,7 +174,7 @@ class LogMarks(QObject):
                 else:
                     self.errors.append(block.blockNumber())
                     self._open_traceback = is_traceback_start(text)
-            elif kind == WARNING:
+            elif kind == WARNING and not is_repeat(text):
                 self.warnings.append(block.blockNumber())
             block = block.next()
         self._scanned = count
