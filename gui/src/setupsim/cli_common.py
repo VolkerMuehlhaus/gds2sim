@@ -57,6 +57,14 @@ def named_other_simulator(data, app_name):
     return named if isinstance(named, str) and named and named not in APP_SIMULATORS[app_name] else ""
 
 
+def unsupported(data, app_name):
+    """What a settings file of app_name needs that app_name can't do, to follow the file's name; "" if nothing."""
+    other = named_other_simulator(data, app_name)
+    if other:
+        return f"is for the simulator {other}, which {app_name} doesn't support"
+    return ""
+
+
 def config_file_error(path, app_name):
     """Why the settings file or model script given at start cannot be opened by app_name; None if it can."""
     if not os.path.isfile(path):
@@ -77,8 +85,8 @@ def config_file_error(path, app_name):
         return f"{path} cannot be read: {e}"
     application = data.get("application", "") if isinstance(data, dict) else ""
     if application == app_name:
-        other = named_other_simulator(data, app_name)
-        return f"{path} is for the simulator {other}, which {app_name} doesn't support" if other else None
+        problem = unsupported(data, app_name)
+        return f"{path} {problem}" if problem else None
     if application in CONFIG_APPS.values():
         return f"{path} is a {application} settings file, open it with {application}"
     return f"{path} is not a {app_name} settings file (no \"application\": \"{app_name}\" in it)"

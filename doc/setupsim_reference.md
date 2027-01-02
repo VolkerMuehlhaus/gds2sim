@@ -155,7 +155,7 @@ A stackup can name the simulators it is made for (`Simulators` in stackup format
 
 ### The stackups that come with setupSim
 
-**Browse...** starts in the folder with the IHP stackups that come with setupSim:
+**Browse...** starts in the folder with the stackups that come with setupSim:
 
 | File | Technology |
 |---|---|
@@ -164,10 +164,17 @@ A stackup can name the simulators it is made for (`Simulators` in stackup format
 | `SG13G2_FEM_FDTD_300um_passi3D.xml` | SG13G2, conformal passivation around TopMetal2 |
 | `SG13CMOS5L_FEM_FDTD_300um.xml` | SG13CMOS5L |
 | `IntM4TM2_FEM_FDTD_300um.xml` | IntM4TM2 interposer |
+| `sky130A.xml` | SkyWater sky130A, LI to Metal5, planar passivation |
+| `sky130A_passi3D.xml` | SkyWater sky130A, conformal passivation around Metal5 |
+| `gf180mcuD.xml` | GlobalFoundries gf180mcuD (11 kÅ top metal), Metal1 to Metal5, planar passivation |
 
-They are for all simulators. The older stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`. A settings file or script that names one of them finds it there, and the log names the file to use instead. Don't use them for new models. The [stackup page](../src/gds2sim/XML_stackups/README.md) describes what is in the files.
+The IHP stackups are for all simulators. The older stackups, for one kind of simulator or another chip height, are in the subfolder `legacy`. A settings file or script that names one of them finds it there, and the log names the file to use instead. Don't use them for new models. The [stackup page](../src/gds2sim/XML_stackups/README.md) describes what is in the files.
 
-All of them are for a total chip height of 300 µm, IHP's default. **For another height**, e.g. chips ordered at 200 µm, use the same file and enter 200 as override value of `total_thickness` (next section). The layers above the substrate stay the same, only the substrate thickness changes.
+The IHP stackups are for a total chip height of 300 µm, IHP's default. **For another height**, e.g. chips ordered at 200 µm, use the same file and enter 200 as override value of `total_thickness` (next section). The layers above the substrate stay the same, only the substrate thickness changes.
+
+The stackups for the open PDKs sky130A and gf180mcuD are for EM models, not for thermal models. MoM 2.5D takes the two planar ones. Their `total_thickness` of 200 µm and the substrate resistivity of 10 Ω·cm are assumptions: set the values of your chips. [Stackups for sky130A and gf180mcuD](stackups_sky130A_gf180mcuD.md) has the source of every value and the limits.
+
+These stackups have no MIM capacitors. **Remove MIM capacitors from a sky130A or gf180mcuD layout, or at least the vias on their top plate**: in the model, these vias would short the metals below and above the capacitor, without a warning.
 
 ### File description and overriding stackup Variables
 
