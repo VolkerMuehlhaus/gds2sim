@@ -232,6 +232,15 @@ def test_progress_names_the_ports_where_they_are_not_the_number_of_the_run():
     assert state.warnings == ["[ERROR] openEMS setup failed for excitation [1, 2], error code 3, see the openEMS messages above"]
 
 
+def test_signals_that_can_not_be_followed_are_a_warning_in_the_status_line():
+    """The run goes on to its energy limit, so it is no error, but it must be seen"""
+    from gds2sim.simulators.openems import run
+    state = Progress()
+    line = f"{run.NOT_FOLLOWED}, openEMS continues to its energy limit: KeyError(1)"
+    openems._progress(line, state)
+    assert line.startswith("[WARNING]") and state.warnings == [line] and "1 warning" in state.text()
+
+
 # ------------------------------------------------------------------------------------------------ runs with openEMS
 
 def test_the_run_solves_all_ports_and_writes_the_s_parameters(solved):

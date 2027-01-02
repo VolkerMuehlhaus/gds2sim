@@ -153,7 +153,7 @@ Test versions: 0.1.0b1 to 0.1.0b15. An entry that came with a later test version
 ### Fixes
 
 - **openEMS: a warning for PML sides too close to the layout.** `PML_8` absorbs in the 8 outermost mesh cells of its side. If they reach into the layout, the simulation can become unstable. The log names the sides and how much air is enough. gds2openEMS has the same check. See [openEMS models](setupsim_reference.md#openems-models). (0.1.0b16)
-- The log of the Create Model tab marks and counts openEMS warnings that start with `[WARNING]`. They looked like normal lines. (0.1.0b16)
+- The log of the Create Model tab marks and counts the openEMS lines that start with `[WARNING]` or `[ERROR]`. They looked like normal lines. (0.1.0b16)
 - Older openEMS scripts that call `runOpenEMS()`: `settings['air_around']` was ignored. gds2openEMS has the same fix. (0.1.0b16)
 - **The note that a stackup is made for other simulators** follows the choice in the menu Simulator. Before, it changed only when the stackup was read again.
 - MoM 2.5D: a layout with device ports (REF_FOR_TRANSISTOR) and Activ was refused because the two layers touch in height. They are refused only where their shapes lie on each other, and each via ends on the metal under it. See [What it refuses](mom25d.md#what-it-refuses). (0.1.0b14)
