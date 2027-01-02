@@ -17,6 +17,7 @@ dependencies = [
     "gmsh",
     "numpy",
     "scikit-rf",        # the step of a run that writes the S-parameter files (scripts/combine_extend_snp.py)
+    "scipy",              # the loss tangent of dielectrics in openEMS models (simulators/openems/util_debye_fit.py)
     "shapely>=2.0",
     "simstackup>=0.1.0b3",
     "tomli; python_version < '3.11'",       # the targets file (run/targets.py); newer Pythons have tomllib

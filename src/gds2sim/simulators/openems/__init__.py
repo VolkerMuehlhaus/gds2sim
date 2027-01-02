@@ -59,7 +59,7 @@ this_computer.use_folder()      # before a script loads openEMS: on Windows, it 
 
 RUN_MODULE = __name__ + ".run"
 
-__version__ = "0.12.0"   # version of gds2openEMS
+__version__ = "0.13.0"   # version of gds2openEMS
 
 # the short names of gds2openEMS, as "from gds2openEMS import *" gives them: loaded when they are asked for
 _SHORT_NAMES = {"stackup_reader": "...util_stackup_reader",    # the stackup reader for all simulators
@@ -110,7 +110,7 @@ class OpenEMS (Simulator):
     repair_polygons = False             # the layout is read as drawn, see util_gds_reader.py
     capabilities = Capabilities(
         ports=True, multielement_ports=True, port_walls=True, port_selection=True, sheet_resistors="yes",
-        loss_tangent=False, open_boundaries=("MUR", "PML_8"), wall_boundaries=("PEC", "PMC"),
+        loss_tangent=True, open_boundaries=("MUR", "PML_8"), wall_boundaries=("PEC", "PMC"),
         field_output="at chosen frequencies")
 
     @property
@@ -188,14 +188,6 @@ class OpenEMS (Simulator):
                 if name is not None and name != 'GND' and model.metals_list.getbylayername(name) is None:
                     found.append(messages.error(f"Port {port.portnumber}: the layer {name} is not in the stackup.",
                                                 layer=name))
-        lossy = []
-        for dielectric in model.dielectrics_list.dielectrics:
-            material = model.materials_list.get_by_name(dielectric.material)
-            if material is not None and getattr(material, 'tand', 0) and material.name not in lossy:
-                lossy.append(material.name)
-        if lossy:
-            found.append(messages.note("openEMS models have no dielectric loss tangent, only the conductivity of a "
-                                       f"material. The loss tangent is left out for: {', '.join(lossy)}."))
         return found + self.check_ports(model)
 
     def viewer_command (self, folder):

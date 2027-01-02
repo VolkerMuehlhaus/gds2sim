@@ -144,15 +144,6 @@ def test_check_finds_a_port_on_a_layer_that_is_not_in_the_stackup(tmp_path):
     assert not os.listdir(settings["sim_path"]), "nothing is written"
 
 
-def test_check_says_that_the_loss_tangent_is_left_out(tmp_path):
-    settings = openems_inputs(tmp_path)
-    used = {d.material for d in settings["dielectrics_list"].dielectrics}
-    material = next(m for m in settings["materials_list"].materials if m.name in used)
-    material.tand = 0.01
-    found = openems.check(openems.read(settings))
-    assert [m.level for m in found] == ["note"] and material.name in found[0].text
-
-
 # ------------------------------------------------------------------------------------------------- building a model
 
 def as_a_script(setup, settings):

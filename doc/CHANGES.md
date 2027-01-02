@@ -4,7 +4,7 @@ gds2sim started as a copy of [gds2palace](https://github.com/VolkerMuehlhaus/gds
 
 Includes gds2palace up to: **0.18.1** (2027-01-01)
 
-Includes gds2openEMS up to: **0.12.0** (2026-12-26)
+Includes gds2openEMS up to: **0.13.0** (2027-01-01), and its changes of 2027-01-02
 
 setupSim (`gui/`) includes setupEM up to: **0.28.0** (2026-12-26)
 
@@ -75,6 +75,7 @@ Test versions: 0.1.0b1 to 0.1.0b16. An entry that came with a later test version
 - **A run script**: `run_openems` in the model folder solves all ports and writes the S-parameter file. `--force` also solves the ports that have results.
 - **Scripts in a short form**: `simulation_setup.create_openems(excite_ports, settings)`, as `create_palace()` for Palace. Scripts in the form of gds2openEMS work as before. See [Simulate with openEMS](users_guide.md#simulate-with-openems).
 - **Antenna pattern in the dual dipole example**: its script shows directivity, gain and efficiency at 245 GHz. (0.1.0b8)
+- **Loss tangent of dielectrics in openEMS models.** It was left out before, with a note. Results change only for a stackup with a loss tangent above 0: the unified stackups have none. Such a model takes longer. See [openEMS models](setupsim_reference.md#openems-models). (0.1.0b17)
 - openEMS models leave out the thermal-only layers of a stackup, as Palace and Elmer EM models do.
 
 **Installation and documents**

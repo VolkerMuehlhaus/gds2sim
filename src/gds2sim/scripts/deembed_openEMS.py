@@ -17,7 +17,7 @@
 ########################################################################
 
 # de-embed Empire S-parameter file using port geometry metadata file
-# this removes parasitic port inductance (flat ribbon calculation)
+# this removes parasitic port inductance (formula for a flat strip)
 # 
 # De-embeeding requires port geometry information file "port_information.json" in the same directory.
 # Functionality to create this file was added to openEMS workflow code on 18-Jan-2026.

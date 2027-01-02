@@ -650,7 +650,9 @@ simulation_setup.create_openems(excite_ports, settings)   # no create_run_script
   outside of the layout, or the run can become unstable: if the model build
   warns, set `settings['air_around']` to the value it gives.
 - `PML_8` next to silicon or metal can make the run unstable: use `MUR` there.
-- Not in openEMS models: dielectric loss tangent, FEM order, conductor model.
+- `DielectricLossTangent` above 0 in the stackup is simulated, fitted over
+  `fstart` to `fstop`. Such a model takes longer, with the GPU engine the least.
+- Not in openEMS models: FEM order, conductor model.
 - Scripts of gds2openEMS create the openEMS object themselves and call
   `setupSimulation()` and `runSimulation()`. They still work, but write new
   scripts in the short form above.
